@@ -20,7 +20,7 @@ v1 still has a bit-breaking bug.
 | Plan | What | Status | Priority |
 |------|------|--------|----------|
 | [gcode-fixes.md](gcode-fixes.md) | Engine bug fixes: helical lead-in breaking bits, big circles failing | Ready to start | **1, in parallel** (separate session) |
-| [foundation.md](foundation.md) | Part & operation schema, user accounts, versioning & live change events, comments | Ready to start | **1, first new work** |
+| [foundation.md](foundation.md) | Part & operation schema, migration of existing projects, versioning & live change events, comments (accounts deferred) | Ready to start | **1, first new work** |
 | [ux-redo/](ux-redo/README.md) | Live editor, inline tool settings, multi-tool Parts, shapes & fillets | Builds on foundation | 2 |
 | [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | Builds on foundation | 3 |
 | [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF into operations | Builds on foundation | 4 |
@@ -34,7 +34,7 @@ Two tracks run in parallel:
   through solid material. Self-contained in `src/`; land it before anyone cuts metal.
 - **App track:**
   1. **Foundation.** One Part/operation schema that the UI, MCP and DXF import all
-     share, plus user accounts and part versioning/change events. Everything else
+     share, migration of existing projects into Parts, and part versioning/change events. Everything else
      builds on it, so it goes first to avoid building the editor twice.
   2. **UX: Part model + live editor + inline tool panel.** The editor built directly
      on the new schema, showing changes (including Claude's) live.

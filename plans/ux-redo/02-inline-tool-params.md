@@ -41,5 +41,6 @@ run, without leaving the page.
 
 ## Open questions
 
-- Should students be allowed to save to the library, or only mentors? (Simple
-  permission flag vs. trust.)
+- Who may "save to library"? With no accounts yet (see ../foundation.md), anyone in
+  the UI can; for MCP it's controlled by the action registry (deny to start, see
+  ../mcp-access.md). Revisit when accounts land.

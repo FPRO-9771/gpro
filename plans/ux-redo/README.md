@@ -38,7 +38,7 @@ Fewer pages, fewer clicks, no mental math, no copy/paste between screens.
 | 3 | [03-part-model.md](03-part-model.md) — Part with multiple tools/operations | Pain 1 | Medium–large |
 | 4 | [04-shapes-and-fillets.md](04-shapes-and-fillets.md) — rounded rectangles, corner fillets | Pain 4 | Medium |
 
-The Part schema, accounts and versioning come from [../foundation.md](../foundation.md),
+The Part schema, migration and versioning come from [../foundation.md](../foundation.md),
 so the editor is built once, directly on Parts. Sub-plans 1–3 then land together as
 "the new editor"; sub-plan 3 covers the Part-specific UX and output on top of the
 foundation's data model. The editor also shows edits made by others (including Claude
