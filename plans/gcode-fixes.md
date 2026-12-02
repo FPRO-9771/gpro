@@ -112,7 +112,7 @@ they apply cleanly to the new moves.
 
 - What exactly did a "failed" big circle look like — controller error, wrong path,
   broken bit? Roughly what diameter? A `.nc` file that broke a bit would be ideal.
-- Confirm the controller is Mach3 (and version). Arc-radius tolerance varies a lot.
+- ~~Confirm the controller is Mach3.~~ Confirmed: Mach3. (Version still useful.)
 - Is the helix pitch (0.04"/rev) right for the tools in use? With the on-profile
   helix, pitch could instead be derived from a ramp angle setting so it scales with
   circle size.

@@ -22,6 +22,7 @@ v1 still has a bit-breaking bug.
 | [gcode-fixes.md](gcode-fixes.md) | Engine bug fixes — helical lead-in breaking bits, big circles failing | Ready to start | **1 — do first** |
 | [ux-redo/](ux-redo/README.md) | Live editor, inline tool settings, multi-tool Parts, shapes & fillets | Ready to start | 2 |
 | [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF → operations | After UX Part model | 3 |
+| [mcp-access.md](mcp-access.md) | Full MCP access: an AI assistant can design, preview, validate and generate parts | Design with Part model, build after | 3 |
 | [machine-control.md](machine-control.md) | GPRO talks directly to the CNC ("print" button) | **Ambition** — blocked on replacing the interface board | 4 |
 
 ## Suggested order
@@ -33,7 +34,9 @@ v1 still has a bit-breaking bug.
 3. **UX phase 2 — Part model.** One part, one origin, drill + mill together.
 4. **UX phase 3 — shapes & fillets.** Rounded rectangles, corner fillets.
 5. **DXF import.** Builds on the Part model (one DXF → one Part with drill + cut ops).
-6. **Machine control.** Only once a new interface board is installed.
+6. **MCP access.** Design the operation schema with the Part model so UI, DXF import
+   and MCP share it; build the MCP server once the Part model is in.
+7. **Machine control.** Only once a new interface board is installed.
 
 ## Conventions for these docs
 
