@@ -1,6 +1,6 @@
 # UX Sub-plan 3: Part Model (Multiple Tools per Piece)
 
-**Status:** Ready to start (after or alongside sub-plans 1–2)
+**Status:** Builds on [../foundation.md](../foundation.md), which defines the schema, DB model and migration. This sub-plan covers the Part-specific UX and output.
 
 ## Goal
 

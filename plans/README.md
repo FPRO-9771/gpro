@@ -19,24 +19,30 @@ v1 still has a bit-breaking bug.
 
 | Plan | What | Status | Priority |
 |------|------|--------|----------|
-| [gcode-fixes.md](gcode-fixes.md) | Engine bug fixes — helical lead-in breaking bits, big circles failing | Ready to start | **1 — do first** |
-| [ux-redo/](ux-redo/README.md) | Live editor, inline tool settings, multi-tool Parts, shapes & fillets | Ready to start | 2 |
-| [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF → operations | After UX Part model | 3 |
-| [mcp-access.md](mcp-access.md) | Full MCP access: an AI assistant can design, preview, validate and generate parts | Design with Part model, build after | 3 |
-| [machine-control.md](machine-control.md) | GPRO talks directly to the CNC ("print" button) | **Ambition** — blocked on replacing the interface board | 4 |
+| [gcode-fixes.md](gcode-fixes.md) | Engine bug fixes: helical lead-in breaking bits, big circles failing | Ready to start | **1, in parallel** (separate session) |
+| [foundation.md](foundation.md) | Part & operation schema, user accounts, versioning & live change events, comments | Ready to start | **1, first new work** |
+| [ux-redo/](ux-redo/README.md) | Live editor, inline tool settings, multi-tool Parts, shapes & fillets | Builds on foundation | 2 |
+| [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | Builds on foundation | 3 |
+| [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF into operations | Builds on foundation | 4 |
+| [machine-control.md](machine-control.md) | GPRO talks directly to the CNC ("print" button) | **Ambition**, blocked on replacing the interface board | 5 |
 
 ## Suggested order
 
-1. **G-code fixes.** Safety first: the helical lead-in is generating invalid arcs that
-   cut through solid material. Small, contained, should land before anyone cuts metal.
-2. **UX phase 1 — live editor + inline tool panel.** Biggest day-to-day win for the
-   least work; preview endpoint already accepts unsaved data.
-3. **UX phase 2 — Part model.** One part, one origin, drill + mill together.
-4. **UX phase 3 — shapes & fillets.** Rounded rectangles, corner fillets.
-5. **DXF import.** Builds on the Part model (one DXF → one Part with drill + cut ops).
-6. **MCP access.** Design the operation schema with the Part model so UI, DXF import
-   and MCP share it; build the MCP server once the Part model is in.
-7. **Machine control.** Only once a new interface board is installed.
+Two tracks run in parallel:
+
+- **Engine track: G-code fixes.** The helical lead-in generates invalid arcs that cut
+  through solid material. Self-contained in `src/`; land it before anyone cuts metal.
+- **App track:**
+  1. **Foundation.** One Part/operation schema that the UI, MCP and DXF import all
+     share, plus user accounts and part versioning/change events. Everything else
+     builds on it, so it goes first to avoid building the editor twice.
+  2. **UX: Part model + live editor + inline tool panel.** The editor built directly
+     on the new schema, showing changes (including Claude's) live.
+  3. **MCP access.** Thin tools over the same services; render-for-review; comments.
+     Can start as soon as the foundation services exist, in parallel with the editor.
+  4. **UX: shapes & fillets.** New operation types in the schema.
+  5. **DXF import.** Produces a Part in the same schema.
+  6. **Machine control.** Only once a new interface board is installed.
 
 ## Conventions for these docs
 

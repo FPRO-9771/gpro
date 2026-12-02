@@ -28,6 +28,12 @@ Edit on the left, see the part on the right, updated as you type. No save-and-sw
 - Show validation inline next to the offending field (out of bounds, too small for
   tool, etc.), reusing `static/js/validation.js` and the server validate endpoint.
 - Keep explicit Save (plus the unsaved-changes guard). Autosave can come later.
+- **Live updates from others:** subscribe to the Part's change events
+  ([../foundation.md](../foundation.md)). When Claude (via MCP) or another student
+  changes the part, refresh the list and preview and highlight what changed ("Claude
+  added 4 holes"). If you have unsaved edits, show the conflict instead of overwriting.
+- **Comments panel:** see and add comments on the Part or a specific operation; Claude
+  reads and replies through MCP.
 
 ## Tasks
 
@@ -36,6 +42,8 @@ Edit on the left, see the part on the right, updated as you type. No save-and-sw
 - [ ] Inline operation editing (replace modals).
 - [ ] Add ids/data attributes to preview SVG elements; hover/select highlighting.
 - [ ] Inline validation messages.
+- [ ] Subscribe to change events; live refresh + change highlight; conflict handling.
+- [ ] Comments panel.
 - [ ] Preview: show stock outline, origin marker, and tool-width toolpath so students
       can see what actually gets cut.
 - [ ] Tests for the preview endpoint with unsaved operations (some exist; extend).
