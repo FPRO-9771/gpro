@@ -78,6 +78,29 @@ Each material has cutting parameters for each tool type and size combination.
    - For end mills: enter pass depth
 5. Click **Save**
 
+### Comparing and Editing All Materials at Once
+
+**Settings > Materials > Compare All** shows every material's cutting parameters in one
+table, one tab per tool type.
+
+- **Group by Tool size** (default) lists the materials under each tool, so the same
+  parameter for different materials sits in one column. **Group by Material** flips it.
+- The grey figures on each group row are the range across the rows beneath it.
+- **Passes / Pecks** is the number the machine will run: material thickness plus the
+  cut-through buffer (end mills) or the drill's tip compensation (drills), divided by
+  the depth per pass. A warning triangle means the material has no thickness set and
+  0.125" is assumed.
+- An amber edge marks a value that differs from every other material of the same base
+  material. Hover to see the others. Turn it off with the switch above the table.
+- Dashed rows are material and tool pairs with no parameters; G-code can't be generated
+  for them. A pair needs all four values or none.
+- Type in any cell. Edited cells are highlighted, each tab shows how many edits it
+  holds, and **Save** in the bottom corner saves every change on every tab together.
+  If any value is rejected, nothing is saved and the rejected cells are marked.
+
+Only values you edit are changed. Editing one material on its own page still works as
+before.
+
 ### Example: Aluminum Sheet 1/8"
 
 ```

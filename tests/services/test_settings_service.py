@@ -35,14 +35,6 @@ class TestMaterialMethods:
             material = SettingsService.get_material('nonexistent')
             assert material is None
 
-    def test_get_materials_dict(self, app, sample_material):
-        """Test getting materials as dict for JSON."""
-        with app.app_context():
-            materials_dict = SettingsService.get_materials_dict()
-            assert 'test_aluminum_0125' in materials_dict
-            assert materials_dict['test_aluminum_0125']['display_name'] == 'Test Aluminum 1/8"'
-            assert materials_dict['test_aluminum_0125']['thickness'] == 0.125
-
     def test_create_material(self, app):
         """Test creating a new material."""
         with app.app_context():
@@ -125,15 +117,6 @@ class TestMachineSettingsMethods:
             assert updated.max_x == 20.0
             assert updated.supports_subroutines is False
 
-    def test_get_machine_settings_dict(self, app, machine_settings):
-        """Test getting machine settings as dict."""
-        with app.app_context():
-            settings_dict = SettingsService.get_machine_settings_dict()
-            assert settings_dict['name'] == 'Test CNC'
-            assert settings_dict['max_x'] == 15.0
-            assert settings_dict['supports_subroutines'] is True
-            assert 'gcode_base_path' in settings_dict
-
 
 class TestGeneralSettingsMethods:
     """Tests for general settings methods."""
@@ -162,14 +145,6 @@ class TestGeneralSettingsMethods:
             assert updated.safety_height == 1.0
             assert updated.spindle_warmup_seconds == 5
 
-    def test_get_general_settings_dict(self, app, general_settings):
-        """Test getting general settings as dict."""
-        with app.app_context():
-            settings_dict = SettingsService.get_general_settings_dict()
-            assert settings_dict['safety_height'] == 0.5
-            assert settings_dict['travel_height'] == 0.2
-            assert settings_dict['spindle_warmup_seconds'] == 2
-
 
 class TestToolMethods:
     """Tests for tool methods."""
@@ -196,15 +171,6 @@ class TestToolMethods:
 
             end_mills = SettingsService.get_tools_by_type('end_mill_1flute')
             assert len(end_mills) == 1
-
-    def test_get_tools_as_list(self, app, sample_tool):
-        """Test getting tools as list of dicts."""
-        with app.app_context():
-            tools_list = SettingsService.get_tools_as_list()
-            assert len(tools_list) == 1
-            assert tools_list[0]['tool_type'] == 'drill'
-            assert tools_list[0]['size'] == 0.125
-            assert 'id' in tools_list[0]
 
     def test_create_tool(self, app):
         """Test creating a new tool."""

@@ -1,6 +1,9 @@
 """Multi-pass depth calculation utilities."""
 import math
-from typing import Iterator, List, Tuple
+from typing import Iterator, List, Optional, Tuple
+
+# Depth assumed when a material has no thickness stored
+DEFAULT_MATERIAL_DEPTH = 0.125
 
 
 def iter_passes(total_depth: float, pass_depth: float) -> Iterator[Tuple[int, float, float]]:
@@ -62,9 +65,9 @@ def calculate_pass_depths(total_depth: float, pass_depth: float) -> List[float]:
     return depths
 
 
-def get_material_depth(material) -> float:
+def get_stored_material_depth(material) -> Optional[float]:
     """
-    Get the relevant depth for a material.
+    Get the depth stored for a material, or None if it has not been set.
 
     Args:
         material: Material object with form, thickness, and wall_thickness attributes
@@ -73,5 +76,18 @@ def get_material_depth(material) -> float:
         thickness for sheets, wall_thickness for tubes
     """
     if material.form == 'tube':
-        return material.wall_thickness or 0.125
-    return material.thickness or 0.125
+        return material.wall_thickness
+    return material.thickness
+
+
+def get_material_depth(material) -> float:
+    """
+    Get the relevant depth for a material.
+
+    Args:
+        material: Material object with form, thickness, and wall_thickness attributes
+
+    Returns:
+        The stored depth, or DEFAULT_MATERIAL_DEPTH if none is stored
+    """
+    return get_stored_material_depth(material) or DEFAULT_MATERIAL_DEPTH

@@ -2,8 +2,7 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 
 from web.auth import login_required, authenticate, logout as auth_logout
-from web.services.project_service import ProjectService
-from web.services.settings_service import SettingsService
+from web.ops.web_adapter import run_web_op
 
 main_bp = Blueprint('main', __name__)
 
@@ -12,8 +11,8 @@ main_bp = Blueprint('main', __name__)
 @login_required
 def index():
     """Home page - list all projects."""
-    projects = ProjectService.get_all()
-    materials = SettingsService.get_materials_dict()
+    projects = run_web_op('list_projects').projects
+    materials = {m.id: m for m in run_web_op('list_materials').materials}
     return render_template('index.html', projects=projects, materials=materials)
 
 

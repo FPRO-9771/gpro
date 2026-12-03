@@ -1,6 +1,6 @@
 # Plan: UX Redo
 
-**Status:** Builds on [../foundation.md](../foundation.md) · **Priority:** 2
+**Status:** Ready to start · **Priority:** 1
 
 ## Goal
 
@@ -10,7 +10,7 @@ Fewer pages, fewer clicks, no mental math, no copy/paste between screens.
 ## What's painful today
 
 1. **Drill and cut are separate projects.** A plate with a profile and holes is two
-   projects, each with its own origin. Lining them up takes finesse and students
+   unrelated projects, each with its own origin. Lining them up takes finesse and students
    struggle.
 2. **Input → save → go view the picture → come back → edit.** There's no live feedback
    while entering points.
@@ -29,20 +29,38 @@ Fewer pages, fewer clicks, no mental math, no copy/paste between screens.
 - **Keep the engine.** The UX layer produces the same operation dicts the engine
   already consumes; new shapes compile down to existing line/arc/circle operations.
 
-## Phases (sub-plans)
+## The model
 
-| # | Sub-plan | Fixes | Size |
-|---|----------|-------|------|
-| 1 | [01-live-editor.md](01-live-editor.md) — side-by-side editor with live preview | Pain 2 | Small–medium |
-| 2 | [02-inline-tool-params.md](02-inline-tool-params.md) — feeds/speeds panel in editor | Pain 3 | Small |
-| 3 | [03-part-model.md](03-part-model.md) — Part with multiple tools/operations | Pain 1 | Medium–large |
-| 4 | [04-shapes-and-fillets.md](04-shapes-and-fillets.md) — rounded rectangles, corner fillets | Pain 4 | Medium |
+**Part → Job → operations → points.** A Part is one piece of stock, in a category and a
+season. It has ordered Jobs; a Job is one tool and one G-code program (drill or cut).
+A Job has operations, and an operation is a type, its settings and a list of points.
+All jobs of a part share one origin and one drawing.
 
-The Part schema, migration and versioning come from [../foundation.md](../foundation.md),
-so the editor is built once, directly on Parts. Sub-plans 1–3 then land together as
-"the new editor"; sub-plan 3 covers the Part-specific UX and output on top of the
-foundation's data model. The editor also shows edits made by others (including Claude
-via MCP) live, using the foundation's change events.
+## Sub-plans
+
+| Order | Sub-plan | Fixes | Size |
+|-------|----------|-------|------|
+| 1 | [05-parts-and-home.md](05-parts-and-home.md): Part → Job model, categories, seasons, migration, new home screen | Pain 1 | Medium |
+| 2 | [06-part-screen.md](06-part-screen.md): the part screen, a jobs / operations / points accordion with a live combined preview | Pains 1, 2 | Large |
+| 3 | [02-inline-tool-params.md](02-inline-tool-params.md): feeds and speeds panel per job | Pain 3 | Small |
+| 4 | [04-shapes-and-fillets.md](04-shapes-and-fillets.md): rounded rectangles, corner fillets | Pain 4 | Medium |
+
+05 and 06 are each written to be done in their own session. Showing edits made by
+others (including Claude via MCP) live, and comments, come after 06 in
+[../foundation.md](../foundation.md).
+
+## Done so far
+
+- **Compare Materials** (Settings > Materials > Compare All) covers the library half of
+  pain 3: all feeds, speeds and depths side by side, editable, with the pass counts the
+  machine will run. The editor half is still [02-inline-tool-params.md](02-inline-tool-params.md),
+  which now has less to build (see its Background).
+- **Shared UI pieces** the new screens should use, not rebuild:
+  - `Notify` (`static/js/notify.js`) for every message and every "are you sure?".
+  - `partials/unsaved_indicator.html` with `UnsavedChanges` for the save/discard box.
+  - The pattern in `static/js/materials-compare.js`: keep `saved` and `current` copies
+    of the data, derive everything else (dirty state, hints, the save payload) from
+    them, and update hints in place on every keystroke.
 
 ## Technology
 
@@ -55,4 +73,3 @@ don't start there.
 
 - Who's using it and where: team laptops in the shop, Heroku-hosted? Touchscreen?
 - Is there value in a separate "design" vs "machine" view, or is one screen enough?
-- Do we migrate existing projects into Parts, or start fresh this season?

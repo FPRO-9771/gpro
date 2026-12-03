@@ -82,7 +82,7 @@
         </div>
     </div>
 
-    <!-- G-Code Standards Card -->
+    <!-- G-Code Standards Card: one tab per tool type, columns from the cutting parameter schema -->
     <div class="card mb-4">
         <div class="card-header">
             <h5 class="mb-0">G-Code Standards</h5>
@@ -90,119 +90,45 @@
         </div>
         <div class="card-body">
             <ul class="nav nav-tabs" role="tablist">
+                {% for tool_type in tool_types %}
                 <li class="nav-item">
-                    <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#drillTab" type="button">Drill Bits</button>
+                    <button class="nav-link {% if loop.first %}active{% endif %}" data-bs-toggle="tab" data-bs-target="#{{ tool_type.key }}Tab" type="button">{{ tool_type.label }}</button>
                 </li>
-                <li class="nav-item">
-                    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#endmill1Tab" type="button">Single Flute End Mills</button>
-                </li>
-                <li class="nav-item">
-                    <button class="nav-link" data-bs-toggle="tab" data-bs-target="#endmill2Tab" type="button">Double Flute End Mills</button>
-                </li>
+                {% endfor %}
             </ul>
 
             <div class="tab-content pt-3">
-                <!-- Drill Tab -->
-                <div class="tab-pane fade show active" id="drillTab">
-                    {% if drills %}
+                {% for tool_type in tool_types %}
+                <div class="tab-pane fade {% if loop.first %}show active{% endif %}" id="{{ tool_type.key }}Tab">
+                    {% if tool_type.tools %}
                     <div class="table-responsive">
                         <table class="table">
                             <thead>
                                 <tr>
                                     <th>Size</th>
-                                    <th>Spindle Speed (RPM)</th>
-                                    <th>Feed Rate (in/min)</th>
-                                    <th>Plunge Rate (in/min)</th>
-                                    <th>Pecking Depth (in)</th>
+                                    {% for param in tool_type.params %}
+                                    <th>{{ param.label }} ({{ param.unit }})</th>
+                                    {% endfor %}
                                 </tr>
                             </thead>
                             <tbody>
-                                {% for tool in drills %}
-                                {% set size_key = tool.size | string %}
-                                {% set params = material.gcode_standards.get('drill', {}).get(size_key, {}) %}
+                                {% for tool in tool_type.tools %}
+                                {% set params = material.gcode_standards.get(tool_type.key, {}).get(tool.size, {}) %}
                                 <tr>
                                     <td>{{ tool.size }}"</td>
-                                    <td><input type="number" class="form-control form-control-sm" name="drill_{{ size_key }}_spindle_speed" value="{{ params.get('spindle_speed', '') }}"></td>
-                                    <td><input type="number" class="form-control form-control-sm" name="drill_{{ size_key }}_feed_rate" step="0.1" value="{{ params.get('feed_rate', '') }}"></td>
-                                    <td><input type="number" class="form-control form-control-sm" name="drill_{{ size_key }}_plunge_rate" step="0.1" value="{{ params.get('plunge_rate', '') }}"></td>
-                                    <td><input type="number" class="form-control form-control-sm" name="drill_{{ size_key }}_pecking_depth" step="0.01" value="{{ params.get('pecking_depth', '') }}"></td>
+                                    {% for param in tool_type.params %}
+                                    <td><input type="number" class="form-control form-control-sm" name="{{ tool_type.key }}_{{ tool.size }}_{{ param.name }}" step="{{ '1' if param.integer else 'any' }}" value="{{ params.get(param.name, '') }}"></td>
+                                    {% endfor %}
                                 </tr>
                                 {% endfor %}
                             </tbody>
                         </table>
                     </div>
                     {% else %}
-                    <p class="text-muted">No drill bits configured. <a href="{{ url_for('settings.tools') }}">Add tools first.</a></p>
+                    <p class="text-muted">No {{ tool_type.label | lower }} configured. <a href="{{ url_for('settings.tools') }}">Add tools first.</a></p>
                     {% endif %}
                 </div>
-
-                <!-- Single Flute End Mill Tab -->
-                <div class="tab-pane fade" id="endmill1Tab">
-                    {% if end_mills_1flute %}
-                    <div class="table-responsive">
-                        <table class="table">
-                            <thead>
-                                <tr>
-                                    <th>Size</th>
-                                    <th>Spindle Speed (RPM)</th>
-                                    <th>Feed Rate (in/min)</th>
-                                    <th>Plunge Rate (in/min)</th>
-                                    <th>Pass Depth (in)</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for tool in end_mills_1flute %}
-                                {% set size_key = tool.size | string %}
-                                {% set params = material.gcode_standards.get('end_mill_1flute', {}).get(size_key, {}) %}
-                                <tr>
-                                    <td>{{ tool.size }}"</td>
-                                    <td><input type="number" class="form-control form-control-sm" name="end_mill_1flute_{{ size_key }}_spindle_speed" value="{{ params.get('spindle_speed', '') }}"></td>
-                                    <td><input type="number" class="form-control form-control-sm" name="end_mill_1flute_{{ size_key }}_feed_rate" step="0.1" value="{{ params.get('feed_rate', '') }}"></td>
-                                    <td><input type="number" class="form-control form-control-sm" name="end_mill_1flute_{{ size_key }}_plunge_rate" step="0.1" value="{{ params.get('plunge_rate', '') }}"></td>
-                                    <td><input type="number" class="form-control form-control-sm" name="end_mill_1flute_{{ size_key }}_pass_depth" step="any" value="{{ params.get('pass_depth', '') }}"></td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% else %}
-                    <p class="text-muted">No single flute end mills configured. <a href="{{ url_for('settings.tools') }}">Add tools first.</a></p>
-                    {% endif %}
-                </div>
-
-                <!-- Double Flute End Mill Tab -->
-                <div class="tab-pane fade" id="endmill2Tab">
-                    {% if end_mills_2flute %}
-                    <div class="table-responsive">
-                        <table class="table">
-                            <thead>
-                                <tr>
-                                    <th>Size</th>
-                                    <th>Spindle Speed (RPM)</th>
-                                    <th>Feed Rate (in/min)</th>
-                                    <th>Plunge Rate (in/min)</th>
-                                    <th>Pass Depth (in)</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for tool in end_mills_2flute %}
-                                {% set size_key = tool.size | string %}
-                                {% set params = material.gcode_standards.get('end_mill_2flute', {}).get(size_key, {}) %}
-                                <tr>
-                                    <td>{{ tool.size }}"</td>
-                                    <td><input type="number" class="form-control form-control-sm" name="end_mill_2flute_{{ size_key }}_spindle_speed" value="{{ params.get('spindle_speed', '') }}"></td>
-                                    <td><input type="number" class="form-control form-control-sm" name="end_mill_2flute_{{ size_key }}_feed_rate" step="0.1" value="{{ params.get('feed_rate', '') }}"></td>
-                                    <td><input type="number" class="form-control form-control-sm" name="end_mill_2flute_{{ size_key }}_plunge_rate" step="0.1" value="{{ params.get('plunge_rate', '') }}"></td>
-                                    <td><input type="number" class="form-control form-control-sm" name="end_mill_2flute_{{ size_key }}_pass_depth" step="any" value="{{ params.get('pass_depth', '') }}"></td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                    {% else %}
-                    <p class="text-muted">No double flute end mills configured. <a href="{{ url_for('settings.tools') }}">Add tools first.</a></p>
-                    {% endif %}
-                </div>
+                {% endfor %}
             </div>
         </div>
     </div>

@@ -130,6 +130,23 @@ class TestSettingsRoutes:
             assert material is not None
             assert material.thickness == 0.25
 
+    def test_compare_materials_page(self, client, app, sample_material, sample_tool):
+        """Test compare page loads with the cutting parameter table embedded."""
+        response = client.get('/settings/materials/compare')
+        assert response.status_code == 200
+        assert b'Compare Materials' in response.data
+        assert b'CUTTING_PARAMS_TABLE' in response.data
+        assert b'Test Aluminum' in response.data
+
+    def test_edit_material_page_lists_each_tool_types_parameters(
+            self, client, app, sample_material, sample_tool, sample_end_mill):
+        """Test the cutting parameter grid has an input per tool and parameter."""
+        response = client.get(f'/settings/materials/{sample_material.id}/edit')
+        assert b'name="drill_0.125_pecking_depth"' in response.data
+        assert b'name="end_mill_1flute_0.125_pass_depth"' in response.data
+        assert b'Pecking Depth (in)' in response.data
+        assert b'No double flute end mills configured' in response.data
+
     def test_edit_material_page(self, client, app, sample_material):
         """Test material edit page loads."""
         response = client.get(f'/settings/materials/{sample_material.id}/edit')
@@ -151,6 +168,25 @@ class TestSettingsRoutes:
             material = Material.query.get(sample_material.id)
             assert material.display_name == 'Updated Material Name'
             assert material.thickness == 0.5
+
+    def test_update_material_saves_cutting_parameters(self, client, app, sample_material):
+        """Test the cutting parameter grid is read into gcode_standards."""
+        client.post(f'/settings/materials/{sample_material.id}/update', data={
+            'display_name': 'Test Aluminum 1/8"',
+            'base_material': 'aluminum',
+            'form': 'sheet',
+            'thickness': '0.125',
+            'end_mill_2flute_0.25_spindle_speed': '9000',
+            'end_mill_2flute_0.25_feed_rate': '57.5',
+            'end_mill_2flute_0.25_plunge_rate': '10',
+            'end_mill_2flute_0.25_pass_depth': '0.0925',
+            'drill_0.125_feed_rate': '',
+        })
+
+        with app.app_context():
+            standards = Material.query.get(sample_material.id).gcode_standards
+            assert standards == {'end_mill_2flute': {'0.25': {
+                'spindle_speed': 9000, 'feed_rate': 57.5, 'plunge_rate': 10.0, 'pass_depth': 0.0925}}}
 
     def test_delete_material(self, client, app, sample_material):
         """Test deleting a material."""

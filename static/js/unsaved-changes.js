@@ -53,6 +53,17 @@ class UnsavedChanges {
     }
 
     /**
+     * Record that some fields were saved on their own (e.g. a rename),
+     * leaving any other unsaved changes as they are
+     * @param {object} fields - The saved fields and their values
+     */
+    markFieldsSaved(fields) {
+        this.originalData = JSON.stringify({ ...JSON.parse(this.originalData), ...fields });
+        this.isDirty = this.currentData !== this.originalData;
+        this.updateIndicator();
+    }
+
+    /**
      * Discard changes and revert to original
      * @returns {object} - The original data
      */

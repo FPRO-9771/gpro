@@ -1,179 +1,117 @@
-# Plan: Foundation: Part Schema, Migration, Versioning
+# Plan: Foundation: Versioning, Live Updates, Comments
 
-**Status:** Ready to start · **Priority:** 1 for new work (G-code fixes run in parallel)
+**Status:** After the part screen ([ux-redo/06-part-screen.md](ux-redo/06-part-screen.md)) · **Priority:** 3
 
 ## Goal
 
-Build the shared base that every other plan stands on, once, before building on top
-of it:
+The shared base for more than one person, or a person and Claude, working on the same
+Part:
 
-1. **Part & operation schema:** one definition of a Part and its operations, used by
-   the UI, REST API, MCP, DXF import and the G-code engine adapter.
-2. **Migration:** move existing drill and cut projects into Parts, mechanically, with
-   proof that the G-code didn't change, plus an MCP-assisted pass to combine matching
-   drill + cut projects into single Parts.
-3. **Versioning & change events:** every Part has a version, and every change is an
-   event others can subscribe to. This lets a student watch Claude edit a part live,
-   and stops two editors from overwriting each other.
-4. **Comments:** on a Part or one operation, the student ↔ Claude review channel.
+1. **Versioning:** every Part has a version, and a write based on a stale version is
+   rejected, so two editors can't overwrite each other.
+2. **Change log and events:** every change is recorded and announced. A student can
+   watch Claude edit a part live, and anyone can undo the last change.
+3. **Comments:** on a Part, a job or one operation: the student ↔ Claude review
+   channel.
 
 **User accounts are deferred.** GPRO keeps its current open/shared login for now
 (see "Identity without accounts" below). Accounts get their own plan later.
 
-## Why first
+## Background
+
+- The data model is **Part → Job → operations → points**:
+  - Part, Job, Category, Season, and the migration of existing projects:
+    [ux-redo/05-parts-and-home.md](ux-redo/05-parts-and-home.md).
+  - Typed operations (type + shared settings + list of points, each with a stable id)
+    and the adapter to the engine's inputs:
+    [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md).
+- That schema is defined once as pydantic models in `web/ops/`. It validates input
+  from the browser, API and MCP with per-field errors, and exports the JSON Schema that
+  MCP tool definitions use. DXF import and new shapes add to the same models.
+- Every action is an op run through `run_op` (`web/ops/core.py`). Version checks,
+  attribution and change events belong there, so every op gets them without each
+  service method repeating it.
+- The part screen saves a whole part's jobs with one op (`save_part_jobs`) behind an
+  explicit Save. This plan adds the version check to that save, and the finer-grained
+  ops MCP needs.
+
+## Who needs this
 
 | Consumer | Needs |
 |----------|-------|
-| Live editor ([ux-redo/01](ux-redo/01-live-editor.md)) | Schema to edit; change events to show MCP edits live |
-| Part model ([ux-redo/03](ux-redo/03-part-model.md)) | This *is* the schema's data model |
-| Shapes & fillets ([ux-redo/04](ux-redo/04-shapes-and-fillets.md)) | New operation types defined in the schema |
-| MCP ([mcp-access.md](mcp-access.md)) | Tool input schemas generated from it; versions for safe edits |
-| DXF import ([dxf-import.md](dxf-import.md)) | Output target |
+| Part screen ([ux-redo/06](ux-redo/06-part-screen.md)) | Show other people's and Claude's edits live; conflict handling on Save; comments panel |
+| MCP ([mcp-access.md](mcp-access.md)) | Versions for safe edits; change log for undo; comments |
+| Inline tool parameters ([ux-redo/02](ux-redo/02-inline-tool-params.md)) | Nothing new; overrides are part of the Job and versioned with it |
 
-Building the editor first and the schema later would mean building the editor twice.
+The G-code engine fixes ([gcode-fixes.md](gcode-fixes.md)) are independent.
 
-The G-code engine fixes ([gcode-fixes.md](gcode-fixes.md)) are independent: they're
-inside `src/` and don't touch this. Do them in parallel.
+## Approach
 
-## 1. Part & operation schema
+### Versioning
 
-### Shape
+- `Part.version` (integer). Every write to the part, its jobs or their operations
+  bumps it. Jobs don't have their own version: the part is the unit of concurrency.
+- Writes send the version they were based on. If it's stale, the op fails with a
+  conflict result carrying the current part, so the client can reload or merge.
+- Checked once in `run_op` for ops marked as part writes.
 
-- **Part:** id, name, material, stock (sheet: width/height/thickness; tube: existing
-  tube fields), origin convention, `version`, created/modified at and by (display
-  name, see below).
-- **Operations:** ordered list. Each has: `id` (stable, so the UI, comments and MCP can
-  point at one), `type`, `tool_id`, geometry fields for its type, optional parameter
-  overrides, optional `label` ("mounting holes", "outer profile").
-- **Operation types:** start with what exists (drill point/pattern, circle, hexagon,
-  line path with arcs) and add `rounded_rect`, `slot`, `bolt_circle` and per-vertex
-  `fillet` as the shapes plan lands. Store **intent** (a rounded rect with radius),
-  and expand to engine geometry at generate/preview time.
+### Change log
 
-### One definition, many outputs: pydantic
+- One row per write: part, version, who, when, op name, and before/after for what
+  changed (job, operation or point ids).
+- Gives a history view on the part screen and `undo_last_change`.
 
-Define the schema as **pydantic** models. Pydantic is a Python library where a data
-shape is a class with typed fields and constraints (`width: float = Field(gt=0)`).
+### Change events and live updates
 
-- **Validates** incoming JSON from the browser, API, MCP or DXF import, with clear
-  per-field errors ("width: must be greater than 0").
-- **Exports JSON Schema**, which is exactly what MCP tool definitions need, and can
-  also drive front-end validation.
-- **Not really a new dependency choice:** the official MCP Python SDK is built on
-  pydantic, so it comes with MCP anyway.
+- When a Part changes, open part screens for it are told. Server-Sent Events fit
+  Flask; short polling on `version` is the simple fallback. Check what Heroku's router
+  allows for long-lived connections.
+- **On the part screen:** if there are no unsaved edits, refresh the accordion and
+  preview and highlight what changed ("Claude added 4 holes"). If there are unsaved
+  edits, say that the part changed and offer reload or keep editing; Save then hits the
+  version check instead of overwriting.
 
-An **adapter** turns a Part into the engine's current inputs (the existing
-`drill_holes` / `circular_cuts` / `hexagonal_cuts` / `line_cuts` dicts plus tool
-params), one call per tool. The engine stays as-is.
+### Identity without accounts
 
-## 2. Migration
-
-Existing data: `Project` rows, each `drill` or `cut`, with operations as JSON grouped
-by type, and one drill tool or end-mill tool. Target: one `Part` per project, then
-optionally combine pairs.
-
-### Step 1: Mechanical conversion (script)
-
-A Flask CLI command, e.g. `flask parts migrate`, that is:
-
-- **Safe:** takes a DB backup first (`pg_dump` on Heroku, or a Heroku Postgres
-  backup), never deletes or modifies `Project` rows, and only adds `Part` rows.
-- **Repeatable:** `--dry-run` prints a report without writing; re-running skips
-  projects already migrated (tracked by a `migrated_from_project_id` on Part).
-- **Mapping:**
-  - Part name, material, tube settings ← Project.
-  - Each operation in `drill_holes` → drill op with the project's drill tool;
-    `circular_cuts` / `hexagonal_cuts` / `line_cuts` → ops with the end-mill tool.
-  - Per-op fields (compensation, lead-in mode/angle, hold time, patterns) carry over.
-  - Every op gets a new stable id; labels default to type + index.
-- **Verified:** for every migrated project, generate G-code the old way (Project →
-  engine) and the new way (Part → adapter → engine) and require the output to be
-  **byte-identical**. Any mismatch is reported and that Part is flagged, not used.
-- **Report:** counts, any projects with missing tools/materials or unknown fields, and
-  any verification failures.
-
-### Step 2: Combine drill + cut pairs (MCP-assisted)
-
-The big UX win is one Part for a piece that used to be two projects. Deciding which
-projects belong together is a judgment call (names like "Gearbox plate drill" /
-"Gearbox plate cut", same material, overlapping geometry), so it suits Claude via MCP
-with a person confirming:
-
-- MCP tools (migration-only, enabled in the action registry just for this, see
-  [mcp-access.md](mcp-access.md)):
-  - `list_migrated_parts`: with source project type, material, bounding box, name.
-  - `suggest_part_pairs`: server-side heuristics (same material, similar name,
-    overlapping bounds) as a starting point.
-  - `combine_parts`: merge operations of Part B into Part A, keeping both
-    originals; result is a new Part, with the old two marked "combined into …".
-- Claude proposes pairs; a mentor or student confirms each one; Claude combines;
-  render the result to check holes land inside the profile.
-- The same `combine_parts` action is also available in the UI for anyone doing it by
-  hand.
-- **Origins:** combining assumes both projects used the same origin. Where they
-  didn't (the alignment problem students had), the render will show it; fix with an
-  "offset operations by X/Y" action rather than guessing.
-
-### Step 3: Switch over
-
-- New editor and MCP work on Parts only.
-- Old Project pages become read-only ("migrated to Part …" link) for a season, then
-  get removed.
-
-## 3. Versioning & change events
-
-- Every write bumps the Part's `version`. Writes send the version they were based on;
-  if it's stale, reject with the current Part so the client can merge or reload instead
-  of overwriting (optimistic concurrency).
-- Keep a **change log** per Part (who, when, what operation, before/after). That gives
-  history and "undo Claude's last change".
-- **Change events:** when a Part changes, open editors for that Part get notified and
-  refresh the operation list and preview, with the change highlighted ("Claude added
-  4 holes"). Server-Sent Events are a good fit for Flask; short polling is the simple
-  fallback. Check what Heroku's router allows for long-lived connections.
-
-## Identity without accounts
-
-GPRO keeps the open/shared login for now. Change logs and comments still need a
-"who":
+Change logs and comments need a "who":
 
 - **Browser:** a "Your name" prompt (stored in a cookie), shown on comments and
   history. Not security, just attribution.
-- **MCP:** each connection is labeled by its token (e.g. "Claude (robotics laptop 3)").
+- **MCP:** each connection is labelled by its token (e.g. "Claude (robotics laptop 3)").
   Changes show as made by Claude via that label.
 - When accounts come later, these fields map onto real users.
 
-## 4. Comments
+### Comments
 
-- Comments on a Part, optionally pinned to an operation (and later to a point on the
-  drawing). Students comment in the editor; Claude reads and replies via MCP.
-- Resolve/unresolve; show unresolved count on the Part.
+- Comments on a Part, optionally pinned to a job or an operation (and later to a point
+  on the drawing). Students comment on the part screen; Claude reads and replies via
+  MCP.
+- Resolve/unresolve; unresolved count on the part screen and on the home screen row.
+- Part screen: a comments panel beside the validation list; a marker on rows that have
+  unresolved comments.
 
 ## Tasks
 
-- [ ] Pydantic Part/operation schema for existing operation types; JSON Schema export.
-- [ ] Adapter: Part → current engine inputs per tool.
-- [ ] DB: Part table, operation storage, `version`, change log,
-      `migrated_from_project_id`. Flask-Migrate migration.
-- [ ] Migration command (`--dry-run`, backup, report) with byte-identical G-code
-      verification.
-- [ ] `combine_parts` and `offset operations` services (+ UI action later).
-- [ ] MCP-assisted pairing session with real team data; mentor confirms each pair.
-- [ ] Service layer: Part CRUD with version checks; operation add/update/remove/reorder.
-- [ ] REST API on the new services (old project endpoints read-only after switchover).
-- [ ] Display-name attribution (cookie) and change log.
-- [ ] Change events (SSE or polling) endpoint per Part.
-- [ ] Comments model + service + API.
-- [ ] Docs: update `docs/architecture/README-DATA.md` and `README-SERVER.md`.
+- [ ] `Part.version`; version check and bump in `run_op` for part writes; conflict
+      result.
+- [ ] `save_part_jobs` and the part/job ops send and check the version.
+- [ ] Fine-grained ops for MCP: `add_operation`, `update_operation`,
+      `remove_operation`, `reorder_operations` (see [mcp-access.md](mcp-access.md)).
+- [ ] Display-name attribution (cookie); MCP token label as actor in `OpContext`.
+- [ ] Change log model and service; `get_part_history`, `undo_last_change` ops.
+- [ ] Change events (SSE or polling) per Part.
+- [ ] Part screen: live refresh with change highlight; conflict handling when dirty.
+- [ ] Comments model, service and ops (`list_comments`, `add_comment`,
+      `resolve_comment`); comments panel on the part screen.
+- [ ] Docs: `docs/architecture/README-DATA.md`, `README-OPS.md`, `README-UI.md`.
 
 ## Open questions
 
-- How many existing projects are there, and how many are worth keeping? (A dry run
-  will tell us.)
-- Did drill and cut projects for the same piece usually share an origin, or not? That
-  decides how much offset fixing combining needs.
+- SSE on Heroku, or polling?
+- How long to keep change log rows?
+- Is undo "revert the last change by anyone" or "revert my last change"?
 
 ## Later: accounts
 
 Individual student/mentor accounts, roles, and per-user MCP auth. Deferred by decision
-(December 2026). Until then, the MCP action registry is the control on what AI can do.
+(December 2026). Until then, the MCP allow list is the control on what AI can do.

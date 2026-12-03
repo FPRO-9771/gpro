@@ -14,6 +14,7 @@ This project has comprehensive documentation. Reading it first will save time an
 - `docs/architecture/README-GCODE.md` - G-code generation pipeline, algorithms, utilities
 - `docs/architecture/README-GCODE-SAFETY.md` - Safety features (helical lead-in, corner slowdown, validation)
 - `docs/architecture/README-SERVER.md` - Flask routes, services, API design
+- `docs/architecture/README-OPS.md` - Ops: the single set of actions behind the UI, API and MCP
 - `docs/architecture/README-UI.md` - Templates, JavaScript, styling
 - `docs/architecture/README-DATA.md` - Database models, schemas, relationships
 
@@ -27,7 +28,8 @@ This project has comprehensive documentation. Reading it first will save time an
 |------|------------|
 | G-code generation bug | `docs/architecture/README-GCODE.md` |
 | Safety/lead-in/feed issue | `docs/architecture/README-GCODE-SAFETY.md` |
-| API or route issue | `docs/architecture/README-SERVER.md` |
+| API, route, or op issue | `docs/architecture/README-OPS.md`, `docs/architecture/README-SERVER.md` |
+| MCP / AI access | `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Frontend/template issue | `docs/architecture/README-UI.md` |
 | Database/model change | `docs/architecture/README-DATA.md` |
 | New operation type | All architecture docs |
@@ -53,23 +55,32 @@ This project has comprehensive documentation. Reading it first will save time an
    - `config_writer.py` - Debug config file generation
    - `svg_arc.py` - SVG arc parameter conversion for previews
 
-2. **Check for existing patterns** in services:
+2. **Check for an existing op** in `web/ops/` (the single set of actions):
+   - `core.py` - `op()` registration and `run_op()` execution funnel
+   - `mcp_allowlist.py` - Which ops AI may use (default deny)
+   - `web_adapter.py` - `run_web_op`, `flash_op`, `form_data` for routes
+   - `projects.py`, `gcode.py`, `library.py`, `settings.py` - The ops
+
+3. **Check for existing patterns** in services:
    - `web/services/project_service.py` - Project CRUD
    - `web/services/settings_service.py` - Settings management
    - `web/services/gcode_service.py` - G-code orchestration
    - `web/services/preview_service.py` - SVG preview generation
 
-3. **Check for existing UI components** in templates:
+4. **Check for existing UI components** in templates:
    - `templates/partials/coord_input.html` - Coordinate input fields
    - `templates/partials/pattern_fields.html` - Pattern type selection
    - `templates/partials/modal_footer.html` - Modal buttons
    - `templates/partials/lead_in_fields.html` - Lead-in settings fields
+   - `templates/partials/unsaved_indicator.html` - Floating Unsaved changes / Save / Discard box
 
-4. **Check for existing JS utilities** in static:
-   - `static/js/api.js` - API communication
+5. **Check for existing JS utilities** in static:
+   - `static/js/notify.js` - Notifications and confirmations: `Notify.success/error/warning/info(message)`, `await Notify.confirm(message, options)`, `data-confirm` on forms; never `alert()`, `confirm()` or inline alert markup
+   - `static/js/api.js` - API communication (`API.op(name, params)`)
    - `static/js/validation.js` - Input validation
    - `static/js/project-editor.js` - Project editor controller
    - `static/js/unsaved-changes.js` - Dirty state tracking
+   - `static/js/materials-compare.js` - Compare Materials controller
 
 ### Creating Reusable Code
 
@@ -98,6 +109,7 @@ src/                    # G-code generation core
 
 web/                    # Flask application
 ├── models.py           # SQLAlchemy models
+├── ops/                # Every action, declared once; MCP allow list
 ├── routes/             # Blueprints (main, projects, settings, api)
 └── services/           # Business logic layer
 ```
@@ -106,6 +118,7 @@ web/                    # Flask application
 
 1. **Application Factory** (`app.py`): Flask app created via `create_app()`
 2. **Service Layer**: All business logic in `web/services/`, routes are thin
+   - **Ops**: Every action declared once in `web/ops/`; UI, API and MCP all call `run_op()`
 3. **Static Service Methods**: No instance state, all methods are `@staticmethod`
 4. **Singleton Settings**: Machine/General settings auto-create with `id=1`
 5. **JSON Operations**: Project operations stored as JSON for flexibility
@@ -142,13 +155,17 @@ flask db upgrade
 3. Import and use in calling code
 4. Add tests in `tests/src/`
 
-### Adding a New API Endpoint
+### Adding a New Action (Op)
 
-1. Read `docs/architecture/README-SERVER.md`
-2. Add route to appropriate blueprint in `web/routes/`
-3. Add business logic to appropriate service in `web/services/`
-4. Use response helpers from `web/utils/responses.py`
-5. Add tests in `tests/routes/`
+Do not add per-feature API routes. Every action is an op.
+
+1. Read `docs/architecture/README-OPS.md`
+2. Add business logic to the appropriate service in `web/services/`
+3. Register the op in the matching `web/ops/` module with `@op(...)`:
+   typed input and output models, every input field described
+4. Call it with `API.op(...)` from JS or `run_web_op` / `flash_op` from a page route
+5. Only if AI should be able to use it: add its name to `web/ops/mcp_allowlist.py`
+6. Add tests in `tests/ops/`
 
 ### Adding a New Template
 
@@ -195,6 +212,7 @@ pytest
 # Run specific module tests
 pytest tests/src/test_gcode_generator.py
 pytest tests/services/test_project_service.py
+pytest tests/ops/
 pytest tests/routes/test_api.py
 
 # Run with verbose output

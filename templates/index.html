@@ -42,8 +42,8 @@
                     {% endif %}
                 </p>
 
-                {% set ops = project.operations or {} %}
-                {% set op_count = (ops.get('drill_holes', []) | length) + (ops.get('circular_cuts', []) | length) + (ops.get('hexagonal_cuts', []) | length) + (ops.get('line_cuts', []) | length) %}
+                {% set ops = project.operations %}
+                {% set op_count = (ops.drill_holes | length) + (ops.circular_cuts | length) + (ops.hexagonal_cuts | length) + (ops.line_cuts | length) %}
                 <p class="card-text small">
                     <i class="bi bi-list-check"></i> {{ op_count }} operation{% if op_count != 1 %}s{% endif %}
                 </p>
@@ -57,7 +57,7 @@
                     <a href="{{ url_for('projects.edit', project_id=project.id) }}" class="btn btn-outline-primary">
                         <i class="bi bi-pencil"></i> Edit
                     </a>
-                    <a href="{{ url_for('api.download_gcode', project_id=project.id) }}" class="btn btn-outline-success" title="Download G-code">
+                    <a href="{{ url_for('api.call_op', name='download_gcode', project_id=project.id) }}" class="btn btn-outline-success" title="Download G-code" data-download>
                         <i class="bi bi-download"></i>
                     </a>
                     <form action="{{ url_for('projects.duplicate', project_id=project.id) }}" method="POST" class="d-inline">
@@ -65,7 +65,7 @@
                             <i class="bi bi-copy"></i>
                         </button>
                     </form>
-                    <form action="{{ url_for('projects.delete', project_id=project.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this project?')">
+                    <form action="{{ url_for('projects.delete', project_id=project.id) }}" method="POST" class="d-inline" data-confirm="Delete &quot;{{ project.name }}&quot;? This cannot be undone." data-confirm-text="Delete">
                         <button type="submit" class="btn btn-outline-danger" title="Delete">
                             <i class="bi bi-trash"></i>
                         </button>
@@ -165,7 +165,7 @@ document.addEventListener('DOMContentLoaded', function() {
         modal.show();
 
         try {
-            const resp = await fetch('/api/projects/multi-preview', {
+            const resp = await fetch('/api/ops/preview_projects', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({project_ids: selectedIds})

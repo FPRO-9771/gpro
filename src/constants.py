@@ -5,6 +5,42 @@ TOOL_TYPE_END_MILL_2FLUTE = 'end_mill_2flute'
 
 VALID_TOOL_TYPES = [TOOL_TYPE_DRILL, TOOL_TYPE_END_MILL_1FLUTE, TOOL_TYPE_END_MILL_2FLUTE]
 
+# Cutting parameters: what a material stores for each tool type and tool size.
+# This is the one definition of those fields. Forms, ops and both materials
+# screens read it, so adding a parameter or a tool type is a change here only.
+CUTTING_PARAMS = {
+    'spindle_speed': {'label': 'Spindle Speed', 'unit': 'RPM', 'integer': True},
+    'feed_rate': {'label': 'Feed Rate', 'unit': 'in/min', 'integer': False},
+    'plunge_rate': {'label': 'Plunge Rate', 'unit': 'in/min', 'integer': False},
+    'pecking_depth': {'label': 'Pecking Depth', 'unit': 'in', 'integer': False},
+    'pass_depth': {'label': 'Pass Depth', 'unit': 'in', 'integer': False},
+}
+
+_FEEDS_AND_SPEEDS = ['spindle_speed', 'feed_rate', 'plunge_rate']
+
+# Per tool type: its label, its cutting parameters in column order, which one
+# is the depth taken per step, and what a step is called.
+TOOL_TYPE_INFO = {
+    TOOL_TYPE_DRILL: {
+        'label': 'Drill Bits',
+        'params': _FEEDS_AND_SPEEDS + ['pecking_depth'],
+        'depth_param': 'pecking_depth',
+        'step': 'peck',
+    },
+    TOOL_TYPE_END_MILL_1FLUTE: {
+        'label': 'Single Flute End Mills',
+        'params': _FEEDS_AND_SPEEDS + ['pass_depth'],
+        'depth_param': 'pass_depth',
+        'step': 'pass',
+    },
+    TOOL_TYPE_END_MILL_2FLUTE: {
+        'label': 'Double Flute End Mills',
+        'params': _FEEDS_AND_SPEEDS + ['pass_depth'],
+        'depth_param': 'pass_depth',
+        'step': 'pass',
+    },
+}
+
 # Project Types
 PROJECT_TYPE_DRILL = 'drill'
 PROJECT_TYPE_CUT = 'cut'

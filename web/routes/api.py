@@ -1,138 +1,52 @@
-"""API routes - AJAX endpoints for the frontend."""
-from flask import Blueprint, request, send_file
+"""API routes - one JSON endpoint for every op.
+
+There are no per-feature API routes. The frontend calls
+``POST /api/ops/<name>`` with the op's input as the JSON body; everything else
+(validation, the op itself, output shape) is the op funnel in ``web/ops``.
+"""
 import io
 
+from flask import Blueprint, request, send_file
+
 from web.auth import login_required
-from web.services.project_service import ProjectService
-from web.services.settings_service import SettingsService
-from web.services.gcode_service import GCodeService
-from web.utils.responses import success_response, error_response, validation_response
+from web.ops import SOURCE_WEB, FileOutput, OpError, OpKind, get_op, tool_definitions
+from web.ops.web_adapter import run_web_op
+from web.utils.responses import success_response, error_response
 
 api_bp = Blueprint('api', __name__)
 
+# Ops that change nothing may also be called with GET and a query string,
+# so they work as plain links (e.g. the G-code download button).
+_GET_KINDS = (OpKind.READ, OpKind.OUTPUT)
 
-@api_bp.route('/projects/<project_id>/save', methods=['POST'])
+
+@api_bp.route('/ops')
 @login_required
-def save_project(project_id):
-    """Save project data from the editor."""
-    data = request.get_json()
-    if not data:
-        return error_response('No data provided')
-
-    project = ProjectService.save(project_id, data)
-    if not project:
-        return error_response('Project not found', 404)
-
-    return success_response(data={'modified_at': project.modified_at.isoformat()})
+def list_ops():
+    """List every op as a tool definition (name, description, schemas)."""
+    return success_response(data={'ops': tool_definitions(SOURCE_WEB)})
 
 
-@api_bp.route('/projects/<project_id>/preview', methods=['POST'])
+@api_bp.route('/ops/<name>', methods=['GET', 'POST'])
 @login_required
-def preview_project(project_id):
-    """Generate SVG preview. Can preview unsaved changes by passing operations in body."""
-    project = ProjectService.get(project_id)
-    if not project:
-        return error_response('Project not found', 404)
-
-    # Get operations from request body, or use project's saved operations
-    data = request.get_json() or {}
-    operations = data.get('operations', project.operations)
-    coords_mode = data.get('coords_mode', 'off')  # 'off', 'feature', or 'toolpath'
-
+def call_op(name):
+    """Run one op and return its output."""
     try:
-        svg = GCodeService.generate_preview_svg(project, operations, coords_mode)
-        return success_response(data={'svg': svg})
-    except Exception as e:
-        return error_response(str(e))
+        if request.method == 'GET':
+            if get_op(name).kind not in _GET_KINDS:
+                return error_response(f"Op '{name}' must be called with POST", 405)
+            data = request.args.to_dict()
+        else:
+            data = request.get_json(silent=True)
+        result = run_web_op(name, data)
+    except OpError as e:
+        return error_response(e.message, e.http_status, code=e.code, details=e.details)
 
-
-@api_bp.route('/projects/<project_id>/download')
-@login_required
-def download_gcode(project_id):
-    """Download generated G-code file."""
-    project = ProjectService.get(project_id)
-    if not project:
-        return error_response('Project not found', 404)
-
-    if not project.material_id:
-        return error_response('No material selected', 400)
-
-    # Check for appropriate tool
-    if project.project_type == 'drill' and not project.drill_tool_id:
-        return error_response('No drill tool selected', 400)
-    if project.project_type == 'cut' and not project.end_mill_tool_id:
-        return error_response('No end mill tool selected', 400)
-
-    try:
-        zip_bytes, filename = GCodeService.generate_download(project)
-
-        # Create file-like object for download
-        buffer = io.BytesIO(zip_bytes)
-        buffer.seek(0)
-
+    if isinstance(result, FileOutput):
         return send_file(
-            buffer,
-            mimetype='application/zip',
+            io.BytesIO(result.content),
+            mimetype=result.mimetype,
             as_attachment=True,
-            download_name=filename
+            download_name=result.filename
         )
-    except Exception as e:
-        return error_response(str(e))
-
-
-@api_bp.route('/projects/<project_id>/validate', methods=['POST'])
-@login_required
-def validate_project(project_id):
-    """Validate project configuration before generating G-code."""
-    project = ProjectService.get(project_id)
-    if not project:
-        return error_response('Project not found', 404)
-
-    errors = GCodeService.validate(project)
-    return validation_response(errors)
-
-
-@api_bp.route('/projects/multi-preview', methods=['POST'])
-@login_required
-def multi_preview():
-    """Generate SVG previews for multiple projects (for overlay comparison)."""
-    data = request.get_json() or {}
-    project_ids = data.get('project_ids', [])
-
-    if not project_ids:
-        return error_response('No projects selected')
-
-    results = []
-    for pid in project_ids:
-        project = ProjectService.get(pid)
-        if not project:
-            continue
-        try:
-            svg = GCodeService.generate_preview_svg(project)
-            results.append({
-                'project_id': project.id,
-                'name': project.name,
-                'svg': svg
-            })
-        except Exception as e:
-            results.append({
-                'project_id': pid,
-                'name': project.name if project else str(pid),
-                'error': str(e)
-            })
-
-    return success_response(data={'previews': results})
-
-
-@api_bp.route('/materials/<material_id>/gcode-params')
-@login_required
-def get_gcode_params(material_id):
-    """Get G-code parameters for a material."""
-    material = SettingsService.get_material(material_id)
-    if not material:
-        return error_response('Material not found', 404)
-
-    return success_response(data={
-        'id': material.id,
-        'gcode_standards': material.gcode_standards
-    })
+    return success_response(data=result.model_dump(mode='json'))

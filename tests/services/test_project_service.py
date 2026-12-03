@@ -65,26 +65,6 @@ class TestProjectCRUD:
             project = ProjectService.get('nonexistent-uuid')
             assert project is None
 
-    def test_get_as_dict(self, app, sample_project):
-        """Test getting project as dict for JSON."""
-        with app.app_context():
-            project_id = sample_project.id
-            project_dict = ProjectService.get_as_dict(project_id)
-
-            assert project_dict is not None
-            assert project_dict['name'] == 'Test Project'
-            assert project_dict['project_type'] == 'drill'
-            assert 'operations' in project_dict
-            assert 'created_at' in project_dict
-            assert 'modified_at' in project_dict
-            assert len(project_dict['operations']['drill_holes']) == 2
-
-    def test_get_as_dict_not_found(self, app):
-        """Test get_as_dict for non-existent project."""
-        with app.app_context():
-            result = ProjectService.get_as_dict('nonexistent')
-            assert result is None
-
     def test_create_project(self, app):
         """Test creating a new project."""
         with app.app_context():
@@ -243,16 +223,6 @@ class TestProjectOperations:
 
 class TestTubeProjectFields:
     """Tests for tube-specific project fields."""
-
-    def test_get_as_dict_includes_tube_fields(self, app, sample_tube_project):
-        """Test that get_as_dict includes working_length and tube_orientation."""
-        with app.app_context():
-            project_dict = ProjectService.get_as_dict(sample_tube_project.id)
-
-            assert project_dict is not None
-            assert project_dict['working_length'] == 24.0
-            assert project_dict['tube_orientation'] == 'wide'
-            assert project_dict['tube_void_skip'] is True
 
     def test_save_tube_fields(self, app, sample_tube_project):
         """Test saving working_length and tube_orientation."""

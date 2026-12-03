@@ -34,11 +34,15 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     ├── extensions.py   # SQLAlchemy & Migrate instances
     ├── auth.py         # Authentication decorator
     ├── models.py       # SQLAlchemy models
-    ├── routes/         # Flask blueprints
+    ├── ops/            # Every action, declared once (see README-OPS.md)
+    │   ├── core.py     # op() / run_op() funnel
+    │   ├── mcp_allowlist.py  # What AI may do
+    │   └── ...         # projects, gcode, library, settings ops
+    ├── routes/         # Flask blueprints (thin callers of ops)
     │   ├── main.py     # Home, login, logout
     │   ├── projects.py # Project CRUD pages
     │   ├── settings.py # Settings management
-    │   └── api.py      # AJAX API endpoints
+    │   └── api.py      # /api/ops/<name> endpoint
     ├── services/       # Business logic
     │   ├── project_service.py
     │   ├── settings_service.py
@@ -96,10 +100,12 @@ Environment-based configuration:
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-key-change-in-production')
 
-    # Heroku PostgreSQL compatibility
+    # Heroku says postgres://; SQLAlchemy needs postgresql://. The driver is named
+    # because SQLAlchemy 2.1+ defaults to psycopg (v3) and we install psycopg2.
     database_url = os.environ.get('DATABASE_URL', 'sqlite:///gcode.db')
-    if database_url.startswith('postgres://'):
-        database_url = database_url.replace('postgres://', 'postgresql://', 1)
+    for scheme in ('postgres://', 'postgresql://'):
+        if database_url.startswith(scheme):
+            database_url = database_url.replace(scheme, 'postgresql+psycopg2://', 1)
     SQLALCHEMY_DATABASE_URI = database_url
 
     APP_PASSWORD = os.environ.get('APP_PASSWORD')
@@ -193,200 +199,74 @@ def logout():
     return redirect(url_for('main.login'))
 ```
 
-### Project Routes (`web/routes/projects.py`)
+### Page Routes (`web/routes/projects.py`, `web/routes/settings.py`)
+
+Page routes render templates and handle HTML form posts. They never call services
+directly: reads go through `run_web_op`, form posts through `form_data` + `flash_op`
+(all from `web/ops/web_adapter.py`).
 
 ```python
-projects_bp = Blueprint('projects', __name__)
-# Note: url_prefix='/projects' is set in app.py during registration
-
-@projects_bp.route('/new')
-@login_required
-def new():
-    """New project form."""
-    materials = SettingsService.get_all_materials()
-    tools = SettingsService.get_all_tools()
-    return render_template('project/new.html',
-                           materials=materials, tools=tools)
-
-@projects_bp.route('/create', methods=['POST'])
-@login_required
-def create():
-    """Create project and redirect to editor."""
-    data = {
-        'name': request.form.get('name'),
-        'project_type': request.form.get('project_type'),
-        'material_id': request.form.get('material_id'),
-        'drill_tool_id': request.form.get('drill_tool_id'),
-        'end_mill_tool_id': request.form.get('end_mill_tool_id'),
-    }
-    project = ProjectService.create(data)
-    return redirect(url_for('projects.edit', project_id=project.id))
-
 @projects_bp.route('/<project_id>')
 @login_required
 def edit(project_id):
     """Project editor page."""
-    project = ProjectService.get_as_dict(project_id)
-    if not project:
-        flash('Project not found', 'error')
-        return redirect(url_for('main.index'))
+    try:
+        project = run_web_op('get_project', {'project_id': project_id})
+    except OpNotFound:
+        abort(404)
+    materials = run_web_op('list_materials').materials
+    ...
+    return render_template('project/edit.html', project=project,
+                           project_json=project.model_dump_json(), ...)
 
-    return render_template('project/edit.html',
-                           project=project,
-                           materials=SettingsService.get_materials_dict(),
-                           tools=SettingsService.get_tools_as_list(),
-                           machine=SettingsService.get_machine_settings())
-
-@projects_bp.route('/<project_id>/delete', methods=['POST'])
-@login_required
-def delete(project_id):
-    """Delete project."""
-    if ProjectService.delete(project_id):
-        flash('Project deleted', 'success')
-    else:
-        flash('Project not found', 'error')
-    return redirect(url_for('main.index'))
-
-@projects_bp.route('/<project_id>/duplicate', methods=['POST'])
-@login_required
-def duplicate(project_id):
-    """Duplicate project with new name."""
-    new_name = request.form.get('name', 'Copy')
-    new_project = ProjectService.duplicate(project_id, new_name)
-    if new_project:
-        return redirect(url_for('projects.edit', project_id=new_project.id))
-    flash('Project not found', 'error')
-    return redirect(url_for('main.index'))
-```
-
-### Settings Routes (`web/routes/settings.py`)
-
-```python
-settings_bp = Blueprint('settings', __name__)
-# Note: url_prefix='/settings' is set in app.py during registration
-
-# Materials
-@settings_bp.route('/materials')
-@login_required
-def materials():
-    return render_template('settings/materials.html',
-                           materials=SettingsService.get_all_materials())
-
-@settings_bp.route('/materials/<material_id>/edit')
-@login_required
-def material_edit(material_id):
-    material = SettingsService.get_material(material_id)
-    tools = SettingsService.get_all_tools()
-    return render_template('settings/material_edit.html',
-                           material=material, tools=tools)
-
-# Machine Settings (singleton)
-@settings_bp.route('/machine')
-@login_required
-def machine():
-    return render_template('settings/machine.html',
-                           settings=SettingsService.get_machine_settings())
 
 @settings_bp.route('/machine/save', methods=['POST'])
 @login_required
 def machine_save():
-    SettingsService.update_machine_settings(request.form)
-    flash('Machine settings saved', 'success')
+    """Save machine settings."""
+    data = form_data(
+        ['name', 'max_x', 'max_y', 'units', 'controller_type', 'gcode_base_path'],
+        checkboxes=['supports_subroutines', 'supports_canned_cycles'],
+    )
+    flash_op('update_machine_settings', data, 'Machine settings saved')
     return redirect(url_for('settings.machine'))
-
-# General Settings (singleton)
-@settings_bp.route('/general')
-@login_required
-def general():
-    return render_template('settings/general.html',
-                           settings=SettingsService.get_general_settings())
-
-# Tools
-@settings_bp.route('/tools')
-@login_required
-def tools():
-    return render_template('settings/tools.html',
-                           tools=SettingsService.get_all_tools())
 ```
+
+Routes pass form values through as strings. Converting them to numbers and rejecting
+bad ones is the op input model's job, so a bad value becomes a flashed error.
+
+| Blueprint | Pages | Form posts |
+|-----------|-------|------------|
+| `projects` | `/projects/new`, `/projects/<id>` | `create`, `<id>/delete`, `<id>/duplicate` |
+| `settings` | `materials`, `materials/compare`, `materials/<id>/edit`, `machine`, `general`, `tools` | create/update/delete for materials and tools, `machine/save`, `general/save` |
 
 ### API Routes (`web/routes/api.py`)
 
-All return JSON with consistent structure:
+There are no per-feature API routes. One endpoint runs any op:
 
-```python
-api_bp = Blueprint('api', __name__)
-# Note: url_prefix='/api' is set in app.py during registration
+| Route | Purpose |
+|-------|---------|
+| `GET /api/ops` | List every op as a tool definition |
+| `POST /api/ops/<name>` | Run an op; the JSON body is its input |
+| `GET /api/ops/<name>?...` | Same, for read/output ops only (e.g. the G-code download link) |
 
-@api_bp.route('/projects/<project_id>/save', methods=['POST'])
-@login_required
-def save_project(project_id):
-    """Save project operations."""
-    data = request.get_json()
-    project = ProjectService.save(project_id, data)
-    if project:
-        return success_response({'modified_at': project.modified_at.isoformat()})
-    return error_response('Project not found', 404)
-
-@api_bp.route('/projects/<project_id>/preview', methods=['POST'])
-@login_required
-def preview(project_id):
-    """Generate SVG preview from operations."""
-    project = ProjectService.get(project_id)
-    operations = request.get_json().get('operations', {})
-    svg = GCodeService.generate_preview_svg(project, operations)
-    return success_response({'svg': svg})
-
-@api_bp.route('/projects/<project_id>/download')
-@login_required
-def download(project_id):
-    """Download G-code ZIP file."""
-    project = ProjectService.get(project_id)
-    if not project:
-        return error_response('Project not found', 404)
-
-    zip_bytes, filename = GCodeService.generate_download(project)
-    return Response(
-        zip_bytes,
-        mimetype='application/zip',
-        headers={'Content-Disposition': f'attachment; filename={filename}'}
-    )
-
-@api_bp.route('/projects/<project_id>/validate', methods=['POST'])
-@login_required
-def validate(project_id):
-    """Validate project, return errors."""
-    project = ProjectService.get(project_id)
-    errors = GCodeService.validate(project)
-    return validation_response(errors)
-
-@api_bp.route('/materials/<material_id>/gcode-params')
-@login_required
-def gcode_params(material_id):
-    """Get G-code parameters for material/tool combination."""
-    tool_type = request.args.get('tool_type')
-    tool_size = request.args.get('tool_size')
-    params = GCodeService.get_gcode_params(material_id, tool_size, tool_type)
-    return success_response({'params': params})
-```
+Page and form routes in `projects.py`, `settings.py` and `main.py` also read and write
+through ops (`run_web_op`, `flash_op`), so validation and type coercion happen once, in
+the op's input model. See [README-OPS.md](README-OPS.md).
 
 ### API Response Helpers (`web/utils/responses.py`)
 
 ```python
-def success_response(data: dict, status: int = 200):
-    return jsonify({'status': 'ok', 'data': data}), status
-
-def error_response(message: str, status: int = 400):
-    return jsonify({'status': 'error', 'message': message}), status
-
-def validation_response(errors: List[str]):
-    if errors:
-        return jsonify({'status': 'error', 'errors': errors}), 400
-    return jsonify({'status': 'ok', 'errors': []}), 200
+success_response(data)   # {"status": "ok", "data": ...}
+error_response(message, status_code=400, code=None, details=None)
+                         # {"status": "error", "message": ..., "code": ..., "details": ...}
 ```
 
 ## Services Layer
 
 Services contain business logic, keeping routes thin. All methods are static (no instance state).
+Services return ORM objects; turning them into JSON is the job of the op output models
+in `web/ops/`, so services have no `*_dict` serializers.
 
 ### ProjectService (`web/services/project_service.py`)
 
@@ -400,12 +280,6 @@ class ProjectService:
     @staticmethod
     def get(project_id: str) -> Optional[Project]:
         return Project.query.get(project_id)
-
-    @staticmethod
-    def get_as_dict(project_id: str) -> Optional[Dict]:
-        """Get project as JSON-serializable dict."""
-        project = Project.query.get(project_id)
-        return project.to_dict() if project else None
 
     @staticmethod
     def create(data: dict) -> Project:
@@ -631,3 +505,6 @@ Key files:
 5. **Singleton Settings**: Machine and General settings auto-create if missing.
 
 6. **Consistent API Responses**: All endpoints return `{status, data/message}` JSON.
+
+7. **Ops**: Every action is declared once in `web/ops/` and executed through one
+   funnel, `run_op()`. Routes, the JSON API and MCP are callers of it.

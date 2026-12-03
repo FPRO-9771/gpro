@@ -163,6 +163,11 @@ class Material(db.Model):
 - `tube`: Uses `wall_thickness` for depth, `outer_width`/`outer_height` for bounds
 
 **G-Code Standards JSON Schema:**
+
+The parameter names, and which tool type has which, are defined once in
+`src/constants.py` (`CUTTING_PARAMS`, `TOOL_TYPE_INFO`). Forms, ops and both materials
+screens read that definition.
+
 ```json
 {
   "drill": {

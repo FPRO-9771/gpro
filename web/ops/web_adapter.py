@@ -1,0 +1,56 @@
+"""Flask adapter for ops: how page routes and the HTTP API call ``run_op``.
+
+The web UI is one caller of the op funnel (MCP will be another). Nothing here
+contains business logic.
+"""
+from typing import Any, Dict, Iterable, Optional
+
+from flask import flash, request
+
+from web.ops.core import SOURCE_WEB, OpContext, OpError, OpOutput, run_op
+
+
+def run_web_op(name: str, data: Optional[Dict[str, Any]] = None) -> OpOutput:
+    """Run an op on behalf of the web UI. Raises OpError on failure."""
+    return run_op(name, data, OpContext(source=SOURCE_WEB))
+
+
+def flash_op(name: str, data: Optional[Dict[str, Any]],
+             success: Optional[str] = None) -> Optional[OpOutput]:
+    """Run an op from a form post and flash the outcome.
+
+    Returns the op's output, or None if it failed (the error is flashed).
+    """
+    try:
+        result = run_web_op(name, data)
+    except OpError as e:
+        flash(e.message, 'error')
+        return None
+    if success:
+        flash(success, 'success')
+    return result
+
+
+def form_data(fields: Iterable[str] = (), checkboxes: Iterable[str] = (),
+              blank_as_none: bool = False) -> Dict[str, Any]:
+    """Collect op input from the submitted HTML form.
+
+    Args:
+        fields: Text/number/select inputs to read. Missing ones are skipped.
+        checkboxes: Checkbox inputs; always included, as True or False.
+        blank_as_none: Send blank inputs as None (clears the value) instead of
+            skipping them (leaves the value unchanged).
+    """
+    data: Dict[str, Any] = {}
+    for field in fields:
+        value = request.form.get(field)
+        if value is None:
+            continue
+        if value.strip() == '':
+            if blank_as_none:
+                data[field] = None
+            continue
+        data[field] = value
+    for checkbox in checkboxes:
+        data[checkbox] = request.form.get(checkbox) == 'on'
+    return data

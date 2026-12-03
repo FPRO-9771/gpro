@@ -22,7 +22,8 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 │   │   ├── coord_input.html    # X/Y coordinate input
 │   │   ├── pattern_fields.html # Pattern type fields
 │   │   ├── modal_footer.html   # Modal buttons
-│   │   └── lead_in_fields.html # Lead-in settings fields
+│   │   ├── lead_in_fields.html # Lead-in settings fields
+│   │   └── unsaved_indicator.html # Floating Unsaved changes / Save / Discard box
 │   ├── project/
 │   │   ├── new.html            # New project form
 │   │   └── edit.html           # Project editor (main workspace)
@@ -31,6 +32,7 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 │       ├── tools.html          # Tool management
 │       ├── materials.html      # Material list
 │       ├── material_edit.html  # Material editor
+│       ├── materials_compare.html # All materials' cutting parameters in one table
 │       ├── machine.html        # Machine settings
 │       └── general.html        # General settings (safety/travel heights, warmup)
 │
@@ -40,9 +42,11 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
     ├── fonts/
     │   └── gpro-brand.ttf      # Logo font
     └── js/
+        ├── notify.js           # Notifications (toasts), used by every page
         ├── api.js              # API utilities
         ├── validation.js       # Input validation
         ├── project-editor.js   # Editor controller
+        ├── materials-compare.js # Compare Materials controller
         └── unsaved-changes.js  # Dirty state tracking
 ```
 
@@ -52,7 +56,7 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 
 Master template with:
 - Navbar with "GPRO" brand logo
-- Flash message display
+- Server-flashed messages, shown as notifications (see `notify.js`)
 - Content block for pages
 - Footer: "GPRO is an FPRO Production"
 - Bootstrap 5 and custom CSS
@@ -74,17 +78,22 @@ Master template with:
     </nav>
 
     <main class="container py-4">
-        <!-- Flash messages -->
-        {% with messages = get_flashed_messages(with_categories=true) %}
-        {% for category, message in messages %}
-        <div class="alert alert-{{ category }}">{{ message }}</div>
-        {% endfor %}
-        {% endwith %}
-
         {% block content %}{% endblock %}
     </main>
 
     <footer>GPRO is an FPRO Production</footer>
+
+    <script src="notify.js"></script>
+    <script src="api.js"></script>
+
+    <!-- Flashed messages become notifications -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <script>
+        {{ messages | tojson }}.forEach(([kind, message]) => Notify.show(message, kind));
+    </script>
+    {% endif %}
+    {% endwith %}
 
     {% block scripts %}{% endblock %}
 </body>
@@ -190,7 +199,29 @@ Standard modal buttons:
 {% endmacro %}
 ```
 
+### Unsaved Indicator (`partials/unsaved_indicator.html`)
+
+The floating "Unsaved changes / Save / Discard" box that `UnsavedChanges` shows and
+hides. Set `controller` to the name of the page's JS controller (default `editor`); it
+must have `save()` and `discard()` methods.
+
+```html
+{% set controller = 'materialsCompare' %}
+{% include 'partials/unsaved_indicator.html' %}
+```
+
 ## Key Pages
+
+### Compare Materials (`settings/materials_compare.html`)
+
+One editable table of every material's cutting parameters, reached from **Compare All**
+on the Materials page. The template is only the frame; `materials-compare.js` draws the
+tabs, columns and rows from the output of the `get_cutting_params_table` op, which the
+route embeds as `CUTTING_PARAMS_TABLE`. No parameter name, label or unit is written in
+the template or the JS.
+
+The per-material page (`settings/material_edit.html`) builds its cutting parameter tabs
+from the same op output (`tool_types`), with one loop instead of a block per tool type.
 
 ### Projects Dashboard (`index.html`)
 
@@ -353,30 +384,72 @@ See "Tool Compensation in Modals" section above for details. The compensation is
 
 ### API Utilities (`static/js/api.js`)
 
-Shared API communication:
+Shared API communication. All data calls go through `API.op(name, params)`, which
+posts to `/api/ops/<name>` (see [README-OPS.md](README-OPS.md)). Underlying helpers:
 
 ```javascript
-async function apiPost(url, data) {
-    const response = await fetch(url, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(data)
-    });
-    const result = await response.json();
-    if (result.status === 'error') {
-        throw new Error(result.message || 'API error');
-    }
-    return result.data;
-}
+const API = {
+    async op(name, params = {}) { ... },   // run an op, return its output, throw on error
+    opUrl(name, params = null) { ... },    // URL for an op; with params, a GET link
+    async post(url, data = {}) { ... },    // used by op()
+    async get(url) { ... },
+    async download(url, filename = null) { ... },
+    escapeHtml(text) { ... },
+};
+```
 
-async function apiGet(url) {
-    const response = await fetch(url);
-    const result = await response.json();
-    if (result.status === 'error') {
-        throw new Error(result.message || 'API error');
-    }
-    return result.data;
-}
+An error thrown by `op()` carries the op error's `code` and `details`, so a page can
+point at the exact input that was rejected.
+
+### Notifications (`static/js/notify.js`)
+
+The one way any page tells the user something happened. A notification is a toast that
+floats at the top centre of the window, over the page and over any open modal, so it
+never moves the layout.
+
+```javascript
+Notify.success('Project saved');
+Notify.error('Failed to save: ' + error.message);
+Notify.warning('...');
+Notify.info('...');
+```
+
+- Loaded by `base.html`, so it is available on every page that extends it.
+- Messages flashed by the server (`flash()`, `flash_op()`) are shown through it too;
+  the flash category is the kind (`error`, `success`, ...).
+- Success and info close after 4 seconds, warnings and errors after 8. Hovering pauses
+  the timer; every toast has a close button.
+- Repeating a message replaces the earlier toast instead of stacking a copy.
+- Line breaks in the message are kept, so a short list can be one notification.
+- The message is inserted as text, never as HTML.
+
+**Asking "are you sure?"** goes through the same module, in one shared modal:
+
+```javascript
+if (!await Notify.confirm('Remove this operation?', { confirmText: 'Remove', danger: true })) return;
+```
+
+`confirmText` labels the confirm button (default `OK`). `danger: true` makes it red and
+puts the keyboard focus on Cancel, for anything that deletes or discards. It resolves
+to `false` if the modal is cancelled or dismissed.
+
+A form that should ask before it is submitted needs no script, only attributes:
+
+```html
+<form method="POST" action="..." data-confirm="Delete &quot;{{ project.name }}&quot;? This cannot be undone."
+      data-confirm-text="Delete">
+```
+
+Do not add page-level alert markup or call `alert()` or `confirm()`; use `Notify`. The
+login page is standalone (it does not extend `base.html`) and shows its error inline in
+the login card.
+
+**Download links.** A link with a `data-download` attribute downloads in place through
+`API.download`, so a failure is an error notification with the server's reason instead
+of a page of raw error text:
+
+```html
+<a href="{{ url_for('api.call_op', name='download_gcode', project_id=project.id) }}" data-download>
 ```
 
 ### Validation (`static/js/validation.js`)
@@ -522,7 +595,8 @@ class ProjectEditor {
 
     async refreshPreview() {
         try {
-            const data = await apiPost(`/api/projects/${this.projectId}/preview`, {
+            const data = await API.op('preview_project', {
+                project_id: this.projectId,
                 operations: this.project.operations
             });
             document.getElementById('preview-container').innerHTML = data.svg;
@@ -533,22 +607,23 @@ class ProjectEditor {
 
     async save() {
         try {
-            const data = await apiPost(`/api/projects/${this.projectId}/save`, {
+            const data = await API.op('update_project', {
+                project_id: this.projectId,
                 operations: this.project.operations,
                 tube_void_skip: this.project.tube_void_skip
             });
             this.lastSavedData = JSON.stringify(this.project.operations);
             this.markClean();
-            showToast('Project saved');
+            Notify.success('Project saved');
         } catch (err) {
-            showToast('Save failed: ' + err.message, 'error');
+            Notify.error('Save failed: ' + err.message);
         }
     }
 
     async download() {
         // Validate first
         try {
-            const result = await apiPost(`/api/projects/${this.projectId}/validate`, {});
+            const result = await API.op('validate_project', {project_id: this.projectId});
             if (result.errors && result.errors.length > 0) {
                 this.showValidationErrors(result.errors);
                 return;
@@ -559,7 +634,7 @@ class ProjectEditor {
         }
 
         // Trigger download
-        window.location.href = `/api/projects/${this.projectId}/download`;
+        window.location.href = API.opUrl('download_gcode', {project_id: this.projectId});
     }
 
     // ... helper methods
@@ -575,7 +650,29 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 ```
 
+### Compare Materials (`static/js/materials-compare.js`)
+
+`MaterialsCompare` keeps two copies of the parameters, `saved` and `current`. Everything
+else is derived from them:
+
+- `rowState(row)` works out, from the data alone, each value's state (edited, has a
+  problem, differs from materials of the same base material) and the pass count.
+- `changes()` is the difference between `saved` and `current`: the save payload, and
+  what `UnsavedChanges` is told about.
+- `render()` draws the table when the data or the view (tab, grouping, filter) changes.
+  `decorate()` updates classes, hints, pass counts, group ranges and tab badges in place
+  on every keystroke, so the input being typed in keeps focus.
+- `save()` sends `changes()` through `API.op('update_cutting_params', ...)` and loads the
+  table it returns. If the op rejects values, `showServerErrors()` marks those cells
+  using the error's `details`.
+
+The pass count repeats one line of `calculate_num_passes` (`src/utils/multipass.py`) so
+it can update while typing; the depth it divides comes from the server.
+
 ### Unsaved Changes Tracker (`static/js/unsaved-changes.js`)
+
+`markFieldsSaved(fields)` records that some fields were saved on their own (the project
+editor's rename does this), leaving any other unsaved changes unsaved.
 
 Dirty state tracking:
 
@@ -688,7 +785,7 @@ Each operation item includes:
 2. User fills form, clicks "Add"
 3. JavaScript validates input (`validation.js`)
 4. `ProjectEditor.addOperation()` adds to local state
-5. `refreshPreview()` POSTs to `/api/projects/<id>/preview`
+5. `refreshPreview()` runs the `preview_project` op
 6. Server expands patterns, generates SVG
 7. SVG inserted into `#preview-container`
 8. Dirty state indicator shows
@@ -696,7 +793,7 @@ Each operation item includes:
 ### Saving Project
 
 1. User clicks "Save"
-2. `ProjectEditor.save()` POSTs to `/api/projects/<id>/save`
+2. `ProjectEditor.save()` runs the `update_project` op
 3. Server updates database, returns `modified_at`
 4. `lastSavedData` updated, dirty indicator hidden
 5. Toast notification shows success
@@ -704,9 +801,9 @@ Each operation item includes:
 ### Downloading G-Code
 
 1. User clicks "Download G-Code"
-2. `ProjectEditor.download()` POSTs to `/api/projects/<id>/validate`
+2. `ProjectEditor.download()` runs the `validate_project` op
 3. If errors, display in `#validation-errors`
-4. If valid, redirect to `/api/projects/<id>/download`
+4. If valid, download from the `download_gcode` op
 5. Server generates G-code, returns ZIP
 6. Browser downloads file
 

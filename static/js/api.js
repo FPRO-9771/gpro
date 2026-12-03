@@ -5,6 +5,28 @@
 
 const API = {
     /**
+     * Run a server op (see web/ops). Every data call the UI makes goes through here.
+     * @param {string} name - The op name, e.g. 'update_project'
+     * @param {object} params - The op's input
+     * @returns {Promise<object>} - The op's output
+     */
+    async op(name, params = {}) {
+        const result = await this.post(this.opUrl(name), params);
+        return result.data;
+    },
+
+    /**
+     * Build the URL for an op. With params, builds a GET link (read/output ops only).
+     * @param {string} name - The op name
+     * @param {object} params - Optional input to send as a query string
+     * @returns {string} - The URL
+     */
+    opUrl(name, params = null) {
+        const url = `/api/ops/${name}`;
+        return params ? `${url}?${new URLSearchParams(params)}` : url;
+    },
+
+    /**
      * Make a POST request with JSON body
      * @param {string} url - The API endpoint
      * @param {object} data - The data to send
@@ -23,7 +45,10 @@ const API = {
             const result = await response.json();
 
             if (!response.ok) {
-                throw new Error(result.message || `HTTP error ${response.status}`);
+                const error = new Error(result.message || `HTTP error ${response.status}`);
+                error.code = result.code;
+                error.details = result.details;
+                throw error;
             }
 
             return result;
@@ -55,59 +80,6 @@ const API = {
     },
 
     /**
-     * Show an error message to the user
-     * @param {string} message - The error message
-     * @param {HTMLElement} container - Optional container for the alert
-     */
-    showError(message, container = null) {
-        const alertHtml = `
-            <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                ${this.escapeHtml(message)}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        `;
-
-        if (container) {
-            container.insertAdjacentHTML('afterbegin', alertHtml);
-        } else {
-            // Find the main container or create one
-            let mainContainer = document.querySelector('main.container');
-            if (mainContainer) {
-                mainContainer.insertAdjacentHTML('afterbegin', alertHtml);
-            }
-        }
-    },
-
-    /**
-     * Show a success message to the user
-     * @param {string} message - The success message
-     * @param {HTMLElement} container - Optional container for the alert
-     */
-    showSuccess(message, container = null) {
-        const targetContainer = container || document.querySelector('main.container');
-        if (!targetContainer) return;
-
-        // Remove any existing success alerts
-        targetContainer.querySelectorAll('.alert-success').forEach(alert => alert.remove());
-
-        const alertDiv = document.createElement('div');
-        alertDiv.className = 'alert alert-success alert-dismissible fade show';
-        alertDiv.setAttribute('role', 'alert');
-        alertDiv.innerHTML = `
-            ${this.escapeHtml(message)}
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        `;
-
-        targetContainer.insertAdjacentElement('afterbegin', alertDiv);
-
-        // Auto-dismiss after 3 seconds
-        setTimeout(() => {
-            alertDiv.classList.remove('show');
-            setTimeout(() => alertDiv.remove(), 150);
-        }, 3000);
-    },
-
-    /**
      * Escape HTML to prevent XSS
      * @param {string} text - The text to escape
      * @returns {string} - The escaped text
@@ -128,14 +100,14 @@ const API = {
             const response = await fetch(url);
 
             if (!response.ok) {
-                // Try to get error message from JSON response
+                // Say why, if the server did
+                let reason = `HTTP error ${response.status}`;
                 try {
-                    const result = await response.json();
-                    throw new Error(result.message || `Download failed: ${response.status}`);
+                    reason = (await response.json()).message || reason;
                 } catch (e) {
-                    if (e.message.includes('Download failed')) throw e;
-                    throw new Error(`Download failed: ${response.status}`);
+                    // Not a JSON error response
                 }
+                throw new Error(`Download failed: ${reason}`);
             }
 
             const blob = await response.blob();
@@ -166,6 +138,15 @@ const API = {
         }
     }
 };
+
+// A link with data-download downloads in place, so a failure is a notification
+// instead of a page of raw error text
+document.addEventListener('click', event => {
+    const link = event.target.closest('a[data-download]');
+    if (!link) return;
+    event.preventDefault();
+    API.download(link.href).catch(error => Notify.error(error.message));
+});
 
 // Make API available globally
 window.API = API;

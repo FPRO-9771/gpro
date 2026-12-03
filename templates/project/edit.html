@@ -174,16 +174,7 @@
     </div>
 </div>
 
-<!-- Unsaved Changes Indicator -->
-<div id="unsavedIndicator" class="unsaved-indicator" style="display: none;">
-    <div class="card shadow">
-        <div class="card-body py-2 px-3">
-            <span class="text-warning me-2"><i class="bi bi-exclamation-circle"></i> Unsaved changes</span>
-            <button type="button" class="btn btn-sm btn-primary" onclick="editor.save()">Save</button>
-            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="editor.discard()">Discard</button>
-        </div>
-    </div>
-</div>
+{% include 'partials/unsaved_indicator.html' %}
 
 <!-- Add Drill Modal -->
 <div class="modal fade" id="addDrillModal" tabindex="-1">

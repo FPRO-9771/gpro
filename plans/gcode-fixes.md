@@ -107,6 +107,16 @@ they apply cleanly to the new moves.
       (`test_get_machine_settings_creates_default`,
       `test_get_general_settings_creates_default`): auto-created singletons come back
       with `None` instead of defaults. Fix the defaults or the tests.
+- [ ] Pass count rounding. `calculate_num_passes` (`src/utils/multipass.py`) is
+      `ceil(depth / pass_depth)` with no tolerance, so a depth that divides exactly can
+      round up to an extra pass. Real case: Aluminum Sheet 1/4" with the 1/8" 2-flute is
+      0.25 + 0.02 buffer = 0.27 at 0.045 per pass, which is 6 passes but comes out as
+      6.000000000000001 and runs 7. Harmless (one extra shallow pass) but surprising;
+      subtract a small epsilon before `ceil`. The Compare Materials screen repeats this
+      one line in `static/js/materials-compare.js` and must be changed with it.
+- [ ] A material with no thickness stored is cut as 0.125" deep without warning
+      (`get_material_depth` falls back to `DEFAULT_MATERIAL_DEPTH`). Validation should
+      refuse to generate, or at least warn. Compare Materials already flags it.
 
 ## Open questions
 

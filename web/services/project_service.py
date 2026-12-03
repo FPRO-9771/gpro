@@ -30,28 +30,6 @@ class ProjectService:
         return Project.query.get(project_id)
 
     @staticmethod
-    def get_as_dict(project_id: str) -> Optional[Dict]:
-        """Get a project as dict for JSON serialization."""
-        project = ProjectService.get(project_id)
-        if not project:
-            return None
-
-        return {
-            'id': project.id,
-            'name': project.name,
-            'project_type': project.project_type,
-            'material_id': project.material_id,
-            'drill_tool_id': project.drill_tool_id,
-            'end_mill_tool_id': project.end_mill_tool_id,
-            'operations': project.operations or EMPTY_OPERATIONS.copy(),
-            'tube_void_skip': project.tube_void_skip,
-            'working_length': project.working_length,
-            'tube_orientation': project.tube_orientation,
-            'created_at': project.created_at.isoformat() if project.created_at else None,
-            'modified_at': project.modified_at.isoformat() if project.modified_at else None
-        }
-
-    @staticmethod
     def create(data: Dict) -> Project:
         """Create a new project with empty operations."""
         project = Project(

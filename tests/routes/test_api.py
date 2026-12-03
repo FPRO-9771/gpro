@@ -1,258 +1,189 @@
-"""Tests for API routes."""
-import pytest
-import json
-import zipfile
+"""Tests for the op API: GET /api/ops and /api/ops/<name>.
+
+Op behaviour is tested in tests/ops. These tests cover the HTTP adapter:
+how input arrives, how output and errors are shaped, and file downloads.
+"""
 import io
+import zipfile
 
-from web.models import Project
+import pytest
+
+from web.ops import all_ops
 
 
-class TestProjectSaveAPI:
-    """Tests for POST /api/projects/<id>/save endpoint."""
+def call(client, name, data=None):
+    return client.post(f'/api/ops/{name}', json=data if data is not None else {})
 
-    def test_save_project(self, client, app, sample_project):
-        """Test saving a project via API."""
-        with app.app_context():
-            project_id = sample_project.id
 
-        response = client.post(
-            f'/api/projects/{project_id}/save',
-            data=json.dumps({
-                'name': 'API Updated Name',
-                'operations': {
-                    'drill_holes': [{'id': 'new', 'type': 'single', 'x': 3.0, 'y': 3.0}],
-                    'circular_cuts': [],
-                    'hexagonal_cuts': [],
-                    'line_cuts': []
-                }
-            }),
-            content_type='application/json'
-        )
+class TestOpList:
+
+    def test_lists_every_op_as_a_tool_definition(self, client):
+        response = client.get('/api/ops')
 
         assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['status'] == 'ok'
-        assert 'modified_at' in data['data']
+        ops = response.get_json()['data']['ops']
+        assert [o['name'] for o in ops] == [o.name for o in all_ops()]
+        assert {'name', 'description', 'inputSchema', 'outputSchema', 'annotations'} <= set(ops[0])
 
-    def test_save_project_not_found(self, client):
-        """Test saving non-existent project returns 404."""
-        response = client.post(
-            '/api/projects/nonexistent-id/save',
-            data=json.dumps({'name': 'Test'}),
-            content_type='application/json'
-        )
+
+class TestCallOp:
+
+    def test_success_envelope(self, client, sample_project):
+        response = call(client, 'get_project', {'project_id': sample_project.id})
+
+        assert response.status_code == 200
+        body = response.get_json()
+        assert body['status'] == 'ok'
+        assert body['data']['name'] == 'Test Project'
+
+    def test_save_project(self, client, sample_project):
+        response = call(client, 'update_project', {
+            'project_id': sample_project.id,
+            'name': 'API Updated Name',
+            'operations': {
+                'drill_holes': [{'id': 'new', 'type': 'single', 'x': 3.0, 'y': 3.0}],
+                'circular_cuts': [],
+                'hexagonal_cuts': [],
+                'line_cuts': []
+            }
+        })
+
+        assert response.status_code == 200
+        data = response.get_json()['data']
+        assert data['name'] == 'API Updated Name'
+        assert 'modified_at' in data
+
+    def test_preview_project(self, client, sample_project, machine_settings):
+        response = call(client, 'preview_project', {'project_id': sample_project.id})
+
+        assert response.status_code == 200
+        assert response.get_json()['data']['svg'].startswith('<svg')
+
+    def test_validate_project(self, client, sample_project, machine_settings):
+        response = call(client, 'validate_project', {'project_id': sample_project.id})
+
+        assert response.status_code == 200
+        assert response.get_json()['data'] == {'valid': True, 'errors': [], 'warnings': []}
+
+    def test_unknown_op_is_404(self, client):
+        response = call(client, 'no_such_op')
 
         assert response.status_code == 404
-        data = json.loads(response.data)
-        assert data['status'] == 'error'
+        assert response.get_json()['code'] == 'not_found'
 
-    def test_save_project_no_data(self, client, app, sample_project):
-        """Test saving project without JSON data returns error."""
-        with app.app_context():
-            project_id = sample_project.id
-
-        response = client.post(f'/api/projects/{project_id}/save')
-
-        # Flask returns 415 (Unsupported Media Type) when no content-type is set
-        # or 400 when content-type is JSON but body is empty
-        assert response.status_code in (400, 415)
-
-
-class TestProjectPreviewAPI:
-    """Tests for POST /api/projects/<id>/preview endpoint."""
-
-    def test_preview_project(self, client, app, sample_project, machine_settings):
-        """Test generating SVG preview."""
-        with app.app_context():
-            project_id = sample_project.id
-
-        response = client.post(
-            f'/api/projects/{project_id}/preview',
-            data=json.dumps({}),
-            content_type='application/json'
-        )
-
-        assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['status'] == 'ok'
-        assert 'svg' in data['data']
-        assert data['data']['svg'].startswith('<svg')
-
-    def test_preview_project_with_custom_operations(self, client, app, sample_project, machine_settings):
-        """Test previewing with custom operations."""
-        with app.app_context():
-            project_id = sample_project.id
-
-        response = client.post(
-            f'/api/projects/{project_id}/preview',
-            data=json.dumps({
-                'operations': {
-                    'drill_holes': [{'id': 'custom', 'type': 'single', 'x': 7.0, 'y': 7.0}],
-                    'circular_cuts': [],
-                    'hexagonal_cuts': [],
-                    'line_cuts': []
-                }
-            }),
-            content_type='application/json'
-        )
-
-        assert response.status_code == 200
-        data = json.loads(response.data)
-        assert '<svg' in data['data']['svg']
-
-    def test_preview_project_not_found(self, client):
-        """Test preview of non-existent project returns 404."""
-        response = client.post(
-            '/api/projects/nonexistent/preview',
-            data=json.dumps({}),
-            content_type='application/json'
-        )
+    def test_missing_record_is_404(self, client):
+        response = call(client, 'get_project', {'project_id': 'nonexistent'})
 
         assert response.status_code == 404
+        body = response.get_json()
+        assert body['status'] == 'error'
+        assert body['message'] == 'Project not found'
+
+    def test_invalid_input_is_400_with_field_details(self, client, sample_project):
+        response = call(client, 'update_project', {'project_id': sample_project.id, 'name': ''})
+
+        assert response.status_code == 400
+        body = response.get_json()
+        assert body['code'] == 'invalid_input'
+        assert body['details'][0]['field'] == 'name'
+        assert 'name' in body['message']
+
+    @pytest.mark.parametrize('kwargs', [{}, {'data': 'not json', 'content_type': 'application/json'}])
+    def test_missing_or_broken_body_is_invalid_input(self, client, kwargs):
+        response = client.post('/api/ops/get_project', **kwargs)
+
+        assert response.status_code == 400
+        assert response.get_json()['code'] == 'invalid_input'
+
+    def test_conflict_is_409(self, client, sample_project):
+        response = call(client, 'delete_material', {'material_id': sample_project.material_id})
+
+        assert response.status_code == 409
+        assert response.get_json()['code'] == 'conflict'
 
 
-class TestProjectDownloadAPI:
-    """Tests for GET /api/projects/<id>/download endpoint."""
+class TestGet:
+    """Read and output ops can be called as plain links."""
 
-    def test_download_gcode(self, client, app, sample_project, machine_settings, general_settings):
-        """Test downloading G-code as ZIP with main file and subroutines."""
-        with app.app_context():
-            project_id = sample_project.id
+    def test_read_op_with_query_string(self, client, sample_project):
+        response = client.get(f'/api/ops/get_project?project_id={sample_project.id}')
 
-        response = client.get(f'/api/projects/{project_id}/download')
+        assert response.status_code == 200
+        assert response.get_json()['data']['id'] == sample_project.id
+
+    def test_query_string_values_are_coerced(self, client, sample_material, sample_tool):
+        response = client.get(
+            f'/api/ops/get_cutting_params?material_id={sample_material.id}&tool_id={sample_tool.id}'
+        )
+
+        assert response.status_code == 200
+        assert response.get_json()['data']['feed_rate'] == 2.0
+
+    @pytest.mark.parametrize('name', ['update_project', 'delete_project', 'create_tool'])
+    def test_ops_that_change_data_refuse_get(self, client, sample_project, name):
+        response = client.get(f'/api/ops/{name}?project_id={sample_project.id}')
+
+        assert response.status_code == 405
+
+    def test_unknown_op_is_404(self, client):
+        assert client.get('/api/ops/no_such_op').status_code == 404
+
+
+class TestDownload:
+
+    def test_download_gcode(self, client, sample_project, machine_settings, general_settings):
+        """The download op is delivered as a ZIP with main file and config."""
+        response = client.get(f'/api/ops/download_gcode?project_id={sample_project.id}')
 
         assert response.status_code == 200
         assert response.content_type == 'application/zip'
         assert 'attachment' in response.headers.get('Content-Disposition', '')
         assert '.zip' in response.headers.get('Content-Disposition', '')
 
-        # Verify ZIP contents
-        zip_buffer = io.BytesIO(response.data)
-        with zipfile.ZipFile(zip_buffer, 'r') as zf:
+        with zipfile.ZipFile(io.BytesIO(response.data), 'r') as zf:
             filenames = zf.namelist()
-            # Should have a main.tap file
             assert any('main.tap' in f for f in filenames)
-            # Should have a config.txt file
             assert any('config.txt' in f for f in filenames)
 
-            # Read main file and check G-code content
             for filename in filenames:
                 if 'main.tap' in filename:
-                    gcode = zf.read(filename).decode('utf-8')
-                    assert 'G90' in gcode
+                    assert 'G90' in zf.read(filename).decode('utf-8')
                 elif 'config.txt' in filename:
                     config = zf.read(filename).decode('utf-8')
                     assert 'G-CODE GENERATION CONFIG' in config
                     assert 'RAW OPERATIONS' in config
 
-    def test_download_gcode_no_material(self, client, app, sample_tool):
-        """Test download fails without material."""
-        with app.app_context():
-            from web.extensions import db
-            project = Project(
-                name='No Material',
-                project_type='drill',
-                drill_tool_id=sample_tool.id,
-                operations={'drill_holes': [], 'circular_cuts': [], 'hexagonal_cuts': [], 'line_cuts': []}
-            )
-            db.session.add(project)
-            db.session.commit()
-            project_id = project.id
+    def test_download_gcode_no_material(self, client, sample_tool):
+        project = call(client, 'create_project', {
+            'name': 'No Material', 'project_type': 'drill', 'drill_tool_id': sample_tool.id
+        }).get_json()['data']
 
-        response = client.get(f'/api/projects/{project_id}/download')
+        response = client.get(f"/api/ops/download_gcode?project_id={project['id']}")
 
         assert response.status_code == 400
-        data = json.loads(response.data)
-        assert 'material' in data['message'].lower()
+        assert 'material' in response.get_json()['message'].lower()
 
-    def test_download_gcode_no_drill_tool(self, client, app, sample_material):
-        """Test download fails without drill tool for drill project."""
-        with app.app_context():
-            from web.extensions import db
-            project = Project(
-                name='No Tool',
-                project_type='drill',
-                material_id=sample_material.id,
-                operations={'drill_holes': [], 'circular_cuts': [], 'hexagonal_cuts': [], 'line_cuts': []}
-            )
-            db.session.add(project)
-            db.session.commit()
-            project_id = project.id
+    def test_download_gcode_no_drill_tool(self, client, sample_material):
+        project = call(client, 'create_project', {
+            'name': 'No Tool', 'project_type': 'drill', 'material_id': sample_material.id
+        }).get_json()['data']
 
-        response = client.get(f'/api/projects/{project_id}/download')
+        response = client.get(f"/api/ops/download_gcode?project_id={project['id']}")
 
         assert response.status_code == 400
-        data = json.loads(response.data)
-        assert 'tool' in data['message'].lower()
+        assert 'tool' in response.get_json()['message'].lower()
 
     def test_download_gcode_not_found(self, client):
-        """Test download of non-existent project returns 404."""
-        response = client.get('/api/projects/nonexistent/download')
+        response = client.get('/api/ops/download_gcode?project_id=nonexistent')
 
         assert response.status_code == 404
 
 
-class TestProjectValidateAPI:
-    """Tests for POST /api/projects/<id>/validate endpoint."""
+class TestAuth:
 
-    def test_validate_valid_project(self, client, app, sample_project, machine_settings):
-        """Test validating a valid project."""
-        with app.app_context():
-            project_id = sample_project.id
+    def test_ops_require_login_when_a_password_is_set(self, app):
+        app.config['APP_PASSWORD'] = 'secret'
+        client = app.test_client()
 
-        response = client.post(f'/api/projects/{project_id}/validate')
-
-        assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['valid'] is True
-        assert data['errors'] == []
-
-    def test_validate_invalid_project(self, client, app, machine_settings):
-        """Test validating an invalid project returns errors."""
-        with app.app_context():
-            from web.extensions import db
-            project = Project(
-                name='Invalid Project',
-                project_type='drill',
-                operations={'drill_holes': [], 'circular_cuts': [], 'hexagonal_cuts': [], 'line_cuts': []}
-            )
-            db.session.add(project)
-            db.session.commit()
-            project_id = project.id
-
-        response = client.post(f'/api/projects/{project_id}/validate')
-
-        assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['valid'] is False
-        assert len(data['errors']) > 0
-
-    def test_validate_project_not_found(self, client):
-        """Test validate of non-existent project returns 404."""
-        response = client.post('/api/projects/nonexistent/validate')
-
-        assert response.status_code == 404
-
-
-class TestMaterialGCodeParamsAPI:
-    """Tests for GET /api/materials/<id>/gcode-params endpoint."""
-
-    def test_get_gcode_params(self, client, app, sample_material):
-        """Test getting G-code params for a material."""
-        with app.app_context():
-            material_id = sample_material.id
-
-        response = client.get(f'/api/materials/{material_id}/gcode-params')
-
-        assert response.status_code == 200
-        data = json.loads(response.data)
-        assert data['status'] == 'ok'
-        assert data['data']['id'] == 'test_aluminum_0125'
-        assert 'gcode_standards' in data['data']
-        assert 'drill' in data['data']['gcode_standards']
-
-    def test_get_gcode_params_not_found(self, client):
-        """Test getting params for non-existent material returns 404."""
-        response = client.get('/api/materials/nonexistent/gcode-params')
-
-        assert response.status_code == 404
+        assert client.get('/api/ops').status_code == 302
+        assert client.post('/api/ops/list_projects', json={}).status_code == 302

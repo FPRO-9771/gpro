@@ -13,7 +13,8 @@ from src.gcode_generator import (
 )
 from src.pattern_expander import expand_all_operations
 from src.tube_void_checker import filter_operations_for_tube
-from src.utils.multipass import get_material_depth
+from src.constants import CUTTING_PARAMS, TOOL_TYPE_DRILL, TOOL_TYPE_INFO
+from src.utils.multipass import get_material_depth, get_stored_material_depth
 from src.utils.gcode_format import sanitize_project_name
 from src.utils.file_manager import (
     create_output_directory,
@@ -31,6 +32,77 @@ class GCodeService:
     """Service for G-code generation and validation."""
 
     @staticmethod
+    def get_cut_depth(material: Material, is_drill: bool,
+                      tip_compensation: Optional[float] = None) -> float:
+        """
+        Get the total Z depth a tool is driven to in a material.
+
+        Drills go the material depth plus the drill's tip compensation. End
+        mills go the material depth plus the cut-through buffer, to ensure
+        complete separation. Pass and peck counts are worked out from this.
+        """
+        depth = get_material_depth(material)
+        if is_drill:
+            return depth + (tip_compensation or 0.0)
+        return depth + (SettingsService.get_general_settings().cut_through_buffer or 0.0)
+
+    @staticmethod
+    def get_cutting_params_table() -> Dict:
+        """
+        Get every material's cutting parameters, with what is needed to lay
+        them out as one table: the columns and tools of each tool type, and
+        the depth each tool is driven to in each material.
+
+        Two tools of the same type and size share one set of parameters, so
+        only the first is listed.
+        """
+        tools_by_type = {}
+        for tool_type in TOOL_TYPE_INFO:
+            by_size = {}
+            for tool in SettingsService.get_tools_by_type(tool_type):
+                by_size.setdefault(SettingsService.tool_size_key(tool.size), tool)
+            tools_by_type[tool_type] = by_size
+
+        return {
+            'tool_types': [
+                {
+                    'key': tool_type,
+                    'label': info['label'],
+                    'step': info['step'],
+                    'depth_param': info['depth_param'],
+                    'params': [{'name': name, **CUTTING_PARAMS[name]} for name in info['params']],
+                    'tools': [
+                        {'size': size_key, 'description': tool.description or ''}
+                        for size_key, tool in tools_by_type[tool_type].items()
+                    ],
+                }
+                for tool_type, info in TOOL_TYPE_INFO.items()
+            ],
+            'materials': [
+                {
+                    'id': material.id,
+                    'display_name': material.display_name,
+                    'base_material': material.base_material,
+                    'form': material.form,
+                    'depth_known': get_stored_material_depth(material) is not None,
+                    'cut_depths': {
+                        tool_type: {
+                            size_key: GCodeService.get_cut_depth(
+                                material,
+                                is_drill=tool_type == TOOL_TYPE_DRILL,
+                                tip_compensation=tool.tip_compensation
+                            )
+                            for size_key, tool in tools.items()
+                        }
+                        for tool_type, tools in tools_by_type.items()
+                    },
+                    'gcode_standards': material.gcode_standards or {},
+                }
+                for material in SettingsService.get_all_materials()
+            ],
+        }
+
+    @staticmethod
     def get_gcode_params(material: Material, tool_size: float, tool_type: str) -> Optional[Dict]:
         """
         Get G-code parameters for a material/tool combination.
@@ -41,8 +113,7 @@ class GCodeService:
         if not material or not material.gcode_standards:
             return None
 
-        # Tool sizes are stored as string keys in JSON
-        size_key = str(tool_size)
+        size_key = SettingsService.tool_size_key(tool_size)
         tool_standards = material.gcode_standards.get(tool_type, {})
         params = tool_standards.get(size_key)
 
@@ -457,18 +528,12 @@ class GCodeService:
         if not material:
             raise ValueError("No material selected")
 
-        material_depth = get_material_depth(material)
-
-        # Add tip compensation for drill projects
         drill_tool = project.drill_tool if project.project_type == 'drill' else None
-        if drill_tool and drill_tool.tip_compensation:
-            material_depth += drill_tool.tip_compensation
-
-        # Add cut-through buffer for cut projects to ensure complete separation
-        if project.project_type != 'drill':
-            general = SettingsService.get_general_settings()
-            if general.cut_through_buffer:
-                material_depth += general.cut_through_buffer
+        material_depth = GCodeService.get_cut_depth(
+            material,
+            is_drill=project.project_type == 'drill',
+            tip_compensation=drill_tool.tip_compensation if drill_tool else None
+        )
 
         # Build generation settings
         gen_settings = GCodeService.build_generation_settings()

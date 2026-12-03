@@ -11,10 +11,12 @@ class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-key-change-in-production')
 
     # Database
-    # Heroku uses postgres:// but SQLAlchemy requires postgresql://
+    # Heroku uses postgres:// but SQLAlchemy requires postgresql://. Name the
+    # driver too: SQLAlchemy 2.1+ defaults to psycopg (v3), we install psycopg2.
     _database_url = os.environ.get('DATABASE_URL', 'sqlite:///gcode.db')
-    if _database_url.startswith('postgres://'):
-        _database_url = _database_url.replace('postgres://', 'postgresql://', 1)
+    for _scheme in ('postgres://', 'postgresql://'):
+        if _database_url.startswith(_scheme):
+            _database_url = _database_url.replace(_scheme, 'postgresql+psycopg2://', 1)
     SQLALCHEMY_DATABASE_URI = _database_url
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 

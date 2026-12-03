@@ -1,7 +1,9 @@
 """Settings management service."""
+import copy
 from typing import Dict, List, Optional
 
 from web.extensions import db
+from src.constants import CUTTING_PARAMS, TOOL_TYPE_INFO
 from web.models import Material, MachineSettings, GeneralSettings, Tool
 
 
@@ -19,25 +21,6 @@ class SettingsService:
     def get_material(material_id: str) -> Optional[Material]:
         """Get a single material by ID."""
         return Material.query.get(material_id)
-
-    @staticmethod
-    def get_materials_dict() -> Dict[str, Dict]:
-        """Get all materials as dict for JSON serialization, keyed by ID."""
-        materials = SettingsService.get_all_materials()
-        result = {}
-        for m in materials:
-            result[m.id] = {
-                'id': m.id,
-                'display_name': m.display_name,
-                'base_material': m.base_material,
-                'form': m.form,
-                'thickness': m.thickness,
-                'outer_width': m.outer_width,
-                'outer_height': m.outer_height,
-                'wall_thickness': m.wall_thickness,
-                'gcode_standards': m.gcode_standards or {}
-            }
-        return result
 
     @staticmethod
     def create_material(data: Dict) -> Material:
@@ -101,6 +84,92 @@ class SettingsService:
         db.session.commit()
         return True
 
+    # --- Cutting Parameter Methods ---
+
+    @staticmethod
+    def tool_size_key(size: float) -> str:
+        """Get the key a tool size is stored under in a material's gcode_standards."""
+        return str(size)
+
+    @staticmethod
+    def update_cutting_params(changes: List[Dict]) -> List[Dict]:
+        """
+        Apply edits to individual cutting parameters, across any number of
+        materials. Parameters that are not named are left as they are.
+
+        Each change has material_id, tool_type, size (the tool size key),
+        param and value; a value of None clears the parameter.
+
+        All changes are applied, or none are. Returns an empty list when they
+        were applied, otherwise one {'field': 'changes.<index>', 'message': ...}
+        per problem.
+        """
+        errors = []
+        materials = {}  # material_id -> Material, or None if there is no such material
+        standards = {}  # material_id -> edited copy of its gcode_standards
+        edited_rows = {}  # (material_id, tool_type, size) -> index of the last change to it
+        tool_sizes = {
+            tool_type: {
+                SettingsService.tool_size_key(tool.size)
+                for tool in SettingsService.get_tools_by_type(tool_type)
+            }
+            for tool_type in TOOL_TYPE_INFO
+        }
+
+        def fail(index: int, message: str):
+            errors.append({'field': f'changes.{index}', 'message': message})
+
+        for index, change in enumerate(changes):
+            material_id, tool_type = change['material_id'], change['tool_type']
+            size, param, value = change['size'], change['param'], change['value']
+
+            if material_id not in materials:
+                material = Material.query.get(material_id)
+                materials[material_id] = material
+                if material:
+                    standards[material_id] = copy.deepcopy(material.gcode_standards or {})
+            info = TOOL_TYPE_INFO.get(tool_type)
+
+            if not materials[material_id]:
+                fail(index, 'Material not found')
+            elif not info:
+                fail(index, f"Unknown tool type '{tool_type}'")
+            elif param not in info['params']:
+                fail(index, f"'{param}' is not a parameter of {info['label'].lower()}")
+            elif size not in tool_sizes[tool_type]:
+                fail(index, f'No tool of size {size} in the tool library')
+            elif value is not None and value <= 0:
+                fail(index, 'Must be greater than 0')
+            else:
+                row = standards[material_id].setdefault(tool_type, {}).setdefault(size, {})
+                if value is None:
+                    row.pop(param, None)
+                else:
+                    row[param] = round(value) if CUTTING_PARAMS[param]['integer'] else float(value)
+                edited_rows[(material_id, tool_type, size)] = index
+
+        # A material and tool pair needs every parameter, or none of them
+        for (material_id, tool_type, size), index in edited_rows.items():
+            by_size = standards[material_id][tool_type]
+            missing = [
+                CUTTING_PARAMS[param]['label']
+                for param in TOOL_TYPE_INFO[tool_type]['params'] if param not in by_size[size]
+            ]
+            if not by_size[size]:
+                del by_size[size]
+                if not by_size:
+                    del standards[material_id][tool_type]
+            elif missing:
+                fail(index, f"Also set {', '.join(missing)}, or clear the whole row")
+
+        if errors:
+            return errors
+
+        for material_id, edited in standards.items():
+            materials[material_id].gcode_standards = edited
+        db.session.commit()
+        return []
+
     # --- Machine Settings Methods ---
 
     @staticmethod
@@ -112,21 +181,6 @@ class SettingsService:
             db.session.add(settings)
             db.session.commit()
         return settings
-
-    @staticmethod
-    def get_machine_settings_dict() -> Dict:
-        """Get machine settings as dict for JSON."""
-        settings = SettingsService.get_machine_settings()
-        return {
-            'name': settings.name,
-            'max_x': settings.max_x,
-            'max_y': settings.max_y,
-            'units': settings.units,
-            'controller_type': settings.controller_type,
-            'supports_subroutines': settings.supports_subroutines,
-            'supports_canned_cycles': settings.supports_canned_cycles,
-            'gcode_base_path': settings.gcode_base_path
-        }
 
     @staticmethod
     def update_machine_settings(data: Dict) -> MachineSettings:
@@ -166,26 +220,6 @@ class SettingsService:
         return settings
 
     @staticmethod
-    def get_general_settings_dict() -> Dict:
-        """Get general settings as dict for JSON."""
-        settings = SettingsService.get_general_settings()
-        return {
-            'safety_height': settings.safety_height,
-            'travel_height': settings.travel_height,
-            'spindle_warmup_seconds': settings.spindle_warmup_seconds,
-            'circle_lead_in_type': settings.circle_lead_in_type,
-            'hexagon_lead_in_type': settings.hexagon_lead_in_type,
-            'line_lead_in_type': settings.line_lead_in_type,
-            'ramp_angle': settings.ramp_angle,
-            'helix_pitch': settings.helix_pitch,
-            'first_pass_feed_factor': settings.first_pass_feed_factor,
-            'max_stepdown_factor': settings.max_stepdown_factor,
-            'corner_slowdown_enabled': settings.corner_slowdown_enabled,
-            'corner_feed_factor': settings.corner_feed_factor,
-            'cut_through_buffer': settings.cut_through_buffer
-        }
-
-    @staticmethod
     def update_general_settings(data: Dict) -> GeneralSettings:
         """Update general settings."""
         settings = SettingsService.get_general_settings()
@@ -214,6 +248,10 @@ class SettingsService:
             settings.corner_slowdown_enabled = bool(data['corner_slowdown_enabled'])
         if 'corner_feed_factor' in data:
             settings.corner_feed_factor = float(data['corner_feed_factor'])
+        if 'arc_slowdown_enabled' in data:
+            settings.arc_slowdown_enabled = bool(data['arc_slowdown_enabled'])
+        if 'arc_feed_factor' in data:
+            settings.arc_feed_factor = float(data['arc_feed_factor'])
         if 'allow_negative_coordinates' in data:
             settings.allow_negative_coordinates = bool(data['allow_negative_coordinates'])
         if 'cut_through_buffer' in data:
@@ -238,21 +276,6 @@ class SettingsService:
     def get_tools_by_type(tool_type: str) -> List[Tool]:
         """Get tools filtered by type, ordered by size."""
         return Tool.query.filter_by(tool_type=tool_type).order_by(Tool.size).all()
-
-    @staticmethod
-    def get_tools_as_list() -> List[Dict]:
-        """Get all tools as list of dicts for JSON."""
-        tools = SettingsService.get_all_tools()
-        return [
-            {
-                'id': t.id,
-                'tool_type': t.tool_type,
-                'size': t.size,
-                'size_unit': t.size_unit,
-                'description': t.description
-            }
-            for t in tools
-        ]
 
     @staticmethod
     def create_tool(data: Dict) -> Tool:

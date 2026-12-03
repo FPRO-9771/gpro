@@ -1,0 +1,255 @@
+# UX Sub-plan 6: The Part Screen
+
+**Status:** Needs [05-parts-and-home.md](05-parts-and-home.md) first
+
+The big rework: one screen per Part, with its jobs, operations and points in an
+accordion on the left and one live preview of the whole part on the right. It replaces
+the placeholder part page from 05 and retires the per-job editor
+(`templates/project/edit.html`, `static/js/project-editor.js`).
+
+Showing other people's and Claude's edits live, and the comments panel, come after this
+in [../foundation.md](../foundation.md).
+
+It is large. It is written as three stages that each leave the app working, so it can
+be one long session or three.
+
+## Goal
+
+- See every job of a part on one drawing, with one origin.
+- Edit jobs, operations and points in place, and watch the drawing change.
+- Reorder by dragging. Show, hide and highlight any job, operation or point.
+
+## Background
+
+- After 05: `Part` has ordered `Job`s; each Job has a type, a tool and `operations`
+  JSON in today's shape (`drill_holes`, `circular_cuts`, `hexagonal_cuts`,
+  `line_cuts`).
+- Today's editor is one class of ~1,500 lines built around a single project and a
+  modal per operation type. Modals hide the preview.
+- `PreviewService.generate_svg` (`web/services/preview_service.py`) draws one
+  project's operations with no ids on the SVG elements. `preview_project` already
+  accepts unsaved operations.
+- Existing pieces to reuse: `partials/coord_input.html`, `pattern_fields.html`,
+  `lead_in_fields.html`, `unsaved_indicator.html`; `api.js`, `validation.js`,
+  `unsaved-changes.js`, `notify.js`.
+- Messages and confirmations go through `Notify` (toasts, `Notify.confirm`,
+  `data-confirm` on forms, `data-download` on download links). No `alert()`,
+  `confirm()` or inline banners.
+- `static/js/materials-compare.js` is a working example of the state approach wanted
+  here: `saved` and `current` copies, everything else derived, hints updated in place
+  while typing.
+
+### Problems in today's editor to design out
+
+Found by using the current editor in December 2026:
+
+- The preview is empty until "Refresh Preview" is clicked, and adding, editing or
+  deleting an operation does not refresh it (only reorder and duplicate do).
+- The preview draws the whole 25 x 32 in bed at a fixed size in a much smaller panel,
+  opening on the top-left corner, so the origin and most of a tall part are off screen.
+  There is no stock outline and no fit-to-part. At 50% zoom the labels are unreadable.
+- Coordinate labels and hole numbers overlap each other.
+- **Validation checks the saved project, not what is on screen.** An unsaved edit that
+  sent a profile through a cutout still showed "All validations passed". Validation on
+  this screen must take the unsaved state (as `preview_project` already does).
+- Validation does not notice a path crossing another cut.
+- A line cut's row says only "10 points [exterior] *"; the `*` means a manual lead-in
+  override and nothing explains it.
+- Line paths have no "closed" option (the first point is retyped at the end), and arcs
+  need a hand-typed centre.
+- Changing the project type wipes every operation.
+- One plate's 114 holes took 29 separate drill operations, each through a modal.
+- Overlaying "Base Plate Cut Real" and "Base Plate Holes" shows holes on the edge of
+  the large cutout: the two were designed apart and don't agree.
+
+## Screen layout
+
+```
+[<- Parts]  Base Plate   Aluminum 1/4"  · Shooter · 2027      [Edit] [Download] [...]  [+ New Job]
++--------------------------------------+---------------------------------------------+
+| v (eye) 1 Drill   #7 drill      [..] |  Preview        Coords [off v]   - 100% +   |
+|   v (eye) Mounting holes  6 pts      |                                             |
+|        ::  x [1.000] y [1.000]   x   |                                             |
+|        ::  x [5.000] y [1.000]   x   |            (whole part, colour per job)     |
+|        [+ point] [+ pattern]         |                                             |
+|   > (eye) Bearing holes   2 pts      |                                             |
+|   [+ operation]                      |                                             |
+| > (eye) 2 Cut     1/4" end mill      |  Validation: 1 warning                      |
++--------------------------------------+---------------------------------------------+
+                                                     [Unsaved changes  Save  Discard]
+```
+
+- **Header:** name, then material, category, season as plain text. **Edit** opens the
+  part modal from 05. **Download** is `download_part`. The "..." menu holds Duplicate
+  and Delete. **New Job** opens the New Job modal from 05.
+- **Left:** jobs accordion. **Right:** preview, sticky, with validation under it.
+  Stacked on small screens.
+
+## Approach
+
+### Operations become groups of points
+
+"Open an operation to see its points" only fits line cuts today. Each drilled hole is
+its own operation, so a 29-hole job would be 29 accordions of one point. Redefine an
+operation as **type + shared settings + a list of points**:
+
+| Type | Shared settings | A point is |
+|------|-----------------|------------|
+| `drill` | label | a hole: `single` (x, y) or a pattern row (linear / grid) |
+| `circle` | label, diameter, compensation, lead-in | a centre, or a pattern row |
+| `hexagon` | label, flat-to-flat, compensation, lead-in | a centre, or a pattern row |
+| `line` | label, compensation, hold time, lead-in | a path vertex; arc rows add centre and direction |
+
+- `Job.operations` becomes an **ordered list** of these, each with a stable `id`; each
+  point also has an `id`. Typed pydantic models in `web/ops/jobs.py` replace the
+  untyped dicts.
+- A drill job holds drill operations; a cut job holds circle, hexagon and line
+  operations in any order.
+- **Adapter** (`web/services/gcode_service.py`, next to `expand_operations`): flattens
+  the list into the four lists the engine takes today. The engine does not change.
+- **Order:** the engine currently runs all circles, then hexagons, then lines. Keep
+  that for now and show it (cut operations sorted by type in the list), or make the
+  engine honour list order. See open questions.
+- **Data migration:** each existing drill hole, circle and hexagon becomes a one-point
+  operation; each line cut maps directly. Output must be identical before and after
+  (same test approach as 05). Students can then merge points into groups by dragging.
+
+### Editor state and saving
+
+- One `PartEditor` controller holds the whole part (jobs, operations, points) in
+  memory. Split by concern into a few files rather than one: state and save, accordion
+  rendering, preview. Every edit updates state, marks dirty and schedules a preview.
+- **Explicit Save** for the whole part, using the existing unsaved-changes indicator
+  and guard. Nothing half-edited reaches the machine: Download saves first, or is
+  blocked while invalid.
+- Save is one op, `save_part_jobs` (part id, full ordered jobs with operations), so a
+  save is all-or-nothing. Structural actions outside the editor's state (new job,
+  delete job, move job, edit part) ask to save first if dirty.
+
+### Accordion
+
+- **Job row:** eye toggle, run-order number, name, type badge, tool, operation count,
+  colour swatch matching the preview. Body: tool select, tube options when the material
+  is a tube, then its operations and "+ operation" (types allowed by the job type).
+  Menu: rename, duplicate, move to part, delete.
+- **Operation row:** eye toggle, label, summary ("6 holes", "⌀0.500 interior, 2
+  places"). Body: shared settings inline, then point rows, then "+ point" and
+  "+ pattern". Lead-in overrides and hold time go behind a small settings button
+  (popover or modal using `lead_in_fields.html`), since they're rarely changed.
+- **Point row:** drag handle, x and y inputs (`coord_input.html`), delete. A pattern
+  row shows its start, spacing and count inline. An arc row expands to centre and
+  direction. Tab and Enter move through fields; Enter on the last row adds a point.
+- Inline validation beside the field (`validation.js` for format, server validation
+  for bounds and tool fit).
+- Accordion open/closed state and visibility toggles are view state: kept in
+  `localStorage` per part, not saved to the part.
+
+### Preview
+
+- New op `preview_part` (part id, optional unsaved jobs, coords mode) returns one SVG
+  for all jobs. Rendering stays on the server so compensation and arc maths live in
+  one place.
+- `PreviewService` is refactored so the stock, grid and axes are drawn once, then each
+  job is drawn as `<g data-job="...">`, each operation as `<g data-op="...">` inside
+  it, and each point's shape carries `data-point="..."`. Colour per job, with the
+  same colour on the job row.
+- **Live:** on any edit, debounce ~300 ms, call `preview_part` with the unsaved state,
+  swap the SVG, keep zoom and scroll. Cancel the in-flight request when a newer one
+  starts. A failed render (mid-typing) keeps the last good drawing and shows a quiet
+  note.
+- **Toggles:** the eye on a job or operation adds a class that hides the matching
+  group. No re-render.
+- **Hover:** hovering a job, operation or point row adds a highlight class to the
+  matching SVG elements and dims the rest. Hovering a shape in the preview highlights
+  its row; clicking it opens and scrolls to it.
+- Keep zoom controls and the coords selector from today's editor.
+- Validation runs per job (`validate_job` on unsaved state, or a `validate_part` op)
+  and is listed under the preview, grouped by job, each message linked to its row.
+
+### Drag reordering
+
+- SortableJS (vendored in `static/vendor/`, or CDN like Bootstrap), with a handle so
+  inputs stay usable. It handles nested lists and touch.
+- Three levels: jobs within the part (run order), operations within a job, points
+  within an operation. Also allow dragging a point to another operation of the same
+  type, and an operation to another job of the same type.
+- A drop updates state, marks dirty and re-renders the preview. Keep the up/down
+  keyboard alternative on each row's menu.
+
+## Stages
+
+**A. Layout and combined preview.** New part screen with the jobs accordion and
+`preview_part`, toggles and hover at job and operation level. Operations keep today's
+shape and are still added and edited with today's modals, moved onto this page. Per-job
+editor page retired. This already delivers "one part, one drawing".
+
+**B. Operations as points, inline editing.** Schema change, adapter and data migration;
+point rows; inline settings; modals removed; point-level hover; inline validation.
+
+**C. Drag reordering.** SortableJS at all three levels, cross-container moves.
+
+## Tasks
+
+Stage A
+- [ ] `PreviewService`: draw many jobs into one SVG with `data-job` / `data-op` groups
+      and per-job colours.
+- [ ] `preview_part` op (accepts unsaved jobs); add to MCP allow list; tests.
+- [ ] `save_part_jobs` op; tests.
+- [ ] Part screen template and `PartEditor` (state, accordion, preview modules).
+- [ ] Debounced live preview with request cancelling; zoom and coords carried over.
+- [ ] Eye toggles and hover highlight for jobs and operations, both directions.
+- [ ] Existing operation modals working from the part screen.
+- [ ] Preview shows the stock outline and an origin marker, and opens fitted to the
+      part.
+- [ ] Remove `templates/project/edit.html`, `project-editor.js`, the job editor route.
+
+Stage B
+- [ ] Typed operation and point models; `Job.operations` as an ordered list.
+- [ ] Adapter to engine inputs; data migration; identical-G-code test.
+- [ ] Preview: `data-point` on each point's shape; pattern rows expand to many shapes
+      sharing the row's id.
+- [ ] Point rows, pattern rows, arc rows; inline operation settings; settings popover.
+- [ ] Keyboard flow (Tab, Enter adds a point).
+- [ ] Inline validation; validation list linked to rows.
+- [ ] Remove the operation modals and now-unused partial code.
+
+Stage C
+- [ ] Add SortableJS; drag handles at three levels; cross-container rules.
+- [ ] Keyboard move up/down on each row.
+
+Throughout
+- [ ] Docs: `README-UI.md`, `README-DATA.md`, `README-OPS.md`,
+      `docs/usage/README-PROJECTS.md`, `CLAUDE.md` file lists.
+
+## Later
+
+- **Profile-last warning:** flag a through-cut profile that isn't the last thing to
+  run, since the part comes loose once it's cut out.
+- **Free cut order inside a job:** make the engine honour the operation list order
+  instead of circles, then hexagons, then lines.
+- **One file with a tool-change pause** (`M0`/`M6`) as an alternative to one program
+  per job. Depends on how the team changes tools.
+- **Tool-width toolpath in the preview,** so students see what actually gets removed.
+- **Click the preview to add a point; drag points to move them.** Probably needs the
+  preview drawn in the browser. Decide once this screen is in students' hands.
+- **Undo/redo.**
+
+## Open questions
+
+Defaults below are what gets built unless changed.
+
+- **Explicit Save or autosave?** Default: explicit Save for the whole part. Autosave
+  is smoother, but there is no way to discard or undo until part history exists.
+- **Cut order inside a job.** Default: keep the engine's order (circles, hexagons,
+  lines) and show operations in that order, with dragging limited to within a type.
+  Honouring free order means an engine change and is worth doing, but separately (see
+  Later).
+- **Mock-up first?** A static mock-up of this screen in `static/mockups/` before stage
+  A would settle row density and where settings live. Compare Materials was done this
+  way: an interactive mock-up with real data, agreed, then built and the mock-up
+  deleted.
+- **Tube parts.** Jobs on different faces don't share a 2D drawing. Default: the
+  preview draws jobs that share the part's first job's orientation, and lists the
+  others as "other face" with a switch.
+- **Per-operation tool.** Not in this model: one tool per job. A different tool means
+  a new job.

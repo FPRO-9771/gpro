@@ -226,7 +226,7 @@ class ProjectEditor {
         const newName = inputEl.value.trim();
 
         if (!newName) {
-            API.showError('Project name cannot be empty');
+            Notify.error('Project name cannot be empty');
             return;
         }
 
@@ -235,20 +235,23 @@ class ProjectEditor {
 
         // Save to server
         try {
-            const result = await API.post(`/api/projects/${this.projectId}/save`, { name: newName });
-            if (result.status === 'ok') {
-                // Update the title display
-                document.getElementById('projectTitle').textContent = newName;
-                // Update the input in the Project Info card
-                document.getElementById('projectName').value = newName;
-                // Update page title
-                document.title = `${newName} - GPRO`;
+            await API.op('update_project', { project_id: this.projectId, name: newName });
 
-                this.finishEditingTitle();
-                API.showSuccess('Project renamed');
-            }
+            // Update the title display
+            document.getElementById('projectTitle').textContent = newName;
+            // Update the input in the Project Info card
+            document.getElementById('projectName').value = newName;
+            // Update page title
+            document.title = `${newName} - GPRO`;
+
+            // The name is now saved; any other unsaved changes stay unsaved
+            this.unsaved.markFieldsSaved({ name: newName });
+            this.unsaved.update(this.data);
+
+            this.finishEditingTitle();
+            Notify.success('Project renamed');
         } catch (error) {
-            API.showError('Failed to rename: ' + error.message);
+            Notify.error('Failed to rename: ' + error.message);
         }
     }
 
@@ -303,7 +306,7 @@ class ProjectEditor {
         this.unsaved.update(this.data);
     }
 
-    changeType(newType) {
+    async changeType(newType) {
         if (newType === this.data.project_type) return;
 
         // Check if there are operations
@@ -314,7 +317,10 @@ class ProjectEditor {
                        (ops.line_cuts?.length || 0) > 0;
 
         if (hasOps) {
-            if (!confirm('Changing project type will clear all operations. Continue?')) {
+            const confirmed = await Notify.confirm(
+                'Changing project type will clear all operations. Continue?',
+                { confirmText: 'Change type', danger: true });
+            if (!confirmed) {
                 document.getElementById('projectType').value = this.data.project_type;
                 return;
             }
@@ -651,8 +657,8 @@ class ProjectEditor {
         }
     }
 
-    removeOperation(type, index) {
-        if (!confirm('Remove this operation?')) return;
+    async removeOperation(type, index) {
+        if (!await Notify.confirm('Remove this operation?', { confirmText: 'Remove', danger: true })) return;
 
         const key = this.getStorageKey(type);
         this.data.operations[key].splice(index, 1);
@@ -1106,7 +1112,7 @@ class ProjectEditor {
         });
 
         if (points.length < 2) {
-            alert('Line cut needs at least 2 points');
+            Notify.error('Line cut needs at least 2 points');
             return;
         }
 
@@ -1288,19 +1294,19 @@ class ProjectEditor {
 
     async save() {
         try {
-            const result = await API.post(`/api/projects/${this.projectId}/save`, this.data);
-            if (result.status === 'ok') {
-                this.data.modified_at = result.data.modified_at;
-                this.unsaved.markSaved(this.data);
-                API.showSuccess('Project saved');
-            }
+            // Server-owned fields are not part of the update_project input
+            const { id, created_at, modified_at, ...fields } = this.data;
+            const saved = await API.op('update_project', { project_id: this.projectId, ...fields });
+            this.data.modified_at = saved.modified_at;
+            this.unsaved.markSaved(this.data);
+            Notify.success('Project saved');
         } catch (error) {
-            API.showError('Failed to save: ' + error.message);
+            Notify.error('Failed to save: ' + error.message);
         }
     }
 
-    discard() {
-        if (!confirm('Discard all unsaved changes?')) return;
+    async discard() {
+        if (!await Notify.confirm('Discard all unsaved changes?', { confirmText: 'Discard', danger: true })) return;
 
         this.data = this.unsaved.discard();
         document.getElementById('projectName').value = this.data.name;
@@ -1323,15 +1329,14 @@ class ProjectEditor {
         container.innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary"></div><p class="mt-2">Generating preview...</p></div>';
 
         try {
-            const result = await API.post(`/api/projects/${this.projectId}/preview`, {
+            const preview = await API.op('preview_project', {
+                project_id: this.projectId,
                 operations: this.data.operations,
                 coords_mode: this.coordsMode
             });
 
-            if (result.status === 'ok' && result.data?.svg) {
-                container.innerHTML = result.data.svg;
-            } else if (result.svg) {
-                container.innerHTML = result.svg;
+            if (preview?.svg) {
+                container.innerHTML = preview.svg;
             } else {
                 container.innerHTML = '<span class="text-muted">No preview available</span>';
             }
@@ -1425,7 +1430,7 @@ class ProjectEditor {
         const container = document.getElementById('validationResults');
 
         try {
-            const result = await API.post(`/api/projects/${this.projectId}/validate`);
+            const result = await API.op('validate_project', { project_id: this.projectId });
             Validation.displayErrors(result.errors || [], container);
         } catch (error) {
             container.innerHTML = `<span class="text-danger">${API.escapeHtml(error.message)}</span>`;
@@ -1437,27 +1442,27 @@ class ProjectEditor {
     async download() {
         // Check for unsaved changes
         if (this.unsaved.hasChanges()) {
-            if (!confirm('Save changes before downloading?')) return;
+            if (!await Notify.confirm('Save changes before downloading?', { confirmText: 'Save and download' })) return;
             await this.save();
         }
 
         // Validate first
         try {
-            const result = await API.post(`/api/projects/${this.projectId}/validate`);
+            const result = await API.op('validate_project', { project_id: this.projectId });
             if (!result.valid) {
-                alert('Please fix validation errors before downloading:\n\n' + result.errors.join('\n'));
+                Notify.error('Please fix validation errors before downloading:\n' + result.errors.join('\n'));
                 return;
             }
         } catch (error) {
-            API.showError('Validation failed: ' + error.message);
+            Notify.error('Validation failed: ' + error.message);
             return;
         }
 
         // Download
         try {
-            await API.download(`/api/projects/${this.projectId}/download`);
+            await API.download(API.opUrl('download_gcode', { project_id: this.projectId }));
         } catch (error) {
-            API.showError('Download failed: ' + error.message);
+            Notify.error(error.message);
         }
     }
 }

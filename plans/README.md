@@ -8,7 +8,7 @@ touched since March 2026.
 **Keep the G-code engine, rebuild the UX.**
 
 The engine (`src/` — path generation, tool compensation, M98 subroutines, safety feed
-adjusters; ~4k lines, 440 passing tests) is mostly sound. Its problems are specific,
+adjusters; ~4k lines, well covered by tests) is mostly sound. Its problems are specific,
 fixable bugs, not design flaws. The user-facing side — the data model and the editor —
 is where the students struggle, and that's what gets rebuilt.
 
@@ -20,10 +20,10 @@ v1 still has a bit-breaking bug.
 | Plan | What | Status | Priority |
 |------|------|--------|----------|
 | [gcode-fixes.md](gcode-fixes.md) | Engine bug fixes: helical lead-in breaking bits, big circles failing | Ready to start | **1, in parallel** (separate session) |
-| [foundation.md](foundation.md) | Part & operation schema, migration of existing projects, versioning & live change events, comments (accounts deferred) | Ready to start | **1, first new work** |
-| [ux-redo/](ux-redo/README.md) | Live editor, inline tool settings, multi-tool Parts, shapes & fillets | Builds on foundation | 2 |
-| [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | Builds on foundation | 3 |
-| [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF into operations | Builds on foundation | 4 |
+| [ux-redo/](ux-redo/README.md) | Parts with jobs, categories and seasons; new home screen; the part screen (accordion editor with live combined preview); inline tool settings; shapes & fillets | Ready to start | **1, first new work** |
+| [foundation.md](foundation.md) | Part versioning, change log, live change events, comments (accounts deferred) | After the part screen | 2 |
+| [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | **Op registry done** (`web/ops/`); server and auth still to do; Part and Job ops arrive with ux-redo | 3 |
+| [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF into a Part's jobs | After the part screen | 4 |
 | [machine-control.md](machine-control.md) | GPRO talks directly to the CNC ("print" button) | **Ambition**, blocked on replacing the interface board | 5 |
 
 ## Suggested order
@@ -33,16 +33,58 @@ Two tracks run in parallel:
 - **Engine track: G-code fixes.** The helical lead-in generates invalid arcs that cut
   through solid material. Self-contained in `src/`; land it before anyone cuts metal.
 - **App track:**
-  1. **Foundation.** One Part/operation schema that the UI, MCP and DXF import all
-     share, migration of existing projects into Parts, and part versioning/change events. Everything else
-     builds on it, so it goes first to avoid building the editor twice.
-  2. **UX: Part model + live editor + inline tool panel.** The editor built directly
-     on the new schema, showing changes (including Claude's) live.
-  3. **MCP access.** Thin tools over the same services; render-for-review; comments.
-     Can start as soon as the foundation services exist, in parallel with the editor.
-  4. **UX: shapes & fillets.** New operation types in the schema.
-  5. **DXF import.** Produces a Part in the same schema.
-  6. **Machine control.** Only once a new interface board is installed.
+  1. **Parts, jobs and the home screen**
+     ([ux-redo/05](ux-redo/05-parts-and-home.md)). A Part has many Jobs; a Job is what
+     a Project is today (one tool, one program). Categories, seasons, migration of
+     existing projects, new home screen.
+  2. **The part screen** ([ux-redo/06](ux-redo/06-part-screen.md)). Jobs, operations
+     and points in an accordion, one live preview of the whole part, drag reordering.
+  3. **Foundation.** Part versioning, change log and events, comments, so the part
+     screen shows changes (including Claude's) live.
+  4. **MCP access.** The Part and Job ops exist after step 1 and the allow list
+     already controls them; this adds the server, auth and render-for-review. Can start
+     any time after step 1.
+  5. **UX: inline tool panel, shapes & fillets.** Build on the part screen.
+  6. **DXF import.** Produces a Part with jobs in the same schema.
+  7. **Machine control.** Only once a new interface board is installed.
+
+## Done so far
+
+- **Op registry (December 2026).** Every action in the current app is an op in
+  `web/ops/`, run through one funnel, with an MCP allow list. All routes and the editor
+  use it. New work in any plan adds ops, not routes. See
+  `docs/architecture/README-OPS.md`.
+
+- **Compare Materials (December 2026).** Settings > Materials > Compare All: every
+  material's cutting parameters in one editable table, grouped by tool size or by
+  material, with pass counts, "differs from similar materials" flags and one save for
+  all edits. Built on two ops, `get_cutting_params_table` and `update_cutting_params`.
+  Along the way:
+  - The cutting parameter fields are defined once (`CUTTING_PARAMS`, `TOOL_TYPE_INFO`
+    in `src/constants.py`); the per-material page reads the same definition.
+  - `GCodeService.get_cut_depth` is the one place that works out how deep a tool goes
+    (thickness plus cut-through buffer, or plus drill tip). Generation and the pass
+    counts on screen both use it.
+- **Notifications and confirmations (December 2026).** `static/js/notify.js` is the one
+  way to tell or ask the user anything: toasts (`Notify.success/error/...`, also used
+  for server-flashed messages) and one confirm modal (`Notify.confirm`, or
+  `data-confirm` on a form). No `alert()`, `confirm()` or inline alert banners remain.
+  Download links with `data-download` report failures as a toast.
+- **Shared editor pieces (December 2026).** The floating Unsaved changes box is a
+  partial (`partials/unsaved_indicator.html`); `UnsavedChanges.markFieldsSaved` fixes
+  the editor losing track of what was saved after a rename.
+
+## Loose ends found (December 2026)
+
+Small things noticed while building the above. None are fixed yet.
+
+- **Library data.** Polycarbonate Sheet 1/8" has no thickness stored (0.125" is assumed
+  silently) and parameters for only one tool. Four materials hold parameters for a 1/4"
+  single-flute end mill that is not in the tool library; saving one of them from its own
+  page drops those values. The 0.14" drill is described as "9/16 bit".
+- **Pass count rounding.** See "Housekeeping" in [gcode-fixes.md](gcode-fixes.md).
+- **Editor.** Recorded in [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md) under
+  "Problems in today's editor to design out".
 
 ## Conventions for these docs
 

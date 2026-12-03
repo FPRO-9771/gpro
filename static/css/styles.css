@@ -287,3 +287,151 @@ a:hover {
 .border-primary {
     border-color: #2F055A !important;
 }
+
+/* Compare Materials: one table of every material's cutting parameters */
+.compare-table {
+    table-layout: fixed;
+    margin-bottom: 0;
+}
+
+.compare-table thead th {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-bottom: 2px solid #dee2e6;
+    vertical-align: bottom;
+}
+
+.compare-table thead th small {
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 400;
+}
+
+.compare-table td {
+    vertical-align: middle;
+}
+
+.compare-table .col-label {
+    width: 34%;
+}
+
+.compare-table .col-derived {
+    width: 9%;
+}
+
+.compare-table .group-row {
+    background: rgba(47, 5, 90, 0.06);
+    cursor: pointer;
+    user-select: none;
+}
+
+.compare-table .group-row td {
+    border-top: 2px solid #dee2e6;
+    padding-top: 0.6rem;
+    padding-bottom: 0.6rem;
+}
+
+.compare-table .group-row .chevron {
+    display: inline-block;
+    width: 1.1rem;
+    transition: transform 0.15s;
+}
+
+.compare-table .group-row.collapsed .chevron {
+    transform: rotate(-90deg);
+}
+
+.compare-table .group-title {
+    font-weight: 700;
+    font-size: 1.05rem;
+}
+
+.compare-table .group-range {
+    font-size: 0.85rem;
+    color: #6c757d;
+    font-variant-numeric: tabular-nums;
+}
+
+.compare-table .child-row td:first-child {
+    padding-left: 2.4rem;
+}
+
+.compare-table .child-row.is-unset {
+    background: repeating-linear-gradient(135deg, #fff, #fff 8px, #fafafa 8px, #fafafa 16px);
+}
+
+.compare-table input.form-control-sm {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.compare-table .derived {
+    font-size: 0.85rem;
+    color: #6c757d;
+    white-space: nowrap;
+}
+
+.base-chip {
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    margin-right: 0.45rem;
+}
+
+.legend-swatch {
+    display: inline-block;
+    width: 1.6rem;
+    height: 1rem;
+    border: 1px solid #ced4da;
+    border-radius: 3px;
+    vertical-align: middle;
+    margin-right: 0.3rem;
+    background: #fff;
+}
+
+/* Cell states (also used by the legend swatches, so they come after it) */
+.cell-missing {
+    border-style: dashed;
+    background: #fcfcfc;
+}
+
+.cell-odd {
+    box-shadow: inset 4px 0 0 #e0a030;
+}
+
+.cell-dirty {
+    border-color: #2F055A;
+    background: rgba(47, 5, 90, 0.07);
+    font-weight: 700;
+}
+
+/* Notifications (static/js/notify.js): toasts that float over the page and over modals, and the confirm modal */
+/* Top centre: clear of the page's action buttons (top right) and the unsaved-changes box (bottom right) */
+.notify-container {
+    position: fixed;
+    top: 3.75rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1090;
+}
+
+.notify-toast {
+    background: #fff;
+    border-left: 4px solid var(--notify-color);
+}
+
+.notify-toast .notify-icon {
+    color: var(--notify-color);
+}
+
+.notify-message {
+    white-space: pre-line;
+}
+
+.notify-success { --notify-color: #5a8a6e; }
+.notify-info { --notify-color: #5a7a8a; }
+.notify-warning { --notify-color: #c9a87c; }
+.notify-error { --notify-color: #a85a6e; }
+

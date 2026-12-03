@@ -1,11 +1,11 @@
 # Plan: DXF Import (Onshape → GPRO)
 
-**Status:** Planned · **Priority:** 3 (after UX Part model)
+**Status:** Planned · **Priority:** 3 (after the part screen, [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md))
 
 ## Goal
 
-Design the part in Onshape, export it, import into GPRO, and get a Part with drill and
-profile operations already set up, ready to check in the live preview and download.
+Design the part in Onshape, export it, import into GPRO, and get a Part with a drill job
+and a cut job already set up, ready to check in the live preview and download.
 
 This is the practical path to the "STEP → G-code" holy grail.
 
@@ -39,8 +39,9 @@ This is the practical path to the "STEP → G-code" holy grail.
    is at GPRO's origin; check it fits the stock and machine limits.
 7. **Review screen:** live preview of the classified result with a per-feature list
    where the student can change classification or tool before accepting.
-8. **Output:** a Part with operations, using existing operation types: line paths with
-   arcs, circles, drill points. Reuse fillet/arc utilities from the UX plan.
+8. **Output:** a Part with one job per tool (a drill job per drill size, a cut job for
+   the end mill), using existing operation types: line paths with arcs, circles, drill
+   points. Reuse fillet/arc utilities from the UX plan.
 
 ## Tasks
 
@@ -50,8 +51,8 @@ This is the practical path to the "STEP → G-code" holy grail.
 - [ ] Loop chaining with tolerance; tests with gaps/overlaps.
 - [ ] Classification rules; tests per rule.
 - [ ] Unit handling and origin placement.
-- [ ] Review/confirm UI (reuses live editor preview).
-- [ ] Create Part + operations from accepted import.
+- [ ] Review/confirm UI (reuses the part screen's preview).
+- [ ] Create Part + jobs + operations from accepted import.
 - [ ] Docs: how to export from Onshape (screenshots), what's supported.
 
 ## Open questions

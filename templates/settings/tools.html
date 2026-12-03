@@ -37,7 +37,7 @@
                             <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editToolModal{{ tool.id }}">
                                 <i class="bi bi-pencil"></i>
                             </button>
-                            <form action="{{ url_for('settings.delete_tool', tool_id=tool.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this tool?')">
+                            <form action="{{ url_for('settings.delete_tool', tool_id=tool.id) }}" method="POST" class="d-inline" data-confirm="Delete {{ tool.description or 'this tool' }}?" data-confirm-text="Delete">
                                 <button type="submit" class="btn btn-sm btn-outline-danger">
                                     <i class="bi bi-trash"></i>
                                 </button>
@@ -107,7 +107,7 @@
                         <td>{{ tool.size }}"{% if tool.size_unit == 'mm' %} (mm){% endif %}</td>
                         <td>{{ tool.description or '-' }}</td>
                         <td class="text-end">
-                            <form action="{{ url_for('settings.delete_tool', tool_id=tool.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this tool?')">
+                            <form action="{{ url_for('settings.delete_tool', tool_id=tool.id) }}" method="POST" class="d-inline" data-confirm="Delete {{ tool.description or 'this tool' }}?" data-confirm-text="Delete">
                                 <button type="submit" class="btn btn-sm btn-outline-danger">
                                     <i class="bi bi-trash"></i>
                                 </button>
@@ -146,7 +146,7 @@
                         <td>{{ tool.size }}"{% if tool.size_unit == 'mm' %} (mm){% endif %}</td>
                         <td>{{ tool.description or '-' }}</td>
                         <td class="text-end">
-                            <form action="{{ url_for('settings.delete_tool', tool_id=tool.id) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this tool?')">
+                            <form action="{{ url_for('settings.delete_tool', tool_id=tool.id) }}" method="POST" class="d-inline" data-confirm="Delete {{ tool.description or 'this tool' }}?" data-confirm-text="Delete">
                                 <button type="submit" class="btn btn-sm btn-outline-danger">
                                     <i class="bi bi-trash"></i>
                                 </button>

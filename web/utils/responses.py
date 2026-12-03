@@ -12,11 +12,11 @@ def success_response(data=None, message=None):
     return jsonify(response), 200
 
 
-def error_response(message, status_code=400):
+def error_response(message, status_code=400, code=None, details=None):
     """Return an error API response."""
-    return jsonify({"status": "error", "message": message}), status_code
-
-
-def validation_response(errors):
-    """Return a validation result response."""
-    return jsonify({"valid": len(errors) == 0, "errors": errors}), 200
+    response = {"status": "error", "message": message}
+    if code is not None:
+        response["code"] = code
+    if details is not None:
+        response["details"] = details
+    return jsonify(response), status_code
