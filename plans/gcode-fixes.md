@@ -1,6 +1,8 @@
 # Plan: G-code Engine Fixes
 
-**Status:** Ready to start · **Priority:** 1 (do before cutting metal this season)
+**Status:** On hold for a decision (7 December 2026): the approach is agreed in
+outline, but the questions under "To decide before starting" are open. Nothing is
+built. · **Priority:** 1 (do before cutting metal this season)
 
 ## Goal
 
@@ -108,6 +110,63 @@ then traveling to the profile, descend *while cutting the profile*:
 Keep the existing feed ramping (`calculate_ramped_helix_feed`) and safety adjusters;
 they apply cleanly to the new moves.
 
+In the preview, the orange lead-in would then lie on the cut line itself and never
+cross material that is kept.
+
+### To decide before starting
+
+Raised on 7 December 2026 and left to think about. The recommendation in each is
+Claude's, not yet agreed.
+
+1. **What "Ramp" means for a circle or hexagon once the helical entry is on the
+   profile.** The approach above replaces the helical entry; it does not say what the
+   Ramp lead-in type becomes, and Ramp is where Bug 4 is.
+   - *a. Ramp along the profile too.* Ramp and Helical become the same kind of entry,
+     differing only in how steeply the tool descends (ramp angle against helix pitch).
+     Removes Bug 4 outright. **Recommended.**
+   - *b. Keep a straight ramp, but start it on the waste side:* inward for an interior
+     cut, outward for an exterior one. Smaller change, but a long ramp may not fit
+     inside a small hole (1.29" of ramp at a 0.0675" pass and 3 degrees), so it needs a
+     fallback, and it still leaves a scar where it meets the profile.
+   - If (a): is one lead-in type enough for closed shapes? The choice left would be
+     "descend along the cut" or "plunge".
+2. **What the approach angle is for.** With an on-profile entry there is no separate
+   place the tool comes down from, so the angle would only choose where on the circle
+   or hexagon the cut starts (and so where any witness mark is left). Keep it with
+   that meaning, or drop it? **Recommended: keep it**, relabelled "Start at", since
+   students use it to keep the start away from clamps.
+3. **Open paths.** A path that does not close cannot loop back to clean up its ramp.
+   Options: ramp down along the first stretch, run to the end, then come back over the
+   ramped stretch at depth (a reversal); or keep today's ramp from outside the start,
+   in line with the path. **Recommended: keep today's behaviour for open paths** and
+   fix closed shapes first; an open path's lead-in is already in line with the cut.
+4. **Shapes too small to descend along.** Below some size a circle cannot hold a
+   gentle on-profile descent. Today the fallback is a ramp, which is Bug 4. The
+   fallback should be a plunge at plunge feed with a warning, or a refusal to
+   generate. **Recommended: plunge with a warning**, and show the warning in the part
+   screen's validation list against the operation.
+5. **Until the fix lands: warn, or block?** The preview now shows the lead-in, but
+   nothing stops a student downloading a part whose lead-in crosses material that is
+   kept. A check that the lead-in stays out of kept material could be added to
+   validation on its own, ahead of the engine change: as a warning, or as an error
+   that blocks download. **Recommended: a warning now**, since it is small and
+   independent; it becomes moot once the fix lands.
+
+### What is safe today
+
+Worked out on the flywheel part (a 2" centre opening inside a 3.25" disc, 3/16" end
+mill), by looking at the preview:
+
+- **Interior circle or hexagon, default helical lead-in:** the spiral and the move out
+  to the profile are inside the hole, in waste. The arc out is still invalid (Bug 1),
+  worse the bigger the hole.
+- **Interior circle or hexagon, ramp lead-in:** not safe (Bug 4).
+- **Exterior circle or hexagon, any lead-in but none:** helical is not safe (Bug 2).
+  Ramp starts outside the shape, which is waste for an exterior cut, so it is safe if
+  nothing else that is kept lies within the ramp's length of the edge.
+- **Lead-in "none" (plunge):** crosses nothing, but plunges straight down, which is
+  what the lead-ins exist to avoid.
+
 ## Tasks
 
 - [ ] Add a G-code arc validator for tests: parse G02/G03 lines (absolute and G91
@@ -122,8 +181,15 @@ they apply cleanly to the new moves.
 - [ ] Replace hexagon helical entry with on-profile ramp.
 - [ ] Remove the center-helix code paths and the `transition='arc'`/`'linear'`
       branches once unused. Update `calculate_helix_radius_*` or delete.
-- [ ] Update the SVG preview (`web/services/preview_service.py` `_draw_lead_in`) so the
-      preview matches the new entry.
+- [ ] The preview needs no change of its own: it draws whatever
+      `WebGCodeGenerator.plan_cut` reports (`GCodeService._lead_in_planner`). Make sure
+      `plan_cut`'s `LeadInConfig` describes the new entry, and add a way to draw a
+      lead-in that lies along the profile (today it draws a dot, a line and, for a
+      helix, a circle).
+- [ ] The part screen's lead-in fields (`static/js/part-editor-tree.js`,
+      `LEAD_IN_LABELS`) and the `LeadIn` models in `web/ops/operations.py` follow
+      whatever is decided in "To decide before starting" (types offered, what the
+      angle means).
 - [ ] Update `docs/architecture/README-GCODE-SAFETY.md` (helical section, example
       G-code, troubleshooting table).
 - [ ] Air-cut test on the machine: one small (0.5") and one big (3"+) circle, interior

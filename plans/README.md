@@ -19,7 +19,7 @@ v1 still has a bit-breaking bug.
 
 | Plan | What | Status | Priority |
 |------|------|--------|----------|
-| [gcode-fixes.md](gcode-fixes.md) | Engine bug fixes: helical lead-in breaking bits, big circles failing | Ready to start | **1, in parallel** (separate session) |
+| [gcode-fixes.md](gcode-fixes.md) | Engine bug fixes: helical and ramp lead-ins cutting through material that is kept, big circles failing | **On hold for a decision** (7 December 2026): approach outlined, five questions open | **1, in parallel** (separate session) |
 | [ux-redo/](ux-redo/README.md) | Parts with jobs, categories and seasons; new home screen; the part screen (accordion editor with live combined preview); inline tool settings; shapes & fillets | **05 and 06 built**; inline tool panel and shapes & fillets still to do | **1, first new work** |
 | [foundation.md](foundation.md) | Part versioning, change log, live change events, comments (accounts deferred) | Next on the app track | 2 |
 | [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | **Op registry done** (`web/ops/`); server and auth still to do; Part and Job ops arrive with ux-redo | 3 |
@@ -32,6 +32,9 @@ Two tracks run in parallel:
 
 - **Engine track: G-code fixes.** The helical lead-in generates invalid arcs that cut
   through solid material. Self-contained in `src/`; land it before anyone cuts metal.
+  The part screen's preview now draws every lead-in as the engine will cut it, so a
+  bad one can be seen before cutting. The fix itself is waiting on decisions recorded
+  in [gcode-fixes.md](gcode-fixes.md) under "To decide before starting".
 - **App track:**
   1. **Parts, jobs and the home screen**
      ([ux-redo/05](ux-redo/05-parts-and-home.md)). A Part has many Jobs; a Job is what
