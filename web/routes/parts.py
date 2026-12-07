@@ -1,4 +1,8 @@
-"""Part routes - the part page and its form posts. All data access goes through ops."""
+"""Part routes - the part screen and its form posts. All data access goes through ops.
+
+Editing a part's jobs, and moving, copying and deleting them, is done by the
+screen's editor through the ops API, not through routes here.
+"""
 from flask import Blueprint, render_template, redirect, url_for, abort
 
 from web.auth import login_required
@@ -17,7 +21,7 @@ def _part_page(part_id):
 @parts_bp.route('/<part_id>')
 @login_required
 def view(part_id):
-    """Part page: the part, its jobs in run order, and what can be done with them."""
+    """Part screen: the part's jobs, operations and points beside one drawing of them all."""
     try:
         part = run_web_op('get_part', {'part_id': part_id})
     except OpNotFound:
@@ -25,12 +29,14 @@ def view(part_id):
 
     seasons = run_web_op('list_seasons')
     tools = run_web_op('list_tools').tools
+    materials = run_web_op('list_materials').materials
+    material = next((m for m in materials if m.id == part.material_id), None)
     return render_template(
         'part/view.html',
         part=part,
-        materials=run_web_op('list_materials').materials,
+        material=material,
+        materials=materials,
         categories=run_web_op('list_categories').categories,
-        tools={tool.id: tool for tool in tools},
         drills=[tool for tool in tools if tool.tool_type == 'drill'],
         end_mills=[tool for tool in tools if tool.tool_type != 'drill'],
         # Parts a job can be moved to: the others in this part's season
@@ -40,6 +46,13 @@ def view(part_id):
         ],
         current_season=next(
             (season for season in seasons.seasons if season.id == seasons.current_season_id), None),
+        # What the editor (static/js/part-editor.js) starts from
+        editor_data={
+            'part': part.model_dump(mode='json'),
+            'tools': [tool.model_dump(mode='json') for tool in tools],
+            'material': material.model_dump(mode='json', include={'id', 'display_name', 'form'})
+            if material else None,
+        },
     )
 
 
@@ -86,33 +99,7 @@ def delete(part_id):
 @parts_bp.route('/<part_id>/jobs/create', methods=['POST'])
 @login_required
 def create_job(part_id):
-    """Add a job to a part: empty, or a copy of one of its jobs."""
-    data = {'part_id': part_id, **form_data(['name', 'job_type', 'tool_id', 'copy_from_job_id'])}
+    """Add an empty job to a part."""
+    data = {'part_id': part_id, **form_data(['name', 'job_type', 'tool_id'])}
     flash_op('create_job', data, 'Job added')
-    return _part_page(part_id)
-
-
-@parts_bp.route('/<part_id>/jobs/<job_id>/update', methods=['POST'])
-@login_required
-def update_job(part_id, job_id):
-    """Save a job's name and tool. A blank tool clears it."""
-    data = {'job_id': job_id, **form_data(['name'])}
-    data.update(form_data(['tool_id'], blank_as_none=True))
-    flash_op('update_job', data, 'Job saved')
-    return _part_page(part_id)
-
-
-@parts_bp.route('/<part_id>/jobs/<job_id>/move', methods=['POST'])
-@login_required
-def move_job(part_id, job_id):
-    """Move a job to another part and open that part."""
-    job = flash_op('move_job', {'job_id': job_id, **form_data(['part_id'])}, 'Job moved')
-    return _part_page(job.part_id if job else part_id)
-
-
-@parts_bp.route('/<part_id>/jobs/<job_id>/delete', methods=['POST'])
-@login_required
-def delete_job(part_id, job_id):
-    """Delete a job."""
-    flash_op('delete_job', {'job_id': job_id}, 'Job deleted')
     return _part_page(part_id)

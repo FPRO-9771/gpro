@@ -68,22 +68,21 @@ This project has comprehensive documentation. Reading it first will save time an
    - `web/services/operation_service.py` - Operation ids, ordering, conversion to the engine's input
    - `web/services/errors.py` - `NotFoundError`, `InvalidError`, `ConflictError`; raise these, the op funnel reports them
    - `web/services/settings_service.py` - Settings, materials, tools, seasons, categories
-   - `web/services/gcode_service.py` - G-code orchestration
-   - `web/services/preview_service.py` - SVG preview generation
+   - `web/services/gcode_service.py` - G-code orchestration, validation (`validate_issues`), part preview
+   - `web/services/preview_service.py` - SVG drawing of one or more jobs, with ids on every shape
 
 4. **Check for existing UI components** in templates:
-   - `templates/partials/coord_input.html` - Coordinate input fields
-   - `templates/partials/pattern_fields.html` - Pattern type selection
    - `templates/partials/modal_footer.html` - Modal buttons
-   - `templates/partials/lead_in_fields.html` - Lead-in settings fields
    - `templates/partials/unsaved_indicator.html` - Floating Unsaved changes / Save / Discard box
    - `templates/partials/part_form_modal.html` - New Part / Edit Part form
 
 5. **Check for existing JS utilities** in static:
    - `static/js/notify.js` - Notifications and confirmations: `Notify.success/error/warning/info(message)`, `await Notify.confirm(message, options)`, `data-confirm` on forms; never `alert()`, `confirm()` or inline alert markup
    - `static/js/api.js` - API communication (`API.op(name, params)`)
-   - `static/js/validation.js` - Input validation
-   - `static/js/parts.js` - Parts home screen and part page (filter, season selector, job previews)
+   - `static/js/parts.js` - Parts home screen and the part form (filter, season selector, tube length)
+   - `static/js/part-editor.js` - Part screen: state, saving, job actions (`PartEditor`)
+   - `static/js/part-editor-tree.js` - Part screen: the accordion of jobs, operations and points (`PartTree`)
+   - `static/js/part-editor-preview.js` - Part screen: live drawing, zoom, validation list, pointing (`PartPreview`)
    - `static/js/unsaved-changes.js` - Dirty state tracking
    - `static/js/materials-compare.js` - Compare Materials controller
 

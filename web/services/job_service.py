@@ -1,5 +1,6 @@
 """Job management service. A job is one setup on a part: one tool, one program."""
-from typing import Dict, List, Optional
+from types import SimpleNamespace
+from typing import Dict, List, Optional, Tuple
 
 from src.constants import JOB_TYPE_DRILL, TOOL_TYPE_DRILL
 from web.extensions import db
@@ -83,23 +84,39 @@ class JobService:
         added or removed here.
         """
         part = PartService.require(part_id)
-        existing = {job.id: job for job in part.jobs}
-        sent_ids = [data['job_id'] for data in jobs]
-        if len(set(sent_ids)) != len(sent_ids) or set(sent_ids) != set(existing):
-            raise InvalidError(
-                "The jobs sent don't match the part's jobs. Reload the part and try again.")
-
-        # Check everything before changing anything
-        changes = [JobService._checked_changes(existing[data['job_id']], data) for data in jobs]
-        for position, (data, job_changes) in enumerate(zip(jobs, changes)):
-            job = existing[data['job_id']]
-            JobService._apply(job, job_changes)
+        for position, (job, changes) in enumerate(JobService._matched_changes(part, jobs)):
+            JobService._apply(job, changes)
             job.position = position
 
         PartService.touch(part)
         db.session.commit()
         db.session.refresh(part)
         return part
+
+    @staticmethod
+    def drafts(part_id: str, jobs: Optional[List[Dict]] = None) -> Tuple[Part, List]:
+        """
+        A part and its jobs as ``save_part_jobs(jobs)`` would leave them, without saving.
+
+        For drawing and checking unsaved changes. ``jobs`` is checked as it is
+        for a save. With no ``jobs``, the saved jobs are returned. A draft has
+        the attributes of a Job that drawing, checking and generating read.
+        """
+        part = PartService.require(part_id)
+        if jobs is None:
+            return part, list(part.jobs)
+
+        drafts = []
+        for job, changes in JobService._matched_changes(part, jobs):
+            draft = SimpleNamespace(
+                id=job.id, part=part, name=job.name, job_type=job.job_type,
+                tool_id=job.tool_id, operations=job.operations,
+                tube_void_skip=job.tube_void_skip, tube_orientation=job.tube_orientation,
+                tube_axis=job.tube_axis)
+            JobService._apply(draft, changes)
+            draft.tool = Tool.query.get(draft.tool_id) if draft.tool_id is not None else None
+            drafts.append(draft)
+        return part, drafts
 
     @staticmethod
     def delete(job_id: str) -> bool:
@@ -149,6 +166,24 @@ class JobService:
         return part
 
     @staticmethod
+    def _matched_changes(part: Part, jobs: List[Dict]) -> List[Tuple[Job, Dict]]:
+        """
+        Each of a part's jobs with its checked changes, in the order sent.
+
+        ``jobs`` must name every job of the part once, by ``job_id``.
+        Everything is checked here, before anything is changed.
+        """
+        existing = {job.id: job for job in part.jobs}
+        sent_ids = [data['job_id'] for data in jobs]
+        if len(set(sent_ids)) != len(sent_ids) or set(sent_ids) != set(existing):
+            raise InvalidError(
+                "The jobs sent don't match the part's jobs. Reload the part and try again.")
+        return [
+            (existing[data['job_id']], JobService._checked_changes(existing[data['job_id']], data))
+            for data in jobs
+        ]
+
+    @staticmethod
     def _checked_changes(job: Job, data: Dict) -> Dict:
         """The changes in ``data`` that apply to a job, checked and ready to store."""
         changes = {
@@ -163,7 +198,7 @@ class JobService:
         return changes
 
     @staticmethod
-    def _apply(job: Job, changes: Dict) -> None:
+    def _apply(job, changes: Dict) -> None:
         for field, value in changes.items():
             setattr(job, field, value)
 

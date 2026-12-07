@@ -35,6 +35,8 @@ MCP_ALLOWED_OPS = frozenset({
     'reorder_jobs',
     'preview_job',
     'validate_job',
+    'preview_part',
+    'validate_part',
 
     # Deliberately not listed:
     #   delete_part, delete_job             destructive

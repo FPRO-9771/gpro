@@ -7,7 +7,7 @@ from pydantic import Field
 from web.ops.core import (
     FileOutput, OpContext, OpError, OpInput, OpInvalid, OpKind, OpOutput, op, require
 )
-from web.ops.jobs import JobRef
+from web.ops.jobs import JobRef, SavedJob, saved_job_changes
 from web.ops.operations import Operation, dump_operations
 from web.ops.parts import PartRef
 from web.services.gcode_service import GCodeService
@@ -36,14 +36,79 @@ class ValidateJobInput(OpInput):
     operations: Optional[List[Operation]] = Field(default=None, description=_UNSAVED_HELP)
 
 
+class _UnsavedPartInput(OpInput):
+    part_id: str = Field(description='Part id (UUID).')
+    jobs: Optional[List[SavedJob]] = Field(
+        default=None,
+        description='To check unsaved changes: every job of the part, once each, in '
+                    'the order they are to run, as for save_part_jobs. Nothing is saved. '
+                    'Leave out to use the saved jobs.')
+
+    def job_changes(self) -> Optional[List[dict]]:
+        """The unsaved jobs as JobService takes them, or None for the saved jobs."""
+        return None if self.jobs is None else saved_job_changes(self.jobs)
+
+
+class PreviewPartInput(_UnsavedPartInput):
+    coords_mode: CoordsMode = Field(
+        default='off',
+        description="Coordinate labels: 'off', 'feature' (as designed) or "
+                    "'toolpath' (after tool compensation).")
+    face: Optional[Literal['wide', 'narrow']] = Field(
+        default=None,
+        description="Tube stock only: draw the jobs cut on this face, 'wide' or "
+                    "'narrow'. Defaults to the face of the first job.")
+
+
+class ValidatePartInput(_UnsavedPartInput):
+    pass
+
+
 class Preview(OpOutput):
     svg: str
+
+
+class PreviewedJob(OpOutput):
+    job_id: str
+    color: str
+    face: Optional[str] = None
+    drawn: bool
+
+
+class PartPreview(OpOutput):
+    """One drawing of a part. Each job is an SVG group with data-job; operations
+    have data-op and points data-point, holding their ids."""
+    svg: str
+    face: Optional[str] = None
+    jobs: List[PreviewedJob]
 
 
 class ValidationResult(OpOutput):
     valid: bool
     errors: List[str]
     warnings: List[str]
+
+
+class ValidationIssue(OpOutput):
+    """One error or warning, and the operation and point it is about (null if
+    it is about the job as a whole; a problem with a path names no point)."""
+    severity: str
+    message: str
+    operation_id: Optional[str] = None
+    point_id: Optional[str] = None
+
+
+class JobValidation(ValidationResult):
+    """``issues`` is the errors and warnings again, each with where it is."""
+    job_id: str
+    name: str
+    issues: List[ValidationIssue]
+
+
+class PartValidation(OpOutput):
+    """``valid`` is true when every job can be generated."""
+    valid: bool
+    jobs: List[JobValidation]
 
 
 class CuttingParamsInput(OpInput):
@@ -125,6 +190,37 @@ def validate_job(params: ValidateJobInput, ctx: OpContext):
         errors = GCodeService.validate(job, operations)
         warnings = GCodeService.get_validation_warnings(job, operations)
     return {'valid': not errors, 'errors': errors, 'warnings': warnings}
+
+
+@op(
+    name='preview_part',
+    description='Draw every job of a part on one SVG, each job in its own '
+                'colour: stock outline, origin, holes, cuts and tool '
+                'compensation. Use it to check that the jobs of a part agree '
+                'with each other.',
+    kind=OpKind.READ,
+    input=PreviewPartInput,
+    output=PartPreview,
+)
+def preview_part(params: PreviewPartInput, ctx: OpContext):
+    part, jobs = JobService.drafts(params.part_id, params.job_changes())
+    with _engine_errors():
+        return GCodeService.generate_part_preview(part, jobs, params.coords_mode, params.face)
+
+
+@op(
+    name='validate_part',
+    description='Check every job of a part before generating G-code, as '
+                'validate_job does for one job.',
+    kind=OpKind.READ,
+    input=ValidatePartInput,
+    output=PartValidation,
+)
+def validate_part(params: ValidatePartInput, ctx: OpContext):
+    _, jobs = JobService.drafts(params.part_id, params.job_changes())
+    with _engine_errors():
+        results = GCodeService.validate_part(jobs)
+    return {'valid': all(result['valid'] for result in results), 'jobs': results}
 
 
 @op(

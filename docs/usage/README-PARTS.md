@@ -40,11 +40,19 @@ The home page lists the parts of one season, with a card for each category.
 
 A category only appears when it has parts in the season being shown.
 
-## The Part Page
+## The Part Screen
 
-Shows the part's material, category and season, and its jobs in run order.
+One screen for the whole part. On the left, its jobs in run order; open a job to see
+its operations, and an operation to see its points. On the right, one drawing of every
+job, each in its own colour, with the origin marked in red.
 
-**Part actions**
+**Nothing is saved until you press Save.** While there are unsaved changes a box at the
+bottom left offers **Save** and **Discard**. The drawing and the checks under it always
+show what is on screen, saved or not. Anything that works from the saved part (a
+download, adding, copying, moving or deleting a job, editing the part) offers to save
+first.
+
+**Part actions** (top right)
 
 - **Edit**: change the name, category or material. For tube stock, set the length of
   the piece.
@@ -53,24 +61,51 @@ Shows the part's material, category and season, and its jobs in run order.
   looking at a part from an earlier season, **Duplicate into <current season>** copies
   it into this year's parts.
 - **Delete**: deletes the part and all of its jobs.
-
-**Jobs**
-
 - **+ Drill Job** / **+ Cut Job**: add an empty job with a name and a tool.
-- Each job shows its tool, its operations, a preview and whether it is ready to
-  generate. Problems that block generation are listed in red, warnings in amber.
-- **Download** (on the job): the G-code for that job alone.
-- **Name and tool**: rename the job or change its tool.
-- **Duplicate**: copies the job, with its operations, to the end of the part.
-- **Move to part...**: moves the job to another part in the same season. Use this to
-  bring together jobs that are cut from the same piece of stock. The job then uses that
-  part's material.
-- **Delete**: deletes the job.
 
-> **Holes and cuts can't be edited on this page yet.** The editor for operations and
-> points is being rebuilt as part of the part screen. Until then, operations can be
-> changed through the API (`update_job`, `save_part_jobs`; see
-> `docs/architecture/README-OPS.md`).
+**A job**
+
+- Its row shows the run-order number in the job's colour, its name, type, tool and how
+  much is in it, and whether it is ready: a green tick, an amber warning or a red
+  error. Hover the icon to read why.
+- Open it to change its **name** and **tool**, and to add operations: **+ Holes** on a
+  drill job; **+ Circles**, **+ Hexagons** and **+ Path** on a cut job.
+- The "..." menu: **Run earlier** / **Run later**, **Download this job**,
+  **Duplicate**, **Move to part...** (to another part in the same season: use it to
+  bring together jobs cut from the same piece of stock; the job then uses that part's
+  material) and **Delete**.
+
+**An operation**
+
+- Type its name straight into the row ("Mounting holes").
+- Open it to edit its points. Each point is a row: type X and Y, and the drawing
+  follows. **Enter** moves down the column, and on the last row adds a row like it. A
+  new row starts as a copy of the one above.
+- **+ Hole / + Place**, **+ Row** and **+ Grid** add points; a path has **+ Point**,
+  **+ Arc** and **Close the path**.
+- A cut's size and **Tool runs** (inside, outside or on the line) are above its
+  points. The **gear** holds what is rarely changed: hold time, lead-in and, for a
+  path, repeat. The gear is filled in when any of them is set.
+- The **x** on the row deletes the operation; the small x on a point deletes the point.
+
+**Changing the order**
+
+- Drag a row by the grip at its left: jobs, operations, or points.
+- A point can be dragged into another operation of the same type, and an operation into
+  another job of the same type. Open the one you are dragging into first.
+- From the keyboard, **Alt+Up** and **Alt+Down** move the row the cursor is in.
+- Inside a cut job circles always run first, then hexagons, then paths, so an operation
+  can't be moved past one of another type.
+
+**Seeing what is what**
+
+- The **eye** on a job or operation hides it in the drawing.
+- Point at a row and its shapes are picked out in the drawing, with the rest dimmed.
+  Point at a shape and its row is marked; click the shape to open its row.
+- Scroll to zoom, drag to pan, **Fit** to see the whole part again.
+- **Coords** labels positions as designed, or where the tool actually runs. **Cut
+  order numbers** can be switched off; they also hide when zoomed too far out to read.
+- Which rows are open and what is hidden is remembered for each part in your browser.
 
 ## Operations
 
@@ -139,24 +174,27 @@ feature.
 
 ## Preview
 
-| Element | Color |
-|---------|-------|
-| Drill holes | Purple dots |
-| Circles | Teal circles |
-| Hexagons | Amber hexagons |
-| Lines | Green paths |
-| Machine bounds | Gray rectangle |
+| Element | How it is drawn |
+|---------|-----------------|
+| Each job | Its own colour, the same as the number on its row |
+| Drill holes | Filled circles, the size of the drill |
+| Circles, hexagons, paths | A solid line for the shape as designed, a dashed line for where the tool runs |
+| Lead-in of a path | Orange dashed line to an orange dot |
+| Origin (X0 Y0) | Red dot |
+| Stock | For a tube, its outline and hollow. A sheet has no size of its own, so the gray outline is the machine bed |
 
-Numbers on the drawing show the order things are machined in.
+Numbers on the drawing show the order things are machined in within each job.
 
 ## Validation
 
-A job must pass validation before its G-code can be downloaded.
+A job must pass validation before its G-code can be downloaded. The part screen checks
+every job as you edit and lists the results under the drawing. Click a problem to open
+the row it is about; the row is marked in red.
 
 | Error | Fix |
 |-------|-----|
 | "No material selected" | Edit the part and choose a material |
-| "No drill tool selected" / "No end mill tool selected" | Choose a tool under **Name and tool** |
+| "No drill tool selected" / "No end mill tool selected" | Open the job and choose a tool |
 | "Job has no operations" | The job needs at least one point |
 | "... exceeds machine bounds" | Move the point inside the machine's travel |
 | "... negative coordinate" / "... extends past zero" | Move it, or allow negative coordinates in General Settings |
@@ -205,8 +243,10 @@ of files only works from its own folder.
 - Set the **tube length** on the part.
 - Which face is up, which machine axis the tube lies along, and **tube void skip**
   (leaving out moves that would only cut air inside the tube) are settings of each job,
-  because the tube may be turned over between jobs. They can't be changed on the part
-  page yet.
+  because the tube may be turned over between jobs. They are beside the job's name and
+  tool.
+- The drawing shows one face at a time. A job on the other face says "other face:
+  show" on its row; click it to draw that face.
 
 ## Seasons and Categories
 

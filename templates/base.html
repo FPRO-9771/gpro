@@ -70,7 +70,7 @@
     </nav>
 
     <!-- Main Content -->
-    <main class="container py-4">
+    <main class="{% block main_class %}container{% endblock %} py-4">
         {% block content %}{% endblock %}
     </main>
 
@@ -87,7 +87,6 @@
     <!-- Shared JS utilities -->
     <script src="{{ url_for('static', filename='js/notify.js') }}"></script>
     <script src="{{ url_for('static', filename='js/api.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/validation.js') }}"></script>
 
     <!-- Messages flashed by the server, shown as notifications -->
     {% with messages = get_flashed_messages(with_categories=true) %}

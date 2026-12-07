@@ -1,7 +1,6 @@
 """Tests for page routes (main, parts, settings)."""
-import pytest
+import json
 
-from tests import factories as f
 from web.models import Category, Job, Material, Part, Season, Tool
 from web.services.settings_service import SettingsService
 
@@ -75,30 +74,34 @@ class TestPartRoutes:
 
         assert 'Test Part' in html
         assert 'Drivetrain' in html and '2027' in html
-        assert f'data-job-id="{sample_job.id}"' in html
-        assert '1/8&#34; test drill' in html
-        assert '2 points' in html
-        assert f'/api/ops/download_gcode?job_id={sample_job.id}' in html
+        assert 'id="partTree"' in html and 'id="previewBox"' in html
+        assert f'/api/ops/download_part?part_id={sample_job.part_id}' in html
+        assert 'js/part-editor.js' in html
 
-    def test_part_page_with_no_jobs(self, client, app, sample_part):
-        response = client.get(f'/parts/{sample_part.id}')
-        assert response.status_code == 200
-        assert b'No jobs yet' in response.data
+    def test_part_page_gives_the_editor_the_part_its_tools_and_material(
+            self, client, app, sample_job, sample_end_mill):
+        html = client.get(f'/parts/{sample_job.part_id}').get_data(as_text=True)
+        data = json.loads(html.split('const PART_EDITOR_DATA = ')[1].split(';\n')[0])
 
-    def test_part_page_describes_each_kind_of_operation(
-            self, client, app, sample_part, add_job, sample_end_mill):
-        add_job(sample_part, 'Cut', 'cut', sample_end_mill, [
-            f.circle(1.125, f.single(2, 2), f.single(4, 2), label='Bearing bores'),
-            f.hexagon(0.5, f.single(1, 1), compensation='none'),
-            f.line(f.straight(0, 0), f.straight(1, 0), compensation='exterior',
-                   pattern={'axis': 'y+', 'spacing': 1, 'count': 3}),
-        ])
+        job = data['part']['jobs'][0]
+        assert job['id'] == sample_job.id
+        assert [(point['x'], point['y']) for point in job['operations'][0]['points']] == [
+            (1.0, 1.0), (2.0, 2.0)]
+        assert {tool['id'] for tool in data['tools']} == {sample_job.tool_id, sample_end_mill.id}
+        assert data['material'] == {
+            'id': 'test_aluminum_0125', 'display_name': 'Test Aluminum 1/8"', 'form': 'sheet'}
 
-        html = ' '.join(client.get(f'/parts/{sample_part.id}').get_data(as_text=True).split())
+    def test_part_page_with_no_material(self, client, app, add_part):
+        part = add_part('Bare')
+        html = client.get(f'/parts/{part.id}').get_data(as_text=True)
+        assert 'No material' in html
+        assert '"material": null' in html
 
-        assert '<strong>Bearing bores</strong> · ⌀1.125 interior · 2 points' in html
-        assert '0.5 across flats, none · 1 point' in html
-        assert 'exterior · 2 points · repeated 3 times' in html
+    def test_part_page_lists_the_parts_a_job_can_move_to(
+            self, client, app, sample_part, add_part):
+        add_part('Side Plate')
+        html = client.get(f'/parts/{sample_part.id}').get_data(as_text=True)
+        assert 'Drivetrain / Side Plate' in html
 
     def test_part_page_offers_the_current_season_for_a_copy(self, client, app, sample_part):
         other = SettingsService.create_season('2028')
@@ -166,36 +169,6 @@ class TestPartRoutes:
         assert response.headers['Location'].endswith(f'/parts/{sample_part.id}')
         job = Job.query.filter_by(part_id=sample_part.id).one()
         assert (job.name, job.job_type, job.tool_id) == ('Cut', 'cut', sample_end_mill.id)
-
-    def test_duplicate_job(self, client, app, sample_job):
-        client.post(f'/parts/{sample_job.part_id}/jobs/create',
-                    data={'copy_from_job_id': sample_job.id})
-
-        names = [job.name for job in Part.query.get(sample_job.part_id).jobs]
-        assert names == ['Drill', 'Drill (Copy)']
-
-    def test_update_job(self, client, app, sample_job):
-        client.post(f'/parts/{sample_job.part_id}/jobs/{sample_job.id}/update',
-                    data={'name': 'Mounting Holes', 'tool_id': ''})
-
-        job = Job.query.get(sample_job.id)
-        assert (job.name, job.tool_id) == ('Mounting Holes', None)
-        assert len(job.operations[0]['points']) == 2
-
-    def test_move_job_opens_the_part_it_went_to(self, client, app, sample_job, sample_cut_job):
-        response = client.post(f'/parts/{sample_job.part_id}/jobs/{sample_job.id}/move',
-                               data={'part_id': sample_cut_job.part_id})
-
-        assert response.headers['Location'].endswith(f'/parts/{sample_cut_job.part_id}')
-        assert [job.name for job in Part.query.get(sample_cut_job.part_id).jobs] == ['Cut', 'Drill']
-
-    def test_delete_job(self, client, app, sample_job):
-        part_id, job_id = sample_job.part_id, sample_job.id
-
-        response = client.post(f'/parts/{part_id}/jobs/{job_id}/delete')
-
-        assert response.headers['Location'].endswith(f'/parts/{part_id}')
-        assert Job.query.get(job_id) is None
 
 
 class TestSeasonSettingsRoutes:

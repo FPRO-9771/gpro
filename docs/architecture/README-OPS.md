@@ -105,7 +105,8 @@ Responses: `{"status": "ok", "data": <output>}` or
 a `FileOutput` (G-code ZIP) is sent as a file download.
 
 From JavaScript: `await API.op('update_part', {part_id, name})` returns the output
-or throws with the error message. `API.opUrl(name, params)` builds a GET link.
+or throws with the error message. A third argument, `{signal}`, takes an `AbortSignal`
+to cancel a call that a newer one replaces. `API.opUrl(name, params)` builds a GET link.
 
 ### Pages and forms (`web/routes/parts.py`, `settings.py`, `main.py`)
 
@@ -131,6 +132,7 @@ done by the op's input model, not by the route.
 | `move_job`, `reorder_jobs` | write | allow | To another part; run order within a part |
 | `delete_job` | destructive | deny | |
 | `preview_job`, `validate_job` | read | allow | Both take optional unsaved `operations` |
+| `preview_part`, `validate_part` | read | allow | Every job of a part: one drawing, one check per job. Both take optional unsaved `jobs`, in the shape `save_part_jobs` takes, and save nothing. `validate_part` also returns `issues`: each error and warning with the `operation_id` and `point_id` it is about |
 | `generate_gcode`, `download_gcode` | output | deny | One job |
 | `download_part` | output | deny | Every job, one ZIP, a folder per job numbered in run order |
 
@@ -139,6 +141,14 @@ done by the op's input model, not by the route.
   `List[Operation]`, so the browser, the API and MCP are validated the same way and a
   bad value is reported by its path (`operations.0.circle.points.1.linear.axis`). See
   `README-DATA.md` for the shape.
+- **Unsaved changes are checked as a save would check them.** `preview_part` and
+  `validate_part` run the same checks as `save_part_jobs` (`JobService.drafts`), then
+  draw or validate the result without storing it.
+- **The drawing carries ids.** In the SVG from `preview_part` (and `preview_job`) each
+  job is a `<g data-job>`, each operation a `<g data-op>` inside it, and each point's
+  shapes have `data-point`. `data-fit` on the root is the view box that shows the part
+  and the origin. `preview_part` also returns each job's colour, and for tube stock
+  which face it is on and whether it was drawn (one face per drawing).
 - **Ids are optional on the way in.** Operations and points sent without an id get one
   when saved; ids that are sent are kept.
 - **Every write raises the part's `version`.** It isn't checked yet (see

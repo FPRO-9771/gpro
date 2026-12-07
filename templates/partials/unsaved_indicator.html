@@ -4,9 +4,11 @@
     Variables:
         controller: Name of the page's JS controller, which must have save() and
                     discard() methods (default: "editor")
+        indicator_left: Put the box bottom left instead of bottom right, for a
+                        page with something at the bottom right (default: false)
 #}
 {% set controller = controller | default('editor') %}
-<div id="unsavedIndicator" class="unsaved-indicator" style="display: none;">
+<div id="unsavedIndicator" class="unsaved-indicator{% if indicator_left | default(false) %} unsaved-indicator-left{% endif %}" style="display: none;">
     <div class="card shadow">
         <div class="card-body py-2 px-3">
             <span class="text-warning me-2"><i class="bi bi-exclamation-circle"></i> Unsaved changes</span>

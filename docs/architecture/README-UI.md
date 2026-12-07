@@ -19,16 +19,11 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 │   ├── login.html              # Authentication
 │   ├── index.html              # Parts home: one season's parts, grouped by category
 │   ├── partials/               # Reusable components
-│   │   ├── coord_input.html    # X/Y coordinate input
-│   │   ├── pattern_fields.html # Pattern type fields
 │   │   ├── modal_footer.html   # Modal buttons
-│   │   ├── lead_in_fields.html # Lead-in settings fields
 │   │   ├── unsaved_indicator.html # Floating Unsaved changes / Save / Discard box
 │   │   └── part_form_modal.html # New Part / Edit Part form
 │   ├── part/
-│   │   └── view.html           # Part page: the part and its jobs
-│   ├── project/
-│   │   └── edit.html           # Old project editor. Not routed; see "Retired editor"
+│   │   └── view.html           # Part screen: jobs, operations and points beside one drawing
 │   └── settings/
 │       ├── index.html          # Settings dashboard (links to all settings pages)
 │       ├── tools.html          # Tool management
@@ -47,9 +42,10 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
     └── js/
         ├── notify.js           # Notifications (toasts), used by every page
         ├── api.js              # API utilities
-        ├── validation.js       # Input validation
-        ├── parts.js            # Parts home and part page behaviours
-        ├── project-editor.js   # Old editor controller. Not loaded; see "Retired editor"
+        ├── parts.js            # Parts home and part form behaviours
+        ├── part-editor.js      # Part screen: state, saving, job actions
+        ├── part-editor-tree.js # Part screen: the accordion and editing in it
+        ├── part-editor-preview.js # Part screen: the drawing, validation, pointing
         ├── materials-compare.js # Compare Materials controller
         └── unsaved-changes.js  # Dirty state tracking
 ```
@@ -81,7 +77,7 @@ Master template with:
         <!-- Navigation links -->
     </nav>
 
-    <main class="container py-4">
+    <main class="{% block main_class %}container{% endblock %} py-4">
         {% block content %}{% endblock %}
     </main>
 
@@ -125,67 +121,6 @@ Pages extend base and override blocks:
 
 ## Reusable Partials
 
-### Coordinate Input (`partials/coord_input.html`)
-
-X/Y coordinate pair input with labels:
-
-```html
-{% macro coord_input(prefix, x_value='', y_value='', x_label='X', y_label='Y') %}
-<div class="row g-2">
-    <div class="col">
-        <label class="form-label">{{ x_label }}</label>
-        <input type="number" step="0.0001" name="{{ prefix }}_x"
-               value="{{ x_value }}" class="form-control" required>
-    </div>
-    <div class="col">
-        <label class="form-label">{{ y_label }}</label>
-        <input type="number" step="0.0001" name="{{ prefix }}_y"
-               value="{{ y_value }}" class="form-control" required>
-    </div>
-</div>
-{% endmacro %}
-```
-
-### Pattern Fields (`partials/pattern_fields.html`)
-
-Dynamic fields for linear/grid patterns:
-
-```html
-{% macro pattern_fields(prefix) %}
-<div class="pattern-type-select mb-3">
-    <select name="{{ prefix }}_type" class="form-select pattern-type-trigger">
-        <option value="single">Single Point</option>
-        <option value="pattern_linear">Linear Pattern</option>
-        <option value="pattern_grid">Grid Pattern</option>
-    </select>
-</div>
-
-<div class="pattern-linear-fields" style="display: none;">
-    <div class="row g-2">
-        <div class="col">
-            <label>Axis</label>
-            <select name="{{ prefix }}_axis" class="form-select">
-                <option value="x">X (Horizontal)</option>
-                <option value="y">Y (Vertical)</option>
-            </select>
-        </div>
-        <div class="col">
-            <label>Spacing</label>
-            <input type="number" step="0.0001" name="{{ prefix }}_spacing">
-        </div>
-        <div class="col">
-            <label>Count</label>
-            <input type="number" min="2" name="{{ prefix }}_count">
-        </div>
-    </div>
-</div>
-
-<div class="pattern-grid-fields" style="display: none;">
-    <!-- Grid-specific fields -->
-</div>
-{% endmacro %}
-```
-
 ### Modal Footer (`partials/modal_footer.html`)
 
 Standard modal buttons:
@@ -207,7 +142,8 @@ Standard modal buttons:
 
 The floating "Unsaved changes / Save / Discard" box that `UnsavedChanges` shows and
 hides. Set `controller` to the name of the page's JS controller (default `editor`); it
-must have `save()` and `discard()` methods.
+must have `save()` and `discard()` methods. Set `indicator_left` to put the box bottom
+left, for a page with something at the bottom right (the part screen's validation list).
 
 ```html
 {% set controller = 'materialsCompare' %}
@@ -241,27 +177,29 @@ The parts of one season, with a card for each category and a compact row for eac
 - Columns have fixed widths (`.part-table`) so they line up from card to card.
 - Empty states: no seasons at all (links to Settings), and no parts in the season.
 
-### Part Page (`part/view.html`)
+### Part Screen (`part/view.html`)
 
-The part's name, material, category and season, with **Edit**, **Download** and a menu
-holding Duplicate, "Duplicate into <current season>" (only for a part from another
-season) and Delete. Below it, one card per job in run order:
+One screen per part: its jobs, operations and points in an accordion on the left, one
+live drawing of every job on the right, validation under the drawing. It uses the full
+window width (`{% block main_class %}`).
 
-- Header: run-order number, name, type badge, tool, **Download** for the job, and a
-  menu: Name and tool, Duplicate, Move to part..., Delete.
-- Left: the job's operations, read-only, one line each from the `operation_summary`
-  macro. Under them, the result of `validate_job`.
-- Right: the job's preview from `preview_job`.
+The template is the frame: the header (part name, **Edit**, **Download**, a menu with
+Duplicate and Delete, **+ Drill Job**, **+ Cut Job**), an empty `#partTree`, the preview
+card, and the modals (new job per job type, move job, the part form). The route embeds
+the outputs of `get_part` and `list_tools` and the part's material as
+`PART_EDITOR_DATA`. Everything in the accordion and the preview is drawn by the editor
+(see "Part Editor" below).
 
-`parts.js` loads the preview and the validation result for each `.job-card` after the
-page loads. Everything else on the page is a form post to `web/routes/parts.py`; each
-job's two modals (name and tool, move) are rendered per job, so no script fills them.
-
-**+ Drill Job** and **+ Cut Job** open separate modals, so each lists only the tools
-that fit the job type.
-
-Operations can't be edited here. That is the part screen in
-`plans/ux-redo/06-part-screen.md`, which replaces this page.
+- **Explicit Save.** Edits change the editor's state only. The floating box (bottom
+  left) saves every job in one step with `save_part_jobs`, or discards.
+- **What reloads the page asks to save first.** The header's forms and the job menu's
+  Duplicate, Move to part and Delete work on the saved part. `PartEditor` intercepts
+  them while there are unsaved changes and offers "Save and continue". Downloads do
+  the same.
+- **Job actions go through `API.op`** (`create_job` with `copy_from_job_id`,
+  `move_job`, `delete_job`), then reload. Adding an empty job is the one job form post.
+- **View state** (which rows are open, what is hidden) is kept in `localStorage` per
+  part, not saved to the part.
 
 ### Part Form (`partials/part_form_modal.html`)
 
@@ -282,15 +220,6 @@ material's option has `data-form="tube"`.
 
 Lists seasons with **Make Current**, a form to add one, and a rename form per category.
 All form posts; no script.
-
-### Retired editor
-
-`templates/project/edit.html` and `static/js/project-editor.js` are the old project
-editor. They are not routed or loaded, and they read and write the operations shape
-that projects used, which no longer exists. They are kept only as reference for
-`plans/ux-redo/06-part-screen.md`, which removes them. The partials they use
-(`coord_input.html`, `pattern_fields.html`, `lead_in_fields.html`) and
-`unsaved-changes.js` are meant to be reused there.
 
 ## JavaScript Modules
 
@@ -364,55 +293,9 @@ of a page of raw error text:
 <a href="{{ url_for('api.call_op', name='download_part', part_id=part.id) }}" data-download>
 ```
 
-### Validation (`static/js/validation.js`)
-
-Input validation functions:
-
-```javascript
-function isValidCoordinate(value, maxX, maxY) {
-    const num = parseFloat(value);
-    return !isNaN(num) && num >= 0 && num <= Math.max(maxX, maxY);
-}
-
-function isPositiveNumber(value) {
-    const num = parseFloat(value);
-    return !isNaN(num) && num > 0;
-}
-
-function validateOperation(type, operation) {
-    const errors = [];
-
-    if (type === 'drill') {
-        if (!isValidCoordinate(operation.x, MACHINE.max_x, MACHINE.max_y)) {
-            errors.push('Invalid X coordinate');
-        }
-        if (!isValidCoordinate(operation.y, MACHINE.max_x, MACHINE.max_y)) {
-            errors.push('Invalid Y coordinate');
-        }
-    }
-
-    // ... more validation by type
-
-    return errors;
-}
-
-function validateProject(project) {
-    const errors = [];
-    // Check for at least one operation
-    const opCount = project.operations.drill_holes.length +
-                    project.operations.circular_cuts.length +
-                    project.operations.hexagonal_cuts.length +
-                    project.operations.line_cuts.length;
-    if (opCount === 0) {
-        errors.push('Project must have at least one operation');
-    }
-    return errors;
-}
-```
-
 ### Parts (`static/js/parts.js`)
 
-Small behaviours for the parts home and the part page. `Parts.init()` runs each one
+Small behaviours for the parts home and the part form. `Parts.init()` runs each one
 only if the page has the element it works on:
 
 | Method | Works on | Does |
@@ -420,7 +303,61 @@ only if the page has the element it works on:
 | `initAutoSubmit` | `select[data-auto-submit]` | Submits its form on change (season selector) |
 | `initFilter` | `#part-filter` | Filters part rows by name; hides empty category cards |
 | `initTubeLength` | `select[data-part-material]` | Shows `[data-tube-only]` when the material is a tube |
-| `initJobCards` | `.job-card[data-job-id]` | Runs `preview_job` and `validate_job` for each job and shows the results |
+
+### Part Editor (`part-editor.js`, `part-editor-tree.js`, `part-editor-preview.js`)
+
+Three classes, split by concern. `PartEditor` owns the other two.
+
+| Class | File | Owns |
+|-------|------|------|
+| `PartEditor` | `part-editor.js` | The state (`jobs`), `UnsavedChanges`, `save()` / `discard()`, the view state, the job menu's actions |
+| `PartTree` | `part-editor-tree.js` | The accordion: drawing rows, typing, adding, deleting, reordering |
+| `PartPreview` | `part-editor-preview.js` | The drawing, zoom and pan, the validation list, pointing between rows and shapes |
+
+**State.** `editor.jobs` is the part's jobs exactly as `save_part_jobs` takes and
+returns them; `UnsavedChanges` holds the saved copy. Everything on screen is worked out
+from those. `editor.payload()` is the one place that turns the state into op input
+(for save, preview and validation); it returns `null` while a number or a name is
+missing. New operations and points get ids in the browser (`PartEditor.newId`), which
+the server keeps, so a row and its shapes match before anything is saved.
+
+**Rows.** A row is found by its id: `.pj-job[data-job]`, `.pj-op[data-op]`,
+`.pj-pt[data-point]`. A control names the field it edits in `data-field` (`x`,
+`lead_in.type`); the row it is in says which job, operation or point it belongs to.
+One `input` listener on the tree handles every field.
+
+- `render()` redraws the rows: after adding, deleting, moving, opening or closing. It
+  puts the cursor back in the field it was in.
+- `decorate()` updates what is worked out from the data (summaries, hole counts, the
+  job's colour, problems) in place. It runs on every keystroke, so typing never
+  redraws the field being typed in.
+
+**Live preview.** Every edit calls `editor.changed()`, which marks the page unsaved and
+schedules `preview.refresh()` 300 ms later. `refresh()` sends the unsaved jobs to
+`preview_part` and `validate_part`, cancelling the call before it if that is still
+running. If the drawing can't be made (a field is blank, the server refuses), the last
+good drawing stays and a note in its corner says why.
+
+**The drawing.** The SVG comes from `PreviewService` with `data-job`, `data-op` and
+`data-point` on its groups and shapes, and its own styles inside it. The page adds
+only classes: `pv-hidden` (eye off), `pv-focus` / `pv-lit` / `pv-hot` (pointing).
+Zoom and pan change the SVG's `viewBox`; `--pv-zoom` is set on the SVG so its text and
+markers stay the same size on screen. `data-fit` on the SVG is the view that **Fit**
+shows.
+
+**Pointing.** Hovering a row calls `preview.setFocus({job, op, point})`; hovering a
+shape does the same and marks the row; clicking a shape, or a problem in the
+validation list, calls `tree.reveal(...)`, which opens the rows down to it.
+
+**Validation.** `validate_part` returns each problem with the operation and point it is
+about. `decorate()` marks those rows; the list under the drawing links to them.
+
+**Reordering.** SortableJS (CDN) on three levels of list, with a grip as the handle.
+Lists of the same kind share a group (`points-<operation type>`, `ops-<job type>`), so
+a point can go to another operation of the same type and an operation to another job
+of the same type. After a drop `readOrder()` rebuilds the state from the order of the
+rows. `move()` is the keyboard way (Alt+Up / Alt+Down, and the job menu). Operations
+are kept in run order (circles, hexagons, paths), as the server does on save.
 
 ### Compare Materials (`static/js/materials-compare.js`)
 
@@ -509,61 +446,35 @@ body {
 }
 ```
 
-### Operation Badge Colors
+### Job Colours
 
-Each operation type has a distinct color:
+A job is drawn in its own colour (`Colors.JOBS` in `web/services/preview_service.py`,
+by run order). `preview_part` returns each job's colour and the editor puts it on the
+job's row, so the palette is defined once.
 
-| Type | Color | CSS Class |
-|------|-------|-----------|
-| Sequence # | Gray | `bg-secondary` |
-| Drill | Purple | `bg-primary` |
-| Circle | Teal | `bg-info` |
-| Hexagon | Amber | `bg-warning` |
-| Line | Green | `bg-success` |
+### Part Screen Classes
 
-### Operation Controls
-
-Each operation item includes:
-- **Sequence number**: Shows machining order (#1, #2, etc.)
-- **Type badge**: Color-coded operation type
-- **Summary**: Brief description of the operation
-- **Reorder buttons**: Up/down arrows (cut operations only)
-- **Edit button**: Opens edit modal (line operations only)
-- **Delete button**: Removes the operation
-
-### Card Styling
-
-```css
-.operation-card {
-    background: #f8f9fa;
-    transition: background 0.2s;
-}
-
-.operation-card:hover {
-    background: #e9ecef;
-}
-
-.card-header {
-    background: rgba(47, 5, 90, 0.1);
-    font-weight: 600;
-}
-```
+All in `styles.css` under "Part screen": `ps-` the page layout, `pj-` the accordion
+(`pj-job`, `pj-op`, `pj-pt` rows), `pv-` the preview and what the page adds to the
+drawing.
 
 ## Data Flow: Frontend → Backend
 
-### Changing a Part or Job
+### Changing a Part
 
-1. User submits a form (the part form modal, New Job, Name and tool, Move...)
+1. User submits a form (the part form modal, New Job, Duplicate, Delete)
 2. The route in `web/routes/parts.py` collects the fields with `form_data` and runs the
    op with `flash_op`
 3. The op's input model converts and checks the values; a problem is flashed as an error
-4. The route redirects to the part page, where the flashed message is shown by `Notify`
+4. The route redirects to the part screen, where the flashed message is shown by `Notify`
 
-### Showing a Job
+### Editing a Part's Jobs
 
-1. The part page renders each job's operations from `get_part`
-2. `parts.js` runs `preview_job` and `validate_job` for each job card
-3. The SVG and the validation lines are inserted into the card
+1. A field changes: `PartTree` updates `editor.jobs` and calls `editor.changed()`
+2. 300 ms after the last edit, `PartPreview` sends the unsaved jobs to `preview_part`
+   and `validate_part` and shows the drawing and the problems
+3. **Save** sends the same jobs to `save_part_jobs`; what it returns is the new saved
+   state
 
 ### Downloading G-Code
 
@@ -578,11 +489,14 @@ Each operation item includes:
 
 2. **Data Embedding**: Server data passed to JavaScript via `<script>` tags with `| tojson`.
 
-3. **Forms Before Scripts**: The parts pages change data with plain form posts and a
-   redirect; JavaScript is only for what a form can't do (filtering, live previews).
+3. **Forms Before Scripts**: Pages change data with plain form posts and a redirect
+   where a form will do. The part screen's editor is the exception: it holds unsaved
+   state and talks to the ops API.
 
 4. **Dirty Tracking**: Compare current state to last saved to detect unsaved changes.
 
 5. **Consistent Badge Colors**: Each operation type has a semantic color throughout the UI.
 
-6. **Modal Forms**: Bootstrap modals for add/edit forms, keeping the main page uncluttered.
+6. **Modal Forms**: Bootstrap modals for add/edit forms of whole things (a part, a new
+   job). A part's operations and points are edited in place, never in a modal, so the
+   drawing stays in view.

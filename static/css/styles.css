@@ -168,17 +168,6 @@ body {
     width: 13%;
 }
 
-/* Part page: a job's preview, smaller than the editor's */
-.job-preview {
-    height: 320px;
-    min-height: 200px;
-}
-
-.job-card .operation-item {
-    justify-content: flex-start;
-    padding: 0.35rem 0;
-}
-
 /* Form styling */
 .form-label {
     font-weight: 600;
@@ -210,59 +199,18 @@ a:hover {
     border-bottom: 1px solid rgba(47, 5, 90, 0.1);
 }
 
-/* Preview container */
-.preview-container {
-    min-height: 300px;
-    min-width: 300px;
-    height: 500px;
-    background-color: #f8f9fa;
-    border: 1px solid #dee2e6;
-    border-radius: 0.375rem;
-    overflow: auto;
-    padding: 10px;
-    resize: both;
-}
-
-.preview-container .svg-zoom-wrapper {
-    display: inline-block;
-    transition: width 0.15s ease-out, height 0.15s ease-out;
-}
-
-.preview-container svg {
-    display: block;
-    transform-origin: top left;
-    transition: transform 0.15s ease-out;
-}
-
-/* Operations list */
-.operations-list {
-    max-height: 400px;
-    overflow-y: auto;
-}
-
-.operation-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.5rem;
-    border-bottom: 1px solid #dee2e6;
-}
-
-.operation-item:last-child {
-    border-bottom: none;
-}
-
-.operation-summary {
-    flex: 1;
-    margin-left: 0.5rem;
-}
-
 /* Unsaved changes indicator */
 .unsaved-indicator {
     position: fixed;
     bottom: 1rem;
     right: 1rem;
     z-index: 1050;
+}
+
+/* For a page with something at the bottom right */
+.unsaved-indicator-left {
+    right: auto;
+    left: 1rem;
 }
 
 /* Settings tabs */
@@ -274,16 +222,6 @@ a:hover {
     color: #2F055A;
     font-weight: 600;
     border-bottom-color: #2F055A;
-}
-
-/* Coordinate input pairs */
-.coord-input-pair {
-    display: flex;
-    gap: 0.5rem;
-}
-
-.coord-input-pair .form-control {
-    flex: 1;
 }
 
 /* Empty state */
@@ -466,3 +404,439 @@ a:hover {
 .notify-warning { --notify-color: #c9a87c; }
 .notify-error { --notify-color: #a85a6e; }
 
+/* ==========================================================================
+   Part screen (templates/part/view.html)
+   ps-: the page layout. pj-: the accordion of jobs, operations and points.
+   pv-: the preview. The drawing's own look is set inside the SVG
+   (web/services/preview_service.py); only what the page adds is here.
+   ========================================================================== */
+
+.ps-columns {
+    display: grid;
+    grid-template-columns: minmax(380px, 5fr) 7fr;
+    gap: 1rem;
+    align-items: start;
+}
+
+/* The preview stays in view while the accordion scrolls */
+.ps-preview {
+    position: sticky;
+    top: 0.75rem;
+    height: calc(100vh - 1.5rem);
+    min-height: 420px;
+    display: flex;
+    flex-direction: column;
+}
+
+@media (max-width: 991px) {
+    .ps-columns {
+        grid-template-columns: 1fr;
+    }
+
+    .ps-preview {
+        position: static;
+        height: 70vh;
+    }
+}
+
+/* --- Accordion --- */
+
+.ps-tree {
+    --row-pad: 0.28rem;
+    --gap: 0.35rem;
+    font-size: 0.9rem;
+    padding-bottom: 4rem;  /* Room to scroll the last rows clear of the Save box */
+}
+
+.pj-job {
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+    background: #fff;
+    margin-bottom: 0.6rem;
+}
+
+.pj-row {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    padding: var(--row-pad) 0.5rem;
+    cursor: pointer;
+}
+
+.pj-job-row {
+    background: rgba(47, 5, 90, 0.07);
+    border-radius: 0.5rem;
+    font-weight: 600;
+}
+
+.pj-job.open > .pj-job-row {
+    border-radius: 0.5rem 0.5rem 0 0;
+}
+
+.pj-op {
+    border-top: 1px solid #edf0f2;
+}
+
+.pj-op-row:hover,
+.pj-pt:hover,
+.row-hot {
+    background: #f3eefb;
+}
+
+.pj-job-row.row-hot {
+    background: rgba(47, 5, 90, 0.16);
+}
+
+.pj-job > .pj-body {
+    padding-top: 0.5rem;
+}
+
+.pj-op > .pj-body {
+    padding: 0 0.5rem 0.5rem 3.4rem;
+}
+
+.pj-grip {
+    color: #adb5bd;
+    cursor: grab;
+}
+
+.pj-icon-btn {
+    border: 0;
+    background: none;
+    padding: 0 0.15rem;
+    color: #6c757d;
+    line-height: 1;
+}
+
+.pj-icon-btn:hover {
+    color: #2F055A;
+}
+
+.pj-icon-btn.off {
+    color: #ced4da;
+}
+
+.pj-chevron {
+    display: inline-block;
+    transition: transform 0.12s;
+}
+
+.open > .pj-row .pj-chevron {
+    transform: rotate(90deg);
+}
+
+/* The job's run-order number, in the colour the job is drawn in */
+.pj-swatch {
+    min-width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 0.3rem;
+    color: #fff;
+    font-size: 0.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #adb5bd;
+}
+
+.pj-job-name {
+    white-space: nowrap;
+}
+
+.pj-meta {
+    color: #6c757d;
+    font-weight: 400;
+    font-size: 0.85em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.pj-spacer {
+    flex: 1;
+    min-width: 0.5rem;
+}
+
+/* An operation's name: reads as text until it is pointed at or typed in */
+.pj-label {
+    border: 1px solid transparent;
+    background: transparent;
+    border-radius: 0.25rem;
+    padding: 0 0.3rem;
+    font-weight: 600;
+    min-width: 5rem;
+    width: 11rem;
+    cursor: text;
+}
+
+.pj-label:hover {
+    border-color: #dee2e6;
+}
+
+.pj-label:focus {
+    border-color: #2F055A;
+    background: #fff;
+    outline: 0;
+}
+
+.pj-label::placeholder {
+    font-weight: 400;
+    font-style: italic;
+}
+
+/* Hidden in the preview */
+.pj-hidden-row > .pj-row {
+    opacity: 0.45;
+}
+
+.pj-settings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.9rem;
+    padding: 0.3rem 0.5rem 0.4rem 2.1rem;
+}
+
+.pj-op .pj-settings {
+    padding-left: 0;
+}
+
+.pj-settings label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: #495057;
+    margin: 0;
+}
+
+.pj-name-input {
+    width: 11rem;
+}
+
+/* Hold time, lead-in and repeat, behind the gear */
+.pj-settings.pj-more {
+    background: #f8f9fa;
+    border-radius: 0.35rem;
+    padding: 0.35rem 0.5rem;
+    margin-bottom: 0.35rem;
+}
+
+.pj-pt {
+    display: grid;
+    grid-template-columns: auto 1.4rem 1fr auto;
+    align-items: start;
+    gap: var(--gap);
+    padding: calc(var(--row-pad) * 0.6) 0.25rem;
+    border-radius: 0.25rem;
+    border-left: 3px solid transparent;
+}
+
+.pj-pt.has-issue {
+    border-left-color: var(--bs-danger);
+    background: rgba(168, 90, 110, 0.08);
+}
+
+.pj-pt > * {
+    min-height: 1.95rem;
+    display: flex;
+    align-items: center;
+}
+
+.pj-pt-n {
+    justify-content: flex-end;
+    color: #adb5bd;
+    font-size: 0.8em;
+}
+
+.pj-fields {
+    flex-wrap: wrap;
+    gap: 0.25rem var(--gap);
+}
+
+/* Words that belong together stay together when a row wraps */
+.pj-fields .grp {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap);
+    white-space: nowrap;
+}
+
+.pj-pt .lbl {
+    color: #868e96;
+    font-size: 0.85em;
+}
+
+.pj-pt .pj-start {
+    width: 4.9rem;
+}
+
+.pj-pt .eq {
+    color: #6c757d;
+    font-size: 0.85em;
+    white-space: nowrap;
+}
+
+.pj-arc {
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    padding-left: 1rem;
+}
+
+.ps-tree input.num {
+    width: 4.3rem;
+    padding: 0.1rem 0.35rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.ps-tree input.int {
+    width: 2.9rem;
+    padding: 0.1rem 0.35rem;
+}
+
+.ps-tree select.sm {
+    width: auto;
+    padding: 0.1rem 1.6rem 0.1rem 0.35rem;
+    font-size: 0.9em;
+}
+
+/* No room for Bootstrap's warning icon in a field this small */
+.ps-tree .form-control.is-invalid {
+    background-image: none;
+}
+
+.pj-add {
+    display: flex;
+    gap: 0.4rem;
+    padding: 0.35rem 0 0.1rem;
+}
+
+.pj-add .btn {
+    --bs-btn-padding-y: 0.1rem;
+    --bs-btn-padding-x: 0.45rem;
+    --bs-btn-font-size: 0.8rem;
+}
+
+.pj-job > .pj-body > .pj-add {
+    padding: 0.5rem 0.5rem 0.5rem 2.1rem;
+    border-top: 1px solid #edf0f2;
+}
+
+/* Where a dragged row will land */
+.sortable-ghost {
+    opacity: 0.35;
+}
+
+/* --- Preview --- */
+
+.pv-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+    padding: 0.4rem 0.6rem;
+}
+
+.pv-toolbar label {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0;
+}
+
+.pv-toolbar select {
+    width: auto;
+}
+
+.pv-zoom-label {
+    min-width: 3.2rem;
+    text-align: center;
+}
+
+.pv-box {
+    flex: 1;
+    min-height: 0;
+    background: #f8f9fa;
+    overflow: hidden;
+    position: relative;
+    cursor: grab;
+    touch-action: none;
+}
+
+.pv-box.panning {
+    cursor: grabbing;
+}
+
+.pv-box svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* Why the drawing is not up to date */
+.pv-note {
+    position: absolute;
+    left: 0.5rem;
+    bottom: 0.5rem;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #dee2e6;
+    border-radius: 0.35rem;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.8rem;
+    color: #6c757d;
+    max-width: 90%;
+}
+
+/* Eye off, numbers off, or zoomed out too far for labels to be read */
+.pv-hidden,
+.pv-no-seq .pv-seq,
+.pv-far .pv-seq,
+.pv-far .pv-coord {
+    display: none;
+}
+
+/* Something is pointed at: the rest is dimmed and it is drawn heavier */
+.pv-focus .pv-op:not(.pv-lit) {
+    opacity: 0.15;
+}
+
+.part-preview .pv-hot {
+    stroke-width: 4;
+    fill-opacity: 0.9;
+}
+
+.part-preview .pv-hot .pv-feature {
+    stroke-width: 4;
+}
+
+.part-preview .pv-dot.pv-hot {
+    stroke-width: 13;
+}
+
+.part-preview [data-point],
+.part-preview .pv-feature {
+    cursor: pointer;
+}
+
+/* A circle or hexagon can be picked anywhere inside it */
+.part-preview .pv-point .pv-feature {
+    pointer-events: all;
+}
+
+.pv-validation {
+    max-height: 28%;
+    overflow: auto;
+    font-size: 0.85rem;
+    padding: 0.4rem 0.6rem;
+    border-top: 1px solid #dee2e6;
+}
+
+.pv-issue-link {
+    cursor: pointer;
+}
+
+.pv-issue-link:hover {
+    text-decoration: underline;
+}

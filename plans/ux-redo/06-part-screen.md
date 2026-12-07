@@ -1,16 +1,11 @@
 # UX Sub-plan 6: The Part Screen
 
-**Status:** Next. [05-parts-and-home.md](05-parts-and-home.md) is done
-
-**7 December 2026:** the "operations become groups of points" schema, the adapter to
-the engine, the data migration and `save_part_jobs` are built, ahead of this screen
-(see "Schema and backend: built" in 05). Stage A is therefore built on the new shape,
-and today's operation modals, which write the old shape, can't simply be moved onto
-this page: stages A and B are best done together.
+**Status:** Built (7 December 2026): stages A, B and C. Not yet used by students; see
+"What was built" for where it differs from the plan and what is left.
 
 The big rework: one screen per Part, with its jobs, operations and points in an
-accordion on the left and one live preview of the whole part on the right. It replaces
-the placeholder part page from 05 and retires the per-job editor
+accordion on the left and one live preview of the whole part on the right. It replaced
+the placeholder part page from 05 and retired the per-job editor
 (`templates/project/edit.html`, `static/js/project-editor.js`).
 
 Showing other people's and Claude's edits live, and the comments panel, come after this
@@ -19,6 +14,56 @@ in [../foundation.md](../foundation.md).
 It is large. It is written as three stages that each leave the app working, so it can
 be one long session or three.
 
+## What was built (7 December 2026)
+
+How it works is in `docs/architecture/README-UI.md` ("Part Screen", "Part Editor"),
+`README-OPS.md` and `README-SERVER.md`; how to use it is in
+`docs/usage/README-PARTS.md`.
+
+A mock-up was built first (`static/mockups/part-screen.html`, on real parts and the
+real drawing), agreed on 7 December, then built as the screen and deleted.
+
+- **Drawing:** `PreviewService` draws any number of jobs on one SVG with `data-job`,
+  `data-op` and `data-point`; ops `preview_part` and `validate_part` take unsaved jobs.
+- **Screen:** `templates/part/view.html` and `PartEditor`, `PartTree`, `PartPreview`
+  (`static/js/part-editor*.js`). Inline editing at all three levels, explicit Save,
+  live drawing, eye toggles, pointing in both directions, zoom / pan / fit.
+- **Validation says where:** `validate_part` returns each problem with its operation
+  and point; rows are marked and the list links to them.
+- **Reordering:** dragging at three levels and between lists of the same type;
+  Alt+Up / Alt+Down; Run earlier / Run later on the job menu.
+- **Removed:** the old editor's template and script, `validation.js`, the
+  `coord_input`, `pattern_fields` and `lead_in_fields` partials, and the routes for
+  renaming, moving and deleting a job (the editor uses the ops).
+
+Decisions made, where they differ from the plan below:
+
+1. Row density is compact; hold time, lead-in and repeat are behind a gear.
+2. Job name and tool are fields at the top of the open job, not a menu item.
+3. Save and Discard sit bottom left: bottom right covered the validation list.
+4. Compensation reads "Tool runs: Inside / Outside / On the line".
+5. A new point starts as a copy of the one above, so the drawing never breaks.
+6. A sheet has no size, so its outline is the machine bed. Holes are drawn at the
+   drill's size.
+7. The view stays put while editing; it does not refit as the part grows. **Fit** refits.
+8. Cut order numbers and coordinates hide when an inch is under 60 px on screen.
+9. Field format is checked in the tree (blank or not a number); bounds and tool fit
+   come from `validate_part`. There is no separate client-side validation module.
+10. The lead-in partial was not reused: the settings are three fields in a row.
+11. Duplicate, move and delete a job go through `API.op` and reload the page.
+12. A path's problems name the operation, not the point: compensation moves and can
+    add points, so they don't map back one to one.
+
+Left to do:
+
+- **Tube parts are untested in the browser.** The face switch and the per-job tube
+  fields are built and the op is tested, but the dev database has no tube part.
+- **Touch.** Dragging rows uses SortableJS, which handles touch; panning the drawing
+  uses pointer events; neither was tried on a tablet.
+- **SortableJS is loaded from a CDN,** like Bootstrap. Vendor it if the shop machine
+  is ever offline.
+
+## Goal
 ## Goal
 
 - See every job of a part on one drawing, with one origin.
@@ -195,34 +240,38 @@ point rows; inline settings; modals removed; point-level hover; inline validatio
 ## Tasks
 
 Stage A
-- [ ] `PreviewService`: draw many jobs into one SVG with `data-job` / `data-op` groups
+- [x] `PreviewService`: draw many jobs into one SVG with `data-job` / `data-op` groups
       and per-job colours.
-- [ ] `preview_part` op (accepts unsaved jobs); add to MCP allow list; tests.
+- [x] `preview_part` op (accepts unsaved jobs); add to MCP allow list; tests.
+- [x] `validate_part` op (accepts unsaved jobs); tests.
+- [x] Mock-up reviewed and agreed, then deleted.
 - [x] `save_part_jobs` op; tests.
-- [ ] Part screen template and `PartEditor` (state, accordion, preview modules).
-- [ ] Debounced live preview with request cancelling; zoom and coords carried over.
-- [ ] Eye toggles and hover highlight for jobs and operations, both directions.
-- [ ] Existing operation modals working from the part screen.
-- [ ] Preview shows the stock outline and an origin marker, and opens fitted to the
-      part.
-- [ ] Remove `templates/project/edit.html`, `project-editor.js`, the job editor route.
+- [x] Part screen template and `PartEditor` (state, accordion, preview modules).
+- [x] Debounced live preview with request cancelling; zoom and coords carried over.
+- [x] Eye toggles and hover highlight for jobs and operations, both directions.
+- [x] ~~Existing operation modals working from the part screen.~~ Skipped: stages A
+      and B were built together, so the modals were never moved.
+- [x] Preview shows the stock outline and an origin marker, and has the view that
+      fits the part (`data-fit`). A sheet has no size of its own, so its outline is
+      the machine bed.
+- [x] Remove `templates/project/edit.html`, `project-editor.js`, the job editor route.
 
 Stage B
 - [x] Typed operation and point models; `Job.operations` as an ordered list.
 - [x] Adapter to engine inputs; data migration; identical-G-code test.
-- [ ] Preview: `data-point` on each point's shape; pattern rows expand to many shapes
+- [x] Preview: `data-point` on each point's shape; pattern rows expand to many shapes
       sharing the row's id.
-- [ ] Point rows, pattern rows, arc rows; inline operation settings; settings popover.
-- [ ] Keyboard flow (Tab, Enter adds a point).
-- [ ] Inline validation; validation list linked to rows.
-- [ ] Remove the operation modals and now-unused partial code.
+- [x] Point rows, pattern rows, arc rows; inline operation settings; settings popover.
+- [x] Keyboard flow (Tab, Enter adds a point).
+- [x] Inline validation; validation list linked to rows.
+- [x] Remove the operation modals and now-unused partial code.
 
 Stage C
-- [ ] Add SortableJS; drag handles at three levels; cross-container rules.
-- [ ] Keyboard move up/down on each row.
+- [x] Add SortableJS; drag handles at three levels; cross-container rules.
+- [x] Keyboard move up/down on each row.
 
 Throughout
-- [ ] Docs: `README-UI.md`, `README-DATA.md`, `README-OPS.md`,
+- [x] Docs: `README-UI.md`, `README-DATA.md`, `README-OPS.md`,
       `docs/usage/README-PARTS.md`, `CLAUDE.md` file lists.
 
 ## Later
@@ -248,10 +297,7 @@ Defaults below are what gets built unless changed.
   lines) and show operations in that order, with dragging limited to within a type.
   Honouring free order means an engine change and is worth doing, but separately (see
   Later).
-- **Mock-up first?** A static mock-up of this screen in `static/mockups/` before stage
-  A would settle row density and where settings live. Compare Materials was done this
-  way: an interactive mock-up with real data, agreed, then built and the mock-up
-  deleted.
+- **Mock-up first?** Yes (decided 7 December); done.
 - **Tube parts.** Jobs on different faces don't share a 2D drawing. Default: the
   preview draws jobs that share the part's first job's orientation, and lists the
   others as "other face" with a switch.

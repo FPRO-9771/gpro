@@ -20,8 +20,8 @@ v1 still has a bit-breaking bug.
 | Plan | What | Status | Priority |
 |------|------|--------|----------|
 | [gcode-fixes.md](gcode-fixes.md) | Engine bug fixes: helical lead-in breaking bits, big circles failing | Ready to start | **1, in parallel** (separate session) |
-| [ux-redo/](ux-redo/README.md) | Parts with jobs, categories and seasons; new home screen; the part screen (accordion editor with live combined preview); inline tool settings; shapes & fillets | Ready to start | **1, first new work** |
-| [foundation.md](foundation.md) | Part versioning, change log, live change events, comments (accounts deferred) | After the part screen | 2 |
+| [ux-redo/](ux-redo/README.md) | Parts with jobs, categories and seasons; new home screen; the part screen (accordion editor with live combined preview); inline tool settings; shapes & fillets | **05 and 06 built**; inline tool panel and shapes & fillets still to do | **1, first new work** |
+| [foundation.md](foundation.md) | Part versioning, change log, live change events, comments (accounts deferred) | Next on the app track | 2 |
 | [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | **Op registry done** (`web/ops/`); server and auth still to do; Part and Job ops arrive with ux-redo | 3 |
 | [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF into a Part's jobs | After the part screen | 4 |
 | [machine-control.md](machine-control.md) | GPRO talks directly to the CNC ("print" button) | **Ambition**, blocked on replacing the interface board | 5 |
@@ -79,9 +79,13 @@ Two tracks run in parallel:
 - **Parts and Jobs (7 December 2026).**
   [ux-redo/05-parts-and-home.md](ux-redo/05-parts-and-home.md) is done: schema,
   migration, services, ops, the parts home screen, a part page and the Seasons and
-  Categories settings page. **A job's holes and cuts can't be edited in the app** (only
-  through the ops) until the part screen,
-  [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md), which is next.
+  Categories settings page.
+- **The part screen (7 December 2026).**
+  [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md) is built: one screen per part,
+  with jobs, operations and points edited in place beside one live drawing of the
+  whole part, drag reordering, and validation that points at the row. The old project
+  editor is gone. Not yet tried by students, on a tube part, or on a tablet. Next on
+  the app track: [foundation.md](foundation.md).
 
 ## Loose ends found (December 2026)
 
@@ -103,8 +107,11 @@ Small things noticed while building the above. None are fixed yet.
   writes to `gcode_base_path` on the server, which on a Mac or Heroku is a folder
   literally named `C:\Mach3\GCode` in the app directory. Files from earlier runs
   stay there and are included in later ZIPs for the same folder name.
-- **Editor.** Recorded in [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md) under
-  "Problems in today's editor to design out".
+- **Editor.** The problems recorded in
+  [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md) under "Problems in today's
+  editor to design out" are designed out, except two: validation does not notice a path
+  crossing another cut, and a path has no "closed" setting ("Close the path" adds the
+  closing point for you).
 
 ## Conventions for these docs
 

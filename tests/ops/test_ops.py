@@ -448,6 +448,134 @@ class TestGCodeOps:
         assert any('exceeds machine bounds' in error for error in result.errors)
         assert run('validate_job', {'job_id': sample_job.id}).valid is True
 
+    def test_preview_part_draws_every_job_with_its_ids(
+            self, app, sample_job, sample_part, add_job, sample_end_mill, machine_settings):
+        cut = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [
+            f.circle(1.0, f.linear(5, 5, 'x+', 2, 3)),
+            f.line(f.straight(1, 1), f.straight(3, 1)),
+        ])
+
+        preview = run('preview_part', {'part_id': sample_part.id})
+
+        assert [(job.job_id, job.drawn) for job in preview.jobs] == [
+            (sample_job.id, True), (cut.id, True)]
+        assert preview.jobs[0].color != preview.jobs[1].color
+        assert preview.face is None
+        for job in (sample_job, cut):
+            assert f'data-job="{job.id}"' in preview.svg
+            for operation in job.operations:
+                assert f'data-op="{operation["id"]}"' in preview.svg
+        # A row of three circles is three shapes with the row's id
+        row = cut.operations[0]['points'][0]['id']
+        assert preview.svg.count(f'data-point="{row}"') == 3
+        # Each vertex of a path can be picked out
+        for point in cut.operations[1]['points']:
+            assert preview.svg.count(f'data-point="{point["id"]}"') == 1
+
+    def test_preview_part_fits_the_view_to_what_is_drawn(
+            self, app, sample_job, machine_settings):
+        """Holes at (1, 1) and (2, 2) on a 15 x 15 bed: the view is the corner they are in."""
+        svg = run('preview_part', {'part_id': sample_job.part_id}).svg
+        x, y, width, height = (
+            float(value) for value in svg.split('data-fit="')[1].split('"')[0].split())
+        assert width < 200 and height < 200  # 50 units to the inch
+        assert x < 20 < x + width            # The origin is in view
+
+    def test_preview_part_with_unsaved_jobs(
+            self, app, sample_job, sample_part, add_job, sample_end_mill, machine_settings):
+        cut = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [])
+
+        preview = run('preview_part', {
+            'part_id': sample_part.id,
+            'jobs': [
+                {'job_id': cut.id,
+                 'operations': [{**f.circle(1.0, f.single(5, 5)), 'id': 'op_unsaved'}]},
+                {'job_id': sample_job.id, 'operations': []},
+            ],
+        })
+
+        assert [job.job_id for job in preview.jobs] == [cut.id, sample_job.id]
+        assert 'data-op="op_unsaved"' in preview.svg
+        assert 'class="pv-hole"' not in preview.svg
+        # Nothing was saved
+        part = run('get_part', {'part_id': sample_part.id})
+        assert part.version == 1
+        assert [len(job.operations) for job in part.jobs] == [1, 0]
+
+    def test_preview_part_checks_unsaved_jobs_as_a_save_would(self, app, sample_job):
+        with pytest.raises(OpInvalid, match="don't match"):
+            run('preview_part', {'part_id': sample_job.part_id, 'jobs': []})
+
+    def test_preview_part_draws_one_face_of_a_tube(
+            self, app, sample_tube_job, add_job, sample_tool, machine_settings):
+        part = sample_tube_job.part
+        narrow = add_job(part, 'Side', 'drill', sample_tool, [f.drill(f.single(2, 0.5))],
+                         tube_orientation='narrow')
+
+        wide_face = run('preview_part', {'part_id': part.id})
+        narrow_face = run('preview_part', {'part_id': part.id, 'face': 'narrow'})
+
+        assert wide_face.face == 'wide'
+        assert [(job.face, job.drawn) for job in wide_face.jobs] == [
+            ('wide', True), ('narrow', False)]
+        assert f'data-job="{narrow.id}"' not in wide_face.svg
+        assert [job.drawn for job in narrow_face.jobs] == [False, True]
+        assert f'data-job="{narrow.id}"' in narrow_face.svg
+
+    def test_preview_part_not_found(self, app):
+        with pytest.raises(OpNotFound):
+            run('preview_part', {'part_id': 'nonexistent'})
+
+    def test_validate_part_reports_each_job(
+            self, app, sample_job, sample_part, add_job, machine_settings):
+        empty = add_job(sample_part, 'Empty', 'drill', None, [])
+
+        result = run('validate_part', {'part_id': sample_part.id})
+
+        assert result.valid is False
+        assert [(job.job_id, job.name, job.valid) for job in result.jobs] == [
+            (sample_job.id, 'Drill', True), (empty.id, 'Empty', False)]
+        assert 'No drill tool selected' in result.jobs[1].errors
+
+    def test_validate_part_with_unsaved_jobs(self, app, sample_job, machine_settings):
+        """What is checked is what was sent: the hole, the name and the missing tool."""
+        result = run('validate_part', {
+            'part_id': sample_job.part_id,
+            'jobs': [{'job_id': sample_job.id, 'name': 'Renamed', 'tool_id': None,
+                      'operations': [f.drill(f.single(99.0, 1.0))]}],
+        })
+
+        assert result.valid is False
+        job = result.jobs[0]
+        assert job.name == 'Renamed'
+        assert 'No drill tool selected' in job.errors
+        assert any('exceeds machine bounds' in error for error in job.errors)
+        assert run('validate_part', {'part_id': sample_job.part_id}).valid is True
+
+    def test_validate_part_says_where_each_problem_is(
+            self, app, sample_job, sample_part, add_job, sample_end_mill, machine_settings):
+        cut = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [
+            f.circle(1.0, f.single(5, 5), f.linear(13, 5, 'x+', 2, 3)),
+            f.line(f.straight(1, 1), f.straight(99, 1)),
+        ])
+
+        issues = run('validate_part', {'part_id': sample_part.id}).jobs[1].issues
+
+        circles, path = cut.operations
+        row = circles['points'][1]['id']
+        # The row's second and third circles are off the 15 x 15 bed; its first is not
+        assert [(issue.operation_id, issue.point_id) for issue in issues] == [
+            (circles['id'], row), (circles['id'], row), (path['id'], None)]
+        assert all(issue.severity == 'error' for issue in issues)
+        assert 'Circle at (15.0, 5.0)' in issues[0].message
+
+    def test_validate_part_problem_with_the_whole_job_names_no_operation(
+            self, app, sample_part, add_job, machine_settings):
+        add_job(sample_part, 'Empty', 'drill', None, [])
+        issues = run('validate_part', {'part_id': sample_part.id}).jobs[0].issues
+        assert [(issue.message, issue.operation_id) for issue in issues] == [
+            ('No drill tool selected', None), ('Job has no operations', None)]
+
     def test_get_cutting_params(self, app, sample_material, sample_tool):
         params = run('get_cutting_params', {
             'material_id': sample_material.id, 'tool_id': sample_tool.id

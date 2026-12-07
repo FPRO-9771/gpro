@@ -107,7 +107,7 @@ DXF.
 | Op | Kind | MCP |
 |----|------|-----|
 | `list_materials`, `get_material`, `list_tools`, `get_cutting_params`, `get_machine_settings`, `get_general_settings` | read | allow |
-| `list_seasons`, `list_categories`, `list_parts`, `get_part`, `get_job`, `preview_job`, `validate_job` | read | allow |
+| `list_seasons`, `list_categories`, `list_parts`, `get_part`, `get_job`, `preview_job`, `validate_job`, `preview_part`, `validate_part` | read | allow |
 | `create_part`, `update_part`, `duplicate_part`, `create_job`, `update_job`, `save_part_jobs`, `move_job`, `reorder_jobs` | write | allow |
 | `generate_gcode`, `download_gcode`, `download_part` | output | deny until decided |
 | `delete_part`, `delete_job`, `delete_material`, `delete_tool` | destructive | deny |
@@ -115,8 +115,7 @@ DXF.
 | Material, tool, cutting-parameter and settings writes (including `update_cutting_params`) | write | deny |
 | `get_cutting_params_table` | read | deny until decided (`get_cutting_params` already covers one material and tool) |
 
-**Planned.** `preview_part` arrives with
-[ux-redo/06-part-screen.md](ux-redo/06-part-screen.md); history, undo, fine-grained
+**Planned.** History, undo, fine-grained
 operation ops and comments arrive with
 [foundation.md](foundation.md).
 

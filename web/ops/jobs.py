@@ -118,6 +118,11 @@ class SavedJob(JobFields, OpInput):
         description="All of the job's operations, replacing what is saved. " + _OPERATIONS_HELP)
 
 
+def saved_job_changes(jobs: List[SavedJob]) -> List[dict]:
+    """Jobs sent as SavedJob, as JobService takes them."""
+    return [{'job_id': job.job_id, **job.changes(exclude={'job_id'})} for job in jobs]
+
+
 class SavePartJobsInput(OpInput):
     part_id: str = Field(description='Part id (UUID).')
     jobs: List[SavedJob] = Field(
@@ -183,8 +188,7 @@ def update_job(params: UpdateJobInput, ctx: OpContext):
     output=JobList,
 )
 def save_part_jobs(params: SavePartJobsInput, ctx: OpContext):
-    jobs = [{'job_id': job.job_id, **job.changes(exclude={'job_id'})} for job in params.jobs]
-    return _job_list(JobService.save_part_jobs(params.part_id, jobs))
+    return _job_list(JobService.save_part_jobs(params.part_id, saved_job_changes(params.jobs)))
 
 
 @op(

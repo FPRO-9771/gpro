@@ -6,12 +6,14 @@
 const API = {
     /**
      * Run a server op (see web/ops). Every data call the UI makes goes through here.
-     * @param {string} name - The op name, e.g. 'update_project'
+     * @param {string} name - The op name, e.g. 'update_part'
      * @param {object} params - The op's input
+     * @param {object} options - signal: an AbortSignal that cancels the call
+     *     (it then rejects with an error named 'AbortError')
      * @returns {Promise<object>} - The op's output
      */
-    async op(name, params = {}) {
-        const result = await this.post(this.opUrl(name), params);
+    async op(name, params = {}, options = {}) {
+        const result = await this.post(this.opUrl(name), params, options);
         return result.data;
     },
 
@@ -30,9 +32,10 @@ const API = {
      * Make a POST request with JSON body
      * @param {string} url - The API endpoint
      * @param {object} data - The data to send
+     * @param {object} options - signal: an AbortSignal that cancels the request
      * @returns {Promise<object>} - The response data
      */
-    async post(url, data = {}) {
+    async post(url, data = {}, { signal } = {}) {
         try {
             const response = await fetch(url, {
                 method: 'POST',
@@ -40,6 +43,7 @@ const API = {
                     'Content-Type': 'application/json',
                 },
                 body: JSON.stringify(data),
+                signal,
             });
 
             const result = await response.json();
@@ -53,7 +57,8 @@ const API = {
 
             return result;
         } catch (error) {
-            console.error('API POST error:', error);
+            // A cancelled request is not a failure
+            if (error.name !== 'AbortError') console.error('API POST error:', error);
             throw error;
         }
     },

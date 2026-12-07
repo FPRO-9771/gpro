@@ -41,7 +41,7 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     │   └── ...         # parts, jobs, gcode, library, settings ops
     ├── routes/         # Flask blueprints (thin callers of ops)
     │   ├── main.py     # Home, login, logout
-    │   ├── parts.py    # Part page and its form posts
+    │   ├── parts.py    # Part screen and its form posts
     │   ├── settings.py # Settings management
     │   └── api.py      # /api/ops/<name> endpoint
     ├── services/       # Business logic
@@ -216,7 +216,7 @@ directly: reads go through `run_web_op`, form posts through `form_data` + `flash
 @parts_bp.route('/<part_id>')
 @login_required
 def view(part_id):
-    """Part page: the part, its jobs in run order, and what can be done with them."""
+    """Part screen: the part's jobs, operations and points beside one drawing of them all."""
     try:
         part = run_web_op('get_part', {'part_id': part_id})
     except OpNotFound:
@@ -253,7 +253,7 @@ bad ones is the op input model's job, so a bad value becomes a flashed error.
 | Blueprint | Pages | Form posts |
 |-----------|-------|------------|
 | `main` | `/` (parts of one season), `/login`, `/logout` | |
-| `parts` | `/parts/<id>` | `create`, `<id>/update`, `<id>/duplicate`, `<id>/delete`; `<id>/jobs/create`, `<id>/jobs/<job_id>/update`, `.../move`, `.../delete` |
+| `parts` | `/parts/<id>` | `create`, `<id>/update`, `<id>/duplicate`, `<id>/delete`; `<id>/jobs/create`. Everything else about jobs is done by the part screen's editor through `/api/ops` |
 | `settings` | `materials`, `materials/compare`, `materials/<id>/edit`, `machine`, `general`, `tools`, `seasons` | create/update/delete for materials and tools, `machine/save`, `general/save`, `seasons/create`, `seasons/<id>/current`, `categories/<id>/rename` |
 
 There is no page for editing a job's operations yet; that is the part screen in
@@ -311,6 +311,7 @@ op error. Simple lookups (`get`) return `None` instead.
 | `create(part_id, data)` | Adds a job at the end of the part: empty with a `job_type`, or a copy of a job in the same part (`copy_from_job_id`) |
 | `update(job_id, data)` | Changes the fields in `data`; `operations` replaces the whole list |
 | `save_part_jobs(part_id, jobs)` | Saves every job of a part (order, fields, operations). Everything is checked before anything is changed |
+| `drafts(part_id, jobs=None)` | The part and its jobs as `save_part_jobs(jobs)` would leave them, without saving: for drawing and checking unsaved changes. With no `jobs`, the saved jobs |
 | `move(job_id, part_id)` | Moves a job to the end of another part |
 | `reorder(part_id, job_ids)` | Sets the run order |
 | `delete(job_id)` | Deletes a job and closes the gap in the run order |
@@ -396,16 +397,22 @@ class GCodeService:
 
     @staticmethod
     def validate(job: Job, operations: Optional[List[Dict]] = None) -> List[str]:
-        """Validate a job and return error messages."""
-        errors = []
-        machine = SettingsService.get_machine_settings()
+        """Validate a job and return error messages: the messages of validate_issues()."""
 
+    @staticmethod
+    def validate_issues(job: Job, operations: Optional[List[Dict]] = None) -> List[Dict]:
+        """What stops a job from being generated, and where each problem is:
+        'message', 'operation_id' and 'point_id' (None for the job as a whole)."""
         # Check required fields (the part's material, the job's tool)
         # Check operations exist
         # Validate coordinates within machine bounds
         # Validate line cut compensation (checks if arcs are too small)
 
-        return errors
+    @staticmethod
+    def operation_shapes(operation: Dict) -> List[Tuple[Optional[str], object]]:
+        """What the engine cuts for one operation, each shape with the id of the
+        point it comes from. Used by validation and the preview, so both can say
+        which point a shape is."""
 
     @staticmethod
     def generate_preview_svg(job: Job, operations: Optional[List[Dict]] = None,
@@ -423,6 +430,18 @@ class GCodeService:
         """
         # Handles tube dimensions, tool compensation preview (dashed lines)
         # Shows sequence numbers on each operation
+
+    @staticmethod
+    def generate_part_preview(part: Part, jobs: List, coords_mode: str = 'off',
+                              face: Optional[str] = None) -> Dict:
+        """One SVG of all of a part's jobs (saved, or drafts from JobService.drafts),
+        each in its own colour. Returns the svg, the tube face drawn, and per job
+        its colour, face and whether it was drawn."""
+
+    @staticmethod
+    def validate_part(jobs: List) -> List[Dict]:
+        """Errors and warnings for each job, as messages and as 'issues' that
+        name the operation and point each is about."""
 
     @staticmethod
     def output_name(job: Job, numbered: bool = False) -> str:

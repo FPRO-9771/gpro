@@ -1,6 +1,6 @@
 # Plan: UX Redo
 
-**Status:** In progress: 05 done (7 December 2026), 06 next · **Priority:** 1
+**Status:** In progress: 05 and 06 built (7 December 2026) · **Priority:** 1
 
 ## Goal
 

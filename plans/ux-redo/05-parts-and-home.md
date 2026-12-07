@@ -4,8 +4,9 @@
 
 Two pieces of work, both built: the Part → Job data model with its migration and ops,
 and the new home screen with a placeholder part page. Every existing project is now a
-Job inside a Part. **A job's holes and cuts can't be edited in the app until
-[06-part-screen.md](06-part-screen.md) is built.**
+Job inside a Part. The placeholder part page built here has since been replaced by the
+part screen, [06-part-screen.md](06-part-screen.md), which is where holes and cuts are
+edited.
 
 ## Schema and backend: built (7 December 2026)
 

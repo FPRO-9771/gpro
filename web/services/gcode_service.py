@@ -1,5 +1,6 @@
 """G-code generation service."""
 from typing import Dict, List, Optional, Tuple
+import math
 import os
 
 from web.models import Job, Material, Part, Tool
@@ -14,7 +15,9 @@ from src.gcode_generator import (
 )
 from src.pattern_expander import expand_all_operations
 from src.tube_void_checker import filter_operations_for_tube
-from src.constants import CUTTING_PARAMS, JOB_TYPE_DRILL, TOOL_TYPE_DRILL, TOOL_TYPE_INFO
+from src.constants import (
+    CUTTING_PARAMS, JOB_TYPE_DRILL, MATERIAL_FORM_TUBE, TOOL_TYPE_DRILL, TOOL_TYPE_INFO
+)
 from src.utils.multipass import get_material_depth, get_stored_material_depth
 from src.utils.gcode_format import sanitize_project_name
 from src.utils.file_manager import (
@@ -26,7 +29,7 @@ from src.utils.file_manager import (
 from src.utils.config_writer import write_config_file
 from src.utils.tool_compensation import compensate_line_path
 from src.utils.validators import validate_stepdown, validate_feed_rates
-from web.services.preview_service import PreviewService
+from web.services.preview_service import Colors as PreviewColors, PreviewService
 
 
 class GCodeService:
@@ -160,6 +163,29 @@ class GCodeService:
             operations if operations is not None else job.operations)
 
     @staticmethod
+    def operation_shapes(operation: Dict) -> List[Tuple[Optional[str], object]]:
+        """
+        What the engine cuts for one operation, each with the id of the point
+        it comes from: (point id, shape) pairs in cutting order.
+
+        A shape is an expanded item from src/pattern_expander.py: an (x, y)
+        tuple for a hole, a dict for a circle, hexagon or path. A point that
+        is a row or grid gives several shapes with its id. A path is one
+        shape (or copies of it) made from all the points, so its id is None.
+        """
+        def shapes(operation: Dict) -> List:
+            expanded = expand_all_operations(OperationService.to_engine([operation]))
+            return next((items for items in expanded.values() if items), [])
+
+        if operation['type'] == 'line':
+            return [(None, shape) for shape in shapes(operation)]
+        return [
+            (point.get('id'), shape)
+            for point in operation['points']
+            for shape in shapes({**operation, 'points': [point]})
+        ]
+
+    @staticmethod
     def validate(job: Job, operations: Optional[List[Dict]] = None) -> List[str]:
         """
         Validate a job before generating G-code.
@@ -169,96 +195,112 @@ class GCodeService:
 
         Returns list of error messages (empty if valid).
         """
-        errors = []
+        return [issue['message'] for issue in GCodeService.validate_issues(job, operations)]
+
+    @staticmethod
+    def validate_issues(job: Job, operations: Optional[List[Dict]] = None) -> List[Dict]:
+        """
+        What stops a job from being generated, and where each problem is.
+
+        Args:
+            operations: Operations to check instead of the saved ones (unsaved changes)
+
+        Returns:
+            A dict per problem: 'message', and the 'operation_id' and
+            'point_id' it is about (None for a problem with the job as a
+            whole; 'point_id' is also None for a problem with a path)
+        """
+        issues = []
+
+        def problem(message: str, operation: Optional[Dict] = None,
+                    point_id: Optional[str] = None) -> None:
+            issues.append({
+                'message': message,
+                'operation_id': operation.get('id') if operation else None,
+                'point_id': point_id,
+            })
+
         machine = SettingsService.get_machine_settings()
         general = SettingsService.get_general_settings()
         is_drill = job.job_type == JOB_TYPE_DRILL
         material = job.part.material
+        tool = job.tool
 
         # Check required fields
         if not material:
-            errors.append("No material selected")
-
-        if not job.tool:
-            errors.append("No drill tool selected" if is_drill else "No end mill tool selected")
+            problem("No material selected")
+        if not tool:
+            problem("No drill tool selected" if is_drill else "No end mill tool selected")
 
         # Validate stepdown for cutting operations (blocking errors)
-        if not is_drill:
-            end_mill = job.tool
-            if end_mill and material:
-                # Get pass_depth from G-code standards
-                params = GCodeService.get_gcode_params(material, end_mill.size, end_mill.tool_type)
-                if params and params.get('pass_depth'):
-                    stepdown_errors, _ = validate_stepdown(
-                        params['pass_depth'],
-                        end_mill.size,
-                        general.max_stepdown_factor or 0.5
-                    )
-                    errors.extend(stepdown_errors)
+        if not is_drill and tool and material:
+            params = GCodeService.get_gcode_params(material, tool.size, tool.tool_type)
+            if params and params.get('pass_depth'):
+                stepdown_errors, _ = validate_stepdown(
+                    params['pass_depth'], tool.size, general.max_stepdown_factor or 0.5)
+                for message in stepdown_errors:
+                    problem(message)
 
         # Check operations exist
-        engine_ops = GCodeService.engine_operations(job, operations)
-        if not any(engine_ops.values()):
-            errors.append("Job has no operations")
+        if operations is None:
+            operations = job.operations or []
+        if not any(operation['points'] for operation in operations):
+            problem("Job has no operations")
 
         # Validate coordinates are within machine bounds
-        expanded = expand_all_operations(engine_ops)
-
         max_x = machine.max_x
         max_y = machine.max_y
-        general = SettingsService.get_general_settings()
         allow_negative = general.allow_negative_coordinates
 
-        for x, y in expanded['drill_points']:
-            if x > max_x or y > max_y:
-                errors.append(f"Drill point ({x}, {y}) exceeds machine bounds")
-            elif not allow_negative and (x < 0 or y < 0):
-                errors.append(f"Drill point ({x}, {y}) is outside machine bounds (negative coordinate)")
+        def check_extent(label: str, operation: Dict, point_id: Optional[str],
+                         x: float, y: float, reach_x: float, reach_y: float) -> None:
+            """Check a shape centred on x, y that reaches reach_x and reach_y from it."""
+            if x + reach_x > max_x or y + reach_y > max_y:
+                problem(f"{label} at ({x}, {y}) extends outside machine bounds", operation, point_id)
+            elif not allow_negative and (x - reach_x < 0 or y - reach_y < 0):
+                problem(f"{label} at ({x}, {y}) extends past zero", operation, point_id)
 
-        for c in expanded['circular_cuts']:
-            radius = c['diameter'] / 2
-            if c['center_x'] + radius > max_x or c['center_y'] + radius > max_y:
-                errors.append(f"Circle at ({c['center_x']}, {c['center_y']}) extends outside machine bounds")
-            elif not allow_negative and (c['center_x'] - radius < 0 or c['center_y'] - radius < 0):
-                errors.append(f"Circle at ({c['center_x']}, {c['center_y']}) extends past zero")
+        for operation in operations:
+            kind = operation['type']
+            for point_id, shape in GCodeService.operation_shapes(operation):
+                if kind == 'drill':
+                    x, y = shape
+                    if x > max_x or y > max_y:
+                        problem(f"Drill point ({x}, {y}) exceeds machine bounds", operation, point_id)
+                    elif not allow_negative and (x < 0 or y < 0):
+                        problem(f"Drill point ({x}, {y}) is outside machine bounds "
+                                "(negative coordinate)", operation, point_id)
+                elif kind == 'circle':
+                    radius = shape['diameter'] / 2
+                    check_extent('Circle', operation, point_id,
+                                 shape['center_x'], shape['center_y'], radius, radius)
+                elif kind == 'hexagon':
+                    # Hex extends apothem in X, circumradius in Y (point-up orientation)
+                    check_extent('Hexagon', operation, point_id,
+                                 shape['center_x'], shape['center_y'],
+                                 shape['flat_to_flat'] / 2, shape['flat_to_flat'] / math.sqrt(3))
+                else:
+                    compensation = shape.get('compensation', 'none')
+                    points_to_check = shape.get('points', [])
 
-        for h in expanded['hexagonal_cuts']:
-            # Hex extends apothem in X, circumradius in Y (point-up orientation)
-            import math
-            apothem = h['flat_to_flat'] / 2
-            circumradius = h['flat_to_flat'] / math.sqrt(3)
-            if h['center_x'] + apothem > max_x or h['center_y'] + circumradius > max_y:
-                errors.append(f"Hexagon at ({h['center_x']}, {h['center_y']}) extends outside machine bounds")
-            elif not allow_negative and (h['center_x'] - apothem < 0 or h['center_y'] - circumradius < 0):
-                errors.append(f"Hexagon at ({h['center_x']}, {h['center_y']}) extends past zero")
+                    # Apply compensation for validation if applicable
+                    if compensation != 'none' and tool:
+                        try:
+                            points_to_check = compensate_line_path(
+                                points_to_check, tool.size, compensation)
+                        except ValueError as e:
+                            problem(str(e), operation)
+                            continue
 
-        # Get end mill tool for line cut compensation validation
-        end_mill_tool = job.tool if not is_drill else None
+                    for p in points_to_check:
+                        if p['x'] > max_x or p['y'] > max_y:
+                            problem(f"Line point ({p['x']:.3f}, {p['y']:.3f}) exceeds machine bounds",
+                                    operation)
+                        elif not allow_negative and (p['x'] < 0 or p['y'] < 0):
+                            problem(f"Line point ({p['x']:.3f}, {p['y']:.3f}) has negative coordinate",
+                                    operation)
 
-        for lc in expanded['line_cuts']:
-            compensation = lc.get('compensation', 'none')
-            points_to_check = lc.get('points', [])
-
-            # Apply compensation for validation if applicable
-            if compensation != 'none' and end_mill_tool:
-                from src.utils.tool_compensation import compensate_line_path
-                try:
-                    points_to_check = compensate_line_path(
-                        points_to_check,
-                        end_mill_tool.size,
-                        compensation
-                    )
-                except ValueError as e:
-                    errors.append(str(e))
-                    continue
-
-            for p in points_to_check:
-                if p['x'] > max_x or p['y'] > max_y:
-                    errors.append(f"Line point ({p['x']:.3f}, {p['y']:.3f}) exceeds machine bounds")
-                elif not allow_negative and (p['x'] < 0 or p['y'] < 0):
-                    errors.append(f"Line point ({p['x']:.3f}, {p['y']:.3f}) has negative coordinate")
-
-        return errors
+        return issues
 
     @staticmethod
     def get_validation_warnings(job: Job, operations: Optional[List[Dict]] = None) -> List[str]:
@@ -331,75 +373,172 @@ class GCodeService:
         coords_mode: str = 'off'
     ) -> str:
         """
-        Generate an SVG preview of a job's toolpaths.
+        Generate an SVG preview of one job's toolpaths.
 
         Args:
             job: The job to preview
             operations: Operations to draw instead of the saved ones (unsaved changes)
             coords_mode: 'off', 'feature' (show feature coords), or 'toolpath' (show compensated coords)
         """
-        expanded = expand_all_operations(GCodeService.engine_operations(job, operations))
+        face = GCodeService._job_face(job)
+        return PreviewService.generate_svg(
+            [GCodeService._preview_job(job, 0, operations)],
+            *GCodeService._preview_outline(job.part, face),
+            coords_mode=coords_mode
+        )
+
+    @staticmethod
+    def generate_part_preview(
+        part: Part,
+        jobs: List,
+        coords_mode: str = 'off',
+        face: Optional[str] = None
+    ) -> Dict:
+        """
+        Generate one SVG preview of all of a part's jobs.
+
+        The jobs of a tube part can be on different faces, which don't share a
+        drawing: only the jobs on ``face`` are drawn.
+
+        Args:
+            part: The part
+            jobs: Its jobs in run order: saved, or drafts of unsaved changes
+                (``JobService.drafts``)
+            coords_mode: 'off', 'feature' or 'toolpath'
+            face: Tube parts only, 'wide' or 'narrow'. Defaults to the first job's face.
+
+        Returns:
+            Dict with 'svg', the 'face' drawn (None unless a tube) and 'jobs':
+            for each job its 'job_id', 'color', 'face' and whether it was 'drawn'
+        """
+        faces = [GCodeService._job_face(job) for job in jobs]
+        if face is None and faces:
+            face = faces[0]
+
+        drawn = []
+        legend = []
+        for index, (job, job_face) in enumerate(zip(jobs, faces)):
+            preview = GCodeService._preview_job(job, index)
+            if job_face == face:
+                drawn.append(preview)
+            legend.append({
+                'job_id': job.id, 'color': preview['color'],
+                'face': job_face, 'drawn': job_face == face,
+            })
+
+        svg = PreviewService.generate_svg(
+            drawn, *GCodeService._preview_outline(part, face), coords_mode=coords_mode)
+        return {'svg': svg, 'face': face, 'jobs': legend}
+
+    @staticmethod
+    def validate_part(jobs: List) -> List[Dict]:
+        """
+        Check every job of a part before generating G-code.
+
+        Args:
+            jobs: The part's jobs in run order: saved, or drafts of unsaved
+                changes (``JobService.drafts``)
+
+        Returns:
+            For each job a dict with 'job_id', 'name', 'valid', 'errors' and
+            'warnings' (messages), and 'issues': every error and warning with
+            its 'severity' and the 'operation_id' and 'point_id' it is about
+        """
+        results = []
+        for job in jobs:
+            issues = [{'severity': 'error', **issue} for issue in GCodeService.validate_issues(job)]
+            warnings = GCodeService.get_validation_warnings(job)
+            issues += [
+                {'severity': 'warning', 'message': warning, 'operation_id': None, 'point_id': None}
+                for warning in warnings
+            ]
+            results.append({
+                'job_id': job.id, 'name': job.name,
+                'valid': not any(issue['severity'] == 'error' for issue in issues),
+                'errors': [issue['message'] for issue in issues if issue['severity'] == 'error'],
+                'warnings': warnings,
+                'issues': issues,
+            })
+        return results
+
+    @staticmethod
+    def _job_face(job) -> Optional[str]:
+        """Which face of a tube a job is cut on: 'wide' or 'narrow'. None for sheet."""
+        material = job.part.material
+        if not material or material.form != MATERIAL_FORM_TUBE:
+            return None
+        return job.tube_orientation or 'wide'
+
+    @staticmethod
+    def _preview_outline(part: Part, face: Optional[str]) -> Tuple[float, float, Optional[float], bool]:
+        """
+        What a preview draws the toolpaths on: width, height, tube wall
+        thickness, and whether that outline is the part's own stock.
+
+        A tube is drawn laid flat (X is its length, Y is the face that is up).
+        A sheet has no size of its own, so the machine bed is drawn.
+        """
+        material = part.material
+        if material and material.form == MATERIAL_FORM_TUBE:
+            width = part.working_length or 12.0  # Default 12" if not set
+            height = material.outer_height if face == 'narrow' else material.outer_width
+            return width, height, material.wall_thickness, True
 
         machine = SettingsService.get_machine_settings()
+        return machine.max_x, machine.max_y, None, False
 
-        # Get material dimensions for display
-        material = job.part.material
-        wall_thickness = None
-        if material and material.form == 'tube':
-            # Tube laid flat: X = working_length, Y = selected face dimension
-            width = job.part.working_length or 12.0  # Default 12" if not set
-            if job.tube_orientation == 'narrow':
-                height = material.outer_height
-            else:
-                height = material.outer_width  # Default to wide face
-            wall_thickness = material.wall_thickness
-        else:
-            width = machine.max_x
-            height = machine.max_y
+    @staticmethod
+    def _preview_job(job, index: int, operations: Optional[List[Dict]] = None) -> Dict:
+        """
+        A job as PreviewService draws it: its colour, its tool, and each
+        operation's points expanded to the shapes the engine cuts.
 
-        # Get tool diameter for compensation preview
-        tool_diameter = None
-        if job.job_type != JOB_TYPE_DRILL and job.tool:
-            tool_diameter = job.tool.size
+        Args:
+            index: The job's place in the run order, which sets its colour
+            operations: Operations to draw instead of the job's own
+        """
+        if operations is None:
+            operations = job.operations or []
 
-        # Get lead-in settings for preview
-        general = SettingsService.get_general_settings()
-        lead_in_settings = None
-        ramp_angle = general.ramp_angle or 3.0  # Default to 3° if not set
-        if general.line_lead_in_type == 'ramp' and ramp_angle > 0:
-            # Estimate pass depth for preview lead-in calculation
-            import math
-            estimated_pass_depth = 0.1  # Default estimate
-            if material and tool_diameter:
-                # Try to get actual pass depth from material/tool params
-                gcode_params = GCodeService.get_gcode_params(
-                    material, tool_diameter, 'end_mill_2flute'
-                )
-                if gcode_params and gcode_params.get('pass_depth'):
-                    estimated_pass_depth = gcode_params['pass_depth']
-
-            # Calculate lead-in distance from ramp angle
-            ramp_radians = math.radians(ramp_angle)
-            lead_in_distance = estimated_pass_depth / math.tan(ramp_radians)
-
-            lead_in_settings = {
-                'type': general.line_lead_in_type,
-                'distance': lead_in_distance
+        previews = []
+        for operation in operations:
+            preview = {
+                'id': operation.get('id'), 'type': operation['type'],
+                'shapes': GCodeService.operation_shapes(operation),
             }
+            if operation['type'] == 'line':
+                # Every copy of a path has the operation's points
+                preview['point_ids'] = [point.get('id') for point in operation['points']]
+            previews.append(preview)
 
-        # Generate SVG using PreviewService
-        svg = PreviewService.generate_svg(
-            width, height,
-            expanded['drill_points'],
-            expanded['circular_cuts'],
-            expanded['hexagonal_cuts'],
-            expanded['line_cuts'],
-            wall_thickness,
-            tool_diameter,
-            coords_mode,
-            lead_in_settings
-        )
-        return svg
+        return {
+            'id': job.id,
+            'color': PreviewColors.for_job(index),
+            'tool_diameter': job.tool.size if job.tool else None,
+            'lead_in_settings': GCodeService._preview_lead_in(job),
+            'operations': previews,
+        }
+
+    @staticmethod
+    def _preview_lead_in(job) -> Optional[Dict]:
+        """How far a path's ramp lead-in reaches, for drawing it. None if paths don't ramp in."""
+        general = SettingsService.get_general_settings()
+        ramp_angle = general.ramp_angle or 3.0  # Default to 3° if not set
+        if job.job_type == JOB_TYPE_DRILL or general.line_lead_in_type != 'ramp' or ramp_angle <= 0:
+            return None
+
+        # The ramp covers one pass depth; estimate it if the material has none for this tool
+        pass_depth = 0.1
+        material = job.part.material
+        if material and job.tool:
+            params = GCodeService.get_gcode_params(material, job.tool.size, job.tool.tool_type)
+            if params and params.get('pass_depth'):
+                pass_depth = params['pass_depth']
+
+        return {
+            'type': general.line_lead_in_type,
+            'distance': pass_depth / math.tan(math.radians(ramp_angle)),
+        }
 
     @staticmethod
     def build_generation_settings() -> GenerationSettings:
