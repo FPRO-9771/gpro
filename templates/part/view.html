@@ -1,0 +1,272 @@
+{% extends "base.html" %}
+
+{% block title %}{{ part.name }} - GPRO{% endblock %}
+
+{# One line describing an operation, e.g. "⌀1.125 interior · 2 points" #}
+{% macro operation_summary(operation) -%}
+    {%- set count = operation.points | length -%}
+    {%- if operation.type == 'circle' %}⌀{{ operation.diameter }} {{ operation.compensation }} · {% endif -%}
+    {%- if operation.type == 'hexagon' %}{{ operation.flat_to_flat }} across flats, {{ operation.compensation }} · {% endif -%}
+    {%- if operation.type == 'line' %}{{ operation.compensation }} · {% endif -%}
+    {{ count }} point{% if count != 1 %}s{% endif %}
+    {%- if operation.type == 'line' and operation.pattern %} · repeated {{ operation.pattern.count }} times{% endif -%}
+{%- endmacro %}
+
+{% set operation_badges = {'drill': 'bg-primary', 'circle': 'bg-info', 'hexagon': 'bg-warning', 'line': 'bg-success'} %}
+{% set material = materials | selectattr('id', 'equalto', part.material_id) | first %}
+
+{% block content %}
+<a href="{{ url_for('main.index', season=part.season.id) }}" class="btn btn-outline-secondary btn-sm mb-2">
+    <i class="bi bi-arrow-left"></i> Parts
+</a>
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
+    <div>
+        <h1 class="mb-1">{{ part.name }}</h1>
+        <div class="text-muted">
+            {% if material %}{{ material.display_name }}{% else %}<em>No material</em>{% endif %}
+            {% if part.working_length %}· {{ part.working_length }}" long{% endif %}
+            · {{ part.category.name }} · {{ part.season.name }}
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#partFormModal">
+            <i class="bi bi-pencil"></i> Edit
+        </button>
+        <a href="{{ url_for('api.call_op', name='download_part', part_id=part.id) }}" class="btn btn-outline-success" data-download>
+            <i class="bi bi-download"></i> Download
+        </a>
+        <div class="dropdown">
+            <button type="button" class="btn btn-outline-secondary" data-bs-toggle="dropdown" aria-label="More actions">
+                <i class="bi bi-three-dots"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li>
+                    <form action="{{ url_for('parts.duplicate', part_id=part.id) }}" method="POST">
+                        <button type="submit" class="dropdown-item"><i class="bi bi-copy"></i> Duplicate</button>
+                    </form>
+                </li>
+                {% if current_season and current_season.id != part.season.id %}
+                <li>
+                    <form action="{{ url_for('parts.duplicate', part_id=part.id) }}" method="POST">
+                        <input type="hidden" name="season_id" value="{{ current_season.id }}">
+                        <button type="submit" class="dropdown-item"><i class="bi bi-copy"></i> Duplicate into {{ current_season.name }}</button>
+                    </form>
+                </li>
+                {% endif %}
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <form action="{{ url_for('parts.delete', part_id=part.id) }}" method="POST"
+                          data-confirm="Delete &quot;{{ part.name }}&quot; and its {{ part.jobs | length }} job{% if part.jobs | length != 1 %}s{% endif %}? This cannot be undone."
+                          data-confirm-text="Delete">
+                        <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash"></i> Delete</button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">Jobs</h4>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#newDrillJobModal">
+            <i class="bi bi-plus-lg"></i> Drill Job
+        </button>
+        <button type="button" class="btn btn-sm btn-info" data-bs-toggle="modal" data-bs-target="#newCutJobModal">
+            <i class="bi bi-plus-lg"></i> Cut Job
+        </button>
+    </div>
+</div>
+
+{% if part.jobs %}
+<p class="text-muted small">
+    Jobs run in this order, each with one tool. Holes and cuts can't be edited on this page yet.
+</p>
+{% for job in part.jobs %}
+{% set tool = tools.get(job.tool_id) %}
+<div class="card mb-3 job-card" data-job-id="{{ job.id }}">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <span class="badge bg-secondary">{{ loop.index }}</span>
+            <strong class="ms-1">{{ job.name }}</strong>
+            <span class="badge {{ 'bg-primary' if job.job_type == 'drill' else 'bg-info' }} ms-1">{{ job.job_type | capitalize }}</span>
+            <span class="text-muted small ms-2">
+                {% if tool %}{{ tool.description or (tool.size ~ '"') }}{% else %}<em>No tool</em>{% endif %}
+            </span>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ url_for('api.call_op', name='download_gcode', job_id=job.id) }}"
+               class="btn btn-sm btn-outline-success" title="Download G-code for this job" data-download>
+                <i class="bi bi-download"></i>
+            </a>
+            <div class="dropdown">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-label="Job actions">
+                    <i class="bi bi-three-dots"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li>
+                        <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#editJobModal{{ loop.index }}">
+                            <i class="bi bi-pencil"></i> Name and tool
+                        </button>
+                    </li>
+                    <li>
+                        <form action="{{ url_for('parts.create_job', part_id=part.id) }}" method="POST">
+                            <input type="hidden" name="copy_from_job_id" value="{{ job.id }}">
+                            <button type="submit" class="dropdown-item"><i class="bi bi-copy"></i> Duplicate</button>
+                        </form>
+                    </li>
+                    <li>
+                        <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#moveJobModal{{ loop.index }}"
+                                {% if not other_parts %}disabled{% endif %}>
+                            <i class="bi bi-box-arrow-right"></i> Move to part...
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <form action="{{ url_for('parts.delete_job', part_id=part.id, job_id=job.id) }}" method="POST"
+                              data-confirm="Delete the job &quot;{{ job.name }}&quot;? This cannot be undone." data-confirm-text="Delete">
+                            <button type="submit" class="dropdown-item text-danger"><i class="bi bi-trash"></i> Delete</button>
+                        </form>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-lg-5">
+                {% if job.operations %}
+                <ul class="list-unstyled mb-0">
+                    {% for operation in job.operations %}
+                    <li class="operation-item">
+                        <span class="badge {{ operation_badges[operation.type] }}">{{ operation.type | capitalize }}</span>
+                        <span class="operation-summary">
+                            {% if operation.label %}<strong>{{ operation.label }}</strong> · {% endif %}{{ operation_summary(operation) }}
+                        </span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-muted mb-0">No operations yet.</p>
+                {% endif %}
+                <div class="job-validation small mt-3" data-job-validation></div>
+            </div>
+            <div class="col-lg-7">
+                <div class="preview-container job-preview" data-job-preview>
+                    <div class="text-muted small p-3">Loading preview...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Name and tool -->
+<div class="modal fade" id="editJobModal{{ loop.index }}" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('parts.update_job', part_id=part.id, job_id=job.id) }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title">{{ job.name }}</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Name</label>
+                        <input type="text" class="form-control" name="name" required maxlength="200" value="{{ job.name }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ 'Drill' if job.job_type == 'drill' else 'End Mill' }}</label>
+                        <select class="form-select" name="tool_id">
+                            <option value="">-- Select Tool --</option>
+                            {% for option in (drills if job.job_type == 'drill' else end_mills) %}
+                            <option value="{{ option.id }}" {% if option.id == job.tool_id %}selected{% endif %}>{{ option.description or (option.size ~ '"') }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                {% set confirm_text = "Save" %}
+                {% include 'partials/modal_footer.html' %}
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Move to part -->
+<div class="modal fade" id="moveJobModal{{ loop.index }}" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('parts.move_job', part_id=part.id, job_id=job.id) }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title">Move "{{ job.name }}" to another part</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label">Part</label>
+                    <select class="form-select" name="part_id" required>
+                        {% for other in other_parts %}
+                        <option value="{{ other.id }}">{{ other.category.name }} / {{ other.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <div class="form-text">
+                        The job goes last in that part's run order and is cut from that part's material.
+                    </div>
+                </div>
+                {% set confirm_text = "Move" %}
+                {% include 'partials/modal_footer.html' %}
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+{% else %}
+<div class="empty-state">
+    <i class="bi bi-list-check"></i>
+    <h4>No jobs yet</h4>
+    <p>A job is one setup with one tool. Add a drill job for holes or a cut job for circles, hexagons and paths.</p>
+</div>
+{% endif %}
+
+<!-- New job, one modal per job type so each lists only the tools that fit -->
+{% for job_type, label, tool_label, tool_options in [
+    ('drill', 'Drill', 'Drill', drills), ('cut', 'Cut', 'End Mill', end_mills)] %}
+<div class="modal fade" id="new{{ label }}JobModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('parts.create_job', part_id=part.id) }}" method="POST">
+                <input type="hidden" name="job_type" value="{{ job_type }}">
+                <div class="modal-header">
+                    <h5 class="modal-title">New {{ label }} Job</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Name</label>
+                        <input type="text" class="form-control" name="name" maxlength="200" placeholder="{{ label }}">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">{{ tool_label }}</label>
+                        <select class="form-select" name="tool_id">
+                            <option value="">-- Select Tool --</option>
+                            {% for option in tool_options %}
+                            <option value="{{ option.id }}">{{ option.description or (option.size ~ '"') }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">One tool per job. A different tool means another job.</div>
+                    </div>
+                </div>
+                {% set confirm_text = "Add Job" %}
+                {% include 'partials/modal_footer.html' %}
+            </form>
+        </div>
+    </div>
+</div>
+{% endfor %}
+
+{% set form_part = part %}
+{% set form_categories = categories %}
+{% include 'partials/part_form_modal.html' %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/parts.js') }}"></script>
+{% endblock %}

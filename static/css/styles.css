@@ -138,14 +138,45 @@ body {
     border-bottom: 1px solid rgba(47, 5, 90, 0.1);
 }
 
-/* Project card styling */
-.project-card {
-    transition: transform 0.2s, box-shadow 0.2s;
+/* Parts home screen: one card per category, a compact row per part */
+/* Fixed column widths, so the columns line up from one category card to the next */
+.part-table {
+    table-layout: fixed;
+    min-width: 40rem;
 }
 
-.project-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.1);
+.part-table td {
+    padding: 0.4rem 1rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.part-table .part-name {
+    width: 32%;
+    font-weight: 600;
+}
+
+.part-table .part-material {
+    width: 32%;
+}
+
+.part-table .part-jobs {
+    width: 9%;
+}
+
+.part-table .part-modified {
+    width: 13%;
+}
+
+/* Part page: a job's preview, smaller than the editor's */
+.job-preview {
+    height: 320px;
+    min-height: 200px;
+}
+
+.job-card .operation-item {
+    justify-content: flex-start;
+    padding: 0.35rem 0;
 }
 
 /* Form styling */

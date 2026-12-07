@@ -1,0 +1,74 @@
+{#
+Part Form Modal Partial: the New Part and Edit Part form.
+Usage: {% include 'partials/part_form_modal.html' %}
+
+Expected context variables:
+- materials: Materials to choose from
+- form_categories: Existing categories, offered as suggestions
+- form_part: The part to edit. Leave unset for a new part.
+- form_season: The season a new part goes into (new part only)
+
+The modal's id is "partFormModal". static/js/parts.js shows the tube length
+field only when the chosen material is a tube.
+#}
+
+{% set form_part = form_part | default(none) %}
+
+<div class="modal fade" id="partFormModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('parts.update', part_id=form_part.id) if form_part else url_for('parts.create') }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        {% if form_part %}Edit Part{% else %}New Part in {{ form_season.name }}{% endif %}
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    {% if not form_part %}
+                    <input type="hidden" name="season_id" value="{{ form_season.id }}">
+                    {% endif %}
+                    <div class="mb-3">
+                        <label class="form-label" for="partFormName">Name</label>
+                        <input type="text" class="form-control" id="partFormName" name="name" required maxlength="200"
+                               value="{{ form_part.name if form_part else '' }}" placeholder="e.g., Base Plate">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="partFormCategory">Category</label>
+                        <input type="text" class="form-control" id="partFormCategory" name="category" required maxlength="100"
+                               list="partFormCategories" autocomplete="off"
+                               value="{{ form_part.category.name if form_part else '' }}" placeholder="e.g., Shooter">
+                        <datalist id="partFormCategories">
+                            {% for category in form_categories %}
+                            <option value="{{ category.name }}"></option>
+                            {% endfor %}
+                        </datalist>
+                        <div class="form-text">Pick an existing category, or type a new one to create it.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="partFormMaterial">Material</label>
+                        <select class="form-select" id="partFormMaterial" name="material_id" data-part-material>
+                            <option value="">-- Select Material --</option>
+                            {% for material in materials %}
+                            <option value="{{ material.id }}" data-form="{{ material.form }}"
+                                    {% if form_part and form_part.material_id == material.id %}selected{% endif %}>{{ material.display_name }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">The stock every job of this part is machined from.</div>
+                    </div>
+                    <div class="mb-3" data-tube-only>
+                        <label class="form-label" for="partFormLength">Tube Length</label>
+                        <div class="input-group">
+                            <input type="number" class="form-control" id="partFormLength" name="working_length" step="0.001" min="0.001"
+                                   value="{{ form_part.working_length if form_part and form_part.working_length else '' }}" placeholder="12">
+                            <span class="input-group-text">in</span>
+                        </div>
+                        <div class="form-text">Length of the piece of tube being machined.</div>
+                    </div>
+                </div>
+                {% set confirm_text = "Save" if form_part else "Create Part" %}
+                {% include 'partials/modal_footer.html' %}
+            </form>
+        </div>
+    </div>
+</div>

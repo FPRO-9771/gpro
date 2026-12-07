@@ -6,10 +6,11 @@ This document describes the database models, schemas, and data conventions in GP
 
 GPRO uses SQLAlchemy ORM with Flask-Migrate for database management. The data layer includes:
 
-- Five SQLAlchemy models
-- JSON fields for flexible nested data
+- Eight SQLAlchemy models: `Season`, `Category`, `Part`, `Job`, `Material`, `Tool`,
+  `MachineSettings`, `GeneralSettings`
+- JSON fields for nested data (a job's operations, a material's cutting parameters)
 - Singleton pattern for settings
-- UUID-based project identification
+- UUID-based part and job identification
 
 ## Technology
 
@@ -22,116 +23,111 @@ GPRO uses SQLAlchemy ORM with Flask-Migrate for database management. The data la
 
 ```
 web/
-├── extensions.py   # SQLAlchemy instance
-└── models.py       # All model definitions
+├── extensions.py            # SQLAlchemy instance
+├── models.py                # All model definitions
+├── ops/operations.py        # The shape of a job's operations (pydantic models)
+└── services/
+    └── operation_service.py # Ids, ordering and the conversion to the G-code engine's input
 ```
 
 ## Database Models
 
-### Project
+### Part, Job, Season and Category
 
-User-defined CNC projects containing operations.
+A **Part** is one piece of stock and everything machined from it. It has ordered
+**Jobs**. A Job is one setup: one type (drill or cut), one tool, one G-code program.
+Parts are filed under a **Season** and a **Category** (a robot subsystem).
 
-```python
-class Project(db.Model):
-    __tablename__ = 'project'
+| Table | Columns | Notes |
+|-------|---------|-------|
+| `season` | `id`, `name` | Name is unique, e.g. "2027". The current season is `general_settings.current_season_id`. |
+| `category` | `id`, `name` | Unique ignoring case (index on `lower(name)`). Shared by every season. Created on demand when a part names a new one. |
+| `part` | `id` (UUID), `name`, `season_id`, `category_id`, `material_id`, `working_length`, `version`, `created_at`, `modified_at` | Season and category are required; material is optional. `working_length` is for tube stock. |
+| `job` | `id` (UUID), `part_id`, `position`, `name`, `job_type`, `tool_id`, `operations`, `tube_void_skip`, `tube_orientation`, `tube_axis`, `created_at`, `modified_at` | Deleting a part deletes its jobs. `position` is the run order in the part, from 0. |
 
-    id = db.Column(db.String(36), primary_key=True)  # UUID
-    name = db.Column(db.String(200), nullable=False)
-    project_type = db.Column(db.String(20), nullable=False)  # 'drill' or 'cut'
+- **Material and `working_length` are on the part**: one piece of stock, one material.
+  Tube orientation, axis and void skip are on the job, because the tube may be turned
+  over or moved between jobs.
+- **One tool per job.** A drill job takes a drill, a cut job takes an end mill
+  (`JobService` refuses anything else). A different tool means another job.
+- **`job_type` is fixed** once the job is created.
+- **`part.version`** starts at 1 and goes up on every change to the part or any of its
+  jobs (`PartService.touch`). Nothing checks it yet; the stale-write check is in
+  `plans/foundation.md`.
 
-    # Relationships
-    material_id = db.Column(db.String(50), db.ForeignKey('material.id'))
-    material = db.relationship('Material')
+#### Operations
 
-    drill_tool_id = db.Column(db.Integer, db.ForeignKey('tool.id'))
-    drill_tool = db.relationship('Tool', foreign_keys=[drill_tool_id])
+`job.operations` is an ordered JSON list. An operation is a type, the settings its
+points share, and a list of points. The shape is defined once, as pydantic models, in
+`web/ops/operations.py`; those models validate every write and export the schema MCP
+uses.
 
-    end_mill_tool_id = db.Column(db.Integer, db.ForeignKey('tool.id'))
-    end_mill_tool = db.relationship('Tool', foreign_keys=[end_mill_tool_id])
-
-    # Operations stored as JSON
-    operations = db.Column(db.JSON, default=dict)
-
-    # Tube settings
-    tube_void_skip = db.Column(db.Boolean, default=False)
-    working_length = db.Column(db.Float, nullable=True)  # Length of tube segment being machined
-    tube_orientation = db.Column(db.String(10), nullable=True)  # 'wide' or 'narrow' - which face is up
-
-    # Timestamps
-    created_at = db.Column(db.DateTime, default=datetime.now(UTC))
-    modified_at = db.Column(db.DateTime, default=datetime.now(UTC), onupdate=datetime.now(UTC))
-```
-
-**Project Types:**
-- `drill`: Uses drill tool, generates drill operations only
-- `cut`: Uses end mill, generates circular/hexagonal/line cuts
-
-**Operations JSON Schema:**
 ```json
-{
-  "drill_holes": [
-    {
-      "id": "d1",
-      "type": "single",
-      "x": 1.0,
-      "y": 2.0
-    },
-    {
-      "id": "d2",
-      "type": "pattern_linear",
-      "x": 0.5,
-      "y": 0.5,
-      "axis": "x",
-      "spacing": 0.5,
-      "count": 4
-    },
-    {
-      "id": "d3",
-      "type": "pattern_grid",
-      "x": 0.0,
-      "y": 0.0,
-      "x_spacing": 1.0,
-      "y_spacing": 0.5,
-      "x_count": 3,
-      "y_count": 2
-    }
-  ],
-  "circular_cuts": [
-    {
-      "id": "c1",
-      "type": "single",
-      "center_x": 2.0,
-      "center_y": 3.0,
-      "diameter": 0.5,
-      "compensation": "interior"
-    }
-  ],
-  "hexagonal_cuts": [
-    {
-      "id": "h1",
-      "type": "single",
-      "center_x": 4.0,
-      "center_y": 2.0,
-      "flat_to_flat": 0.75,
-      "compensation": "interior"
-    }
-  ],
-  "line_cuts": [
-    {
-      "id": "l1",
-      "points": [
-        {"x": 0, "y": 0, "line_type": "start"},
-        {"x": 2, "y": 0, "line_type": "straight"},
-        {"x": 2, "y": 1, "line_type": "straight"},
-        {"x": 0, "y": 1, "line_type": "straight"},
-        {"x": 0, "y": 0, "line_type": "straight"}
-      ],
-      "compensation": "none"
-    }
-  ]
-}
+[
+  {
+    "id": "op_1a2b3c4d", "type": "circle", "label": "Bearing bores",
+    "diameter": 1.125, "compensation": "interior", "hold_time": 0, "lead_in": null,
+    "points": [
+      {"id": "pt_5e6f7a8b", "type": "single", "x": 2.0, "y": 3.0},
+      {"id": "pt_9c0d1e2f", "type": "linear", "x": 2.0, "y": 6.0,
+       "axis": "x+", "spacing": 2.0, "count": 3}
+    ]
+  },
+  {
+    "id": "op_3a4b5c6d", "type": "line", "label": "Outline",
+    "compensation": "exterior", "hold_time": 0,
+    "lead_in": {"type": "ramp", "approach_angle": 270}, "pattern": null,
+    "points": [
+      {"id": "pt_7e8f9a0b", "type": "straight", "x": 0.5, "y": 0.5},
+      {"id": "pt_1c2d3e4f", "type": "straight", "x": 4.5, "y": 0.5},
+      {"id": "pt_5a6b7c8d", "type": "arc", "x": 4.5, "y": 3.5,
+       "center_x": 4.5, "center_y": 2.0, "direction": "ccw"}
+    ]
+  }
+]
 ```
+
+| Operation | Job type | Shared settings | Points |
+|-----------|----------|-----------------|--------|
+| `drill` | drill | `label` | `single`, `linear`, `grid` |
+| `circle` | cut | `label`, `diameter`, `compensation`, `hold_time`, `lead_in` | `single`, `linear` |
+| `hexagon` | cut | `label`, `flat_to_flat`, `compensation`, `hold_time`, `lead_in` | `single`, `linear` |
+| `line` | cut | `label`, `compensation`, `hold_time`, `lead_in`, `pattern` | `straight`, `arc` |
+
+| Point | Fields |
+|-------|--------|
+| `single` | `x`, `y` |
+| `linear` | `x`, `y` (the start), `axis`, `spacing`, `count` |
+| `grid` | `x`, `y` (the start), `x_spacing`, `y_spacing`, `x_count`, `y_count` |
+| `straight` | `x`, `y`. The first point of a path is its start. |
+| `arc` | `x`, `y` (the end), `center_x`, `center_y`, optional `direction` |
+
+- **`axis`** is `x+`, `x-`, `y+` or `y-`.
+- **`compensation`** is `interior`, `exterior` or `none`.
+- **`lead_in`** is `null` for the shop default (General Settings), otherwise
+  `{type, approach_angle}`. Types: `helical`, `ramp`, `none` for circles and hexagons;
+  `ramp`, `none` for lines.
+- **`pattern`** on a line (`{axis, spacing, count}`) repeats the whole path.
+- **Arc `direction`** is `cw` (G02) or `ccw` (G03). Leave it out to work it out from the
+  points by cross product. A half circle (180°) can't be worked out and needs it set.
+- **Ids**: operations (`op_...`) and points (`pt_...`) each have a stable id. One sent
+  without an id, or repeating another's, is given a new one when saved
+  (`OperationService.normalize`).
+- **Order**: the stored order is the run order. In a cut job the engine runs all
+  circles, then hexagons, then lines, so operations are sorted that way on save.
+
+#### What the G-code engine takes
+
+The engine (`src/`) takes a different shape: four lists (`drill_holes`,
+`circular_cuts`, `hexagonal_cuts`, `line_cuts`) in which every hole, circle and hexagon
+is its own item. `OperationService.to_engine` flattens a job's operations into it;
+`GCodeService` calls it wherever it hands operations to the engine. The engine itself
+knows nothing about jobs.
+
+That is also the shape projects were stored in before parts and jobs.
+`OperationService.from_engine` converts the other way, and the migration
+(`d41c7e05b9a2_parts_and_jobs.py`) uses the pair: each project became a part with one
+job, and the downgrade turns each job back into a project.
 
 ### Material
 
@@ -212,7 +208,7 @@ screens read that definition.
 
 ### Tool
 
-Drill bits and end mills available for projects.
+Drill bits and end mills available for jobs.
 
 ```python
 class Tool(db.Model):
@@ -297,6 +293,11 @@ class GeneralSettings(db.Model):
 
     # Spindle warmup
     spindle_warmup_seconds = db.Column(db.Integer, default=2)
+
+    # ... lead-in, feed reduction and bounds settings ...
+
+    # The season new parts go into and the home screen opens on
+    current_season_id = db.Column(db.Integer, db.ForeignKey('season.id'), nullable=True)
 ```
 
 **Height Definitions:**
@@ -306,79 +307,17 @@ class GeneralSettings(db.Model):
 ## Entity Relationships
 
 ```
-Project ──────┬──────> Material
-              │           │
-              │           └──> gcode_standards (JSON)
-              │
-              ├──────> Tool (drill_tool)
-              │
-              └──────> Tool (end_mill_tool)
+Season ◀──┐
+          ├── Part ──────> Material ──> gcode_standards (JSON)
+Category ◀┘    │
+               └──< Job ─> Tool
+                     │
+                     └──> operations (JSON list)
 
 MachineSettings (singleton, id=1)
 
-GeneralSettings (singleton, id=1)
+GeneralSettings (singleton, id=1) ──> Season (current)
 ```
-
-## JSON Field Conventions
-
-### Operation IDs
-
-Each operation has a unique `id` field for tracking:
-
-```python
-def generate_id():
-    return f"{prefix}_{uuid.uuid4().hex[:8]}"
-
-# Examples: "d_a1b2c3d4", "c_e5f6g7h8"
-```
-
-### Pattern Types
-
-Operations support three pattern types:
-
-| Type | Fields |
-|------|--------|
-| `single` | `x`, `y` |
-| `pattern_linear` | `x`, `y`, `axis`, `spacing`, `count` |
-| `pattern_grid` | `x`, `y`, `x_spacing`, `y_spacing`, `x_count`, `y_count` |
-
-### Line Cut Points
-
-Line cuts have an array of points with types:
-
-| Type | Description |
-|------|-------------|
-| `start` | First point (move to, no cut) |
-| `straight` | Linear move (G01) |
-| `arc` | Arc move (G02/G03), includes `arc_center_x`, `arc_center_y` |
-
-**Arc Point Fields:**
-
-| Field | Required | Description |
-|-------|----------|-------------|
-| `x`, `y` | Yes | Destination coordinates |
-| `line_type` | Yes | Must be `"arc"` |
-| `arc_center_x`, `arc_center_y` | Yes | Arc center coordinates |
-| `arc_direction` | No | Optional `"cw"` or `"ccw"` to override auto-detection |
-
-**Arc Direction Override:**
-
-For semicircles (180° arcs), the automatic direction detection cannot determine which way to curve. Use `arc_direction` to specify explicitly:
-
-```json
-{
-  "x": 3.0,
-  "y": 16.0,
-  "line_type": "arc",
-  "arc_center_x": 2.0,
-  "arc_center_y": 16.0,
-  "arc_direction": "ccw"
-}
-```
-
-- `"cw"`: Clockwise (G02) - for horizontal arcs going left-to-right, curves DOWN
-- `"ccw"`: Counter-clockwise (G03) - for horizontal arcs going left-to-right, curves UP
-- Omitted: Auto-detect using cross product (defaults to `"cw"` for semicircles)
 
 ## Database Migrations
 
@@ -415,58 +354,11 @@ migrations/
 
 ## Seed Data (`seed_data.py`)
 
-Initializes database with default data:
+Fills an empty database: machine and general settings, materials with cutting
+parameters, tools, the season "2027" (as the current season) and one sample part with a
+drill job and a cut job. Each step is skipped if its data is already there, so it is
+safe to run again.
 
-```python
-def seed_database():
-    # Default materials
-    materials = [
-        Material(
-            id='aluminum_sheet_0125',
-            display_name='Aluminum Sheet 1/8"',
-            base_material='aluminum',
-            form='sheet',
-            thickness=0.125,
-            gcode_standards={...}
-        ),
-        Material(
-            id='aluminum_tube_1x1',
-            display_name='Aluminum Tube 1"x1"',
-            base_material='aluminum',
-            form='tube',
-            outer_width=1.0,
-            outer_height=1.0,
-            wall_thickness=0.0625,
-            gcode_standards={...}
-        ),
-        # ...
-    ]
-
-    # Default tools
-    tools = [
-        Tool(tool_type='drill', size=0.125, description='1/8" Drill'),
-        Tool(tool_type='drill', size=0.1875, description='3/16" Drill'),
-        Tool(tool_type='end_mill_1flute', size=0.125, description='1/8" 1-Flute'),
-        Tool(tool_type='end_mill_2flute', size=0.125, description='1/8" 2-Flute'),
-        # ...
-    ]
-
-    for material in materials:
-        if not Material.query.get(material.id):
-            db.session.add(material)
-
-    for tool in tools:
-        existing = Tool.query.filter_by(
-            tool_type=tool.tool_type,
-            size=tool.size
-        ).first()
-        if not existing:
-            db.session.add(tool)
-
-    db.session.commit()
-```
-
-Run with:
 ```bash
 python seed_data.py
 ```
@@ -481,31 +373,29 @@ Basic constraints via SQLAlchemy:
 name = db.Column(db.String(100), nullable=False)
 ```
 
+### Operation Shape
+
+`web/ops/operations.py` rejects anything that doesn't match the operations schema
+(unknown fields, a point type the operation can't hold, a size of zero) before a
+service sees it, with the path to the bad value, e.g.
+`operations.0.circle.points.1.linear.axis`.
+
 ### Service-Level
 
-Business logic validation in services:
+Business rules are checked in services, which raise the errors in
+`web/services/errors.py` (`NotFoundError`, `InvalidError`, `ConflictError`):
 
-```python
-def validate(project):
-    errors = []
-
-    if not project.material:
-        errors.append('No material selected')
-
-    if project.project_type == 'drill' and not project.drill_tool:
-        errors.append('No drill tool selected')
-
-    # Validate operations within bounds
-    for op in project.operations.get('drill_holes', []):
-        if op['x'] > machine.max_x:
-            errors.append(f"Drill at ({op['x']}, {op['y']}) exceeds X limit")
-
-    return errors
-```
+- `JobService`: the tool matches the job type; operations belong in the job's type;
+  `save_part_jobs` and `reorder_jobs` name every job of the part exactly once.
+- `PartService`: the material and season exist.
+- `SettingsService`: season and category names are not already in use.
+- `GCodeService.validate(job, operations=None)`: what generation needs (material, tool,
+  at least one point, everything inside machine bounds). It can check unsaved
+  operations in place of the saved ones.
 
 ## Key Conventions
 
-1. **UUID Project IDs**: Projects use UUID strings for unique identification across environments.
+1. **UUID Part and Job IDs**: Parts and jobs use UUID strings for unique identification across environments.
 
 2. **String Material IDs**: Materials use descriptive string IDs like `aluminum_sheet_0125` for readability.
 
@@ -513,7 +403,7 @@ def validate(project):
 
 4. **Singleton Settings**: Machine and General settings always use `id=1`, auto-created if missing.
 
-5. **JSON for Flexibility**: Operations and G-code standards use JSON for nested, schema-flexible data.
+5. **JSON for Nested Data**: Operations and G-code standards are stored as JSON. Operations have a fixed schema (`web/ops/operations.py`).
 
 6. **UTC Timestamps**: All timestamps stored in UTC, converted for display.
 

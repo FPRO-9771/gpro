@@ -1,6 +1,12 @@
 # UX Sub-plan 6: The Part Screen
 
-**Status:** Needs [05-parts-and-home.md](05-parts-and-home.md) first
+**Status:** Next. [05-parts-and-home.md](05-parts-and-home.md) is done
+
+**7 December 2026:** the "operations become groups of points" schema, the adapter to
+the engine, the data migration and `save_part_jobs` are built, ahead of this screen
+(see "Schema and backend: built" in 05). Stage A is therefore built on the new shape,
+and today's operation modals, which write the old shape, can't simply be moved onto
+this page: stages A and B are best done together.
 
 The big rework: one screen per Part, with its jobs, operations and points in an
 accordion on the left and one live preview of the whole part on the right. It replaces
@@ -21,14 +27,14 @@ be one long session or three.
 
 ## Background
 
-- After 05: `Part` has ordered `Job`s; each Job has a type, a tool and `operations`
-  JSON in today's shape (`drill_holes`, `circular_cuts`, `hexagonal_cuts`,
-  `line_cuts`).
+- `Part` has ordered `Job`s; each Job has a type, a tool and `operations`: an ordered
+  list of type + shared settings + points (`web/ops/operations.py`,
+  `docs/architecture/README-DATA.md`).
 - Today's editor is one class of ~1,500 lines built around a single project and a
   modal per operation type. Modals hide the preview.
 - `PreviewService.generate_svg` (`web/services/preview_service.py`) draws one
-  project's operations with no ids on the SVG elements. `preview_project` already
-  accepts unsaved operations.
+  job's operations with no ids on the SVG elements. `preview_job` and `validate_job`
+  accept unsaved operations.
 - Existing pieces to reuse: `partials/coord_input.html`, `pattern_fields.html`,
   `lead_in_fields.html`, `unsaved_indicator.html`; `api.js`, `validation.js`,
   `unsaved-changes.js`, `notify.js`.
@@ -87,32 +93,30 @@ Found by using the current editor in December 2026:
 
 ## Approach
 
-### Operations become groups of points
+### Operations are groups of points (built)
 
-"Open an operation to see its points" only fits line cuts today. Each drilled hole is
-its own operation, so a 29-hole job would be 29 accordions of one point. Redefine an
-operation as **type + shared settings + a list of points**:
+"Open an operation to see its points" only fitted line cuts in the old model, where
+each drilled hole was its own operation. An operation is now **type + shared settings +
+a list of points**:
 
 | Type | Shared settings | A point is |
 |------|-----------------|------------|
-| `drill` | label | a hole: `single` (x, y) or a pattern row (linear / grid) |
-| `circle` | label, diameter, compensation, lead-in | a centre, or a pattern row |
-| `hexagon` | label, flat-to-flat, compensation, lead-in | a centre, or a pattern row |
-| `line` | label, compensation, hold time, lead-in | a path vertex; arc rows add centre and direction |
+| `drill` | label | a hole: `single` (x, y) or a pattern row (`linear` / `grid`) |
+| `circle` | label, diameter, compensation, hold time, lead-in | a centre, or a `linear` row |
+| `hexagon` | label, flat-to-flat, compensation, hold time, lead-in | a centre, or a `linear` row |
+| `line` | label, compensation, hold time, lead-in, pattern | a path vertex; `arc` rows add centre and direction |
 
-- `Job.operations` becomes an **ordered list** of these, each with a stable `id`; each
-  point also has an `id`. Typed pydantic models in `web/ops/jobs.py` replace the
-  untyped dicts.
+- `Job.operations` is an ordered list of these, each with a stable `id`; each point
+  also has an `id`. Typed pydantic models in `web/ops/operations.py`.
 - A drill job holds drill operations; a cut job holds circle, hexagon and line
-  operations in any order.
-- **Adapter** (`web/services/gcode_service.py`, next to `expand_operations`): flattens
-  the list into the four lists the engine takes today. The engine does not change.
-- **Order:** the engine currently runs all circles, then hexagons, then lines. Keep
-  that for now and show it (cut operations sorted by type in the list), or make the
-  engine honour list order. See open questions.
-- **Data migration:** each existing drill hole, circle and hexagon becomes a one-point
-  operation; each line cut maps directly. Output must be identical before and after
-  (same test approach as 05). Students can then merge points into groups by dragging.
+  operations.
+- `OperationService.to_engine` (`web/services/operation_service.py`) flattens the list
+  into the four lists the engine takes. The engine did not change.
+- **Order:** the engine runs all circles, then hexagons, then lines. Operations are
+  sorted that way on save, so the list shows the run order. Honouring free order is
+  under "Later".
+- Existing data was migrated with identical G-code; neighbouring holes, circles and
+  hexagons with the same settings were merged into one operation.
 
 ### Editor state and saving
 
@@ -194,7 +198,7 @@ Stage A
 - [ ] `PreviewService`: draw many jobs into one SVG with `data-job` / `data-op` groups
       and per-job colours.
 - [ ] `preview_part` op (accepts unsaved jobs); add to MCP allow list; tests.
-- [ ] `save_part_jobs` op; tests.
+- [x] `save_part_jobs` op; tests.
 - [ ] Part screen template and `PartEditor` (state, accordion, preview modules).
 - [ ] Debounced live preview with request cancelling; zoom and coords carried over.
 - [ ] Eye toggles and hover highlight for jobs and operations, both directions.
@@ -204,8 +208,8 @@ Stage A
 - [ ] Remove `templates/project/edit.html`, `project-editor.js`, the job editor route.
 
 Stage B
-- [ ] Typed operation and point models; `Job.operations` as an ordered list.
-- [ ] Adapter to engine inputs; data migration; identical-G-code test.
+- [x] Typed operation and point models; `Job.operations` as an ordered list.
+- [x] Adapter to engine inputs; data migration; identical-G-code test.
 - [ ] Preview: `data-point` on each point's shape; pattern rows expand to many shapes
       sharing the row's id.
 - [ ] Point rows, pattern rows, arc rows; inline operation settings; settings popover.
@@ -219,7 +223,7 @@ Stage C
 
 Throughout
 - [ ] Docs: `README-UI.md`, `README-DATA.md`, `README-OPS.md`,
-      `docs/usage/README-PROJECTS.md`, `CLAUDE.md` file lists.
+      `docs/usage/README-PARTS.md`, `CLAUDE.md` file lists.
 
 ## Later
 

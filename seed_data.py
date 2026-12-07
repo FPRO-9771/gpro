@@ -1,7 +1,12 @@
 """Seed script to populate default settings data."""
 from app import create_app
 from web.extensions import db
-from web.models import Material, MachineSettings, GeneralSettings, Tool
+from web.models import Material, MachineSettings, GeneralSettings, Part, Season, Tool
+from web.services.job_service import JobService
+from web.services.part_service import PartService
+from web.services.settings_service import SettingsService
+
+DEFAULT_SEASON = '2027'
 
 
 def seed_materials():
@@ -181,6 +186,59 @@ def seed_tools():
         print("All tools already exist, none added")
 
 
+def seed_season():
+    """Seed a season for parts to go into. The first season is the current one."""
+    if Season.query.first():
+        print("Seasons already seeded, skipping...")
+        return
+
+    SettingsService.create_season(DEFAULT_SEASON)
+    print(f"Seeded season {DEFAULT_SEASON}")
+
+
+def seed_sample_part():
+    """Seed one part with a drill job and a cut job, to show how parts are built up."""
+    if Part.query.first():
+        print("Parts already exist, skipping sample part...")
+        return
+
+    drill = Tool.query.filter_by(tool_type='drill', size=0.1875).first()
+    end_mill = Tool.query.filter_by(tool_type='end_mill_2flute', size=0.125).first()
+
+    part = PartService.create({
+        'name': 'Sample Bearing Plate',
+        'category': 'Samples',
+        'material_id': 'aluminum_sheet_0125'
+    })
+    holes = JobService.create(part.id, {
+        'name': 'Mounting Holes', 'job_type': 'drill', 'tool_id': drill.id if drill else None
+    })
+    JobService.update(holes.id, {'operations': [
+        {'type': 'drill', 'label': 'Corner holes', 'points': [
+            {'type': 'grid', 'x': 1.0, 'y': 1.0,
+             'x_spacing': 3.0, 'y_spacing': 2.0, 'x_count': 2, 'y_count': 2},
+        ]},
+    ]})
+    profile = JobService.create(part.id, {
+        'name': 'Bore and Profile', 'job_type': 'cut', 'tool_id': end_mill.id if end_mill else None
+    })
+    JobService.update(profile.id, {'operations': [
+        {'type': 'circle', 'label': 'Bearing bore', 'diameter': 1.125,
+         'compensation': 'interior', 'hold_time': 0, 'lead_in': None,
+         'points': [{'type': 'single', 'x': 2.5, 'y': 2.0}]},
+        {'type': 'line', 'label': 'Outline', 'compensation': 'exterior',
+         'hold_time': 0, 'lead_in': None, 'pattern': None,
+         'points': [
+             {'type': 'straight', 'x': 0.5, 'y': 0.5},
+             {'type': 'straight', 'x': 4.5, 'y': 0.5},
+             {'type': 'straight', 'x': 4.5, 'y': 3.5},
+             {'type': 'straight', 'x': 0.5, 'y': 3.5},
+             {'type': 'straight', 'x': 0.5, 'y': 0.5},
+         ]},
+    ]})
+    print("Seeded sample part")
+
+
 def seed_all():
     """Run all seed functions."""
     print("Starting database seeding...")
@@ -188,6 +246,8 @@ def seed_all():
     seed_general_settings()
     seed_materials()
     seed_tools()
+    seed_season()
+    seed_sample_part()
     print("Database seeding complete!")
 
 

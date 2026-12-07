@@ -138,11 +138,11 @@ G-Code Standards:
 2. Click **Delete** on the material
 3. Confirm deletion
 
-**Note:** Materials used by existing projects cannot be deleted. Delete or reassign those projects first.
+**Note:** A material used by any part cannot be deleted. Change those parts to another material first.
 
 ## Tools
 
-Tools are the drill bits and end mills available for projects.
+Tools are the drill bits and end mills available for jobs.
 
 ### Tool Properties
 
@@ -184,7 +184,7 @@ Tools are the drill bits and end mills available for projects.
 2. Click **Delete** on the tool
 3. Confirm deletion
 
-**Note:** Ensure no projects are using this tool before deletion.
+**Note:** Ensure no jobs are using this tool before deletion.
 
 ## Machine Settings
 
@@ -216,12 +216,13 @@ Different controllers may have different subroutine syntax. Currently, only Mach
 
 ### G-Code Base Path
 
-The base path is prepended to project names for subroutine file references.
+The base path is put in front of each job's folder name in subroutine file references.
+The folder is named for the part and the job.
 
 **Example:**
 - Base path: `C:\Mach3\GCode`
-- Project name: `MyGusset`
-- Subroutine path: `C:\Mach3\GCode\MyGusset\1000.nc`
+- Part "Gusset", job "Holes": folder `Gusset_Holes`
+- Subroutine path: `C:\Mach3\GCode\Gusset_Holes\1000.nc`
 
 **Important:** This must match where you actually place the G-code files on your CNC computer.
 
@@ -231,7 +232,7 @@ The base path is prepended to project names for subroutine file references.
 2. Modify settings as needed
 3. Click **Save**
 
-Machine settings are global and affect all projects.
+Machine settings are global and affect all parts.
 
 ## General Settings
 
@@ -295,11 +296,23 @@ For a circle cut at center (5, 5) with a 1" diameter and 0.25" lead-in:
 2. Modify settings as needed
 3. Click **Save**
 
+## Seasons and Categories
+
+**Settings > Seasons and Categories** controls how parts are filed.
+
+- **Seasons**: every part belongs to one season. **Add Season** creates one. **Make
+  Current** chooses the season new parts go into and the Parts page opens on.
+- **Categories**: the robot subsystems parts are grouped by, shared by every season. A
+  category is created when a part is given a category name that doesn't exist yet.
+  **Rename** changes it for every part in it.
+
+See the [Parts and Jobs Guide](README-PARTS.md).
+
 ## Setting Relationships
 
 ### Material + Tool = G-Code Parameters
 
-When a project uses a specific material and tool combination, the G-code parameters come from:
+When a job uses a specific material and tool combination, the G-code parameters come from:
 
 ```
 Material.gcode_standards[tool_type][tool_size]
@@ -309,8 +322,8 @@ If this combination doesn't exist, validation will fail with "Tool size not in s
 
 ### Example Flow
 
-1. Project uses "Aluminum Sheet 1/8"" material
-2. Project uses 1/8" drill tool
+1. The part's material is "Aluminum Sheet 1/8""
+2. The job's tool is the 1/8" drill
 3. System looks up: `aluminum_sheet_0125.gcode_standards.drill["0.125"]`
 4. Returns: spindle_speed=1000, feed_rate=5, plunge_rate=2, pecking_depth=0.05
 
@@ -389,7 +402,7 @@ When setting up GPRO for a new machine:
 **Fix:**
 1. Reduce lead-in distance in General Settings
 2. Reposition the operation to allow clearance for lead-in
-3. If cutting near edge, disable lead-in (`None`) for that project
+3. If cutting near edge, disable lead-in (`None`) for that operation
 
 ### End Mill Breaking on Plunge
 

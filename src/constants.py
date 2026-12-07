@@ -41,11 +41,17 @@ TOOL_TYPE_INFO = {
     },
 }
 
-# Project Types
-PROJECT_TYPE_DRILL = 'drill'
-PROJECT_TYPE_CUT = 'cut'
+# Job Types
+JOB_TYPE_DRILL = 'drill'
+JOB_TYPE_CUT = 'cut'
 
-VALID_PROJECT_TYPES = [PROJECT_TYPE_DRILL, PROJECT_TYPE_CUT]
+VALID_JOB_TYPES = [JOB_TYPE_DRILL, JOB_TYPE_CUT]
+
+# Which operation types a job of each type may hold, in the order they are run
+OPERATION_TYPES_BY_JOB_TYPE = {
+    JOB_TYPE_DRILL: ('drill',),
+    JOB_TYPE_CUT: ('circle', 'hexagon', 'line'),
+}
 
 # Material Forms
 MATERIAL_FORM_SHEET = 'sheet'

@@ -83,8 +83,12 @@ class GeneralSettings(db.Model):
     # Bounds validation - allow toolpaths to extend past zero (for exterior cuts at origin)
     allow_negative_coordinates = db.Column(db.Boolean)
 
-    # Cut-through buffer - extra Z depth for cut projects to ensure complete separation
+    # Cut-through buffer - extra Z depth for cut jobs to ensure complete separation
     cut_through_buffer = db.Column(db.Float)
+
+    # The season new parts go into and the home screen opens on
+    current_season_id = db.Column(db.Integer, db.ForeignKey('season.id'), nullable=True)
+    current_season = db.relationship('Season')
 
 
 class Tool(db.Model):
@@ -100,30 +104,95 @@ class Tool(db.Model):
     tip_compensation = db.Column(db.Float, nullable=True, default=0.0)
 
 
-class Project(db.Model):
-    """User project with operations."""
+class Season(db.Model):
+    """A competition season, e.g. "2027". Every part belongs to one.
+
+    The current season is GeneralSettings.current_season_id.
+    """
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), nullable=False, unique=True)
+
+
+class Category(db.Model):
+    """A robot subsystem that parts are grouped by, e.g. "Shooter".
+
+    Shared by every season. Names are unique regardless of case.
+    """
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+
+
+db.Index('ix_category_name_lower', db.func.lower(Category.name), unique=True)
+
+
+class Part(db.Model):
+    """One piece of stock, and everything that is machined from it.
+
+    A part has ordered jobs. All of them share the part's material and origin.
+    """
 
     id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     name = db.Column(db.String(200), nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
     modified_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
 
-    project_type = db.Column(db.String(20), nullable=False)  # 'drill' or 'cut'
-    material_id = db.Column(db.String(50), db.ForeignKey('material.id'))
+    # Goes up by one on every change to the part or any of its jobs, so a
+    # caller can tell that what it loaded is stale (see plans/foundation.md).
+    version = db.Column(db.Integer, nullable=False, default=1)
+
+    season_id = db.Column(db.Integer, db.ForeignKey('season.id'), nullable=False, index=True)
+    category_id = db.Column(db.Integer, db.ForeignKey('category.id'), nullable=False, index=True)
+    material_id = db.Column(db.String(50), db.ForeignKey('material.id'), nullable=True)
+    season = db.relationship('Season')
+    category = db.relationship('Category')
     material = db.relationship('Material')
 
-    # Tool references (foreign keys to Tool table)
-    drill_tool_id = db.Column(db.Integer, db.ForeignKey('tool.id'), nullable=True)
-    end_mill_tool_id = db.Column(db.Integer, db.ForeignKey('tool.id'), nullable=True)
-    drill_tool = db.relationship('Tool', foreign_keys=[drill_tool_id])
-    end_mill_tool = db.relationship('Tool', foreign_keys=[end_mill_tool_id])
+    # Tubes only: length of the piece being machined. The rest of the stock's
+    # size comes from the material.
+    working_length = db.Column(db.Float, nullable=True)
 
-    # Operations stored as JSON (flexible structure)
-    # Format: {"drill_holes": [...], "circular_cuts": [...], "hexagonal_cuts": [...], "line_cuts": [...]}
-    operations = db.Column(db.JSON, nullable=False, default=dict)
+    jobs = db.relationship(
+        'Job', back_populates='part', order_by='Job.position',
+        cascade='all, delete-orphan'
+    )
 
-    # Tube settings
-    tube_void_skip = db.Column(db.Boolean, default=False)
-    working_length = db.Column(db.Float, nullable=True)  # Length of tube segment being machined
+    @property
+    def job_count(self) -> int:
+        return len(self.jobs)
+
+
+class Job(db.Model):
+    """One setup on a part: one tool, one G-code program.
+
+    A drill job drills holes; a cut job mills circles, hexagons and paths.
+    """
+
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    part_id = db.Column(
+        db.String(36), db.ForeignKey('part.id', ondelete='CASCADE'), nullable=False, index=True
+    )
+    part = db.relationship('Part', back_populates='jobs')
+    position = db.Column(db.Integer, nullable=False, default=0)  # Run order in the part, from 0
+
+    name = db.Column(db.String(200), nullable=False)
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
+    modified_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
+
+    job_type = db.Column(db.String(20), nullable=False)  # 'drill' or 'cut'; fixed once created
+
+    # A drill for a drill job, an end mill for a cut job
+    tool_id = db.Column(db.Integer, db.ForeignKey('tool.id'), nullable=True)
+    tool = db.relationship('Tool')
+
+    # Ordered list of operations. Each is a type, its shared settings and a
+    # list of points; operations and points both carry a stable id. The shape
+    # is defined once, in web/ops/operations.py.
+    operations = db.Column(db.JSON, nullable=False, default=list)
+
+    # Tube settings that can differ between jobs, because the tube may be
+    # turned over or moved between them
+    tube_void_skip = db.Column(db.Boolean, nullable=False, default=False)
     tube_orientation = db.Column(db.String(10), nullable=True)  # 'wide' or 'narrow' - which face is up
-    tube_axis = db.Column(db.String(1), nullable=True, default='x')  # 'x' or 'y' - tube placement on machine bed
+    tube_axis = db.Column(db.String(1), nullable=True)  # 'x' or 'y' - tube placement on machine bed

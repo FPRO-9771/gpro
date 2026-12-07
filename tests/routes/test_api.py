@@ -8,6 +8,7 @@ import zipfile
 
 import pytest
 
+from tests import factories as f
 from web.ops import all_ops
 
 
@@ -28,39 +29,35 @@ class TestOpList:
 
 class TestCallOp:
 
-    def test_success_envelope(self, client, sample_project):
-        response = call(client, 'get_project', {'project_id': sample_project.id})
+    def test_success_envelope(self, client, sample_part):
+        response = call(client, 'get_part', {'part_id': sample_part.id})
 
         assert response.status_code == 200
         body = response.get_json()
         assert body['status'] == 'ok'
-        assert body['data']['name'] == 'Test Project'
+        assert body['data']['name'] == 'Test Part'
 
-    def test_save_project(self, client, sample_project):
-        response = call(client, 'update_project', {
-            'project_id': sample_project.id,
+    def test_save_job(self, client, sample_job):
+        response = call(client, 'update_job', {
+            'job_id': sample_job.id,
             'name': 'API Updated Name',
-            'operations': {
-                'drill_holes': [{'id': 'new', 'type': 'single', 'x': 3.0, 'y': 3.0}],
-                'circular_cuts': [],
-                'hexagonal_cuts': [],
-                'line_cuts': []
-            }
+            'operations': [f.drill(f.single(3.0, 3.0))],
         })
 
         assert response.status_code == 200
         data = response.get_json()['data']
         assert data['name'] == 'API Updated Name'
+        assert data['operations'][0]['points'][0]['id'].startswith('pt_')
         assert 'modified_at' in data
 
-    def test_preview_project(self, client, sample_project, machine_settings):
-        response = call(client, 'preview_project', {'project_id': sample_project.id})
+    def test_preview_job(self, client, sample_job, machine_settings):
+        response = call(client, 'preview_job', {'job_id': sample_job.id})
 
         assert response.status_code == 200
         assert response.get_json()['data']['svg'].startswith('<svg')
 
-    def test_validate_project(self, client, sample_project, machine_settings):
-        response = call(client, 'validate_project', {'project_id': sample_project.id})
+    def test_validate_job(self, client, sample_job, machine_settings):
+        response = call(client, 'validate_job', {'job_id': sample_job.id})
 
         assert response.status_code == 200
         assert response.get_json()['data'] == {'valid': True, 'errors': [], 'warnings': []}
@@ -72,15 +69,15 @@ class TestCallOp:
         assert response.get_json()['code'] == 'not_found'
 
     def test_missing_record_is_404(self, client):
-        response = call(client, 'get_project', {'project_id': 'nonexistent'})
+        response = call(client, 'get_part', {'part_id': 'nonexistent'})
 
         assert response.status_code == 404
         body = response.get_json()
         assert body['status'] == 'error'
-        assert body['message'] == 'Project not found'
+        assert body['message'] == 'Part not found'
 
-    def test_invalid_input_is_400_with_field_details(self, client, sample_project):
-        response = call(client, 'update_project', {'project_id': sample_project.id, 'name': ''})
+    def test_invalid_input_is_400_with_field_details(self, client, sample_part):
+        response = call(client, 'update_part', {'part_id': sample_part.id, 'name': ''})
 
         assert response.status_code == 400
         body = response.get_json()
@@ -88,15 +85,24 @@ class TestCallOp:
         assert body['details'][0]['field'] == 'name'
         assert 'name' in body['message']
 
+    def test_invalid_operation_names_the_point(self, client, sample_job):
+        response = call(client, 'update_job', {
+            'job_id': sample_job.id,
+            'operations': [f.drill(f.single(1.0, 1.0), {'type': 'single', 'x': 'left', 'y': 2.0})],
+        })
+
+        assert response.status_code == 400
+        assert response.get_json()['details'][0]['field'] == 'operations.0.drill.points.1.single.x'
+
     @pytest.mark.parametrize('kwargs', [{}, {'data': 'not json', 'content_type': 'application/json'}])
     def test_missing_or_broken_body_is_invalid_input(self, client, kwargs):
-        response = client.post('/api/ops/get_project', **kwargs)
+        response = client.post('/api/ops/get_part', **kwargs)
 
         assert response.status_code == 400
         assert response.get_json()['code'] == 'invalid_input'
 
-    def test_conflict_is_409(self, client, sample_project):
-        response = call(client, 'delete_material', {'material_id': sample_project.material_id})
+    def test_conflict_is_409(self, client, sample_part):
+        response = call(client, 'delete_material', {'material_id': sample_part.material_id})
 
         assert response.status_code == 409
         assert response.get_json()['code'] == 'conflict'
@@ -105,11 +111,11 @@ class TestCallOp:
 class TestGet:
     """Read and output ops can be called as plain links."""
 
-    def test_read_op_with_query_string(self, client, sample_project):
-        response = client.get(f'/api/ops/get_project?project_id={sample_project.id}')
+    def test_read_op_with_query_string(self, client, sample_part):
+        response = client.get(f'/api/ops/get_part?part_id={sample_part.id}')
 
         assert response.status_code == 200
-        assert response.get_json()['data']['id'] == sample_project.id
+        assert response.get_json()['data']['id'] == sample_part.id
 
     def test_query_string_values_are_coerced(self, client, sample_material, sample_tool):
         response = client.get(
@@ -119,9 +125,9 @@ class TestGet:
         assert response.status_code == 200
         assert response.get_json()['data']['feed_rate'] == 2.0
 
-    @pytest.mark.parametrize('name', ['update_project', 'delete_project', 'create_tool'])
-    def test_ops_that_change_data_refuse_get(self, client, sample_project, name):
-        response = client.get(f'/api/ops/{name}?project_id={sample_project.id}')
+    @pytest.mark.parametrize('name', ['update_part', 'delete_part', 'create_tool'])
+    def test_ops_that_change_data_refuse_get(self, client, sample_part, name):
+        response = client.get(f'/api/ops/{name}?part_id={sample_part.id}')
 
         assert response.status_code == 405
 
@@ -131,14 +137,14 @@ class TestGet:
 
 class TestDownload:
 
-    def test_download_gcode(self, client, sample_project, machine_settings, general_settings):
+    def test_download_gcode(self, client, sample_job, machine_settings, general_settings):
         """The download op is delivered as a ZIP with main file and config."""
-        response = client.get(f'/api/ops/download_gcode?project_id={sample_project.id}')
+        response = client.get(f'/api/ops/download_gcode?job_id={sample_job.id}')
 
         assert response.status_code == 200
         assert response.content_type == 'application/zip'
         assert 'attachment' in response.headers.get('Content-Disposition', '')
-        assert '.zip' in response.headers.get('Content-Disposition', '')
+        assert 'Test_Part_Drill.zip' in response.headers.get('Content-Disposition', '')
 
         with zipfile.ZipFile(io.BytesIO(response.data), 'r') as zf:
             filenames = zf.namelist()
@@ -153,28 +159,33 @@ class TestDownload:
                     assert 'G-CODE GENERATION CONFIG' in config
                     assert 'RAW OPERATIONS' in config
 
-    def test_download_gcode_no_material(self, client, sample_tool):
-        project = call(client, 'create_project', {
-            'name': 'No Material', 'project_type': 'drill', 'drill_tool_id': sample_tool.id
-        }).get_json()['data']
+    def test_download_part(self, client, sample_job, machine_settings, general_settings):
+        """A part is delivered as one ZIP with a numbered folder per job."""
+        response = client.get(f'/api/ops/download_part?part_id={sample_job.part_id}')
 
-        response = client.get(f"/api/ops/download_gcode?project_id={project['id']}")
+        assert response.status_code == 200
+        assert 'Test_Part.zip' in response.headers.get('Content-Disposition', '')
+        with zipfile.ZipFile(io.BytesIO(response.data), 'r') as zf:
+            assert '1_Test_Part_Drill/main.tap' in zf.namelist()
+
+    def test_download_gcode_no_material(self, client, add_part, add_job, sample_tool):
+        job = add_job(add_part('No Material'), 'Drill', 'drill', sample_tool, [])
+
+        response = client.get(f'/api/ops/download_gcode?job_id={job.id}')
 
         assert response.status_code == 400
         assert 'material' in response.get_json()['message'].lower()
 
-    def test_download_gcode_no_drill_tool(self, client, sample_material):
-        project = call(client, 'create_project', {
-            'name': 'No Tool', 'project_type': 'drill', 'material_id': sample_material.id
-        }).get_json()['data']
+    def test_download_gcode_no_drill_tool(self, client, sample_part, add_job):
+        job = add_job(sample_part, 'Drill', 'drill', None, [])
 
-        response = client.get(f"/api/ops/download_gcode?project_id={project['id']}")
+        response = client.get(f'/api/ops/download_gcode?job_id={job.id}')
 
         assert response.status_code == 400
         assert 'tool' in response.get_json()['message'].lower()
 
     def test_download_gcode_not_found(self, client):
-        response = client.get('/api/ops/download_gcode?project_id=nonexistent')
+        response = client.get('/api/ops/download_gcode?job_id=nonexistent')
 
         assert response.status_code == 404
 
@@ -186,4 +197,4 @@ class TestAuth:
         client = app.test_client()
 
         assert client.get('/api/ops').status_code == 302
-        assert client.post('/api/ops/list_projects', json={}).status_code == 302
+        assert client.post('/api/ops/list_parts', json={}).status_code == 302

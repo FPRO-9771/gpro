@@ -38,7 +38,7 @@ from .file_manager import (
     create_output_directory,
     write_main_file,
     write_subroutine_file,
-    package_for_download
+    package_directories
 )
 
 __all__ = [
@@ -83,5 +83,5 @@ __all__ = [
     'create_output_directory',
     'write_main_file',
     'write_subroutine_file',
-    'package_for_download',
+    'package_directories',
 ]

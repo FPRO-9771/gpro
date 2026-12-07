@@ -50,7 +50,7 @@ by 0.125" — and the system does the geometry. No hand math, no guess-and-check
 - [ ] Per-vertex fillet field in the line editor + "apply to all."
 - [ ] Preview shows the filleted geometry live.
 - [ ] Slot and bolt-circle (if time).
-- [ ] Docs: `docs/usage/README-PROJECTS.md`.
+- [ ] Docs: `docs/usage/README-PARTS.md`.
 
 ## Open questions
 

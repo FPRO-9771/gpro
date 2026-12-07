@@ -1,153 +1,452 @@
 """Tests for the registered ops, run through the funnel as the web UI would."""
 import pytest
 
-from web.models import Material, Project, Tool
+from tests import factories as f
+from web.models import Job, Material, Part, Tool
 from web.ops import (
-    SOURCE_WEB, FileOutput, OpConflict, OpContext, OpInvalid, OpNotFound, run_op,
+    SOURCE_WEB, FileOutput, OpConflict, OpContext, OpError, OpInvalid, OpNotFound, run_op,
 )
 from web.services.settings_service import SettingsService
 
 WEB = OpContext(source=SOURCE_WEB)
 
-EMPTY_OPERATIONS = {
-    'drill_holes': [], 'circular_cuts': [], 'hexagonal_cuts': [], 'line_cuts': []
-}
-
-
 def run(name, data=None):
     return run_op(name, data, WEB)
 
 
-class TestProjectOps:
+class TestSeasonAndCategoryOps:
 
-    def test_list_projects(self, app, sample_project):
-        projects = run('list_projects').projects
-        assert [p.name for p in projects] == ['Test Project']
+    def test_list_seasons_marks_the_current_one(self, app, season):
+        result = run('list_seasons')
+        assert [s.name for s in result.seasons] == ['2027']
+        assert result.current_season_id == season.id
 
-    def test_get_project(self, app, sample_project):
-        project = run('get_project', {'project_id': sample_project.id})
-        assert project.name == 'Test Project'
-        assert project.project_type == 'drill'
-        assert len(project.operations.drill_holes) == 2
-        assert project.created_at is not None
+    def test_create_season_does_not_change_the_current_one(self, app, season):
+        created = run('create_season', {'name': '2028'})
+        assert created.name == '2028'
+        assert run('list_seasons').current_season_id == season.id
 
-    def test_get_project_serializes_to_json(self, app, sample_tube_project):
-        data = run('get_project', {'project_id': sample_tube_project.id}).model_dump(mode='json')
+    def test_create_season_rejects_a_name_in_use(self, app, season):
+        with pytest.raises(OpConflict, match='already exists'):
+            run('create_season', {'name': '2027'})
+
+    def test_set_current_season(self, app, season):
+        other = run('create_season', {'name': '2028'})
+        run('set_current_season', {'season_id': other.id})
+        assert run('list_seasons').current_season_id == other.id
+
+    def test_set_current_season_not_found(self, app):
+        with pytest.raises(OpNotFound, match='Season'):
+            run('set_current_season', {'season_id': 999})
+
+    def test_list_categories(self, app, category):
+        assert [c.name for c in run('list_categories').categories] == ['Drivetrain']
+
+    def test_rename_category(self, app, category):
+        assert run('rename_category', {'category_id': category.id, 'name': 'Drive'}).name == 'Drive'
+
+    def test_rename_category_rejects_a_name_in_use(self, app, category, sample_part):
+        other = run('update_part', {'part_id': sample_part.id, 'category': 'Shooter'}).category
+        with pytest.raises(OpConflict, match='already exists'):
+            run('rename_category', {'category_id': other.id, 'name': 'DRIVETRAIN'})
+
+
+class TestPartOps:
+
+    def test_list_parts_defaults_to_the_current_season(self, app, sample_part):
+        other = run('create_season', {'name': '2028'})
+        run('create_part', {'name': 'Next Year', 'category': 'Shooter', 'season_id': other.id})
+
+        assert [p.name for p in run('list_parts').parts] == ['Test Part']
+        assert [p.name for p in run('list_parts', {'season_id': other.id}).parts] == ['Next Year']
+
+    def test_list_parts_is_ordered_by_category_then_name(self, app, sample_part):
+        run('create_part', {'name': 'Hood', 'category': 'Shooter'})
+        run('create_part', {'name': 'bumper mount', 'category': 'drivetrain'})
+
+        parts = run('list_parts').parts
+        assert [(p.category.name, p.name) for p in parts] == [
+            ('Drivetrain', 'bumper mount'), ('Drivetrain', 'Test Part'), ('Shooter', 'Hood')]
+
+    def test_list_parts_by_category(self, app, sample_part, category):
+        run('create_part', {'name': 'Hood', 'category': 'Shooter'})
+        parts = run('list_parts', {'category_id': category.id}).parts
+        assert [p.name for p in parts] == ['Test Part']
+
+    def test_list_parts_with_no_season(self, app):
+        assert run('list_parts').parts == []
+
+    def test_list_parts_counts_jobs(self, app, sample_job):
+        assert run('list_parts').parts[0].job_count == 1
+
+    def test_get_part_includes_its_jobs(self, app, sample_job):
+        part = run('get_part', {'part_id': sample_job.part_id})
+        assert part.name == 'Test Part'
+        assert part.season.name == '2027'
+        assert part.category.name == 'Drivetrain'
+        assert part.version == 1
+        assert [job.name for job in part.jobs] == ['Drill']
+        assert len(part.jobs[0].operations[0].points) == 2
+
+    def test_get_part_serializes_to_json(self, app, sample_tube_job):
+        data = run('get_part', {'part_id': sample_tube_job.part_id}).model_dump(mode='json')
         assert data['working_length'] == 24.0
-        assert data['tube_orientation'] == 'wide'
-        assert data['tube_void_skip'] is True
-        assert set(data['operations']) == set(EMPTY_OPERATIONS)
+        assert data['jobs'][0]['tube_orientation'] == 'wide'
+        assert data['jobs'][0]['tube_void_skip'] is True
+        assert data['jobs'][0]['operations'][0]['type'] == 'drill'
         assert isinstance(data['modified_at'], str)
 
-    def test_get_project_not_found(self, app):
+    def test_get_part_not_found(self, app):
         with pytest.raises(OpNotFound):
-            run('get_project', {'project_id': 'nonexistent'})
+            run('get_part', {'part_id': 'nonexistent'})
 
-    def test_project_without_operations_reads_as_empty(self, app):
-        project = run('create_project', {'name': 'Empty', 'project_type': 'cut'})
-        assert project.operations.model_dump() == EMPTY_OPERATIONS
-
-    def test_create_project(self, app, sample_material):
-        project = run('create_project', {
-            'name': 'Gusset', 'project_type': 'drill', 'material_id': sample_material.id
+    def test_create_part(self, app, season, sample_material):
+        part = run('create_part', {
+            'name': 'Gusset', 'category': 'Intake', 'material_id': sample_material.id
         })
-        assert Project.query.get(project.id).material_id == sample_material.id
+        saved = Part.query.get(part.id)
+        assert saved.material_id == sample_material.id
+        assert saved.season_id == season.id
+        assert saved.category.name == 'Intake'
+        assert part.jobs == []
 
-    def test_create_project_blank_material_is_none(self, app):
-        project = run('create_project', {
-            'name': 'Gusset', 'project_type': 'drill', 'material_id': ''
-        })
-        assert project.material_id is None
+    def test_create_part_reuses_a_category_ignoring_case(self, app, season, category):
+        part = run('create_part', {'name': 'Gusset', 'category': 'DRIVETRAIN'})
+        assert part.category.id == category.id
 
-    def test_create_project_rejects_unknown_type(self, app):
-        with pytest.raises(OpInvalid, match='project_type'):
-            run('create_project', {'name': 'Gusset', 'project_type': 'laser'})
+    def test_create_part_needs_a_season(self, app):
+        with pytest.raises(OpInvalid, match='season'):
+            run('create_part', {'name': 'Gusset', 'category': 'Intake'})
 
-    def test_update_project_changes_only_sent_fields(self, app, sample_project):
-        updated = run('update_project', {'project_id': sample_project.id, 'name': 'Renamed'})
+    def test_create_part_rejects_unknown_material(self, app, season):
+        with pytest.raises(OpNotFound, match='Material'):
+            run('create_part', {'name': 'Gusset', 'category': 'Intake', 'material_id': 'unobtainium'})
+
+    def test_create_part_rejects_unknown_season(self, app, season):
+        with pytest.raises(OpNotFound, match='Season'):
+            run('create_part', {'name': 'Gusset', 'category': 'Intake', 'season_id': 999})
+
+    def test_update_part_changes_only_sent_fields(self, app, sample_part):
+        updated = run('update_part', {'part_id': sample_part.id, 'name': 'Renamed'})
         assert updated.name == 'Renamed'
-        assert updated.material_id == sample_project.material_id
-        assert len(updated.operations.drill_holes) == 2
+        assert updated.material_id == 'test_aluminum_0125'
+        assert updated.category.name == 'Drivetrain'
 
-    def test_update_project_replaces_operations(self, app, sample_project):
-        hole = {'id': 'new', 'type': 'single', 'x': 3.0, 'y': 3.0}
-        run('update_project', {
-            'project_id': sample_project.id,
-            'operations': {**EMPTY_OPERATIONS, 'drill_holes': [hole]},
-        })
-        assert Project.query.get(sample_project.id).operations['drill_holes'] == [hole]
+    def test_update_part_raises_the_version(self, app, sample_part):
+        assert run('update_part', {'part_id': sample_part.id, 'name': 'Renamed'}).version == 2
 
-    def test_update_project_null_clears_material(self, app, sample_project):
-        updated = run('update_project', {'project_id': sample_project.id, 'material_id': None})
+    def test_update_part_moves_it_to_a_new_category(self, app, sample_part):
+        updated = run('update_part', {'part_id': sample_part.id, 'category': 'Climber'})
+        assert updated.category.name == 'Climber'
+        assert [c.name for c in run('list_categories').categories] == ['Climber', 'Drivetrain']
+
+    def test_update_part_null_clears_material(self, app, sample_part):
+        updated = run('update_part', {'part_id': sample_part.id, 'material_id': None})
         assert updated.material_id is None
 
-    def test_update_project_rejects_server_owned_fields(self, app, sample_project):
-        with pytest.raises(OpInvalid, match='modified_at'):
-            run('update_project', {'project_id': sample_project.id, 'modified_at': 'now'})
+    def test_update_part_rejects_server_owned_fields(self, app, sample_part):
+        with pytest.raises(OpInvalid, match='version'):
+            run('update_part', {'part_id': sample_part.id, 'version': 7})
 
-    def test_update_project_not_found(self, app):
+    def test_update_part_not_found(self, app):
         with pytest.raises(OpNotFound):
-            run('update_project', {'project_id': 'nonexistent', 'name': 'X'})
+            run('update_part', {'part_id': 'nonexistent', 'name': 'X'})
 
-    def test_duplicate_project(self, app, sample_project):
-        copy = run('duplicate_project', {'project_id': sample_project.id})
-        assert copy.id != sample_project.id
-        assert copy.name == 'Test Project (Copy)'
-        assert len(copy.operations.drill_holes) == 2
+    def test_duplicate_part_copies_its_jobs(self, app, sample_job):
+        copy = run('duplicate_part', {'part_id': sample_job.part_id})
+        assert copy.id != sample_job.part_id
+        assert copy.name == 'Test Part (Copy)'
+        assert copy.version == 1
+        assert [job.name for job in copy.jobs] == ['Drill']
+        assert copy.jobs[0].id != sample_job.id
+        assert len(copy.jobs[0].operations[0].points) == 2
 
-    def test_delete_project(self, app, sample_project):
-        project_id = sample_project.id
-        assert run('delete_project', {'project_id': project_id}).deleted is True
-        assert Project.query.get(project_id) is None
+    def test_duplicate_part_into_another_season(self, app, sample_part):
+        other = run('create_season', {'name': '2028'})
+        copy = run('duplicate_part', {
+            'part_id': sample_part.id, 'name': 'Test Part', 'season_id': other.id})
+        assert copy.season.name == '2028'
+        assert copy.name == 'Test Part'
 
-    def test_delete_project_not_found(self, app):
+    def test_delete_part_deletes_its_jobs(self, app, sample_job):
+        part_id, job_id = sample_job.part_id, sample_job.id
+        assert run('delete_part', {'part_id': part_id}).deleted is True
+        assert Part.query.get(part_id) is None
+        assert Job.query.get(job_id) is None
+
+    def test_delete_part_not_found(self, app):
         with pytest.raises(OpNotFound):
-            run('delete_project', {'project_id': 'nonexistent'})
+            run('delete_part', {'part_id': 'nonexistent'})
+
+
+class TestJobOps:
+
+    def test_get_job(self, app, sample_job):
+        job = run('get_job', {'job_id': sample_job.id})
+        assert job.name == 'Drill'
+        assert job.job_type == 'drill'
+        assert job.position == 0
+        assert [(p.x, p.y) for p in job.operations[0].points] == [(1.0, 1.0), (2.0, 2.0)]
+
+    def test_get_job_not_found(self, app):
+        with pytest.raises(OpNotFound):
+            run('get_job', {'job_id': 'nonexistent'})
+
+    def test_create_job_goes_last(self, app, sample_job, sample_end_mill):
+        job = run('create_job', {
+            'part_id': sample_job.part_id, 'job_type': 'cut', 'tool_id': sample_end_mill.id})
+        assert job.name == 'Cut'
+        assert job.position == 1
+        assert job.operations == []
+        assert run('get_part', {'part_id': sample_job.part_id}).version == 2
+
+    def test_create_job_by_copying(self, app, sample_job):
+        copy = run('create_job', {
+            'part_id': sample_job.part_id, 'copy_from_job_id': sample_job.id})
+        assert copy.name == 'Drill (Copy)'
+        assert copy.tool_id == sample_job.tool_id
+        assert [(p.x, p.y) for p in copy.operations[0].points] == [(1.0, 1.0), (2.0, 2.0)]
+        assert copy.operations[0].id != sample_job.operations[0]['id']
+
+    def test_create_job_cannot_copy_from_another_part(self, app, sample_job, sample_cut_job):
+        with pytest.raises(OpInvalid, match='same part'):
+            run('create_job', {
+                'part_id': sample_job.part_id, 'copy_from_job_id': sample_cut_job.id})
+
+    def test_create_job_needs_a_type_or_a_job_to_copy(self, app, sample_part):
+        with pytest.raises(OpInvalid, match='job_type'):
+            run('create_job', {'part_id': sample_part.id})
+
+    def test_create_job_rejects_unknown_type(self, app, sample_part):
+        with pytest.raises(OpInvalid, match='job_type'):
+            run('create_job', {'part_id': sample_part.id, 'job_type': 'laser'})
+
+    def test_create_job_rejects_the_wrong_kind_of_tool(self, app, sample_part, sample_end_mill):
+        with pytest.raises(OpInvalid, match='needs a drill'):
+            run('create_job', {
+                'part_id': sample_part.id, 'job_type': 'drill', 'tool_id': sample_end_mill.id})
+
+    def test_create_job_part_not_found(self, app):
+        with pytest.raises(OpNotFound, match='Part'):
+            run('create_job', {'part_id': 'nonexistent', 'job_type': 'drill'})
+
+    def test_update_job_changes_only_sent_fields(self, app, sample_job):
+        updated = run('update_job', {'job_id': sample_job.id, 'name': 'Mounting holes'})
+        assert updated.name == 'Mounting holes'
+        assert updated.tool_id == sample_job.tool_id
+        assert len(updated.operations[0].points) == 2
+
+    def test_update_job_replaces_operations_and_gives_them_ids(self, app, sample_job):
+        updated = run('update_job', {
+            'job_id': sample_job.id,
+            'operations': [f.drill(f.single(3.0, 3.0), f.grid(0, 0, 1, 1, 2, 2), label='Holes')],
+        })
+        operation = updated.operations[0]
+        assert operation.label == 'Holes'
+        assert operation.id.startswith('op_')
+        assert [p.type for p in operation.points] == ['single', 'grid']
+        assert all(p.id.startswith('pt_') for p in operation.points)
+        assert Job.query.get(sample_job.id).operations == [operation.model_dump()]
+
+    def test_update_job_keeps_ids_that_are_sent(self, app, sample_job):
+        sent = run('get_job', {'job_id': sample_job.id}).model_dump()['operations']
+        sent[0]['points'].append(f.single(4.0, 4.0))
+        updated = run('update_job', {'job_id': sample_job.id, 'operations': sent})
+        assert updated.operations[0].id == sent[0]['id']
+        assert [p.id for p in updated.operations[0].points][:2] == [
+            p['id'] for p in sent[0]['points'][:2]]
+
+    def test_update_job_sorts_cut_operations_into_run_order(self, app, sample_cut_job):
+        updated = run('update_job', {
+            'job_id': sample_cut_job.id,
+            'operations': [
+                f.line(f.straight(0, 0), f.straight(1, 0), label='a'),
+                f.hexagon(0.5, f.single(1, 1), label='b'),
+                f.circle(1.0, f.single(2, 2), label='c'),
+                f.line(f.straight(0, 1), f.arc(1, 1, 0.5, 1, 'cw'), label='d'),
+                f.circle(0.5, f.single(3, 3), label='e'),
+            ],
+        })
+        assert [(o.type, o.label) for o in updated.operations] == [
+            ('circle', 'c'), ('circle', 'e'), ('hexagon', 'b'), ('line', 'a'), ('line', 'd')]
+
+    def test_update_job_rejects_an_operation_of_the_wrong_kind(self, app, sample_job):
+        with pytest.raises(OpInvalid, match="drill job can't hold a circle"):
+            run('update_job', {
+                'job_id': sample_job.id, 'operations': [f.circle(1.0, f.single(2, 2))]})
+
+    @pytest.mark.parametrize('operation, field', [
+        (f.drill(f.straight(1, 1)), 'operations.0.drill.points.0'),
+        (f.circle(1.0, f.grid(0, 0, 1, 1, 2, 2)), 'operations.0.circle.points.0'),
+        (f.circle(-1.0, f.single(1, 1)), 'operations.0.circle.diameter'),
+        (f.line(f.straight(0, 0), lead_in={'type': 'helical'}), 'operations.0.line.lead_in.type'),
+        (f.drill(f.linear(0, 0, 'x', 1, 2)), 'operations.0.drill.points.0.linear.axis'),
+        (f.drill(f.single(1, 1), depth=3), 'operations.0.drill.depth'),
+        ({'type': 'slot', 'points': []}, 'operations.0'),
+    ])
+    def test_update_job_rejects_operations_off_the_schema(self, app, sample_cut_job, operation, field):
+        with pytest.raises(OpInvalid) as error:
+            run('update_job', {'job_id': sample_cut_job.id, 'operations': [operation]})
+        assert error.value.details[0]['field'] == field
+
+    def test_update_job_cannot_change_its_type(self, app, sample_job):
+        with pytest.raises(OpInvalid, match='job_type'):
+            run('update_job', {'job_id': sample_job.id, 'job_type': 'cut'})
+
+    def test_update_job_rejects_the_wrong_kind_of_tool(self, app, sample_cut_job, sample_tool):
+        with pytest.raises(OpInvalid, match='needs an end mill'):
+            run('update_job', {'job_id': sample_cut_job.id, 'tool_id': sample_tool.id})
+
+    def test_update_job_null_clears_the_tool(self, app, sample_job):
+        assert run('update_job', {'job_id': sample_job.id, 'tool_id': None}).tool_id is None
+
+    def test_update_job_raises_the_part_version(self, app, sample_job):
+        run('update_job', {'job_id': sample_job.id, 'name': 'Renamed'})
+        assert run('get_part', {'part_id': sample_job.part_id}).version == 2
+
+    def test_update_job_not_found(self, app):
+        with pytest.raises(OpNotFound):
+            run('update_job', {'job_id': 'nonexistent', 'name': 'X'})
+
+    def test_save_part_jobs_saves_order_settings_and_operations(
+            self, app, sample_job, sample_part, add_job, sample_end_mill):
+        cut = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [])
+
+        result = run('save_part_jobs', {
+            'part_id': sample_part.id,
+            'jobs': [
+                {'job_id': cut.id, 'name': 'Profile',
+                 'operations': [f.circle(1.0, f.single(5, 5))]},
+                {'job_id': sample_job.id, 'operations': [f.drill(f.single(9, 9))]},
+            ],
+        })
+
+        assert result.version == 2
+        assert [(job.name, job.position) for job in result.jobs] == [('Profile', 0), ('Drill', 1)]
+        assert result.jobs[0].operations[0].diameter == 1.0
+        assert result.jobs[1].tool_id == sample_job.tool_id
+        assert [(p.x, p.y) for p in result.jobs[1].operations[0].points] == [(9.0, 9.0)]
+
+    def test_save_part_jobs_is_all_or_nothing(
+            self, app, sample_job, sample_part, add_job, sample_end_mill):
+        cut = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [])
+
+        with pytest.raises(OpInvalid, match="cut job can't hold a drill"):
+            run('save_part_jobs', {
+                'part_id': sample_part.id,
+                'jobs': [
+                    {'job_id': sample_job.id, 'name': 'Changed', 'operations': []},
+                    {'job_id': cut.id, 'operations': [f.drill(f.single(1, 1))]},
+                ],
+            })
+
+        part = run('get_part', {'part_id': sample_part.id})
+        assert part.version == 1
+        assert part.jobs[0].name == 'Drill'
+        assert len(part.jobs[0].operations) == 1
+
+    @pytest.mark.parametrize('job_ids', [[], ['SAMPLE', 'SAMPLE'], ['SAMPLE', 'nonexistent']])
+    def test_save_part_jobs_must_name_every_job_once(self, app, sample_job, job_ids):
+        jobs = [{'job_id': sample_job.id if job_id == 'SAMPLE' else job_id, 'operations': []}
+                for job_id in job_ids]
+        with pytest.raises(OpInvalid, match="don't match"):
+            run('save_part_jobs', {'part_id': sample_job.part_id, 'jobs': jobs})
+
+    def test_save_part_jobs_needs_operations_for_each_job(self, app, sample_job):
+        with pytest.raises(OpInvalid, match='operations'):
+            run('save_part_jobs', {
+                'part_id': sample_job.part_id, 'jobs': [{'job_id': sample_job.id}]})
+
+    def test_move_job_goes_last_in_the_other_part(self, app, sample_job, sample_cut_job):
+        moved = run('move_job', {'job_id': sample_job.id, 'part_id': sample_cut_job.part_id})
+
+        assert moved.part_id == sample_cut_job.part_id
+        assert moved.position == 1
+        target = run('get_part', {'part_id': sample_cut_job.part_id})
+        assert [job.name for job in target.jobs] == ['Cut', 'Drill']
+        assert target.version == 2
+        source = run('get_part', {'part_id': sample_job.part_id})
+        assert source.jobs == []
+        assert source.version == 2
+
+    def test_move_job_closes_the_gap_it_leaves(self, app, sample_job, sample_part, add_job,
+                                               sample_tool, sample_cut_job):
+        second = add_job(sample_part, 'Second', 'drill', sample_tool, [])
+        run('move_job', {'job_id': sample_job.id, 'part_id': sample_cut_job.part_id})
+        assert run('get_job', {'job_id': second.id}).position == 0
+
+    def test_move_job_part_not_found(self, app, sample_job):
+        with pytest.raises(OpNotFound, match='Part'):
+            run('move_job', {'job_id': sample_job.id, 'part_id': 'nonexistent'})
+
+    def test_reorder_jobs(self, app, sample_job, sample_part, add_job, sample_tool):
+        second = add_job(sample_part, 'Second', 'drill', sample_tool, [])
+
+        result = run('reorder_jobs', {
+            'part_id': sample_part.id, 'job_ids': [second.id, sample_job.id]})
+
+        assert [(job.name, job.position) for job in result.jobs] == [('Second', 0), ('Drill', 1)]
+        assert result.version == 2
+
+    def test_reorder_jobs_must_name_every_job_once(self, app, sample_job):
+        with pytest.raises(OpInvalid, match='exactly once'):
+            run('reorder_jobs', {'part_id': sample_job.part_id, 'job_ids': []})
+
+    def test_delete_job_closes_the_gap_it_leaves(self, app, sample_job, sample_part, add_job,
+                                                 sample_tool):
+        second = add_job(sample_part, 'Second', 'drill', sample_tool, [])
+        job_id = sample_job.id
+
+        assert run('delete_job', {'job_id': job_id}).deleted is True
+
+        assert Job.query.get(job_id) is None
+        part = run('get_part', {'part_id': sample_part.id})
+        assert [(job.id, job.position) for job in part.jobs] == [(second.id, 0)]
+        assert part.version == 2
+
+    def test_delete_job_not_found(self, app):
+        with pytest.raises(OpNotFound):
+            run('delete_job', {'job_id': 'nonexistent'})
 
 
 class TestGCodeOps:
 
-    def test_preview_project(self, app, sample_project, machine_settings):
-        svg = run('preview_project', {'project_id': sample_project.id}).svg
+    def test_preview_job(self, app, sample_job, machine_settings):
+        svg = run('preview_job', {'job_id': sample_job.id}).svg
         assert svg.startswith('<svg')
 
-    def test_preview_project_with_unsaved_operations(self, app, sample_project, machine_settings):
-        saved = run('preview_project', {'project_id': sample_project.id}).svg
-        unsaved = run('preview_project', {
-            'project_id': sample_project.id,
-            'operations': {**EMPTY_OPERATIONS,
-                           'drill_holes': [{'id': 'c', 'type': 'single', 'x': 7.0, 'y': 7.0}]},
+    def test_preview_job_with_unsaved_operations(self, app, sample_job, machine_settings):
+        saved = run('preview_job', {'job_id': sample_job.id}).svg
+        unsaved = run('preview_job', {
+            'job_id': sample_job.id,
+            'operations': [f.drill(f.single(7.0, 7.0))],
             'coords_mode': 'feature',
         }).svg
         assert unsaved.startswith('<svg')
         assert unsaved != saved
 
-    def test_preview_project_rejects_unknown_coords_mode(self, app, sample_project):
+    def test_preview_job_rejects_unknown_coords_mode(self, app, sample_job):
         with pytest.raises(OpInvalid, match='coords_mode'):
-            run('preview_project', {'project_id': sample_project.id, 'coords_mode': 'all'})
+            run('preview_job', {'job_id': sample_job.id, 'coords_mode': 'all'})
 
-    def test_preview_projects_skips_unknown_ids(self, app, sample_project, machine_settings):
-        previews = run('preview_projects', {
-            'project_ids': [sample_project.id, 'nonexistent']
-        }).previews
-        assert len(previews) == 1
-        assert previews[0].name == 'Test Project'
-        assert previews[0].svg.startswith('<svg')
-
-    def test_preview_projects_needs_at_least_one_id(self, app):
-        with pytest.raises(OpInvalid):
-            run('preview_projects', {'project_ids': []})
-
-    def test_validate_valid_project(self, app, sample_project, machine_settings):
-        result = run('validate_project', {'project_id': sample_project.id})
+    def test_validate_valid_job(self, app, sample_job, machine_settings):
+        result = run('validate_job', {'job_id': sample_job.id})
         assert result.valid is True
         assert result.errors == []
 
-    def test_validate_invalid_project(self, app, machine_settings):
-        project = run('create_project', {'name': 'Invalid', 'project_type': 'drill'})
-        result = run('validate_project', {'project_id': project.id})
+    def test_validate_invalid_job(self, app, season, machine_settings):
+        part = run('create_part', {'name': 'Invalid', 'category': 'Intake'})
+        job = run('create_job', {'part_id': part.id, 'job_type': 'drill'})
+        result = run('validate_job', {'job_id': job.id})
         assert result.valid is False
         assert 'No material selected' in result.errors
+
+    def test_validate_job_with_unsaved_operations(self, app, sample_job, machine_settings):
+        result = run('validate_job', {
+            'job_id': sample_job.id, 'operations': [f.drill(f.single(99.0, 1.0))]})
+        assert result.valid is False
+        assert any('exceeds machine bounds' in error for error in result.errors)
+        assert run('validate_job', {'job_id': sample_job.id}).valid is True
 
     def test_get_cutting_params(self, app, sample_material, sample_tool):
         params = run('get_cutting_params', {
@@ -163,24 +462,40 @@ class TestGCodeOps:
                 'material_id': sample_tube_material.id, 'tool_id': sample_end_mill.id
             })
 
-    def test_generate_gcode(self, app, sample_project, machine_settings, general_settings):
-        result = run('generate_gcode', {'project_id': sample_project.id})
+    def test_generate_gcode(self, app, sample_job, machine_settings, general_settings):
+        result = run('generate_gcode', {'job_id': sample_job.id})
         assert 'G90' in result.main_gcode
-        assert result.project_name
+        assert result.folder_name == 'Test_Part_Drill'
 
-    def test_generate_gcode_needs_material_and_tool(self, app, sample_tool):
-        project = run('create_project', {
-            'name': 'No Material', 'project_type': 'drill', 'drill_tool_id': sample_tool.id
-        })
+    def test_generate_gcode_needs_material_and_tool(self, app, season, sample_tool):
+        part = run('create_part', {'name': 'No Material', 'category': 'Intake'})
+        job = run('create_job', {
+            'part_id': part.id, 'job_type': 'drill', 'tool_id': sample_tool.id})
         with pytest.raises(OpInvalid, match='material'):
-            run('generate_gcode', {'project_id': project.id})
+            run('generate_gcode', {'job_id': job.id})
 
-    def test_download_gcode_returns_a_file(self, app, sample_project, machine_settings, general_settings):
-        result = run('download_gcode', {'project_id': sample_project.id})
+    def test_download_gcode_returns_a_file(self, app, sample_job, machine_settings, general_settings):
+        result = run('download_gcode', {'job_id': sample_job.id})
         assert isinstance(result, FileOutput)
-        assert result.filename.endswith('.zip')
+        assert result.filename == 'Test_Part_Drill.zip'
         assert result.mimetype == 'application/zip'
         assert result.content[:2] == b'PK'
+
+    def test_download_part_returns_a_file(self, app, sample_job, machine_settings, general_settings):
+        result = run('download_part', {'part_id': sample_job.part_id})
+        assert isinstance(result, FileOutput)
+        assert result.filename == 'Test_Part.zip'
+        assert result.content[:2] == b'PK'
+
+    def test_download_part_reports_the_job_that_blocks_it(
+            self, app, sample_job, machine_settings, general_settings):
+        run('create_job', {'part_id': sample_job.part_id, 'job_type': 'cut', 'name': 'Profile'})
+        with pytest.raises(OpError, match="Job 'Profile' can't be generated"):
+            run('download_part', {'part_id': sample_job.part_id})
+
+    def test_download_part_not_found(self, app):
+        with pytest.raises(OpNotFound):
+            run('download_part', {'part_id': 'nonexistent'})
 
 
 class TestMaterialOps:
@@ -233,9 +548,9 @@ class TestMaterialOps:
         run('delete_material', {'material_id': sample_material.id})
         assert Material.query.get(sample_material.id) is None
 
-    def test_delete_material_in_use(self, app, sample_project):
+    def test_delete_material_in_use(self, app, sample_part):
         with pytest.raises(OpConflict, match='in use'):
-            run('delete_material', {'material_id': sample_project.material_id})
+            run('delete_material', {'material_id': sample_part.material_id})
 
     def test_delete_material_not_found(self, app):
         with pytest.raises(OpNotFound):

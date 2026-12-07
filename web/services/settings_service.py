@@ -4,7 +4,10 @@ from typing import Dict, List, Optional
 
 from web.extensions import db
 from src.constants import CUTTING_PARAMS, TOOL_TYPE_INFO
-from web.models import Material, MachineSettings, GeneralSettings, Tool
+from web.models import (
+    Category, GeneralSettings, MachineSettings, Material, Part, Season, Tool
+)
+from web.services.errors import ConflictError, NotFoundError
 
 
 class SettingsService:
@@ -69,14 +72,13 @@ class SettingsService:
 
     @staticmethod
     def delete_material(material_id: str) -> bool:
-        """Delete a material if not in use by any projects."""
-        from web.models import Project
+        """Delete a material if not in use by any parts."""
         material = Material.query.get(material_id)
         if not material:
             return False
 
-        # Check if any projects use this material
-        in_use = Project.query.filter_by(material_id=material_id).first()
+        # Check if any parts use this material
+        in_use = Part.query.filter_by(material_id=material_id).first()
         if in_use:
             return False
 
@@ -322,3 +324,98 @@ class SettingsService:
         db.session.delete(tool)
         db.session.commit()
         return True
+
+    # --- Season Methods ---
+
+    @staticmethod
+    def get_seasons() -> List[Season]:
+        """Get all seasons, ordered by name."""
+        return Season.query.order_by(Season.name).all()
+
+    @staticmethod
+    def get_season(season_id: int) -> Optional[Season]:
+        """Get a single season by ID."""
+        return Season.query.get(season_id)
+
+    @staticmethod
+    def get_current_season() -> Optional[Season]:
+        """
+        Get the season new parts go into, or None if there are no seasons.
+
+        If none has been chosen, the last season by name becomes the current one.
+        """
+        settings = SettingsService.get_general_settings()
+        if settings.current_season is None:
+            latest = Season.query.order_by(Season.name.desc()).first()
+            if latest:
+                settings.current_season = latest
+                db.session.commit()
+        return settings.current_season
+
+    @staticmethod
+    def create_season(name: str) -> Season:
+        """Create a season. It becomes the current one only if it is the first."""
+        name = name.strip()
+        if Season.query.filter_by(name=name).first():
+            raise ConflictError(f"A season named '{name}' already exists")
+
+        is_first = SettingsService.get_current_season() is None
+        season = Season(name=name)
+        db.session.add(season)
+        if is_first:
+            SettingsService.get_general_settings().current_season = season
+        db.session.commit()
+        return season
+
+    @staticmethod
+    def set_current_season(season_id: int) -> Season:
+        """Choose the season new parts go into."""
+        season = Season.query.get(season_id)
+        if not season:
+            raise NotFoundError('Season')
+
+        SettingsService.get_general_settings().current_season = season
+        db.session.commit()
+        return season
+
+    # --- Category Methods ---
+
+    @staticmethod
+    def get_categories() -> List[Category]:
+        """Get all categories, ordered by name."""
+        return Category.query.order_by(db.func.lower(Category.name)).all()
+
+    @staticmethod
+    def find_category(name: str) -> Optional[Category]:
+        """Find a category by name, ignoring case."""
+        return Category.query.filter(
+            db.func.lower(Category.name) == name.strip().lower()
+        ).first()
+
+    @staticmethod
+    def get_or_create_category(name: str) -> Category:
+        """
+        Get the category with this name (ignoring case), creating it if there
+        is none. A new category is added to the session but not committed, so
+        it is saved together with whatever uses it.
+        """
+        category = SettingsService.find_category(name)
+        if not category:
+            category = Category(name=name.strip())
+            db.session.add(category)
+        return category
+
+    @staticmethod
+    def rename_category(category_id: int, name: str) -> Category:
+        """Rename a category, for every part in it."""
+        category = Category.query.get(category_id)
+        if not category:
+            raise NotFoundError('Category')
+
+        existing = SettingsService.find_category(name)
+        if existing and existing.id != category.id:
+            raise ConflictError(f"A category named '{existing.name}' already exists")
+
+        category.name = name.strip()
+        db.session.commit()
+        return category

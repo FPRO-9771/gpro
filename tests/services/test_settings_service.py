@@ -2,7 +2,8 @@
 import pytest
 
 from web.services.settings_service import SettingsService
-from web.models import Material, MachineSettings, GeneralSettings, Tool
+from web.models import Category, Material, MachineSettings, GeneralSettings, Tool
+from web.services.errors import ConflictError, NotFoundError
 
 
 class TestMaterialMethods:
@@ -78,7 +79,7 @@ class TestMaterialMethods:
             assert result is True
             assert SettingsService.get_material('test_aluminum_0125') is None
 
-    def test_delete_material_in_use(self, app, sample_project):
+    def test_delete_material_in_use(self, app, sample_part):
         """Test that materials in use cannot be deleted."""
         with app.app_context():
             result = SettingsService.delete_material('test_aluminum_0125')
@@ -200,3 +201,72 @@ class TestToolMethods:
         with app.app_context():
             result = SettingsService.delete_tool(9999)
             assert result is False
+
+
+class TestSeasonMethods:
+    """Tests for season methods."""
+
+    def test_no_seasons(self, app):
+        assert SettingsService.get_seasons() == []
+        assert SettingsService.get_current_season() is None
+
+    def test_first_season_becomes_current(self, app):
+        season = SettingsService.create_season('2027')
+        assert SettingsService.get_current_season().id == season.id
+
+    def test_later_seasons_do_not_become_current(self, app):
+        first = SettingsService.create_season('2027')
+        SettingsService.create_season('2028')
+        assert SettingsService.get_current_season().id == first.id
+        assert [s.name for s in SettingsService.get_seasons()] == ['2027', '2028']
+
+    def test_create_season_rejects_a_name_in_use(self, app, season):
+        with pytest.raises(ConflictError):
+            SettingsService.create_season(' 2027 ')
+
+    def test_set_current_season(self, app, season):
+        other = SettingsService.create_season('2028')
+        SettingsService.set_current_season(other.id)
+        assert SettingsService.get_current_season().id == other.id
+
+    def test_set_current_season_not_found(self, app):
+        with pytest.raises(NotFoundError):
+            SettingsService.set_current_season(999)
+
+    def test_current_season_falls_back_to_the_latest(self, app, season, general_settings):
+        """A season that exists but was never chosen (e.g. added by a migration)."""
+        assert general_settings.current_season_id is None
+        assert SettingsService.get_current_season().id == season.id
+
+
+class TestCategoryMethods:
+    """Tests for category methods."""
+
+    def test_get_or_create_matches_ignoring_case(self, app, category):
+        assert SettingsService.get_or_create_category(' drivetrain ').id == category.id
+        assert Category.query.count() == 1
+
+    def test_get_or_create_adds_a_new_category(self, app, category):
+        from web.extensions import db
+        created = SettingsService.get_or_create_category(' Shooter ')
+        db.session.commit()
+        assert created.name == 'Shooter'
+        assert [c.name for c in SettingsService.get_categories()] == ['Drivetrain', 'Shooter']
+
+    def test_rename_category(self, app, category):
+        SettingsService.rename_category(category.id, 'Drive Base')
+        assert SettingsService.get_categories()[0].name == 'Drive Base'
+
+    def test_rename_category_can_change_only_case(self, app, category):
+        assert SettingsService.rename_category(category.id, 'DRIVETRAIN').name == 'DRIVETRAIN'
+
+    def test_rename_category_rejects_a_name_in_use(self, app, category):
+        from web.extensions import db
+        other = SettingsService.get_or_create_category('Shooter')
+        db.session.commit()
+        with pytest.raises(ConflictError):
+            SettingsService.rename_category(other.id, 'drivetrain')
+
+    def test_rename_category_not_found(self, app):
+        with pytest.raises(NotFoundError):
+            SettingsService.rename_category(999, 'Shooter')

@@ -7,45 +7,37 @@ from pydantic import Field
 from web.ops.core import (
     FileOutput, OpContext, OpError, OpInput, OpInvalid, OpKind, OpOutput, op, require
 )
-from web.ops.projects import Operations, ProjectRef
+from web.ops.jobs import JobRef
+from web.ops.operations import Operation, dump_operations
+from web.ops.parts import PartRef
 from web.services.gcode_service import GCodeService
-from web.services.project_service import ProjectService
+from web.services.job_service import JobService
+from web.services.part_service import PartService
 from web.services.settings_service import SettingsService
 
 CoordsMode = Literal['off', 'feature', 'toolpath']
 
+_UNSAVED_HELP = 'Operations to use instead of the saved ones, to check unsaved changes.'
+
 
 # --- Shapes ---
 
-class PreviewProjectInput(OpInput):
-    project_id: str = Field(description='Project id (UUID).')
-    operations: Optional[Operations] = Field(
-        default=None,
-        description='Operations to draw instead of the saved ones, to preview unsaved changes.')
+class PreviewJobInput(OpInput):
+    job_id: str = Field(description='Job id (UUID).')
+    operations: Optional[List[Operation]] = Field(default=None, description=_UNSAVED_HELP)
     coords_mode: CoordsMode = Field(
         default='off',
         description="Coordinate labels: 'off', 'feature' (as designed) or "
                     "'toolpath' (after tool compensation).")
 
 
+class ValidateJobInput(OpInput):
+    job_id: str = Field(description='Job id (UUID).')
+    operations: Optional[List[Operation]] = Field(default=None, description=_UNSAVED_HELP)
+
+
 class Preview(OpOutput):
     svg: str
-
-
-class PreviewProjectsInput(OpInput):
-    project_ids: List[str] = Field(
-        min_length=1, description='Ids of the projects to draw, for overlay comparison.')
-
-
-class ProjectPreview(OpOutput):
-    project_id: str
-    name: str
-    svg: Optional[str] = None
-    error: Optional[str] = None
-
-
-class ProjectPreviews(OpOutput):
-    previews: List[ProjectPreview]
 
 
 class ValidationResult(OpOutput):
@@ -69,7 +61,7 @@ class CuttingParams(OpOutput):
 
 
 class GeneratedGCode(OpOutput):
-    project_name: str
+    folder_name: str
     main_gcode: str
     subroutines: Dict[str, str]
     warnings: List[str]
@@ -88,76 +80,51 @@ def _engine_errors():
         raise OpError(str(e)) from e
 
 
-def _generatable_project(project_id: str):
-    """Get a project that has what generation needs, or raise."""
-    project = require(ProjectService.get(project_id), 'Project')
-    if not project.material_id:
+def _generatable_job(job_id: str):
+    """Get a job that has what generation needs, or raise."""
+    job = require(JobService.get(job_id), 'Job')
+    if not job.part.material_id:
         raise OpInvalid('No material selected')
-    if project.project_type == 'drill' and not project.drill_tool_id:
-        raise OpInvalid('No drill tool selected')
-    if project.project_type == 'cut' and not project.end_mill_tool_id:
-        raise OpInvalid('No end mill tool selected')
-    return project
+    if not job.tool_id:
+        raise OpInvalid(
+            'No drill tool selected' if job.job_type == 'drill' else 'No end mill tool selected')
+    return job
 
 
 # --- Ops ---
 
 @op(
-    name='preview_project',
-    description='Draw a project as an SVG: stock outline, holes, cuts and tool '
+    name='preview_job',
+    description='Draw a job as an SVG: stock outline, holes, cuts and tool '
                 'compensation. Use it to check work visually.',
     kind=OpKind.READ,
-    input=PreviewProjectInput,
+    input=PreviewJobInput,
     output=Preview,
 )
-def preview_project(params: PreviewProjectInput, ctx: OpContext):
-    project = require(ProjectService.get(params.project_id), 'Project')
-    operations = params.operations.model_dump() if params.operations else None
+def preview_job(params: PreviewJobInput, ctx: OpContext):
+    job = require(JobService.get(params.job_id), 'Job')
     with _engine_errors():
-        svg = GCodeService.generate_preview_svg(project, operations, params.coords_mode)
+        svg = GCodeService.generate_preview_svg(
+            job, dump_operations(params.operations), params.coords_mode)
     return {'svg': svg}
 
 
 @op(
-    name='preview_projects',
-    description='Draw several projects as SVGs so they can be overlaid and '
-                'compared. Unknown ids are skipped.',
-    kind=OpKind.READ,
-    input=PreviewProjectsInput,
-    output=ProjectPreviews,
-)
-def preview_projects(params: PreviewProjectsInput, ctx: OpContext):
-    previews = []
-    for project_id in params.project_ids:
-        project = ProjectService.get(project_id)
-        if not project:
-            continue
-        preview = {'project_id': project.id, 'name': project.name}
-        try:
-            preview['svg'] = GCodeService.generate_preview_svg(project)
-        except Exception as e:
-            preview['error'] = str(e)
-        previews.append(preview)
-    return {'previews': previews}
-
-
-@op(
-    name='validate_project',
-    description='Check a project before generating G-code. Errors block '
+    name='validate_job',
+    description='Check a job before generating G-code. Errors block '
                 'generation (missing tool, out of machine bounds...); warnings '
                 'flag risky settings.',
     kind=OpKind.READ,
-    input=ProjectRef,
+    input=ValidateJobInput,
     output=ValidationResult,
 )
-def validate_project(params: ProjectRef, ctx: OpContext):
-    project = require(ProjectService.get(params.project_id), 'Project')
-    errors = GCodeService.validate(project)
-    return {
-        'valid': not errors,
-        'errors': errors,
-        'warnings': GCodeService.get_validation_warnings(project),
-    }
+def validate_job(params: ValidateJobInput, ctx: OpContext):
+    job = require(JobService.get(params.job_id), 'Job')
+    operations = dump_operations(params.operations)
+    with _engine_errors():
+        errors = GCodeService.validate(job, operations)
+        warnings = GCodeService.get_validation_warnings(job, operations)
+    return {'valid': not errors, 'errors': errors, 'warnings': warnings}
 
 
 @op(
@@ -179,28 +146,44 @@ def get_cutting_params(params: CuttingParamsInput, ctx: OpContext):
 
 @op(
     name='generate_gcode',
-    description='Generate the G-code for a project and return it as text: the '
+    description='Generate the G-code for a job and return it as text: the '
                 'main program plus its subroutine files. Does not run anything.',
     kind=OpKind.OUTPUT,
-    input=ProjectRef,
+    input=JobRef,
     output=GeneratedGCode,
 )
-def generate_gcode(params: ProjectRef, ctx: OpContext):
-    project = _generatable_project(params.project_id)
+def generate_gcode(params: JobRef, ctx: OpContext):
+    job = _generatable_job(params.job_id)
     with _engine_errors():
-        return GCodeService.get_gcode_preview(project)
+        return GCodeService.get_gcode_preview(job)
 
 
 @op(
     name='download_gcode',
-    description='Generate the G-code for a project and return it as a ZIP of '
+    description='Generate the G-code for one job and return it as a ZIP of '
                 'the files to copy to the machine.',
     kind=OpKind.OUTPUT,
-    input=ProjectRef,
+    input=JobRef,
     output=FileOutput,
 )
-def download_gcode(params: ProjectRef, ctx: OpContext):
-    project = _generatable_project(params.project_id)
+def download_gcode(params: JobRef, ctx: OpContext):
+    job = _generatable_job(params.job_id)
     with _engine_errors():
-        zip_bytes, filename = GCodeService.generate_download(project)
+        zip_bytes, filename = GCodeService.generate_download(job)
+    return {'filename': filename, 'mimetype': 'application/zip', 'content': zip_bytes}
+
+
+@op(
+    name='download_part',
+    description='Generate the G-code for every job of a part and return it as '
+                'one ZIP, with a folder per job numbered in run order. Refused '
+                'if any job cannot be generated.',
+    kind=OpKind.OUTPUT,
+    input=PartRef,
+    output=FileOutput,
+)
+def download_part(params: PartRef, ctx: OpContext):
+    part = require(PartService.get(params.part_id), 'Part')
+    with _engine_errors():
+        zip_bytes, filename = GCodeService.generate_part_download(part)
     return {'filename': filename, 'mimetype': 'application/zip', 'content': zip_bytes}

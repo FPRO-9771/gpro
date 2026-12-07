@@ -72,7 +72,7 @@ class GeneralSettingsFields(BaseModel):
         description='Allow toolpaths past zero (for exterior cuts at the origin).')
     cut_through_buffer: Optional[float] = Field(
         default=None,
-        description='Extra Z depth in inches on cut projects to ensure separation.')
+        description='Extra Z depth in inches on cut jobs to ensure separation.')
 
 
 class GeneralSettings(GeneralSettingsFields, OpOutput):

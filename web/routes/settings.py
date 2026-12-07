@@ -162,6 +162,46 @@ def save_general():
     return redirect(url_for('settings.general'))
 
 
+# --- Seasons and categories ---
+
+@settings_bp.route('/seasons')
+@login_required
+def seasons():
+    """Seasons and categories: how parts are filed."""
+    season_list = run_web_op('list_seasons')
+    return render_template(
+        'settings/seasons.html',
+        seasons=season_list.seasons,
+        current_season_id=season_list.current_season_id,
+        categories=run_web_op('list_categories').categories,
+    )
+
+
+@settings_bp.route('/seasons/create', methods=['POST'])
+@login_required
+def create_season():
+    """Add a season."""
+    flash_op('create_season', form_data(['name']), 'Season added')
+    return redirect(url_for('settings.seasons'))
+
+
+@settings_bp.route('/seasons/<int:season_id>/current', methods=['POST'])
+@login_required
+def set_current_season(season_id):
+    """Make a season the current one."""
+    flash_op('set_current_season', {'season_id': season_id}, 'Current season changed')
+    return redirect(url_for('settings.seasons'))
+
+
+@settings_bp.route('/categories/<int:category_id>/rename', methods=['POST'])
+@login_required
+def rename_category(category_id):
+    """Rename a category."""
+    data = {'category_id': category_id, **form_data(['name'])}
+    flash_op('rename_category', data, 'Category renamed')
+    return redirect(url_for('settings.seasons'))
+
+
 # --- Tools ---
 
 @settings_bp.route('/tools')

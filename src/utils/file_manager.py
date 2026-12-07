@@ -2,7 +2,7 @@
 import os
 import io
 import zipfile
-from typing import Optional
+from typing import List, Optional
 
 
 def create_output_directory(base_path: str, project_name: str) -> str:
@@ -56,12 +56,14 @@ def write_subroutine_file(directory: str, number: int, content: str) -> str:
     return file_path
 
 
-def package_for_download(directory: str) -> bytes:
+def package_directories(directories: List[str]) -> bytes:
     """
-    Create a zip archive of the G-code directory.
+    Create a zip archive of one or more G-code directories.
+
+    Each directory is a folder of its own at the top of the archive.
 
     Args:
-        directory: Project output directory to zip
+        directories: Output directories to zip
 
     Returns:
         Bytes of the zip archive
@@ -69,12 +71,13 @@ def package_for_download(directory: str) -> bytes:
     buffer = io.BytesIO()
 
     with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as zf:
-        for root, dirs, files in os.walk(directory):
-            for file in files:
-                file_path = os.path.join(root, file)
-                # Use relative path in archive
-                arcname = os.path.relpath(file_path, os.path.dirname(directory))
-                zf.write(file_path, arcname)
+        for directory in directories:
+            for root, dirs, files in os.walk(directory):
+                for file in files:
+                    file_path = os.path.join(root, file)
+                    # Use relative path in archive
+                    arcname = os.path.relpath(file_path, os.path.dirname(directory))
+                    zf.write(file_path, arcname)
 
     buffer.seek(0)
     return buffer.read()

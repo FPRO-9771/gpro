@@ -12,7 +12,7 @@
         <div class="card h-100">
             <div class="card-body">
                 <h5 class="card-title"><i class="bi bi-tools text-primary"></i> Tools</h5>
-                <p class="card-text">Manage drill bits and end mills available for projects.</p>
+                <p class="card-text">Manage drill bits and end mills available for jobs.</p>
                 <a href="{{ url_for('settings.tools') }}" class="btn btn-outline-primary">Manage Tools</a>
             </div>
         </div>
@@ -24,6 +24,16 @@
                 <h5 class="card-title"><i class="bi bi-box text-primary"></i> Materials</h5>
                 <p class="card-text">Configure materials and their G-code machining parameters.</p>
                 <a href="{{ url_for('settings.materials') }}" class="btn btn-outline-primary">Manage Materials</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title"><i class="bi bi-calendar3 text-primary"></i> Seasons and Categories</h5>
+                <p class="card-text">Add a season, choose the current one, and rename the categories parts are grouped by.</p>
+                <a href="{{ url_for('settings.seasons') }}" class="btn btn-outline-primary">Seasons and Categories</a>
             </div>
         </div>
     </div>

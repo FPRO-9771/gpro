@@ -1,6 +1,6 @@
 # Ops Architecture
 
-An **op** is one thing GPRO can do: list materials, save a project, generate G-code.
+An **op** is one thing GPRO can do: list materials, save a part's jobs, generate G-code.
 Every op is declared exactly once, in `web/ops/`, in the same shape. The web pages, the
 JSON API and (soon) the MCP server are all thin callers of the same ops.
 
@@ -8,7 +8,7 @@ JSON API and (soon) the MCP server are all thin callers of the same ops.
  HTML form posts ─┐
  /api/ops/<name> ─┼─▶ run_op(name, input, ctx) ─▶ handler ─▶ web/services/ ─▶ DB / G-code engine
  MCP (planned)  ──┘        │
-                           └─ allow list · input validation · output shaping
+                           └─ allow list · input validation · error reporting · output shaping
 ```
 
 ## Files
@@ -18,8 +18,10 @@ web/ops/
 ├── core.py          # The funnel: op() to register, run_op() to execute, errors, policy check
 ├── mcp_allowlist.py # The one place that says what AI may do
 ├── web_adapter.py   # How Flask routes call ops (run_web_op, flash_op, form_data)
-├── projects.py      # list/get/create/update/duplicate/delete project
-├── gcode.py         # preview, validate, cutting params, generate, download
+├── operations.py    # The shape of a job's operations (models only, no ops)
+├── parts.py         # seasons, categories; list/get/create/update/duplicate/delete part
+├── jobs.py          # get/create/update/move/reorder/delete job, save_part_jobs
+├── gcode.py         # preview, validate, cutting params, generate, download (job and part)
 ├── library.py       # materials, tools and the cutting parameter table
 └── settings.py      # machine and general settings
 ```
@@ -28,18 +30,21 @@ web/ops/
 
 ```python
 @op(
-    name='get_project',                                   # snake_case verb_noun, unique
-    description='Get one project with all of its operations.',
+    name='get_part',                                      # snake_case verb_noun, unique
+    description='Get one part with all of its jobs, in run order, and their operations.',
     kind=OpKind.READ,                                     # read | write | destructive | output
-    input=ProjectRef,                                     # pydantic OpInput subclass
-    output=Project,                                       # pydantic OpOutput subclass
+    input=PartRef,                                        # pydantic OpInput subclass
+    output=Part,                                          # pydantic OpOutput subclass
 )
-def get_project(params: ProjectRef, ctx: OpContext):
-    return require(ProjectService.get(params.project_id), 'Project')
+def get_part(params: PartRef, ctx: OpContext):
+    return require(PartService.get(params.part_id), 'Part')
 ```
 
 - **Handlers hold no business logic.** They call a service and translate "nothing came
   back" into an op error. Logic lives in `web/services/`.
+- **Services report failures by raising** `NotFoundError`, `InvalidError` or
+  `ConflictError` (`web/services/errors.py`). `run_op` turns each into the matching op
+  error, so a handler doesn't catch them.
 - **Input models** extend `OpInput`: unknown fields are rejected, and every field must
   have a `description`.
 - **Output models** extend `OpOutput`. A handler can return an ORM object, a dict or a
@@ -60,15 +65,15 @@ exposed because the app won't start.
 1. Look up the op (`OpNotFound` if unknown).
 2. Check the allow list for `ctx.source` (`OpDenied`).
 3. Validate the input against the input model (`OpInvalid`, with per-field details).
-4. Call the handler.
+4. Call the handler. A `ServiceError` it raises becomes the matching op error.
 5. Shape the result into the output model.
 
 | Error | Code | HTTP | Meaning |
 |-------|------|------|---------|
-| `OpInvalid` | `invalid_input` | 400 | Bad input, or the record isn't in a state the op needs |
+| `OpInvalid` | `invalid_input` | 400 | Bad input, a broken rule (service `InvalidError`), or the record isn't in a state the op needs |
 | `OpDenied` | `denied` | 403 | This caller may not run this op |
-| `OpNotFound` | `not_found` | 404 | Unknown op, or a record it refers to doesn't exist |
-| `OpConflict` | `conflict` | 409 | Blocked by other data (e.g. material in use) |
+| `OpNotFound` | `not_found` | 404 | Unknown op, or a record it refers to doesn't exist (service `NotFoundError`) |
+| `OpConflict` | `conflict` | 409 | Blocked by other data, e.g. material in use (service `ConflictError`) |
 | `OpError` | `failed` | 400 | The G-code engine refused; message is the engine's |
 
 ## The MCP allow list
@@ -99,15 +104,48 @@ Responses: `{"status": "ok", "data": <output>}` or
 `{"status": "error", "message": ..., "code": ..., "details": [...]}`. An op whose output is
 a `FileOutput` (G-code ZIP) is sent as a file download.
 
-From JavaScript: `await API.op('update_project', {project_id, name})` returns the output
+From JavaScript: `await API.op('update_part', {part_id, name})` returns the output
 or throws with the error message. `API.opUrl(name, params)` builds a GET link.
 
-### Pages and forms (`web/routes/projects.py`, `settings.py`, `main.py`)
+### Pages and forms (`web/routes/parts.py`, `settings.py`, `main.py`)
 
 Page routes read through `run_web_op(name, data)` and pass the output models to
 templates. Form posts use `form_data(...)` to collect fields and `flash_op(name, data,
 'Saved')` to run the op and flash success or the error. Number and checkbox parsing is
 done by the op's input model, not by the route.
+
+## Parts and jobs
+
+| Op | Kind | MCP | What |
+|----|------|-----|------|
+| `list_seasons`, `list_categories` | read | allow | Lookups for filing parts. `list_seasons` also gives `current_season_id` |
+| `create_season`, `set_current_season`, `rename_category` | write | deny | Shop-wide |
+| `list_parts` | read | allow | One season's parts (the current one by default), by category then name, without jobs |
+| `get_part` | read | allow | A part with its jobs in run order and their operations |
+| `create_part`, `update_part`, `duplicate_part` | write | allow | `category` is a **name**: matched ignoring case, created if new. `duplicate_part` can copy into another season |
+| `delete_part` | destructive | deny | Deletes its jobs too |
+| `get_job` | read | allow | |
+| `create_job` | write | allow | Empty with a `job_type`, or a copy (`copy_from_job_id`) of a job in the same part. Goes last |
+| `update_job` | write | allow | Sending `operations` replaces all of the job's operations |
+| `save_part_jobs` | write | allow | Every job of a part in one step (order, settings, operations): all saved or none. The part screen's Save |
+| `move_job`, `reorder_jobs` | write | allow | To another part; run order within a part |
+| `delete_job` | destructive | deny | |
+| `preview_job`, `validate_job` | read | allow | Both take optional unsaved `operations` |
+| `generate_gcode`, `download_gcode` | output | deny | One job |
+| `download_part` | output | deny | Every job, one ZIP, a folder per job numbered in run order |
+
+- **Operations have one schema.** `web/ops/operations.py` defines an operation (type,
+  shared settings, points) as pydantic models. Every input that takes operations uses
+  `List[Operation]`, so the browser, the API and MCP are validated the same way and a
+  bad value is reported by its path (`operations.0.circle.points.1.linear.axis`). See
+  `README-DATA.md` for the shape.
+- **Ids are optional on the way in.** Operations and points sent without an id get one
+  when saved; ids that are sent are kept.
+- **Every write raises the part's `version`.** It isn't checked yet (see
+  `plans/foundation.md`).
+- **Output folder names.** One job's files go in `<part>_<job>`; in a part download
+  each folder is `<n>_<part>_<job>`. The name is also in every M98 path
+  (`GCodeService.output_name`).
 
 ## Cutting parameters: one schema, two ops
 
@@ -140,46 +178,45 @@ with some parameters but not all. Each rejected change is reported in the error
 
 ### Worked example
 
-Adding "archive a project":
+Adding "archive a part":
 
 ```python
-# web/services/project_service.py: the logic
+# web/services/part_service.py: the logic
 @staticmethod
-def archive(project_id: str) -> Optional[Project]:
-    project = Project.query.get(project_id)
-    if not project:
-        return None
-    project.archived = True
+def archive(part_id: str) -> Part:
+    part = PartService.require(part_id)   # raises NotFoundError
+    part.archived = True
+    PartService.touch(part)
     db.session.commit()
-    return project
+    return part
 ```
 
 ```python
-# web/ops/projects.py: the op. ProjectRef and Project already exist; reuse them.
+# web/ops/parts.py: the op. PartRef and Part already exist; reuse them.
 @op(
-    name='archive_project',
-    description='Hide a project from the project list without deleting it.',
+    name='archive_part',
+    description='Hide a part from the part list without deleting it.',
     kind=OpKind.WRITE,
-    input=ProjectRef,
-    output=Project,
+    input=PartRef,
+    output=Part,
 )
-def archive_project(params: ProjectRef, ctx: OpContext):
-    return require(ProjectService.archive(params.project_id), 'Project')
+def archive_part(params: PartRef, ctx: OpContext):
+    return PartService.archive(params.part_id)
 ```
 
 ```javascript
 // static/js: call it
-const project = await API.op('archive_project', { project_id: this.projectId });
+const part = await API.op('archive_part', { part_id: this.partId });
 ```
 
 ```python
 # tests/ops/test_ops.py
-def test_archive_project(self, app, sample_project):
-    assert run('archive_project', {'project_id': sample_project.id}).archived is True
+def test_archive_part(self, app, sample_part):
+    assert run('archive_part', {'part_id': sample_part.id}).archived is True
 
-def test_archive_project_not_found(self, app):
+def test_archive_part_not_found(self, app):
     with pytest.raises(OpNotFound):
-        run('archive_project', {'project_id': 'nonexistent'})
+        run('archive_part', {'part_id': 'nonexistent'})
 ```
 
 ### Conventions
@@ -188,14 +225,14 @@ def test_archive_project_not_found(self, app):
 |-------|------|
 | Name | `verb_noun`: `list_`, `get_`, `create_`, `update_`, `duplicate_`, `delete_`, `preview_`, `validate_`, `generate_` |
 | Kind | `READ` changes nothing; `WRITE` creates or edits; `DESTRUCTIVE` deletes; `OUTPUT` produces G-code |
-| Input by id | Reuse the `...Ref` models (`ProjectRef`, `MaterialRef`, `ToolRef`) |
+| Input by id | Reuse the `...Ref` models (`PartRef`, `JobRef`, `MaterialRef`, `ToolRef`) |
 | Input fields | Every field has `Field(description=...)`, written for someone who has never seen the UI. Use `Literal[...]` for fixed choices and `gt=`/`ge=` for ranges |
-| Output | Always a model with named fields. Lists are wrapped: `ProjectList(projects=[...])` |
+| Output | Always a model with named fields. Lists are wrapped: `PartList(parts=[...])` |
 | Output types | Keep them loose (`str`, `Optional[...]`): output is built from whatever is in the database, and a too-strict type makes old rows unreadable |
 | Update ops | Send-only-what-changes. Declare `name: str = Field(default=None, ...)` for a field that can be left out but not nulled, `Optional[float] = Field(default=None, ...)` for one where null means "clear". Read changes with `params.model_dump(exclude_unset=True)` |
 | Shared fields | When an output and an update input have the same fields, list them once in a `...Fields` base class (see `web/ops/settings.py`) |
-| Not found | `require(ServiceCall(...), 'Project')` turns `None` into `OpNotFound` |
-| Other failures | Raise `OpInvalid` (wrong state), `OpConflict` (blocked by other data). Never return an error as data |
+| Not found | `require(ServiceCall(...), 'Part')` turns `None` into `OpNotFound`; or the service raises `NotFoundError` |
+| Other failures | The service raises `InvalidError` (a broken rule) or `ConflictError` (blocked by other data); a handler may raise `OpInvalid` / `OpConflict` itself. Never return an error as data |
 | G-code engine calls | Wrap in `_engine_errors()` (`web/ops/gcode.py`) so engine messages reach the user |
 | Files | Return `FileOutput(filename, mimetype, content)`; the API sends it as a download |
 | Handler size | A few lines. If it needs an `if` about business rules, that belongs in the service |
@@ -206,5 +243,7 @@ def test_archive_project_not_found(self, app):
   list equals the allow list, every allow-list name is a real op, new ops default to
   deny, no destructive op is allowed over MCP).
 - `tests/ops/test_ops.py`: each op's behaviour.
+- `tests/factories.py`: builders for operations (`f.drill(f.single(1, 1))`); the
+  `sample_part`, `sample_job`, `add_part` and `add_job` fixtures are in `tests/conftest.py`.
 - `tests/routes/test_api.py`: the HTTP adapter (envelopes, status codes, GET rules,
   download).

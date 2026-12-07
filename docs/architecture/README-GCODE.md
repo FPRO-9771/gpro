@@ -460,7 +460,7 @@ validate_tool_in_standards(tool_type, size, gcode_standards) → bool
 create_output_directory(base_path, project_name) → str
 write_main_file(directory, content) → str
 write_subroutine_file(directory, number, content) → str
-package_for_download(directory) → bytes  # ZIP archive
+package_directories(directories) → bytes  # ZIP archive, one folder per directory
 ```
 
 ## Main Generator (`src/gcode_generator.py`)

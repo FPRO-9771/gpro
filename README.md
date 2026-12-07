@@ -4,7 +4,7 @@ A web-based G-code generator for OMIO CNC machines, built for FIRST Robotics tea
 
 ## Features
 
-- **Project-based workflow**: Create, save, and manage machining projects
+- **Parts and jobs**: A part is one piece of stock; each job on it is one tool and one G-code program. Parts are grouped by season and robot subsystem
 - **Multiple operation types**: Drill holes, circular cuts, hexagonal cuts, line cuts
 - **Pattern support**: Single points, linear patterns, grid patterns
 - **Visual preview**: See toolpath before generating G-code
@@ -58,12 +58,12 @@ heroku run python seed_data.py
 ## Usage
 
 1. **Configure Settings**: Set up your machine limits, tools, and materials
-2. **Create a Project**: Choose project type (drill or cut), material, and tool
-3. **Add Operations**: Define drill holes, circles, hexagons, or line paths
+2. **Create a Part**: Give it a name, a category and a material
+3. **Add Jobs**: A drill job or a cut job, each with its tool and its operations (drill holes, circles, hexagons, or line paths)
 4. **Preview**: Verify the toolpath visually
-5. **Download**: Generate and download G-code as a ZIP file
+5. **Download**: Generate and download G-code as a ZIP file, for one job or the whole part
 
-## Project Types
+## Job Types
 
 | Type | Tool | Operations |
 |------|------|------------|
@@ -84,7 +84,7 @@ Comprehensive documentation is available in the `docs/` directory:
 
 ### Usage (for users)
 
-- [Projects Guide](docs/usage/README-PROJECTS.md) - Creating and managing projects
+- [Parts and Jobs Guide](docs/usage/README-PARTS.md) - Creating and managing parts and their jobs
 - [Settings Guide](docs/usage/README-SETTINGS.md) - Configuring materials, tools, and machine
 
 ## Tech Stack

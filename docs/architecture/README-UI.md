@@ -17,16 +17,18 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 ├── templates/
 │   ├── base.html               # Master template
 │   ├── login.html              # Authentication
-│   ├── index.html              # Projects dashboard
+│   ├── index.html              # Parts home: one season's parts, grouped by category
 │   ├── partials/               # Reusable components
 │   │   ├── coord_input.html    # X/Y coordinate input
 │   │   ├── pattern_fields.html # Pattern type fields
 │   │   ├── modal_footer.html   # Modal buttons
 │   │   ├── lead_in_fields.html # Lead-in settings fields
-│   │   └── unsaved_indicator.html # Floating Unsaved changes / Save / Discard box
+│   │   ├── unsaved_indicator.html # Floating Unsaved changes / Save / Discard box
+│   │   └── part_form_modal.html # New Part / Edit Part form
+│   ├── part/
+│   │   └── view.html           # Part page: the part and its jobs
 │   ├── project/
-│   │   ├── new.html            # New project form
-│   │   └── edit.html           # Project editor (main workspace)
+│   │   └── edit.html           # Old project editor. Not routed; see "Retired editor"
 │   └── settings/
 │       ├── index.html          # Settings dashboard (links to all settings pages)
 │       ├── tools.html          # Tool management
@@ -34,7 +36,8 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 │       ├── material_edit.html  # Material editor
 │       ├── materials_compare.html # All materials' cutting parameters in one table
 │       ├── machine.html        # Machine settings
-│       └── general.html        # General settings (safety/travel heights, warmup)
+│       ├── general.html        # General settings (safety/travel heights, warmup)
+│       └── seasons.html        # Seasons and categories
 │
 └── static/
     ├── css/
@@ -45,7 +48,8 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
         ├── notify.js           # Notifications (toasts), used by every page
         ├── api.js              # API utilities
         ├── validation.js       # Input validation
-        ├── project-editor.js   # Editor controller
+        ├── parts.js            # Parts home and part page behaviours
+        ├── project-editor.js   # Old editor controller. Not loaded; see "Retired editor"
         ├── materials-compare.js # Compare Materials controller
         └── unsaved-changes.js  # Dirty state tracking
 ```
@@ -107,10 +111,10 @@ Pages extend base and override blocks:
 ```html
 {% extends "base.html" %}
 
-{% block title %}Projects - GPRO{% endblock %}
+{% block title %}Parts - GPRO{% endblock %}
 
 {% block content %}
-<h1>My Projects</h1>
+<h1>Parts</h1>
 <!-- Page content -->
 {% endblock %}
 
@@ -223,162 +227,70 @@ the template or the JS.
 The per-material page (`settings/material_edit.html`) builds its cutting parameter tabs
 from the same op output (`tool_types`), with one loop instead of a block per tool type.
 
-### Projects Dashboard (`index.html`)
+### Parts Home (`index.html`)
 
-Grid of project cards with actions:
+The parts of one season, with a card for each category and a compact row for each part
+(name, material, job count, modified date, **Open**, **Download**).
 
-```html
-{% extends "base.html" %}
-{% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1>Projects</h1>
-    <a href="{{ url_for('projects.new') }}" class="btn btn-primary">
-        New Project
-    </a>
-</div>
+- **Season selector**: a `GET` form whose select has `data-auto-submit`. The route
+  takes the season from `?season=`, then from the `season` cookie (set whenever
+  `?season=` is used), then the current season.
+- **Filter box** (`#part-filter`): `parts.js` hides rows whose `data-name` doesn't
+  contain the text, and cards left with no rows.
+- **New Part** opens the part form modal for the season being shown.
+- Columns have fixed widths (`.part-table`) so they line up from card to card.
+- Empty states: no seasons at all (links to Settings), and no parts in the season.
 
-<div class="row row-cols-1 row-cols-md-3 g-4">
-{% for project in projects %}
-<div class="col">
-    <div class="card h-100">
-        <div class="card-body">
-            <h5 class="card-title">{{ project.name }}</h5>
-            <span class="badge bg-{{ 'primary' if project.project_type == 'drill' else 'info' }}">
-                {{ project.project_type }}
-            </span>
-            <p class="card-text text-muted">
-                {{ project.material.display_name if project.material else 'No material' }}
-            </p>
-        </div>
-        <div class="card-footer">
-            <small class="text-muted">
-                Modified {{ project.modified_at.strftime('%b %d, %Y') }}
-            </small>
-            <div class="btn-group float-end">
-                <a href="{{ url_for('projects.edit', project_id=project.id) }}"
-                   class="btn btn-sm btn-outline-primary">Edit</a>
-                <form action="{{ url_for('projects.delete', project_id=project.id) }}"
-                      method="post" class="d-inline">
-                    <button class="btn btn-sm btn-outline-danger">Delete</button>
-                </form>
-            </div>
-        </div>
-    </div>
-</div>
-{% endfor %}
-</div>
-{% endblock %}
-```
+### Part Page (`part/view.html`)
 
-### Project Editor (`project/edit.html`)
+The part's name, material, category and season, with **Edit**, **Download** and a menu
+holding Duplicate, "Duplicate into <current season>" (only for a part from another
+season) and Delete. Below it, one card per job in run order:
 
-Main workspace with two-column layout:
+- Header: run-order number, name, type badge, tool, **Download** for the job, and a
+  menu: Name and tool, Duplicate, Move to part..., Delete.
+- Left: the job's operations, read-only, one line each from the `operation_summary`
+  macro. Under them, the result of `validate_job`.
+- Right: the job's preview from `preview_job`.
+
+`parts.js` loads the preview and the validation result for each `.job-card` after the
+page loads. Everything else on the page is a form post to `web/routes/parts.py`; each
+job's two modals (name and tool, move) are rendered per job, so no script fills them.
+
+**+ Drill Job** and **+ Cut Job** open separate modals, so each lists only the tools
+that fit the job type.
+
+Operations can't be edited here. That is the part screen in
+`plans/ux-redo/06-part-screen.md`, which replaces this page.
+
+### Part Form (`partials/part_form_modal.html`)
+
+One modal (`#partFormModal`) for New Part (home) and Edit Part (part page). Set
+`form_part` to edit; otherwise set `form_season`. `form_categories` fills a
+`<datalist>`, so the category input offers existing names and accepts a new one.
 
 ```html
-{% extends "base.html" %}
-{% block content %}
-<div class="row">
-    <!-- Left column: Operations -->
-    <div class="col-md-6">
-        <div class="card mb-3">
-            <div class="card-header">Project Info</div>
-            <div class="card-body">
-                <h5>{{ project.name }}</h5>
-                <span class="badge">{{ project.project_type }}</span>
-            </div>
-        </div>
-
-        <div class="card mb-3">
-            <div class="card-header d-flex justify-content-between">
-                <span>Operations</span>
-                <div class="btn-group btn-group-sm">
-                    <button class="btn btn-outline-primary" data-bs-toggle="modal"
-                            data-bs-target="#drillModal">+ Drill</button>
-                    <button class="btn btn-outline-info" data-bs-toggle="modal"
-                            data-bs-target="#circleModal">+ Circle</button>
-                    <!-- More buttons -->
-                </div>
-            </div>
-            <div class="card-body">
-                <div id="operations-list">
-                    <!-- Populated by JavaScript -->
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Right column: Preview + Download -->
-    <div class="col-md-6">
-        <div class="card mb-3">
-            <div class="card-header">Preview</div>
-            <div class="card-body">
-                <div id="preview-container">
-                    <!-- SVG inserted here -->
-                </div>
-            </div>
-        </div>
-
-        <div id="validation-errors" class="alert alert-danger d-none"></div>
-
-        <button id="download-btn" class="btn btn-success btn-lg w-100">
-            Download G-Code
-        </button>
-    </div>
-</div>
-
-<!-- Modals for adding operations (embedded in edit.html) -->
-<!-- Drill Modal: Pattern type, coordinates, spacing, count -->
-<!-- Circle Modal: Center coords, diameter, pattern support, compensation -->
-<!-- Hexagon Modal: Center coords, flat-to-flat, pattern support, compensation -->
-<!-- Line Modal: Points list, arc support, tool compensation -->
-
-{% endblock %}
-
-{% block scripts %}
-<script>
-    // Data embedded from server
-    const PROJECT_ID = "{{ project.id }}";
-    const PROJECT_DATA = {{ project | tojson | safe }};
-    const MATERIALS = {{ materials | tojson | safe }};
-    const TOOLS = {{ tools | tojson | safe }};
-    const MACHINE = {{ machine | tojson | safe }};
-</script>
-<script src="{{ url_for('static', filename='js/api.js') }}"></script>
-<script src="{{ url_for('static', filename='js/validation.js') }}"></script>
-<script src="{{ url_for('static', filename='js/project-editor.js') }}"></script>
-<script src="{{ url_for('static', filename='js/unsaved-changes.js') }}"></script>
-{% endblock %}
+{% set form_part = part %}
+{% set form_categories = categories %}
+{% include 'partials/part_form_modal.html' %}
 ```
 
-## Tool Compensation in Modals
+The tube length field has `data-tube-only`; `parts.js` shows it only when the selected
+material's option has `data-form="tube"`.
 
-All cut operation modals (Circle, Hexagon, Line) include a tool compensation dropdown:
+### Seasons and Categories (`settings/seasons.html`)
 
-| Value | Use Case | Effect |
-|-------|----------|--------|
-| `none` | Tool path matches design exactly | No offset applied |
-| `interior` | Cutting a hole/pocket/window | Tool offsets inward by tool radius |
-| `exterior` | Cutting out a shape from stock | Tool offsets outward by tool radius |
+Lists seasons with **Make Current**, a form to add one, and a rename form per category.
+All form posts; no script.
 
-The default is typically `interior` for circles/hexagons (cutting holes) and `none` for lines.
+### Retired editor
 
-## Line Cut Modal
-
-The Line Cut modal (`#addLineModal`) provides fields for:
-
-### Points List
-Dynamic list of path points:
-- **X, Y**: Coordinates for each point
-- **Type**: Start (first point), Straight, or Arc
-- **Arc Center X, Y**: Only shown for Arc type segments
-
-### Path Options
-- **Closed Path**: Checkbox to connect last point back to first
-- **Tool Compensation**: Dropdown to select compensation type
-
-### Tool Compensation Dropdown
-
-See "Tool Compensation in Modals" section above for details. The compensation is stored in the operation's JSON and applied during G-code generation.
+`templates/project/edit.html` and `static/js/project-editor.js` are the old project
+editor. They are not routed or loaded, and they read and write the operations shape
+that projects used, which no longer exists. They are kept only as reference for
+`plans/ux-redo/06-part-screen.md`, which removes them. The partials they use
+(`coord_input.html`, `pattern_fields.html`, `lead_in_fields.html`) and
+`unsaved-changes.js` are meant to be reused there.
 
 ## JavaScript Modules
 
@@ -408,7 +320,7 @@ floats at the top centre of the window, over the page and over any open modal, s
 never moves the layout.
 
 ```javascript
-Notify.success('Project saved');
+Notify.success('Part saved');
 Notify.error('Failed to save: ' + error.message);
 Notify.warning('...');
 Notify.info('...');
@@ -436,7 +348,7 @@ to `false` if the modal is cancelled or dismissed.
 A form that should ask before it is submitted needs no script, only attributes:
 
 ```html
-<form method="POST" action="..." data-confirm="Delete &quot;{{ project.name }}&quot;? This cannot be undone."
+<form method="POST" action="..." data-confirm="Delete &quot;{{ part.name }}&quot;? This cannot be undone."
       data-confirm-text="Delete">
 ```
 
@@ -449,7 +361,7 @@ the login card.
 of a page of raw error text:
 
 ```html
-<a href="{{ url_for('api.call_op', name='download_gcode', project_id=project.id) }}" data-download>
+<a href="{{ url_for('api.call_op', name='download_part', part_id=part.id) }}" data-download>
 ```
 
 ### Validation (`static/js/validation.js`)
@@ -498,157 +410,17 @@ function validateProject(project) {
 }
 ```
 
-### Project Editor (`static/js/project-editor.js`)
+### Parts (`static/js/parts.js`)
 
-Main controller class:
+Small behaviours for the parts home and the part page. `Parts.init()` runs each one
+only if the page has the element it works on:
 
-```javascript
-class ProjectEditor {
-    constructor(projectId, projectData, materials, tools, machine) {
-        this.projectId = projectId;
-        this.project = projectData;
-        this.materials = materials;
-        this.tools = tools;
-        this.machine = machine;
-        this.lastSavedData = JSON.stringify(projectData.operations);
-
-        this.init();
-    }
-
-    init() {
-        this.renderOperations();
-        this.bindEvents();
-        this.refreshPreview();
-    }
-
-    renderOperations() {
-        const container = document.getElementById('operations-list');
-        container.innerHTML = '';
-
-        // Render drill holes
-        this.project.operations.drill_holes.forEach((op, i) => {
-            container.appendChild(this.createOperationCard('drill', op, i));
-        });
-
-        // Render other operation types...
-    }
-
-    createOperationCard(type, operation, index, sequenceNum, isFirst, isLast) {
-        // Renders operation with:
-        // - Sequence number badge (#1, #2, etc.)
-        // - Type badge (Drill, Circle, Hex, Line)
-        // - Operation summary
-        // - Reorder buttons (up/down arrows) for cut operations
-        // - Edit button (for line operations)
-        // - Delete button
-    }
-
-    moveOperation(type, index, direction) {
-        // Swap operation with adjacent one
-        // direction: -1 = up, +1 = down
-        // Refreshes preview after reordering
-    }
-
-    bindEvents() {
-        // Add operation buttons
-        document.querySelectorAll('[data-add-operation]').forEach(btn => {
-            btn.addEventListener('click', (e) => this.openAddModal(e.target.dataset.type));
-        });
-
-        // Delete operation buttons
-        document.addEventListener('click', (e) => {
-            if (e.target.classList.contains('delete-op')) {
-                this.deleteOperation(e.target.dataset.type, e.target.dataset.index);
-            }
-        });
-
-        // Save button
-        document.getElementById('save-btn')?.addEventListener('click', () => this.save());
-
-        // Download button
-        document.getElementById('download-btn').addEventListener('click', () => this.download());
-    }
-
-    async addOperation(type, data) {
-        const operation = {
-            id: this.generateId(),
-            type: data.pattern_type || 'single',
-            ...data
-        };
-
-        const arrayName = this.getArrayName(type);
-        this.project.operations[arrayName].push(operation);
-
-        this.renderOperations();
-        await this.refreshPreview();
-        this.markDirty();
-    }
-
-    deleteOperation(type, index) {
-        const arrayName = this.getArrayName(type);
-        this.project.operations[arrayName].splice(index, 1);
-
-        this.renderOperations();
-        this.refreshPreview();
-        this.markDirty();
-    }
-
-    async refreshPreview() {
-        try {
-            const data = await API.op('preview_project', {
-                project_id: this.projectId,
-                operations: this.project.operations
-            });
-            document.getElementById('preview-container').innerHTML = data.svg;
-        } catch (err) {
-            console.error('Preview error:', err);
-        }
-    }
-
-    async save() {
-        try {
-            const data = await API.op('update_project', {
-                project_id: this.projectId,
-                operations: this.project.operations,
-                tube_void_skip: this.project.tube_void_skip
-            });
-            this.lastSavedData = JSON.stringify(this.project.operations);
-            this.markClean();
-            Notify.success('Project saved');
-        } catch (err) {
-            Notify.error('Save failed: ' + err.message);
-        }
-    }
-
-    async download() {
-        // Validate first
-        try {
-            const result = await API.op('validate_project', {project_id: this.projectId});
-            if (result.errors && result.errors.length > 0) {
-                this.showValidationErrors(result.errors);
-                return;
-            }
-        } catch (err) {
-            this.showValidationErrors([err.message]);
-            return;
-        }
-
-        // Trigger download
-        window.location.href = API.opUrl('download_gcode', {project_id: this.projectId});
-    }
-
-    // ... helper methods
-}
-
-// Initialize on page load
-document.addEventListener('DOMContentLoaded', () => {
-    if (typeof PROJECT_ID !== 'undefined') {
-        window.editor = new ProjectEditor(
-            PROJECT_ID, PROJECT_DATA, MATERIALS, TOOLS, MACHINE
-        );
-    }
-});
-```
+| Method | Works on | Does |
+|--------|----------|------|
+| `initAutoSubmit` | `select[data-auto-submit]` | Submits its form on change (season selector) |
+| `initFilter` | `#part-filter` | Filters part rows by name; hides empty category cards |
+| `initTubeLength` | `select[data-part-material]` | Shows `[data-tube-only]` when the material is a tube |
+| `initJobCards` | `.job-card[data-job-id]` | Runs `preview_job` and `validate_job` for each job and shows the results |
 
 ### Compare Materials (`static/js/materials-compare.js`)
 
@@ -671,8 +443,8 @@ it can update while typing; the depth it divides comes from the server.
 
 ### Unsaved Changes Tracker (`static/js/unsaved-changes.js`)
 
-`markFieldsSaved(fields)` records that some fields were saved on their own (the project
-editor's rename does this), leaving any other unsaved changes unsaved.
+`markFieldsSaved(fields)` records that some fields were saved on their own, leaving any
+other unsaved changes unsaved.
 
 Dirty state tracking:
 
@@ -779,33 +551,26 @@ Each operation item includes:
 
 ## Data Flow: Frontend → Backend
 
-### Adding an Operation
+### Changing a Part or Job
 
-1. User clicks "+ Drill" → Modal opens
-2. User fills form, clicks "Add"
-3. JavaScript validates input (`validation.js`)
-4. `ProjectEditor.addOperation()` adds to local state
-5. `refreshPreview()` runs the `preview_project` op
-6. Server expands patterns, generates SVG
-7. SVG inserted into `#preview-container`
-8. Dirty state indicator shows
+1. User submits a form (the part form modal, New Job, Name and tool, Move...)
+2. The route in `web/routes/parts.py` collects the fields with `form_data` and runs the
+   op with `flash_op`
+3. The op's input model converts and checks the values; a problem is flashed as an error
+4. The route redirects to the part page, where the flashed message is shown by `Notify`
 
-### Saving Project
+### Showing a Job
 
-1. User clicks "Save"
-2. `ProjectEditor.save()` runs the `update_project` op
-3. Server updates database, returns `modified_at`
-4. `lastSavedData` updated, dirty indicator hidden
-5. Toast notification shows success
+1. The part page renders each job's operations from `get_part`
+2. `parts.js` runs `preview_job` and `validate_job` for each job card
+3. The SVG and the validation lines are inserted into the card
 
 ### Downloading G-Code
 
-1. User clicks "Download G-Code"
-2. `ProjectEditor.download()` runs the `validate_project` op
-3. If errors, display in `#validation-errors`
-4. If valid, download from the `download_gcode` op
-5. Server generates G-code, returns ZIP
-6. Browser downloads file
+1. User clicks a `data-download` link (`download_part` or `download_gcode`)
+2. `API.download` fetches it; the server validates and generates
+3. On success the browser saves the ZIP; on failure the server's reason is shown as an
+   error notification
 
 ## Key Patterns
 
@@ -813,10 +578,11 @@ Each operation item includes:
 
 2. **Data Embedding**: Server data passed to JavaScript via `<script>` tags with `| tojson`.
 
-3. **Single Controller**: `ProjectEditor` class manages all editor state and UI.
+3. **Forms Before Scripts**: The parts pages change data with plain form posts and a
+   redirect; JavaScript is only for what a form can't do (filtering, live previews).
 
 4. **Dirty Tracking**: Compare current state to last saved to detect unsaved changes.
 
 5. **Consistent Badge Colors**: Each operation type has a semantic color throughout the UI.
 
-6. **Modal Forms**: Bootstrap modals for add/edit operations, keeping main page uncluttered.
+6. **Modal Forms**: Bootstrap modals for add/edit forms, keeping the main page uncluttered.

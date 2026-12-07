@@ -1,4 +1,4 @@
-"""Library ops: materials, tools and cutting parameters shared by every project."""
+"""Library ops: materials, tools and cutting parameters shared by every part."""
 from typing import Dict, List, Literal, Optional, Union
 
 from pydantic import Field, field_validator
@@ -242,7 +242,7 @@ def create_material(params: CreateMaterialInput, ctx: OpContext):
 @op(
     name='update_material',
     description='Change a material in the shared library. Only the fields sent '
-                'are changed. Affects every project that uses the material.',
+                'are changed. Affects every part that uses the material.',
     kind=OpKind.WRITE,
     input=UpdateMaterialInput,
     output=Material,
@@ -254,7 +254,7 @@ def update_material(params: UpdateMaterialInput, ctx: OpContext):
 
 @op(
     name='delete_material',
-    description='Permanently delete a material. Refused while any project uses it.',
+    description='Permanently delete a material. Refused while any part uses it.',
     kind=OpKind.DESTRUCTIVE,
     input=MaterialRef,
     output=MaterialDeleted,
@@ -262,7 +262,7 @@ def update_material(params: UpdateMaterialInput, ctx: OpContext):
 def delete_material(params: MaterialRef, ctx: OpContext):
     require(SettingsService.get_material(params.material_id), 'Material')
     if not SettingsService.delete_material(params.material_id):
-        raise OpConflict('Cannot delete material: it is in use by projects')
+        raise OpConflict('Cannot delete material: it is in use by parts')
     return {'material_id': params.material_id}
 
 
@@ -339,7 +339,7 @@ def get_cutting_params_table(params: NoInput, ctx: OpContext):
     name='update_cutting_params',
     description='Change individual cutting parameters across any number of '
                 'materials in one step. All changes are applied, or none are. '
-                'Affects every project that uses those materials. Returns the '
+                'Affects every part that uses those materials. Returns the '
                 'updated table.',
     kind=OpKind.WRITE,
     input=UpdateCuttingParamsInput,

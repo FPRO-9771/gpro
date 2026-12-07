@@ -74,6 +74,15 @@ Two tracks run in parallel:
   partial (`partials/unsaved_indicator.html`); `UnsavedChanges.markFieldsSaved` fixes
   the editor losing track of what was saved after a rename.
 
+## In progress
+
+- **Parts and Jobs (7 December 2026).**
+  [ux-redo/05-parts-and-home.md](ux-redo/05-parts-and-home.md) is done: schema,
+  migration, services, ops, the parts home screen, a part page and the Seasons and
+  Categories settings page. **A job's holes and cuts can't be edited in the app** (only
+  through the ops) until the part screen,
+  [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md), which is next.
+
 ## Loose ends found (December 2026)
 
 Small things noticed while building the above. None are fixed yet.
@@ -83,6 +92,17 @@ Small things noticed while building the above. None are fixed yet.
   single-flute end mill that is not in the tool library; saving one of them from its own
   page drops those values. The 0.14" drill is described as "9/16 bit".
 - **Pass count rounding.** See "Housekeeping" in [gcode-fixes.md](gcode-fixes.md).
+- **Hold time on circles and hexagons does nothing.** It is stored, and the generator
+  reads it, but `src/pattern_expander.py` drops it when expanding circles and hexagons,
+  so only lines dwell. Left as it is so the parts-and-jobs migration changed no G-code.
+- **Two settings tests fail,** and did before the parts work:
+  `test_get_machine_settings_creates_default` and
+  `test_get_general_settings_creates_default` in
+  `tests/services/test_settings_service.py` expect defaults the models don't set.
+- **Generated files are written under the working directory.** Downloading G-code
+  writes to `gcode_base_path` on the server, which on a Mac or Heroku is a folder
+  literally named `C:\Mach3\GCode` in the app directory. Files from earlier runs
+  stay there and are included in later ZIPs for the same folder name.
 - **Editor.** Recorded in [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md) under
   "Problems in today's editor to design out".
 

@@ -1,11 +1,93 @@
 # UX Sub-plan 5: Parts, Jobs and the Home Screen
 
-**Status:** Ready to start · **Do before:** [06-part-screen.md](06-part-screen.md)
+**Status:** Done (7 December 2026) · **Next:** [06-part-screen.md](06-part-screen.md)
 
-This is one session's work: the Part → Job data model, its migration and ops, and the
-new home screen. It ends with a working app in which every existing project is a Job
-inside a Part. The big editor rework is the next session
-([06-part-screen.md](06-part-screen.md)).
+Two pieces of work, both built: the Part → Job data model with its migration and ops,
+and the new home screen with a placeholder part page. Every existing project is now a
+Job inside a Part. **A job's holes and cuts can't be edited in the app until
+[06-part-screen.md](06-part-screen.md) is built.**
+
+## Schema and backend: built (7 December 2026)
+
+Decided on 3 December: get the schema and backend right first, then do the screens. The
+schema was confirmed on 7 December and built as proposed.
+
+### What was built
+
+How it works is in `docs/architecture/README-DATA.md` (tables, operations shape),
+`README-OPS.md` (the ops) and `README-SERVER.md` (the services).
+
+- **Models:** `Season`, `Category`, `Part`, `Job` replace `Project`;
+  `GeneralSettings.current_season_id`.
+- **Operations schema:** `web/ops/operations.py`. A job's operations are an ordered
+  list of type + shared settings + points, with ids on both.
+- **Migration** `d41c7e05b9a2`: each project becomes a part with one job (named
+  "Drill" or "Cut", keeping the project's id), in season "2026 Rebuilt" and category
+  "Uncategorized". The downgrade turns each job back into a project.
+- **Services:** `PartService`, `JobService`, `OperationService`; seasons and categories
+  in `SettingsService`; `GCodeService` takes a job and adds `generate_part_download`.
+  Services raise `NotFoundError` / `InvalidError` / `ConflictError`
+  (`web/services/errors.py`) and `run_op` reports them.
+- **Ops:** `web/ops/parts.py`, `web/ops/jobs.py`, job-based G-code ops, `download_part`;
+  MCP allow list updated.
+- **Seed data:** season "2027" and a sample part with a drill job and a cut job.
+- **Tests:** ops, services, the migration (up and down, on SQLite), and that converted
+  operations generate the same G-code.
+
+### Decisions made, where they differ from the rest of this plan and from 06
+
+1. Operations took the 06 shape now, not in 06 stage B: one data migration, not two.
+2. One `tool_id` per job instead of `drill_tool_id` and `end_mill_tool_id`. The tool
+   must match the job type.
+3. `job_type` can't change after the job is created.
+4. `part.version` exists and goes up on every write. The stale-write check stays in
+   [../foundation.md](../foundation.md).
+5. `hold_time` is on circles and hexagons as well as lines.
+6. A line operation has an optional `pattern` (axis, spacing, count) that repeats the
+   whole path.
+7. Stored operation order equals run order: cut operations are sorted circles,
+   hexagons, lines on save.
+8. The migration creates the new tables and copies rows across, rather than renaming
+   `project`.
+9. `save_part_jobs` (from 06) is built. `preview_job` and `validate_job` accept unsaved
+   operations. `preview_part` stays in 06.
+10. Operation and point ids were generated fresh in the migration.
+11. In the migration, neighbouring holes, circles and hexagons with the same settings
+    were merged into one operation with several points (06 had one operation per
+    hole). "Base Plate Holes" went from 29 operations to one with 29 points.
+12. `save_part_jobs` and `reorder_jobs` must name every job of the part exactly once.
+    They don't add or remove jobs.
+13. Season and category ops are in `web/ops/parts.py`. `list_seasons` returns
+    `current_season_id`; the current season is not part of `update_general_settings`.
+
+Not built, because each can be added later without breaking anything: per-job parameter
+overrides (02), per-vertex fillet radius (04), a `closed` flag on lines, change log and
+comments tables.
+
+### Local dev database
+
+Migrated on 7 December. Every job generates the same G-code its project did, apart from
+the output folder name. The parts were then given made-up categories through
+`update_part`: Drivetrain (the six "Base Plate" parts), Feeder (the two "V Feed"
+parts) and Test Pieces. Four of them were then combined with `move_job` into one part,
+"Base Plate", with jobs Holes, Holes 2, Holes 3 and Cuts, as an example of a part with
+several jobs; the four emptied parts were deleted. The G-code still matches.
+
+Kept in `instance/schema-migration/` (not in git):
+
+- `before.json`: G-code for all 10 projects, generated with the code at `921b440`.
+- `compare_after.py`: compares each job's G-code with `before.json`
+  (`PYTHONPATH=. python instance/schema-migration/compare_after.py instance/schema-migration/before.json`).
+- `gcode_generator_before.sql` and `gcode_generator_before_upgrade_20261207.sql`:
+  `pg_dump`s of the dev database before the migration.
+
+### Before running the migration on the hosted instance
+
+- Take a database backup.
+- Every project lands in season "2026 Rebuilt", which becomes the current season, and
+  category "Uncategorized". Add the 2027 season and re-file parts afterwards.
+- The migration stops, changing nothing, if a project's operations don't fit the
+  schema, and names the project.
 
 ## Goal
 
@@ -38,76 +120,15 @@ Out: the accordion editor, combined preview, inline editing, drag reordering (al
 
 ## Approach
 
-### Data model
+### Data model, migration, services and ops
 
-| Model | Fields | Notes |
-|-------|--------|-------|
-| `Season` | id, name (unique, e.g. "2027") | Small table. Current season is a field on `GeneralSettings` (`current_season_id`). |
-| `Category` | id, name (unique, case-insensitive) | Global, not per season: "Shooter" exists every year. |
-| `Part` | id (UUID), name, `category_id`, `season_id`, `material_id`, `working_length` (tubes), created/modified | Material moves up from Project: one piece of stock, one material. |
-| `Job` | the `project` table renamed; adds `part_id` (not null, cascade delete) and `position` (run order in the part); drops `material_id` | Keeps `project_type` (rename to `job_type`), both tool ids, `operations` JSON, `tube_void_skip`, `tube_orientation`, `tube_axis`. |
-
-- Tube settings split: `working_length` describes the stock, so it goes on Part.
-  Orientation, axis and void skip stay on Job, because the tube may be flipped between
-  jobs.
-- Empty categories are not deleted automatically; the home screen just doesn't show a
-  category with no parts in the selected season.
-- `Job.operations` keeps today's JSON shape in this plan. The operations-with-points
-  change is in 06.
-
-### Migration (Flask-Migrate, one revision)
-
-1. Create `season`, `category`, `part`. Insert season "2026" and category
-   "Uncategorized". Insert season "2027" and set it current.
-2. Rename `project` → `job`; add `part_id`, `position`.
-3. For each existing row: create a Part (same name, the project's material and
-   `working_length`, "Uncategorized", season 2026) and point the job at it. Job name
-   becomes "Drill" or "Cut"; position 0.
-4. Drop `job.material_id` and `job.working_length`.
-5. Downgrade restores the columns from the parent Part.
-
-Check before and after on a copy of real data: generate G-code for every project
-before, every job after, and require identical output. One test does this for seeded
-data. Take a database backup before running on the hosted instance.
-
-### Services
-
-- `PartService` (new, `web/services/part_service.py`): list by season grouped by
-  category, get, create, update, duplicate (deep, with jobs; optional target season),
-  delete (cascades to jobs).
-- `ProjectService` → `JobService`: same CRUD, scoped to a part. Adds create-from-copy,
-  `move(job_id, part_id)`, `reorder(part_id, job_ids)`.
-- `SettingsService`: seasons (list, create, set current) and categories (list,
-  get-or-create by name, rename).
-- `GCodeService`: everything that reads `project.material` reads `job.part.material`.
-  Output folder and ZIP name: see "G-code output names" below.
-
-### Ops (`web/ops/`)
-
-Replace `web/ops/projects.py` with `parts.py` and `jobs.py`. Rename the project ops in
-`gcode.py`.
-
-| Op | Kind | MCP |
-|----|------|-----|
-| `list_seasons`, `list_categories` | read | allow |
-| `create_season`, `set_current_season`, `rename_category` | write | deny (shop-wide) |
-| `list_parts` (season, optional category), `get_part` (with its jobs) | read | allow |
-| `create_part` (name, category name, material, season defaults to current) | write | allow |
-| `update_part`, `duplicate_part` | write | allow |
-| `delete_part` | destructive | deny |
-| `get_job`, `create_job` (blank, or `copy_from_job_id`), `update_job`, `move_job`, `reorder_jobs` | read / write | allow |
-| `delete_job` | destructive | deny |
-| `preview_job`, `validate_job` | read | allow |
-| `generate_gcode`, `download_gcode` (one job), `download_part` (all jobs, one ZIP) | output | unchanged: undecided |
-
-`create_part` takes a category **name** and gets-or-creates it, so the UI and Claude
-don't need a separate "create category" step. `preview_projects` (the multi-project
-overlay) is removed; 06 adds `preview_part`.
+Built; see "Schema and backend: built" above and the architecture docs. `preview_projects`
+(the multi-project overlay) is gone; 06 adds `preview_part`.
 
 ### G-code output names
 
-Today the output folder and ZIP are named from the project name, and M98 calls use the
-full absolute path. With jobs:
+Built (`GCodeService.output_name`). The output folder and ZIP used to be named from the
+project name, and M98 calls use the full absolute path. With jobs:
 
 - One job: folder `<part>_<job>` (sanitised with the existing
   `sanitize_project_name`), e.g. `Base_Plate_Drill`.
@@ -148,10 +169,14 @@ So this session ships something usable:
 
 - Route `/parts/<part_id>`: name, category, material; Edit (the modal above),
   Duplicate, Delete (`data-confirm`), Download.
-- A plain list of jobs: name, type, tool, operation count; Open goes to today's editor
-  at `/jobs/<job_id>` (the existing `templates/project/edit.html`, relabelled, with
-  material shown read-only from the part and a "Back to <part>" link). Delete and
-  "Move to part..." per job.
+- A plain list of jobs: name, type, tool, operation count; Delete and "Move to
+  part..." per job.
+- **Jobs are read-only here** (decided 7 December). The plan was to relabel the old
+  editor (`templates/project/edit.html`, `project-editor.js`) as the job editor, but it
+  reads and writes the old four-list operations shape. Adapting it would be work that
+  06 throws away, so the part page shows each job's operations, preview and validation,
+  and editing waits for 06. The old editor's files are still in the repo, unrouted, as
+  reference for 06, which removes them.
 - "New Job": name, then either copy from an existing job in this part, or pick type
   (drill / cut) and tool.
 
@@ -159,23 +184,43 @@ So this session ships something usable:
 
 ## Tasks
 
-- [ ] Models: `Season`, `Category`, `Part`; rename `Project` → `Job`; `current_season_id`
-      on `GeneralSettings`.
-- [ ] Migration with data move and downgrade; G-code-unchanged test.
-- [ ] `PartService`, `JobService` (from `ProjectService`), season and category methods.
-- [ ] `GCodeService`: material from part; output naming; `generate_part_download`.
-- [ ] Ops: `parts.py`, `jobs.py`, renamed G-code ops, `download_part`; update
+Schema and backend (done)
+
+- [x] Models: `Season`, `Category`, `Part`, `Job`; `current_season_id` on
+      `GeneralSettings`.
+- [x] Migration with data move and downgrade; G-code-unchanged test.
+- [x] `PartService`, `JobService`, `OperationService`, season and category methods.
+- [x] `GCodeService`: takes a job; material from part; output naming;
+      `generate_part_download`.
+- [x] Ops: `parts.py`, `jobs.py`, job-based G-code ops, `download_part`;
       `mcp_allowlist.py`.
-- [ ] `seed_data.py`: seasons, a category, sample part with jobs.
-- [ ] Home screen: category cards, season selector, filter; remove multi-preview.
-- [ ] `part_form_modal.html` partial; remove `project/new.html` and its route.
-- [ ] Minimal part page and New Job modal; relabel the existing editor as the job
-      editor.
-- [ ] Settings: a small "Seasons" section (add season, set current) and category
-      rename.
-- [ ] Tests: `tests/ops/` for every new op, services, pages, migration.
-- [ ] Docs: `README-DATA.md`, `README-SERVER.md`, `README-OPS.md`, `README-UI.md`,
-      `docs/usage/README-PROJECTS.md` (rename to parts/jobs), `CLAUDE.md` file lists.
+- [x] `seed_data.py`: season, sample part with jobs.
+- [x] Tests: ops, services, migration.
+- [x] Docs: `README-DATA.md`, `README-SERVER.md`, `README-OPS.md`, `CLAUDE.md` file
+      lists.
+
+Screens (done)
+
+- [x] Home screen: category cards, season selector, filter; multi-preview removed.
+- [x] `part_form_modal.html` partial; `project/new.html` and the project routes removed.
+- [x] Part page: part actions, jobs with operations, preview and validation; New Drill
+      Job / New Cut Job, name and tool, duplicate, move, delete.
+- [x] Settings: Seasons and Categories page (add season, make current, rename
+      category).
+- [x] Page tests for the new screens.
+- [x] Docs: `README-UI.md`, `README-SERVER.md`, `docs/usage/README-PARTS.md` (replaces
+      `README-PROJECTS.md`), `README-SETTINGS.md`, `README.md`, `CLAUDE.md`.
+
+Built differently from the plan above:
+
+- New Part, Edit Part and every job action are plain form posts with a flashed message,
+  not `API.op` calls from JavaScript.
+- New Job is two buttons (Drill Job, Cut Job), each with its own modal listing the
+  tools that fit. Copying a job is "Duplicate" in the job's menu.
+- The part form also has a tube length field, shown when the material is a tube.
+- There is no way to change the run order of jobs on the part page (`reorder_jobs`
+  exists; dragging is in 06). A moved or duplicated job goes last.
+- Tube orientation, axis and void skip can't be set on the part page.
 
 ## Open questions
 
@@ -189,4 +234,7 @@ Defaults below are what gets built unless changed.
 - **How many projects are on the hosted instance?** With a handful, merging by hand
   with "move job" is fine. With many, add a helper that suggests groups by name and
   material.
+- **Empty categories.** There is no op to delete a category. The home screen hides
+  categories with no parts in the season, so "Uncategorized" disappears once it is
+  empty. Add `delete_category` only if the list in the part form gets cluttered.
 - **Categories per season or global?** Default: global.

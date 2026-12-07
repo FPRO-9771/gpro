@@ -7,7 +7,7 @@ This document describes the Flask backend architecture of GPRO, covering applica
 GPRO uses Flask with the application factory pattern. The backend handles:
 
 - Session-based authentication (optional)
-- Project and settings CRUD operations
+- Part, job and settings CRUD operations
 - G-code generation orchestration
 - RESTful API for AJAX operations
 
@@ -37,15 +37,19 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     ├── ops/            # Every action, declared once (see README-OPS.md)
     │   ├── core.py     # op() / run_op() funnel
     │   ├── mcp_allowlist.py  # What AI may do
-    │   └── ...         # projects, gcode, library, settings ops
+    │   ├── operations.py     # The shape of a job's operations
+    │   └── ...         # parts, jobs, gcode, library, settings ops
     ├── routes/         # Flask blueprints (thin callers of ops)
     │   ├── main.py     # Home, login, logout
-    │   ├── projects.py # Project CRUD pages
+    │   ├── parts.py    # Part page and its form posts
     │   ├── settings.py # Settings management
     │   └── api.py      # /api/ops/<name> endpoint
     ├── services/       # Business logic
-    │   ├── project_service.py
-    │   ├── settings_service.py
+    │   ├── errors.py            # NotFoundError, InvalidError, ConflictError
+    │   ├── part_service.py
+    │   ├── job_service.py
+    │   ├── operation_service.py # Ids, ordering, conversion to the engine's input
+    │   ├── settings_service.py  # Materials, tools, settings, seasons, categories
     │   ├── gcode_service.py
     │   └── preview_service.py
     └── utils/
@@ -67,12 +71,12 @@ def create_app(config_class=Config):
     # Register blueprints (inside factory to avoid circular imports)
     # URL prefixes are set here, not in the blueprint definitions
     from web.routes.main import main_bp
-    from web.routes.projects import projects_bp
+    from web.routes.parts import parts_bp
     from web.routes.settings import settings_bp
     from web.routes.api import api_bp
 
     app.register_blueprint(main_bp)
-    app.register_blueprint(projects_bp, url_prefix='/projects')
+    app.register_blueprint(parts_bp, url_prefix='/parts')
     app.register_blueprint(settings_bp, url_prefix='/settings')
     app.register_blueprint(api_bp, url_prefix='/api')
 
@@ -179,9 +183,12 @@ main_bp = Blueprint('main', __name__)
 @main_bp.route('/')
 @login_required
 def index():
-    """Projects dashboard."""
-    projects = ProjectService.get_all()
-    return render_template('index.html', projects=projects)
+    """Home page - the parts of one season, grouped by category."""
+    seasons = run_web_op('list_seasons')
+    season_id = _selected_season(seasons)   # ?season=, then the cookie, then the current season
+    parts = run_web_op('list_parts', {'season_id': season_id}).parts if season_id else []
+    # ... render index.html with the parts grouped by category;
+    # remember a season chosen with ?season= in a cookie
 
 @main_bp.route('/login', methods=['GET', 'POST'])
 def login():
@@ -199,25 +206,33 @@ def logout():
     return redirect(url_for('main.login'))
 ```
 
-### Page Routes (`web/routes/projects.py`, `web/routes/settings.py`)
+### Page Routes (`web/routes/parts.py`, `web/routes/settings.py`)
 
 Page routes render templates and handle HTML form posts. They never call services
 directly: reads go through `run_web_op`, form posts through `form_data` + `flash_op`
 (all from `web/ops/web_adapter.py`).
 
 ```python
-@projects_bp.route('/<project_id>')
+@parts_bp.route('/<part_id>')
 @login_required
-def edit(project_id):
-    """Project editor page."""
+def view(part_id):
+    """Part page: the part, its jobs in run order, and what can be done with them."""
     try:
-        project = run_web_op('get_project', {'project_id': project_id})
+        part = run_web_op('get_part', {'part_id': part_id})
     except OpNotFound:
         abort(404)
-    materials = run_web_op('list_materials').materials
     ...
-    return render_template('project/edit.html', project=project,
-                           project_json=project.model_dump_json(), ...)
+    return render_template('part/view.html', part=part, ...)
+
+
+@parts_bp.route('/<part_id>/update', methods=['POST'])
+@login_required
+def update(part_id):
+    """Save the part form. A blank material or tube length clears it."""
+    data = {'part_id': part_id, **form_data(['name', 'category'])}
+    data.update(form_data(['material_id', 'working_length'], blank_as_none=True))
+    flash_op('update_part', data, 'Part saved')
+    return redirect(url_for('parts.view', part_id=part_id))
 
 
 @settings_bp.route('/machine/save', methods=['POST'])
@@ -237,8 +252,12 @@ bad ones is the op input model's job, so a bad value becomes a flashed error.
 
 | Blueprint | Pages | Form posts |
 |-----------|-------|------------|
-| `projects` | `/projects/new`, `/projects/<id>` | `create`, `<id>/delete`, `<id>/duplicate` |
-| `settings` | `materials`, `materials/compare`, `materials/<id>/edit`, `machine`, `general`, `tools` | create/update/delete for materials and tools, `machine/save`, `general/save` |
+| `main` | `/` (parts of one season), `/login`, `/logout` | |
+| `parts` | `/parts/<id>` | `create`, `<id>/update`, `<id>/duplicate`, `<id>/delete`; `<id>/jobs/create`, `<id>/jobs/<job_id>/update`, `.../move`, `.../delete` |
+| `settings` | `materials`, `materials/compare`, `materials/<id>/edit`, `machine`, `general`, `tools`, `seasons` | create/update/delete for materials and tools, `machine/save`, `general/save`, `seasons/create`, `seasons/<id>/current`, `categories/<id>/rename` |
+
+There is no page for editing a job's operations yet; that is the part screen in
+`plans/ux-redo/06-part-screen.md`.
 
 ### API Routes (`web/routes/api.py`)
 
@@ -250,7 +269,7 @@ There are no per-feature API routes. One endpoint runs any op:
 | `POST /api/ops/<name>` | Run an op; the JSON body is its input |
 | `GET /api/ops/<name>?...` | Same, for read/output ops only (e.g. the G-code download link) |
 
-Page and form routes in `projects.py`, `settings.py` and `main.py` also read and write
+Page and form routes in `parts.py`, `settings.py` and `main.py` also read and write
 through ops (`run_web_op`, `flash_op`), so validation and type coercion happen once, in
 the op's input model. See [README-OPS.md](README-OPS.md).
 
@@ -268,82 +287,55 @@ Services contain business logic, keeping routes thin. All methods are static (no
 Services return ORM objects; turning them into JSON is the job of the op output models
 in `web/ops/`, so services have no `*_dict` serializers.
 
-### ProjectService (`web/services/project_service.py`)
+A service reports a failure by raising `NotFoundError`, `InvalidError` or
+`ConflictError` (`web/services/errors.py`); the op funnel turns each into the matching
+op error. Simple lookups (`get`) return `None` instead.
 
-```python
-class ProjectService:
-    @staticmethod
-    def get_all() -> List[Project]:
-        """Get all projects ordered by modified_at desc."""
-        return Project.query.order_by(Project.modified_at.desc()).all()
+### PartService (`web/services/part_service.py`)
 
-    @staticmethod
-    def get(project_id: str) -> Optional[Project]:
-        return Project.query.get(project_id)
+| Method | What |
+|--------|------|
+| `get_all(season_id=None, category_id=None)` | One season's parts (the current season by default), by category then name |
+| `get(part_id)` / `require(part_id)` | One part, or `None` / `NotFoundError` |
+| `create(data)` | New part with no jobs. `category` is a name (get-or-create); `season_id` defaults to the current season |
+| `update(part_id, data)` | Changes the fields in `data` |
+| `duplicate(part_id, new_name=None, season_id=None)` | Deep copy with its jobs; operations and points get new ids |
+| `delete(part_id)` | Deletes the part and its jobs |
+| `touch(part)` | Raises `version` and `modified_at`. Called by every write to a part or its jobs |
 
-    @staticmethod
-    def create(data: dict) -> Project:
-        project = Project(
-            id=str(uuid.uuid4()),
-            name=data['name'],
-            project_type=data['project_type'],
-            material_id=data.get('material_id'),
-            drill_tool_id=data.get('drill_tool_id'),
-            end_mill_tool_id=data.get('end_mill_tool_id'),
-            operations={'drill_holes': [], 'circular_cuts': [],
-                        'hexagonal_cuts': [], 'line_cuts': []},
-            created_at=datetime.utcnow(),
-            modified_at=datetime.utcnow()
-        )
-        db.session.add(project)
-        db.session.commit()
-        return project
+### JobService (`web/services/job_service.py`)
 
-    @staticmethod
-    def save(project_id: str, data: dict) -> Optional[Project]:
-        project = Project.query.get(project_id)
-        if not project:
-            return None
-        if 'operations' in data:
-            project.operations = data['operations']
-        if 'tube_void_skip' in data:
-            project.tube_void_skip = data['tube_void_skip']
-        project.modified_at = datetime.utcnow()
-        db.session.commit()
-        return project
+| Method | What |
+|--------|------|
+| `get(job_id)` / `require(job_id)` | One job, or `None` / `NotFoundError` |
+| `create(part_id, data)` | Adds a job at the end of the part: empty with a `job_type`, or a copy of a job in the same part (`copy_from_job_id`) |
+| `update(job_id, data)` | Changes the fields in `data`; `operations` replaces the whole list |
+| `save_part_jobs(part_id, jobs)` | Saves every job of a part (order, fields, operations). Everything is checked before anything is changed |
+| `move(job_id, part_id)` | Moves a job to the end of another part |
+| `reorder(part_id, job_ids)` | Sets the run order |
+| `delete(job_id)` | Deletes a job and closes the gap in the run order |
 
-    @staticmethod
-    def delete(project_id: str) -> bool:
-        project = Project.query.get(project_id)
-        if project:
-            db.session.delete(project)
-            db.session.commit()
-            return True
-        return False
+Rules it enforces: a drill job takes a drill and a cut job an end mill; an operation's
+type must belong in the job's type; `job_type` never changes.
 
-    @staticmethod
-    def duplicate(project_id: str, new_name: str) -> Optional[Project]:
-        original = Project.query.get(project_id)
-        if not original:
-            return None
-        new_project = Project(
-            id=str(uuid.uuid4()),
-            name=new_name,
-            project_type=original.project_type,
-            material_id=original.material_id,
-            drill_tool_id=original.drill_tool_id,
-            end_mill_tool_id=original.end_mill_tool_id,
-            operations=copy.deepcopy(original.operations),
-            tube_void_skip=original.tube_void_skip,
-            created_at=datetime.utcnow(),
-            modified_at=datetime.utcnow()
-        )
-        db.session.add(new_project)
-        db.session.commit()
-        return new_project
-```
+### OperationService (`web/services/operation_service.py`)
+
+Works on the plain dicts stored in `job.operations` (shape: `web/ops/operations.py`,
+described in [README-DATA.md](README-DATA.md)).
+
+| Method | What |
+|--------|------|
+| `normalize(operations, job_type)` | Ready to store: ids for anything without one, cut operations sorted into run order, wrong types refused |
+| `copy(operations)` | Deep copy with new ids |
+| `to_engine(operations)` | The four lists the G-code engine takes |
+| `from_engine(engine)` | The reverse; used by the parts-and-jobs migration |
 
 ### SettingsService (`web/services/settings_service.py`)
+
+Materials, tools, cutting parameters, the two settings singletons, and how parts are
+filed: seasons (`get_seasons`, `create_season`, `get_current_season`,
+`set_current_season`) and categories (`get_categories`, `find_category`,
+`get_or_create_category`, `rename_category`). Category names are matched ignoring case.
 
 Singleton pattern for machine/general settings:
 
@@ -398,12 +390,17 @@ class GCodeService:
         # pecking_depth (drill) or pass_depth (end mills)
 
     @staticmethod
-    def validate(project: Project) -> List[str]:
-        """Validate project and return error messages."""
+    def engine_operations(job: Job, operations: Optional[List[Dict]] = None) -> Dict:
+        """A job's operations (or unsaved ones) as the four lists the engine takes."""
+        # Every method below goes through this; the engine never sees a job
+
+    @staticmethod
+    def validate(job: Job, operations: Optional[List[Dict]] = None) -> List[str]:
+        """Validate a job and return error messages."""
         errors = []
         machine = SettingsService.get_machine_settings()
 
-        # Check required fields (material, tool selection)
+        # Check required fields (the part's material, the job's tool)
         # Check operations exist
         # Validate coordinates within machine bounds
         # Validate line cut compensation (checks if arcs are too small)
@@ -411,14 +408,14 @@ class GCodeService:
         return errors
 
     @staticmethod
-    def generate_preview_svg(project: Project, operations: Optional[Dict] = None,
+    def generate_preview_svg(job: Job, operations: Optional[List[Dict]] = None,
                              coords_mode: str = 'off') -> str:
         """
-        Generate an SVG preview of the project toolpaths.
+        Generate an SVG preview of a job's toolpaths.
 
         Args:
-            project: The project to preview
-            operations: Optional operations dict (for previewing unsaved changes)
+            job: The job to preview
+            operations: Operations to draw instead of the saved ones (unsaved changes)
             coords_mode: 'off', 'feature' (show feature coords), or 'toolpath' (show compensated coords)
 
         Returns:
@@ -428,25 +425,35 @@ class GCodeService:
         # Shows sequence numbers on each operation
 
     @staticmethod
-    def generate(project: Project) -> GenerationResult:
-        """Generate G-code for a project (in-memory, not saved)."""
+    def output_name(job: Job, numbered: bool = False) -> str:
+        """Folder a job's files go in, also in every M98 path: "<part>_<job>",
+        or "<n>_<part>_<job>" in a download of the whole part."""
 
     @staticmethod
-    def generate_and_save(project: Project) -> Dict:
+    def generate(job: Job, numbered: bool = False) -> GenerationResult:
+        """Generate G-code for a job (in-memory, not saved)."""
+
+    @staticmethod
+    def generate_and_save(job: Job, numbered: bool = False) -> Dict:
         """Generate G-code and save to filesystem."""
-        # Returns dict with directory, main_file, subroutines, project_name, warnings
+        # Returns dict with directory, main_file, subroutines, folder_name, warnings
 
     @staticmethod
-    def generate_download(project: Project) -> Tuple[bytes, str]:
-        """Generate G-code and return ZIP bytes + filename."""
-        save_result = GCodeService.generate_and_save(project)
-        zip_bytes = package_for_download(save_result['directory'])
-        return zip_bytes, f"{save_result['project_name']}.zip"
+    def generate_download(job: Job) -> Tuple[bytes, str]:
+        """Generate one job's G-code and return ZIP bytes + filename."""
+        save_result = GCodeService.generate_and_save(job)
+        zip_bytes = package_directories([save_result['directory']])
+        return zip_bytes, f"{save_result['folder_name']}.zip"
 
     @staticmethod
-    def get_gcode_preview(project: Project) -> Dict:
+    def generate_part_download(part: Part) -> Tuple[bytes, str]:
+        """Every job of a part as one ZIP, a numbered folder per job in run order."""
+        # Refused (ValueError) if the part has no jobs or any job fails validation
+
+    @staticmethod
+    def get_gcode_preview(job: Job) -> Dict:
         """Generate G-code and return as preview (not saved to filesystem)."""
-        # Returns dict with main_gcode, subroutines, project_name, warnings
+        # Returns dict with main_gcode, subroutines, folder_name, warnings
 ```
 
 ## Database Migrations
@@ -496,7 +503,7 @@ Key files:
 
 1. **Application Factory**: Enables testing with different configs, avoids circular imports.
 
-2. **Blueprint Organization**: Routes grouped by domain (main, projects, settings, api).
+2. **Blueprint Organization**: Routes grouped by domain (main, parts, settings, api).
 
 3. **Service Layer**: Business logic separated from routes for testability.
 

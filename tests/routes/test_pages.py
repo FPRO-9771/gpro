@@ -1,23 +1,58 @@
-"""Tests for page routes (main, projects, settings)."""
+"""Tests for page routes (main, parts, settings)."""
 import pytest
 
-from web.models import Project, Material, Tool
+from tests import factories as f
+from web.models import Category, Job, Material, Part, Season, Tool
+from web.services.settings_service import SettingsService
 
 
 class TestMainRoutes:
     """Tests for main blueprint routes."""
 
-    def test_index_page(self, client, app):
-        """Test home page loads."""
+    def test_index_with_no_seasons_points_to_settings(self, client, app):
         response = client.get('/')
         assert response.status_code == 200
-        assert b'Projects' in response.data
+        assert b'No Seasons Yet' in response.data
+        assert b'/settings/seasons' in response.data
 
-    def test_index_shows_projects(self, client, app, sample_project):
-        """Test home page shows projects."""
+    def test_index_with_no_parts(self, client, app, season):
         response = client.get('/')
         assert response.status_code == 200
-        assert b'Test Project' in response.data
+        assert b'No parts in 2027 yet' in response.data
+        assert b'New Part in 2027' in response.data
+
+    def test_index_groups_parts_by_category(self, client, app, sample_job, add_part):
+        add_part('Hood', category='Shooter')
+
+        html = client.get('/').get_data(as_text=True)
+
+        assert html.index('Drivetrain') < html.index('Test Part') < html.index('Shooter') < html.index('Hood')
+        assert '1 job' in html
+        assert 'Test Aluminum 1/8&#34;' in html
+        assert f'/parts/{sample_job.part_id}' in html
+        assert f'/api/ops/download_part?part_id={sample_job.part_id}' in html
+
+    def test_index_shows_only_the_selected_season(self, client, app, sample_part):
+        other = SettingsService.create_season('2028')
+        client.post('/parts/create', data={
+            'name': 'Next Year Part', 'category': 'Climber', 'season_id': other.id})
+
+        current = client.get('/').get_data(as_text=True)
+        assert 'Test Part' in current and 'Next Year Part' not in current
+
+        chosen = client.get(f'/?season={other.id}').get_data(as_text=True)
+        assert 'Next Year Part' in chosen and 'Test Part' not in chosen
+
+    def test_index_remembers_the_season_last_chosen(self, client, app, sample_part):
+        other = SettingsService.create_season('2028')
+
+        client.get(f'/?season={other.id}')
+
+        assert 'No parts in 2028 yet' in client.get('/').get_data(as_text=True)
+
+    def test_index_ignores_a_season_that_does_not_exist(self, client, app, sample_part):
+        assert 'Test Part' in client.get('/?season=999').get_data(as_text=True)
+        assert 'Test Part' in client.get('/?season=last').get_data(as_text=True)
 
     def test_login_page(self, client):
         """Test login page loads."""
@@ -32,75 +67,159 @@ class TestMainRoutes:
         assert '/login' in response.headers['Location']
 
 
-class TestProjectRoutes:
-    """Tests for project blueprint routes."""
+class TestPartRoutes:
+    """Tests for parts blueprint routes."""
 
-    def test_new_project_page(self, client):
-        """Test new project form loads."""
-        response = client.get('/projects/new')
+    def test_part_page(self, client, app, sample_job):
+        html = client.get(f'/parts/{sample_job.part_id}').get_data(as_text=True)
+
+        assert 'Test Part' in html
+        assert 'Drivetrain' in html and '2027' in html
+        assert f'data-job-id="{sample_job.id}"' in html
+        assert '1/8&#34; test drill' in html
+        assert '2 points' in html
+        assert f'/api/ops/download_gcode?job_id={sample_job.id}' in html
+
+    def test_part_page_with_no_jobs(self, client, app, sample_part):
+        response = client.get(f'/parts/{sample_part.id}')
         assert response.status_code == 200
-        assert b'New Project' in response.data
+        assert b'No jobs yet' in response.data
 
-    def test_create_project(self, client, app):
-        """Test creating a project via form."""
-        response = client.post('/projects/create', data={
-            'name': 'Form Created Project',
-            'project_type': 'drill'
-        }, follow_redirects=False)
+    def test_part_page_describes_each_kind_of_operation(
+            self, client, app, sample_part, add_job, sample_end_mill):
+        add_job(sample_part, 'Cut', 'cut', sample_end_mill, [
+            f.circle(1.125, f.single(2, 2), f.single(4, 2), label='Bearing bores'),
+            f.hexagon(0.5, f.single(1, 1), compensation='none'),
+            f.line(f.straight(0, 0), f.straight(1, 0), compensation='exterior',
+                   pattern={'axis': 'y+', 'spacing': 1, 'count': 3}),
+        ])
+
+        html = ' '.join(client.get(f'/parts/{sample_part.id}').get_data(as_text=True).split())
+
+        assert '<strong>Bearing bores</strong> · ⌀1.125 interior · 2 points' in html
+        assert '0.5 across flats, none · 1 point' in html
+        assert 'exterior · 2 points · repeated 3 times' in html
+
+    def test_part_page_offers_the_current_season_for_a_copy(self, client, app, sample_part):
+        other = SettingsService.create_season('2028')
+        assert b'Duplicate into' not in client.get(f'/parts/{sample_part.id}').data
+
+        SettingsService.set_current_season(other.id)
+
+        assert b'Duplicate into 2028' in client.get(f'/parts/{sample_part.id}').data
+
+    def test_part_page_not_found(self, client):
+        assert client.get('/parts/nonexistent-uuid').status_code == 404
+
+    def test_create_part(self, client, app, season, sample_material):
+        response = client.post('/parts/create', data={
+            'name': 'Form Created Part', 'category': 'Intake',
+            'material_id': sample_material.id, 'season_id': season.id, 'working_length': '',
+        })
+
+        part = Part.query.filter_by(name='Form Created Part').first()
+        assert response.status_code == 302
+        assert response.headers['Location'].endswith(f'/parts/{part.id}')
+        assert part.category.name == 'Intake'
+        assert part.material_id == sample_material.id
+
+    def test_create_part_with_a_problem_returns_to_the_list(self, client, app, season):
+        response = client.post('/parts/create', data={'name': '', 'category': 'Intake'})
 
         assert response.status_code == 302
-        assert '/projects/' in response.headers['Location']
+        assert response.headers['Location'] == '/'
+        assert Part.query.count() == 0
 
-        # Verify project was created
-        with app.app_context():
-            project = Project.query.filter_by(name='Form Created Project').first()
-            assert project is not None
-            assert project.project_type == 'drill'
+    def test_update_part(self, client, app, sample_part):
+        response = client.post(f'/parts/{sample_part.id}/update', data={
+            'name': 'Renamed', 'category': 'Shooter', 'material_id': '', 'working_length': '',
+        })
 
-    def test_edit_project_page(self, client, app, sample_project):
-        """Test project edit page loads."""
-        with app.app_context():
-            project_id = sample_project.id
-
-        response = client.get(f'/projects/{project_id}')
-        assert response.status_code == 200
-        assert b'Test Project' in response.data
-        # Check that JSON data is embedded
-        assert b'PROJECT_DATA' in response.data
-        assert b'MATERIALS' in response.data
-
-    def test_edit_project_not_found(self, client):
-        """Test edit page for non-existent project returns 404."""
-        response = client.get('/projects/nonexistent-uuid')
-        assert response.status_code == 404
-
-    def test_delete_project(self, client, app, sample_project):
-        """Test deleting a project."""
-        with app.app_context():
-            project_id = sample_project.id
-
-        response = client.post(f'/projects/{project_id}/delete', follow_redirects=False)
         assert response.status_code == 302
+        part = Part.query.get(sample_part.id)
+        assert (part.name, part.category.name, part.material_id) == ('Renamed', 'Shooter', None)
 
-        # Verify deletion
-        with app.app_context():
-            project = Project.query.get(project_id)
-            assert project is None
+    def test_duplicate_part_opens_the_copy(self, client, app, sample_job):
+        response = client.post(f'/parts/{sample_job.part_id}/duplicate')
 
-    def test_duplicate_project(self, client, app, sample_project):
-        """Test duplicating a project."""
-        with app.app_context():
-            project_id = sample_project.id
+        copy = Part.query.filter(Part.name.like('%Copy%')).first()
+        assert response.headers['Location'].endswith(f'/parts/{copy.id}')
+        assert len(copy.jobs) == 1
 
-        response = client.post(f'/projects/{project_id}/duplicate', follow_redirects=False)
-        assert response.status_code == 302
+    def test_duplicate_part_into_another_season(self, client, app, sample_part):
+        other = SettingsService.create_season('2028')
 
-        # Verify duplicate was created
-        with app.app_context():
-            projects = Project.query.all()
-            assert len(projects) == 2
-            duplicate = Project.query.filter(Project.name.like('%Copy%')).first()
-            assert duplicate is not None
+        client.post(f'/parts/{sample_part.id}/duplicate', data={'season_id': other.id})
+
+        assert Part.query.filter_by(season_id=other.id).count() == 1
+
+    def test_delete_part(self, client, app, sample_part):
+        response = client.post(f'/parts/{sample_part.id}/delete')
+
+        assert response.headers['Location'] == '/'
+        assert Part.query.get(sample_part.id) is None
+
+    def test_create_job(self, client, app, sample_part, sample_end_mill):
+        response = client.post(f'/parts/{sample_part.id}/jobs/create', data={
+            'name': '', 'job_type': 'cut', 'tool_id': sample_end_mill.id})
+
+        assert response.headers['Location'].endswith(f'/parts/{sample_part.id}')
+        job = Job.query.filter_by(part_id=sample_part.id).one()
+        assert (job.name, job.job_type, job.tool_id) == ('Cut', 'cut', sample_end_mill.id)
+
+    def test_duplicate_job(self, client, app, sample_job):
+        client.post(f'/parts/{sample_job.part_id}/jobs/create',
+                    data={'copy_from_job_id': sample_job.id})
+
+        names = [job.name for job in Part.query.get(sample_job.part_id).jobs]
+        assert names == ['Drill', 'Drill (Copy)']
+
+    def test_update_job(self, client, app, sample_job):
+        client.post(f'/parts/{sample_job.part_id}/jobs/{sample_job.id}/update',
+                    data={'name': 'Mounting Holes', 'tool_id': ''})
+
+        job = Job.query.get(sample_job.id)
+        assert (job.name, job.tool_id) == ('Mounting Holes', None)
+        assert len(job.operations[0]['points']) == 2
+
+    def test_move_job_opens_the_part_it_went_to(self, client, app, sample_job, sample_cut_job):
+        response = client.post(f'/parts/{sample_job.part_id}/jobs/{sample_job.id}/move',
+                               data={'part_id': sample_cut_job.part_id})
+
+        assert response.headers['Location'].endswith(f'/parts/{sample_cut_job.part_id}')
+        assert [job.name for job in Part.query.get(sample_cut_job.part_id).jobs] == ['Cut', 'Drill']
+
+    def test_delete_job(self, client, app, sample_job):
+        part_id, job_id = sample_job.part_id, sample_job.id
+
+        response = client.post(f'/parts/{part_id}/jobs/{job_id}/delete')
+
+        assert response.headers['Location'].endswith(f'/parts/{part_id}')
+        assert Job.query.get(job_id) is None
+
+
+class TestSeasonSettingsRoutes:
+    """Tests for the seasons and categories settings page."""
+
+    def test_seasons_page(self, client, app, season, category):
+        html = client.get('/settings/seasons').get_data(as_text=True)
+        assert '2027' in html and 'Current' in html
+        assert 'value="Drivetrain"' in html
+
+    def test_create_season(self, client, app, season):
+        client.post('/settings/seasons/create', data={'name': '2028'})
+        assert [s.name for s in Season.query.order_by(Season.name)] == ['2027', '2028']
+
+    def test_set_current_season(self, client, app, season):
+        other = SettingsService.create_season('2028')
+
+        client.post(f'/settings/seasons/{other.id}/current')
+
+        assert SettingsService.get_current_season().id == other.id
+
+    def test_rename_category(self, client, app, category):
+        client.post(f'/settings/categories/{category.id}/rename', data={'name': 'Drive Base'})
+        assert Category.query.get(category.id).name == 'Drive Base'
 
 
 class TestSettingsRoutes:

@@ -1,6 +1,6 @@
 # Plan: UX Redo
 
-**Status:** Ready to start · **Priority:** 1
+**Status:** In progress: 05 done (7 December 2026), 06 next · **Priority:** 1
 
 ## Goal
 
@@ -40,7 +40,7 @@ All jobs of a part share one origin and one drawing.
 
 | Order | Sub-plan | Fixes | Size |
 |-------|----------|-------|------|
-| 1 | [05-parts-and-home.md](05-parts-and-home.md): Part → Job model, categories, seasons, migration, new home screen | Pain 1 | Medium |
+| 1 | [05-parts-and-home.md](05-parts-and-home.md): Part → Job model, categories, seasons, migration, new home screen. **Done** | Pain 1 | Medium |
 | 2 | [06-part-screen.md](06-part-screen.md): the part screen, a jobs / operations / points accordion with a live combined preview | Pains 1, 2 | Large |
 | 3 | [02-inline-tool-params.md](02-inline-tool-params.md): feeds and speeds panel per job | Pain 3 | Small |
 | 4 | [04-shapes-and-fillets.md](04-shapes-and-fillets.md): rounded rectangles, corner fillets | Pain 4 | Medium |

@@ -19,7 +19,7 @@ This project has comprehensive documentation. Reading it first will save time an
 - `docs/architecture/README-DATA.md` - Database models, schemas, relationships
 
 **Usage (how features work):**
-- `docs/usage/README-PROJECTS.md` - Project workflow, operations, validation
+- `docs/usage/README-PARTS.md` - Parts, jobs, operations, validation, downloads
 - `docs/usage/README-SETTINGS.md` - Materials, tools, machine configuration
 
 ### Which Docs to Read
@@ -59,11 +59,15 @@ This project has comprehensive documentation. Reading it first will save time an
    - `core.py` - `op()` registration and `run_op()` execution funnel
    - `mcp_allowlist.py` - Which ops AI may use (default deny)
    - `web_adapter.py` - `run_web_op`, `flash_op`, `form_data` for routes
-   - `projects.py`, `gcode.py`, `library.py`, `settings.py` - The ops
+   - `operations.py` - The shape of a job's operations (type, shared settings, points)
+   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py` - The ops
 
 3. **Check for existing patterns** in services:
-   - `web/services/project_service.py` - Project CRUD
-   - `web/services/settings_service.py` - Settings management
+   - `web/services/part_service.py` - Part CRUD, duplicate, version bump (`touch`)
+   - `web/services/job_service.py` - Jobs of a part: CRUD, save all, move, reorder
+   - `web/services/operation_service.py` - Operation ids, ordering, conversion to the engine's input
+   - `web/services/errors.py` - `NotFoundError`, `InvalidError`, `ConflictError`; raise these, the op funnel reports them
+   - `web/services/settings_service.py` - Settings, materials, tools, seasons, categories
    - `web/services/gcode_service.py` - G-code orchestration
    - `web/services/preview_service.py` - SVG preview generation
 
@@ -73,12 +77,13 @@ This project has comprehensive documentation. Reading it first will save time an
    - `templates/partials/modal_footer.html` - Modal buttons
    - `templates/partials/lead_in_fields.html` - Lead-in settings fields
    - `templates/partials/unsaved_indicator.html` - Floating Unsaved changes / Save / Discard box
+   - `templates/partials/part_form_modal.html` - New Part / Edit Part form
 
 5. **Check for existing JS utilities** in static:
    - `static/js/notify.js` - Notifications and confirmations: `Notify.success/error/warning/info(message)`, `await Notify.confirm(message, options)`, `data-confirm` on forms; never `alert()`, `confirm()` or inline alert markup
    - `static/js/api.js` - API communication (`API.op(name, params)`)
    - `static/js/validation.js` - Input validation
-   - `static/js/project-editor.js` - Project editor controller
+   - `static/js/parts.js` - Parts home screen and part page (filter, season selector, job previews)
    - `static/js/unsaved-changes.js` - Dirty state tracking
    - `static/js/materials-compare.js` - Compare Materials controller
 
@@ -110,7 +115,7 @@ src/                    # G-code generation core
 web/                    # Flask application
 ├── models.py           # SQLAlchemy models
 ├── ops/                # Every action, declared once; MCP allow list
-├── routes/             # Blueprints (main, projects, settings, api)
+├── routes/             # Blueprints (main, parts, settings, api)
 └── services/           # Business logic layer
 ```
 
@@ -121,7 +126,8 @@ web/                    # Flask application
    - **Ops**: Every action declared once in `web/ops/`; UI, API and MCP all call `run_op()`
 3. **Static Service Methods**: No instance state, all methods are `@staticmethod`
 4. **Singleton Settings**: Machine/General settings auto-create with `id=1`
-5. **JSON Operations**: Project operations stored as JSON for flexibility
+5. **Parts and Jobs**: A Part (one piece of stock) has ordered Jobs (one tool, one G-code program each)
+6. **JSON Operations**: A job's operations are a JSON list (type + shared settings + points), with one schema in `web/ops/operations.py`
 
 ## Development Commands
 
@@ -165,7 +171,7 @@ Do not add per-feature API routes. Every action is an op.
    typed input and output models, every input field described
 4. Call it with `API.op(...)` from JS or `run_web_op` / `flash_op` from a page route
 5. Only if AI should be able to use it: add its name to `web/ops/mcp_allowlist.py`
-6. Add tests in `tests/ops/`
+6. Add tests in `tests/ops/` (fixtures `sample_part`, `sample_job`, `add_part`, `add_job`; operation builders in `tests/factories.py`)
 
 ### Adding a New Template
 
@@ -211,7 +217,7 @@ pytest
 
 # Run specific module tests
 pytest tests/src/test_gcode_generator.py
-pytest tests/services/test_project_service.py
+pytest tests/services/test_part_service.py
 pytest tests/ops/
 pytest tests/routes/test_api.py
 

@@ -1,8 +1,15 @@
 """Tests for GCodeService."""
+import io
+import zipfile
+
 import pytest
 
+from src.gcode_generator import WebGCodeGenerator
+from src.pattern_expander import expand_all_operations
+from tests import factories as f
+from tests.services.test_operation_service import LEGACY_CUT, LEGACY_DRILL, convert
 from web.services.gcode_service import GCodeService
-from web.models import Material, Project
+from web.models import Material
 
 
 class TestGetGCodeParams:
@@ -245,197 +252,220 @@ class TestExpandOperations:
 class TestValidate:
     """Tests for validate method."""
 
-    def test_validate_valid_drill_project(self, app, sample_project, machine_settings):
-        """Test validation of a valid drill project."""
-        with app.app_context():
-            project = Project.query.get(sample_project.id)
-            errors = GCodeService.validate(project)
-            assert errors == []
+    def test_validate_valid_drill_job(self, app, sample_job, machine_settings):
+        """Test validation of a valid drill job."""
+        assert GCodeService.validate(sample_job) == []
 
-    def test_validate_missing_material(self, app, machine_settings):
+    def test_validate_missing_material(self, app, add_part, add_job, sample_tool, machine_settings):
         """Test validation catches missing material."""
-        with app.app_context():
-            from web.extensions import db
-            project = Project(
-                name='No Material Project',
-                project_type='drill',
-                operations={'drill_holes': [{'id': 'h1', 'type': 'single', 'x': 1.0, 'y': 1.0}],
-                           'circular_cuts': [], 'hexagonal_cuts': [], 'line_cuts': []}
-            )
-            db.session.add(project)
-            db.session.commit()
+        job = add_job(add_part('No Material Part'), 'Drill', 'drill', sample_tool,
+                      [f.drill(f.single(1.0, 1.0))])
 
-            errors = GCodeService.validate(project)
-            assert 'No material selected' in errors
+        assert 'No material selected' in GCodeService.validate(job)
 
-    def test_validate_missing_drill_tool(self, app, sample_material, machine_settings):
-        """Test validation catches missing drill tool for drill project."""
-        with app.app_context():
-            from web.extensions import db
-            project = Project(
-                name='No Tool Project',
-                project_type='drill',
-                material_id=sample_material.id,
-                operations={'drill_holes': [{'id': 'h1', 'type': 'single', 'x': 1.0, 'y': 1.0}],
-                           'circular_cuts': [], 'hexagonal_cuts': [], 'line_cuts': []}
-            )
-            db.session.add(project)
-            db.session.commit()
+    def test_validate_missing_drill_tool(self, app, sample_part, add_job, machine_settings):
+        """Test validation catches missing drill tool for drill job."""
+        job = add_job(sample_part, 'Drill', 'drill', None, [f.drill(f.single(1.0, 1.0))])
 
-            errors = GCodeService.validate(project)
-            assert 'No drill tool selected' in errors
+        assert 'No drill tool selected' in GCodeService.validate(job)
 
-    def test_validate_missing_end_mill_tool(self, app, sample_material, machine_settings):
-        """Test validation catches missing end mill for cut project."""
-        with app.app_context():
-            from web.extensions import db
-            project = Project(
-                name='No End Mill Project',
-                project_type='cut',
-                material_id=sample_material.id,
-                operations={'drill_holes': [], 'circular_cuts': [
-                    {'id': 'c1', 'type': 'single', 'center_x': 5.0, 'center_y': 5.0, 'diameter': 1.0}
-                ], 'hexagonal_cuts': [], 'line_cuts': []}
-            )
-            db.session.add(project)
-            db.session.commit()
+    def test_validate_missing_end_mill_tool(self, app, sample_part, add_job, machine_settings):
+        """Test validation catches missing end mill for cut job."""
+        job = add_job(sample_part, 'Cut', 'cut', None, [f.circle(1.0, f.single(5.0, 5.0))])
 
-            errors = GCodeService.validate(project)
-            assert 'No end mill tool selected' in errors
+        assert 'No end mill tool selected' in GCodeService.validate(job)
 
-    def test_validate_no_operations(self, app, sample_material, sample_tool, machine_settings):
+    def test_validate_no_operations(self, app, sample_part, add_job, sample_tool, machine_settings):
         """Test validation catches empty operations."""
-        with app.app_context():
-            from web.extensions import db
-            project = Project(
-                name='Empty Project',
-                project_type='drill',
-                material_id=sample_material.id,
-                drill_tool_id=sample_tool.id,
-                operations={'drill_holes': [], 'circular_cuts': [], 'hexagonal_cuts': [], 'line_cuts': []}
-            )
-            db.session.add(project)
-            db.session.commit()
+        job = add_job(sample_part, 'Drill', 'drill', sample_tool, [])
 
-            errors = GCodeService.validate(project)
-            assert 'Project has no operations' in errors
+        assert 'Job has no operations' in GCodeService.validate(job)
 
-    def test_validate_out_of_bounds_drill(self, app, sample_material, sample_tool, machine_settings):
+    def test_validate_operation_without_points(
+            self, app, sample_part, add_job, sample_tool, machine_settings):
+        """An operation with no points gives the engine nothing to do."""
+        job = add_job(sample_part, 'Drill', 'drill', sample_tool, [f.drill()])
+
+        assert 'Job has no operations' in GCodeService.validate(job)
+
+    def test_validate_out_of_bounds_drill(self, app, sample_part, add_job, sample_tool, machine_settings):
         """Test validation catches out-of-bounds drill points."""
-        with app.app_context():
-            from web.extensions import db
-            project = Project(
-                name='Out of Bounds Project',
-                project_type='drill',
-                material_id=sample_material.id,
-                drill_tool_id=sample_tool.id,
-                operations={'drill_holes': [
-                    {'id': 'h1', 'type': 'single', 'x': 20.0, 'y': 5.0}  # x > max_x (15)
-                ], 'circular_cuts': [], 'hexagonal_cuts': [], 'line_cuts': []}
-            )
-            db.session.add(project)
-            db.session.commit()
+        job = add_job(sample_part, 'Drill', 'drill', sample_tool,
+                      [f.drill(f.single(20.0, 5.0))])  # x > max_x (15)
 
-            errors = GCodeService.validate(project)
-            assert any('exceeds machine bounds' in e for e in errors)
+        assert any('exceeds machine bounds' in e for e in GCodeService.validate(job))
+
+    def test_validate_unsaved_operations(self, app, sample_job, machine_settings):
+        """Validation checks the operations it is given, not the saved ones."""
+        unsaved = f.stored([f.drill(f.single(20.0, 5.0))], 'drill')
+
+        assert any('exceeds machine bounds' in e for e in GCodeService.validate(sample_job, unsaved))
+        assert GCodeService.validate(sample_job) == []
 
 
 class TestGeneratePreviewSVG:
     """Tests for generate_preview_svg method."""
 
-    def test_generate_preview_svg_basic(self, app, sample_project, machine_settings):
+    def test_generate_preview_svg_basic(self, app, sample_job, machine_settings):
         """Test generating SVG preview."""
-        with app.app_context():
-            project = Project.query.get(sample_project.id)
-            svg = GCodeService.generate_preview_svg(project)
+        svg = GCodeService.generate_preview_svg(sample_job)
 
-            assert svg is not None
-            assert svg.startswith('<svg')
-            assert '</svg>' in svg
-            # Should contain drill point circles
-            assert '<circle' in svg
+        assert svg is not None
+        assert svg.startswith('<svg')
+        assert '</svg>' in svg
+        # Should contain drill point circles
+        assert '<circle' in svg
 
-    def test_generate_preview_svg_with_custom_operations(self, app, sample_project, machine_settings):
+    def test_generate_preview_svg_with_custom_operations(self, app, sample_job, machine_settings):
         """Test generating SVG preview with custom operations."""
-        with app.app_context():
-            project = Project.query.get(sample_project.id)
-            custom_ops = {
-                'drill_holes': [{'id': 'custom', 'type': 'single', 'x': 7.5, 'y': 7.5}],
-                'circular_cuts': [],
-                'hexagonal_cuts': [],
-                'line_cuts': []
-            }
-            svg = GCodeService.generate_preview_svg(project, operations=custom_ops)
+        custom_ops = f.stored([f.drill(f.single(7.5, 7.5))], 'drill')
+        svg = GCodeService.generate_preview_svg(sample_job, operations=custom_ops)
 
-            assert svg is not None
-            assert '<circle' in svg
+        assert svg is not None
+        assert '<circle' in svg
+        assert svg != GCodeService.generate_preview_svg(sample_job)
 
-    def test_generate_preview_svg_with_cuts(self, app, sample_cut_project, machine_settings):
+    def test_generate_preview_svg_with_no_unsaved_operations(self, app, sample_job, machine_settings):
+        """An empty unsaved list draws nothing, rather than the saved operations."""
+        svg = GCodeService.generate_preview_svg(sample_job, operations=[])
+
+        assert svg != GCodeService.generate_preview_svg(sample_job)
+
+    def test_generate_preview_svg_with_cuts(self, app, sample_cut_job, machine_settings):
         """Test generating SVG preview with circular cuts."""
-        with app.app_context():
-            project = Project.query.get(sample_cut_project.id)
-            svg = GCodeService.generate_preview_svg(project)
+        svg = GCodeService.generate_preview_svg(sample_cut_job)
 
-            assert svg is not None
-            # Should contain circle for the circular cut
-            assert '<circle' in svg
+        assert svg is not None
+        # Should contain circle for the circular cut
+        assert '<circle' in svg
 
 
 class TestGenerate:
     """Tests for generate method (G-code generation)."""
 
-    def test_generate_drill_gcode(self, app, sample_project, machine_settings, general_settings):
+    def test_generate_drill_gcode(self, app, sample_job, machine_settings, general_settings):
         """Test generating drill G-code."""
-        with app.app_context():
-            project = Project.query.get(sample_project.id)
-            result = GCodeService.generate(project)
+        result = GCodeService.generate(sample_job)
 
-            assert result is not None
-            assert result.main_gcode is not None
-            assert 'G90' in result.main_gcode  # Absolute positioning
-            assert 'M03' in result.main_gcode  # Spindle on
-            assert 'M05' in result.main_gcode  # Spindle off
-            assert result.project_name is not None
+        assert result is not None
+        assert result.main_gcode is not None
+        assert 'G90' in result.main_gcode  # Absolute positioning
+        assert 'M03' in result.main_gcode  # Spindle on
+        assert 'M05' in result.main_gcode  # Spindle off
+        assert result.project_name == 'Test_Part_Drill'
 
-    def test_generate_returns_generation_result(self, app, sample_project, machine_settings, general_settings):
+    def test_generate_returns_generation_result(self, app, sample_job, machine_settings, general_settings):
         """Test that generate returns a GenerationResult object."""
-        with app.app_context():
-            project = Project.query.get(sample_project.id)
-            result = GCodeService.generate(project)
+        result = GCodeService.generate(sample_job)
 
-            # Check GenerationResult structure
-            assert hasattr(result, 'main_gcode')
-            assert hasattr(result, 'subroutines')
-            assert hasattr(result, 'project_name')
-            assert hasattr(result, 'warnings')
-            assert isinstance(result.subroutines, dict)
-            assert isinstance(result.warnings, list)
+        # Check GenerationResult structure
+        assert hasattr(result, 'main_gcode')
+        assert hasattr(result, 'subroutines')
+        assert hasattr(result, 'project_name')
+        assert hasattr(result, 'warnings')
+        assert isinstance(result.subroutines, dict)
+        assert isinstance(result.warnings, list)
 
-    def test_generate_raises_on_missing_material(self, app, machine_settings, general_settings):
+    def test_generate_raises_on_missing_material(
+            self, app, add_part, add_job, sample_tool, machine_settings, general_settings):
         """Test generate raises error for missing material."""
-        with app.app_context():
-            from web.extensions import db
-            project = Project(
-                name='No Material',
-                project_type='drill',
-                operations={'drill_holes': [{'id': 'h1', 'type': 'single', 'x': 1.0, 'y': 1.0}],
-                           'circular_cuts': [], 'hexagonal_cuts': [], 'line_cuts': []}
-            )
-            db.session.add(project)
-            db.session.commit()
+        job = add_job(add_part('No Material'), 'Drill', 'drill', sample_tool,
+                      [f.drill(f.single(1.0, 1.0))])
 
-            with pytest.raises(ValueError) as exc_info:
-                GCodeService.generate(project)
-            assert 'validation failed' in str(exc_info.value).lower()
+        with pytest.raises(ValueError) as exc_info:
+            GCodeService.generate(job)
+        assert 'validation failed' in str(exc_info.value).lower()
 
-    def test_generate_gcode_preview(self, app, sample_project, machine_settings, general_settings):
+    def test_generate_gcode_preview(self, app, sample_job, machine_settings, general_settings):
         """Test get_gcode_preview returns proper dict."""
-        with app.app_context():
-            project = Project.query.get(sample_project.id)
-            preview = GCodeService.get_gcode_preview(project)
+        preview = GCodeService.get_gcode_preview(sample_job)
 
-            assert 'main_gcode' in preview
-            assert 'subroutines' in preview
-            assert 'project_name' in preview
-            assert 'warnings' in preview
-            assert isinstance(preview['subroutines'], dict)
+        assert 'main_gcode' in preview
+        assert 'subroutines' in preview
+        assert preview['folder_name'] == 'Test_Part_Drill'
+        assert 'warnings' in preview
+        assert isinstance(preview['subroutines'], dict)
+
+
+class TestOutputNames:
+    """The folder a job's files go in, which is also in every M98 path."""
+
+    def test_output_name_is_part_then_job(self, app, sample_job):
+        assert GCodeService.output_name(sample_job) == 'Test_Part_Drill'
+
+    def test_numbered_output_name_starts_with_the_run_order(self, app, sample_part, sample_job,
+                                                            add_job, sample_tool):
+        second = add_job(sample_part, 'More Holes', 'drill', sample_tool, [])
+
+        assert GCodeService.output_name(sample_job, numbered=True) == '1_Test_Part_Drill'
+        assert GCodeService.output_name(second, numbered=True) == '2_Test_Part_More_Holes'
+
+    def test_subroutine_calls_use_the_output_name(
+            self, app, sample_part, add_job, sample_tool, machine_settings, general_settings):
+        job = add_job(sample_part, 'Row', 'drill', sample_tool,
+                      [f.drill(f.linear(1.0, 1.0, 'x+', 0.5, 4))])
+
+        plain = GCodeService.generate(job)
+        numbered = GCodeService.generate(job, numbered=True)
+
+        assert 'C:\\Mach3\\GCode\\Test_Part_Row\\' in plain.main_gcode
+        assert 'C:\\Mach3\\GCode\\1_Test_Part_Row\\' in numbered.main_gcode
+
+
+class TestPartDownload:
+    """Tests for generate_part_download."""
+
+    def test_one_folder_per_job_in_run_order(
+            self, app, sample_part, sample_job, add_job, sample_end_mill,
+            machine_settings, general_settings):
+        add_job(sample_part, 'Cut', 'cut', sample_end_mill, [f.circle(1.0, f.single(5.0, 5.0))])
+
+        zip_bytes, filename = GCodeService.generate_part_download(sample_part)
+
+        assert filename == 'Test_Part.zip'
+        with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+            folders = sorted({name.split('/')[0] for name in zf.namelist()})
+        assert folders == ['1_Test_Part_Drill', '2_Test_Part_Cut']
+
+    def test_part_with_no_jobs_is_refused(self, app, sample_part, machine_settings):
+        with pytest.raises(ValueError, match='no jobs'):
+            GCodeService.generate_part_download(sample_part)
+
+    def test_one_bad_job_refuses_the_whole_part(
+            self, app, sample_part, sample_job, add_job, machine_settings, general_settings):
+        add_job(sample_part, 'Unfinished', 'cut', None, [])
+
+        with pytest.raises(ValueError, match="Job 'Unfinished'"):
+            GCodeService.generate_part_download(sample_part)
+
+
+class TestConvertedOperations:
+    """A project's operations, converted to a job's, generate the G-code they did before."""
+
+    @pytest.mark.parametrize('job_type, legacy', [('drill', LEGACY_DRILL), ('cut', LEGACY_CUT)])
+    def test_same_gcode_as_the_engine_gave_for_the_project(
+            self, app, sample_part, add_job, sample_tool, sample_end_mill,
+            machine_settings, general_settings, job_type, legacy):
+        tool = sample_tool if job_type == 'drill' else sample_end_mill
+        job = add_job(sample_part, 'Converted', job_type, tool, [])
+        job.operations = convert(legacy, job_type)
+
+        # What the engine was given for a project: its stored operations, as they were
+        generator = WebGCodeGenerator(
+            settings=GCodeService.build_generation_settings(),
+            project_name=GCodeService.output_name(job),
+            material_depth=GCodeService.get_cut_depth(sample_part.material, job_type == 'drill')
+        )
+        params = GCodeService.build_tool_params(sample_part.material, tool)
+        expected = generator.generate(
+            expanded_ops=expand_all_operations(legacy),
+            drill_params=params if job_type == 'drill' else None,
+            cut_params=params if job_type == 'cut' else None,
+            original_operations=legacy
+        )
+
+        result = GCodeService.generate_with_params(job, skip_validation=True)
+
+        assert result.main_gcode == expected.main_gcode
+        assert result.subroutines == expected.subroutines
+        assert result.subroutines, 'the sample should be big enough to use subroutines'

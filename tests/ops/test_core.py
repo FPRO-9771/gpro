@@ -153,11 +153,11 @@ class TestPolicy:
 
     def test_denied_op_is_refused_before_input_is_looked_at(self, app):
         with pytest.raises(OpDenied):
-            run_op('delete_project', {'not': 'even valid'}, MCP)
+            run_op('delete_part', {'not': 'even valid'}, MCP)
 
-    def test_allowed_op_runs_over_mcp(self, app, sample_project):
-        result = run_op('get_project', {'project_id': sample_project.id}, MCP)
-        assert result.name == 'Test Project'
+    def test_allowed_op_runs_over_mcp(self, app, sample_part):
+        result = run_op('get_part', {'part_id': sample_part.id}, MCP)
+        assert result.name == 'Test Part'
 
     def test_mcp_tool_list_is_exactly_the_allow_list(self):
         names = {tool['name'] for tool in tool_definitions(SOURCE_MCP)}
@@ -188,9 +188,9 @@ class TestRegisteredOps:
 
     def test_read_ops_are_marked_read_only(self):
         by_name = {tool['name']: tool for tool in tool_definitions(SOURCE_WEB)}
-        assert by_name['get_project']['annotations']['readOnlyHint'] is True
-        assert by_name['update_project']['annotations']['readOnlyHint'] is False
-        assert by_name['delete_project']['annotations']['destructiveHint'] is True
+        assert by_name['get_part']['annotations']['readOnlyHint'] is True
+        assert by_name['update_part']['annotations']['readOnlyHint'] is False
+        assert by_name['delete_part']['annotations']['destructiveHint'] is True
 
 
 class TestRoutesUseOps:

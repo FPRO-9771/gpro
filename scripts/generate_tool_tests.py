@@ -2,7 +2,7 @@
 """
 Generate test G-code files for end mill calibration.
 
-This script generates G-code for the "End Mill Tool Test" project using
+This script generates G-code for the first job of the "End Mill Tool Test" part using
 three different parameter sets (very_safe, medium, optimal) for each
 end mill tool. The output can be used to calibrate cutting parameters
 by running actual cuts and observing the results.
@@ -12,7 +12,7 @@ Usage:
 
 Output:
     Creates G-code files in the configured gcode_base_path from machine settings.
-    Each test generates a folder like: End_Mill_Tool_Test_1-8_2flute_very_safe/
+    Each test generates a folder like: End_Mill_Tool_Test_Cut_1-8_2flute_very_safe/
 """
 import os
 import sys
@@ -21,7 +21,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app import create_app
-from web.models import Project, Tool
+from web.models import Part, Tool
 from web.services.gcode_service import GCodeService
 from src.gcode_generator import ToolParams
 from src.utils.file_manager import create_output_directory, write_main_file, write_subroutine_file
@@ -132,16 +132,17 @@ def generate_test_files():
     app = create_app()
 
     with app.app_context():
-        # Load the test project
-        project = Project.query.filter_by(name=TEST_PROJECT_NAME).first()
-        if not project:
-            print(f"Error: Project '{TEST_PROJECT_NAME}' not found")
-            print("Please create the test project first via the web UI")
+        # Load the test part's first job
+        part = Part.query.filter_by(name=TEST_PROJECT_NAME).first()
+        if not part or not part.jobs:
+            print(f"Error: Part '{TEST_PROJECT_NAME}' not found, or it has no jobs")
+            print("Please create the test part first via the web UI")
             return False
+        job = part.jobs[0]
 
-        print(f"Loaded project: {project.name}")
-        print(f"  Type: {project.project_type}")
-        print(f"  Material: {project.material.display_name if project.material else 'None'}")
+        print(f"Loaded part: {part.name}, job: {job.name}")
+        print(f"  Type: {job.job_type}")
+        print(f"  Material: {part.material.display_name if part.material else 'None'}")
         print()
 
         # Get machine settings for output path
@@ -170,15 +171,15 @@ def generate_test_files():
                     tool_diameter=tool.size
                 )
 
-                # Generate project name suffix
+                # Generate output name suffix
                 suffix = f"_{tool_name}_{level}"
 
                 try:
                     # Generate G-code using the real service with custom params
                     result = GCodeService.generate_with_params(
-                        project=project,
+                        job=job,
                         cut_params=cut_params,
-                        project_name_suffix=suffix,
+                        output_name_suffix=suffix,
                         skip_validation=True  # Skip validation since we're using custom params
                     )
 

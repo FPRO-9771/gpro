@@ -1,10 +1,14 @@
 """Test configuration and fixtures."""
 import pytest
 from flask import Flask
+from sqlalchemy.orm import object_session
 
 from app import create_app
 from web.extensions import db
-from web.models import Material, MachineSettings, GeneralSettings, Tool, Project
+from web.models import (
+    Category, GeneralSettings, Job, MachineSettings, Material, Part, Season, Tool
+)
+from tests import factories as f
 
 
 class TestConfig:
@@ -126,57 +130,105 @@ def sample_end_mill(app):
 
 
 @pytest.fixture
-def sample_project(app, sample_material, sample_tool):
-    """Create a sample project for testing."""
+def season(app):
+    """Create a season. With no other season it is the current one."""
     with app.app_context():
-        # Refresh to get IDs
-        material = Material.query.get(sample_material.id)
-        tool = Tool.query.get(sample_tool.id)
-
-        project = Project(
-            name='Test Project',
-            project_type='drill',
-            material_id=material.id,
-            drill_tool_id=tool.id,
-            operations={
-                'drill_holes': [
-                    {'id': 'hole1', 'type': 'single', 'x': 1.0, 'y': 1.0},
-                    {'id': 'hole2', 'type': 'single', 'x': 2.0, 'y': 2.0}
-                ],
-                'circular_cuts': [],
-                'hexagonal_cuts': [],
-                'line_cuts': []
-            }
-        )
-        db.session.add(project)
+        season = Season(name='2027')
+        db.session.add(season)
         db.session.commit()
-        yield project
+        yield season
 
 
 @pytest.fixture
-def sample_cut_project(app, sample_material, sample_end_mill):
-    """Create a sample cut project for testing."""
+def category(app):
+    """Create a category for testing."""
     with app.app_context():
-        material = Material.query.get(sample_material.id)
-        tool = Tool.query.get(sample_end_mill.id)
-
-        project = Project(
-            name='Test Cut Project',
-            project_type='cut',
-            material_id=material.id,
-            end_mill_tool_id=tool.id,
-            operations={
-                'drill_holes': [],
-                'circular_cuts': [
-                    {'id': 'circle1', 'type': 'single', 'center_x': 5.0, 'center_y': 5.0, 'diameter': 1.0}
-                ],
-                'hexagonal_cuts': [],
-                'line_cuts': []
-            }
-        )
-        db.session.add(project)
+        category = Category(name='Drivetrain')
+        db.session.add(category)
         db.session.commit()
-        yield project
+        yield category
+
+
+def _add_part(name, season, category, material, **fields):
+    """Add a part with no jobs. ``category`` is a Category, or a name to file it under."""
+    if isinstance(category, str):
+        named = Category.query.filter_by(name=category).first()
+        if not named:
+            named = Category(name=category)
+            db.session.add(named)
+            db.session.commit()
+        category = named
+    part = Part(
+        name=name,
+        season_id=season.id,
+        category_id=category.id,
+        material_id=material.id if material else None,
+        **fields
+    )
+    db.session.add(part)
+    db.session.commit()
+    return part
+
+
+def _add_job(part, name, job_type, tool, operations, **fields):
+    """Add a job to the end of a part."""
+    job = Job(
+        name=name,
+        job_type=job_type,
+        position=len(part.jobs),
+        tool_id=tool.id if tool else None,
+        operations=f.stored(operations, job_type),
+        **fields
+    )
+    part.jobs.append(job)
+    # Each fixture that opens an app context has a session of its own
+    object_session(part).commit()
+    return job
+
+
+@pytest.fixture
+def add_part(app, season, category):
+    """A function that adds a part: add_part(name, material=None, category=None, **fields).
+
+    ``category`` is a category name; it defaults to the ``category`` fixture.
+    """
+    def add(name, material=None, **fields):
+        return _add_part(name, season, fields.pop('category', category), material, **fields)
+    return add
+
+
+@pytest.fixture
+def add_job(app):
+    """A function that adds a job: add_job(part, name, job_type, tool, operations, **fields)."""
+    return _add_job
+
+
+@pytest.fixture
+def sample_part(app, sample_material, season, category):
+    """Create a sample part with no jobs."""
+    with app.app_context():
+        yield _add_part('Test Part', season, category, sample_material)
+
+
+@pytest.fixture
+def sample_job(app, sample_part, sample_tool):
+    """Create a sample drill job, with two holes, on the sample part."""
+    with app.app_context():
+        yield _add_job(
+            sample_part, 'Drill', 'drill', sample_tool,
+            [f.drill(f.single(1.0, 1.0), f.single(2.0, 2.0))]
+        )
+
+
+@pytest.fixture
+def sample_cut_job(app, sample_material, sample_end_mill, season, category):
+    """Create a sample cut job, with one circle, on a part of its own."""
+    with app.app_context():
+        part = _add_part('Test Cut Part', season, category, sample_material)
+        yield _add_job(
+            part, 'Cut', 'cut', sample_end_mill,
+            [f.circle(1.0, f.single(5.0, 5.0))]
+        )
 
 
 @pytest.fixture
@@ -215,29 +267,14 @@ def general_settings(app):
 
 
 @pytest.fixture
-def sample_tube_project(app, sample_tube_material, sample_tool):
-    """Create a sample tube project for testing."""
+def sample_tube_job(app, sample_tube_material, sample_tool, season, category):
+    """Create a sample drill job on a part made of tube."""
     with app.app_context():
-        material = Material.query.get(sample_tube_material.id)
-        tool = Tool.query.get(sample_tool.id)
-
-        project = Project(
-            name='Test Tube Project',
-            project_type='drill',
-            material_id=material.id,
-            drill_tool_id=tool.id,
-            operations={
-                'drill_holes': [
-                    {'id': 'hole1', 'type': 'single', 'x': 1.0, 'y': 0.5}
-                ],
-                'circular_cuts': [],
-                'hexagonal_cuts': [],
-                'line_cuts': []
-            },
+        part = _add_part('Test Tube Part', season, category, sample_tube_material,
+                         working_length=24.0)
+        yield _add_job(
+            part, 'Drill', 'drill', sample_tool,
+            [f.drill(f.single(1.0, 0.5))],
             tube_void_skip=True,
-            working_length=24.0,
             tube_orientation='wide'
         )
-        db.session.add(project)
-        db.session.commit()
-        yield project

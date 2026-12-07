@@ -1,17 +1,17 @@
 """Op registry and the single funnel every operation passes through.
 
-An *op* is one thing GPRO can do (list materials, save a project, generate
+An *op* is one thing GPRO can do (list materials, save a part, generate
 G-code...). Every op is declared exactly once, with the same shape:
 
     @op(
-        name='get_project',
-        description='Get one project with all of its operations.',
+        name='get_part',
+        description='Get one part with all of its jobs and their operations.',
         kind=OpKind.READ,
-        input=ProjectRef,
-        output=Project,
+        input=PartRef,
+        output=Part,
     )
-    def get_project(params: ProjectRef, ctx: OpContext):
-        return require(ProjectService.get(params.project_id), 'Project')
+    def get_part(params: PartRef, ctx: OpContext):
+        return require(PartService.get(params.part_id), 'Part')
 
 Two funnels enforce the standards:
 
@@ -19,8 +19,8 @@ Two funnels enforce the standards:
   don't meet the tool-definition standard (naming, description, typed and
   documented input, typed output).
 - ``run_op()`` is the only way to execute an op. Every caller (web UI, HTTP
-  API, MCP) goes through it, so the allow-list check, input validation and
-  output shaping happen in one place.
+  API, MCP) goes through it, so the allow-list check, input validation,
+  error reporting and output shaping happen in one place.
 
 This module has no Flask or MCP imports: transports are thin adapters on top.
 """
@@ -32,6 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Type
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from web.ops.mcp_allowlist import MCP_ALLOWED_OPS
+from web.services.errors import ConflictError, InvalidError, NotFoundError, ServiceError
 
 # Who is calling. Set by the transport adapter, never by the caller.
 SOURCE_WEB = 'web'
@@ -121,6 +122,14 @@ class OpConflict(OpError):
     http_status = 409
 
 
+# What each failure reported by a service becomes
+_SERVICE_ERRORS = {
+    NotFoundError: OpNotFound,
+    InvalidError: OpInvalid,
+    ConflictError: OpConflict,
+}
+
+
 def require(record: Any, label: str) -> Any:
     """Return ``record``, or raise OpNotFound if a service returned nothing."""
     if record is None:
@@ -188,7 +197,7 @@ def _check_standards(definition: Op) -> None:
         raise ValueError(f"Op '{name}': {problem}")
 
     if not _NAME_PATTERN.match(name):
-        fail('name must be snake_case verb_noun, e.g. "get_project"')
+        fail('name must be snake_case verb_noun, e.g. "get_part"')
     if name in _REGISTRY:
         fail('is already registered')
     if len(definition.description) < _MIN_DESCRIPTION_LENGTH:
@@ -250,7 +259,8 @@ def run_op(name: str, raw_input: Optional[Dict[str, Any]], ctx: OpContext) -> Op
     """Run an op. The only way to execute one.
 
     Steps, in order: look up, check the allow list, validate input, call the
-    handler, shape the output. Raises OpError subclasses for expected failures.
+    handler, shape the output. Raises OpError subclasses for expected failures,
+    including the ones a service reports (``web/services/errors.py``).
     """
     definition = get_op(name)
 
@@ -262,7 +272,10 @@ def run_op(name: str, raw_input: Optional[Dict[str, Any]], ctx: OpContext) -> Op
     except ValidationError as e:
         raise OpInvalid(_summarize(e), details=_error_details(e)) from e
 
-    result = definition.handler(params, ctx)
+    try:
+        result = definition.handler(params, ctx)
+    except ServiceError as e:
+        raise _SERVICE_ERRORS.get(type(e), OpError)(e.message) from e
     return definition.output_model.model_validate(result)
 
 

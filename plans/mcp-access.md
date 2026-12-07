@@ -57,20 +57,20 @@ comments.
 ## Op registry (built)
 
 Every action GPRO can perform is declared **once**, as an *op* in `web/ops/`. This
-part is done for today's Project-based system (December 2026); see
+part is done, including the Part and Job ops (December 2026); see
 `docs/architecture/README-OPS.md` for how it works and how to add an op.
 
 ```python
-# web/ops/projects.py
+# web/ops/parts.py
 @op(
-    name='get_project',
-    description='Get one project with all of its operations.',
+    name='get_part',
+    description='Get one part with all of its jobs, in run order, and their operations.',
     kind=OpKind.READ,              # read | write | destructive | output
-    input=ProjectRef,              # pydantic model → JSON Schema for MCP
-    output=Project,
+    input=PartRef,                 # pydantic model → JSON Schema for MCP
+    output=Part,
 )
-def get_project(params, ctx):
-    return require(ProjectService.get(params.project_id), 'Project')
+def get_part(params, ctx):
+    return require(PartService.get(params.part_id), 'Part')
 ```
 
 - `op()` is the only way to register an op and rejects definitions that aren't a
@@ -99,23 +99,25 @@ def get_project(params, ctx):
 ### Starting policy
 
 The first block is what `web/ops/mcp_allowlist.py` holds today, for the ops that exist.
-The rest is the intended policy for ops that arrive with Parts, comments and DXF.
+The rest is the intended policy, including ops that arrive with history, comments and
+DXF.
 
-**Today (Project-based ops):**
+**Today:**
 
 | Op | Kind | MCP |
 |----|------|-----|
 | `list_materials`, `get_material`, `list_tools`, `get_cutting_params`, `get_machine_settings`, `get_general_settings` | read | allow |
-| `list_projects`, `get_project`, `preview_project`, `preview_projects`, `validate_project` | read | allow |
-| `create_project`, `update_project`, `duplicate_project` | write | allow |
-| `generate_gcode`, `download_gcode` | output | deny until decided |
-| `delete_project`, `delete_material`, `delete_tool` | destructive | deny |
+| `list_seasons`, `list_categories`, `list_parts`, `get_part`, `get_job`, `preview_job`, `validate_job` | read | allow |
+| `create_part`, `update_part`, `duplicate_part`, `create_job`, `update_job`, `save_part_jobs`, `move_job`, `reorder_jobs` | write | allow |
+| `generate_gcode`, `download_gcode`, `download_part` | output | deny until decided |
+| `delete_part`, `delete_job`, `delete_material`, `delete_tool` | destructive | deny |
+| `create_season`, `set_current_season`, `rename_category` | write (shop-wide) | deny |
 | Material, tool, cutting-parameter and settings writes (including `update_cutting_params`) | write | deny |
 | `get_cutting_params_table` | read | deny until decided (`get_cutting_params` already covers one material and tool) |
 
-**Planned.** Part and Job ops arrive with
-[ux-redo/05-parts-and-home.md](ux-redo/05-parts-and-home.md) and replace the Project ops
-above; history, undo, fine-grained operation ops and comments arrive with
+**Planned.** `preview_part` arrives with
+[ux-redo/06-part-screen.md](ux-redo/06-part-screen.md); history, undo, fine-grained
+operation ops and comments arrive with
 [foundation.md](foundation.md).
 
 | Action | Kind | MCP | Why |

@@ -1,0 +1,160 @@
+"""Part management service."""
+from datetime import datetime, UTC
+from typing import Dict, List, Optional
+
+from web.extensions import db
+from web.models import Category, Job, Material, Part
+from web.services.errors import InvalidError, NotFoundError
+from web.services.operation_service import OperationService
+from web.services.settings_service import SettingsService
+
+
+class PartService:
+    """Service for managing parts."""
+
+    @staticmethod
+    def get_all(season_id: Optional[int] = None,
+                category_id: Optional[int] = None) -> List[Part]:
+        """
+        Get the parts of one season, ordered by category then name.
+
+        Args:
+            season_id: Season to list. Defaults to the current season.
+            category_id: Only list parts in this category.
+        """
+        if season_id is None:
+            season = SettingsService.get_current_season()
+            if not season:
+                return []
+            season_id = season.id
+
+        query = Part.query.join(Category).filter(Part.season_id == season_id)
+        if category_id is not None:
+            query = query.filter(Part.category_id == category_id)
+        return query.order_by(db.func.lower(Category.name), db.func.lower(Part.name)).all()
+
+    @staticmethod
+    def get(part_id: str) -> Optional[Part]:
+        """Get a single part by UUID."""
+        return Part.query.get(part_id)
+
+    @staticmethod
+    def require(part_id: str) -> Part:
+        """Get a single part by UUID, or raise NotFoundError."""
+        part = Part.query.get(part_id)
+        if not part:
+            raise NotFoundError('Part')
+        return part
+
+    @staticmethod
+    def touch(part: Part) -> None:
+        """Record that a part, or one of its jobs, has changed."""
+        part.version = (part.version or 0) + 1
+        part.modified_at = datetime.now(UTC)
+
+    @staticmethod
+    def create(data: Dict) -> Part:
+        """
+        Create a new part with no jobs.
+
+        ``category`` is a category name; it is created if there is none by
+        that name. ``season_id`` defaults to the current season.
+        """
+        PartService._check_material(data.get('material_id'))
+        part = Part(
+            name=data['name'],
+            season_id=PartService._season_id(data.get('season_id')),
+            category=SettingsService.get_or_create_category(data['category']),
+            material_id=data.get('material_id'),
+            working_length=data.get('working_length')
+        )
+        db.session.add(part)
+        db.session.commit()
+        return part
+
+    @staticmethod
+    def update(part_id: str, data: Dict) -> Part:
+        """Update the fields of a part that are in ``data``."""
+        part = PartService.require(part_id)
+        if 'material_id' in data:
+            PartService._check_material(data['material_id'])
+            part.material_id = data['material_id']
+        if 'name' in data:
+            part.name = data['name']
+        if 'category' in data:
+            part.category = SettingsService.get_or_create_category(data['category'])
+        if 'working_length' in data:
+            part.working_length = data['working_length']
+
+        PartService.touch(part)
+        db.session.commit()
+        return part
+
+    @staticmethod
+    def delete(part_id: str) -> bool:
+        """Delete a part and all of its jobs."""
+        part = Part.query.get(part_id)
+        if not part:
+            return False
+
+        db.session.delete(part)
+        db.session.commit()
+        return True
+
+    @staticmethod
+    def duplicate(part_id: str, new_name: Optional[str] = None,
+                  season_id: Optional[int] = None) -> Part:
+        """
+        Deep copy a part and its jobs.
+
+        Args:
+            new_name: Name for the copy. Defaults to "<name> (Copy)".
+            season_id: Season for the copy. Defaults to the source's season.
+        """
+        source = PartService.require(part_id)
+        if season_id is not None and not SettingsService.get_season(season_id):
+            raise NotFoundError('Season')
+
+        part = Part(
+            name=new_name if new_name else f"{source.name} (Copy)",
+            season_id=season_id if season_id is not None else source.season_id,
+            category_id=source.category_id,
+            material_id=source.material_id,
+            working_length=source.working_length
+        )
+        for job in source.jobs:
+            part.jobs.append(PartService.copy_job(job))
+        db.session.add(part)
+        db.session.commit()
+        return part
+
+    @staticmethod
+    def copy_job(source: Job, name: Optional[str] = None) -> Job:
+        """A new, unsaved job with everything copied from ``source``."""
+        return Job(
+            name=name if name else source.name,
+            position=source.position,
+            job_type=source.job_type,
+            tool_id=source.tool_id,
+            operations=OperationService.copy(source.operations),
+            tube_void_skip=source.tube_void_skip,
+            tube_orientation=source.tube_orientation,
+            tube_axis=source.tube_axis
+        )
+
+    @staticmethod
+    def _season_id(season_id: Optional[int]) -> int:
+        """The season a new part goes into: the one asked for, or the current one."""
+        if season_id is None:
+            season = SettingsService.get_current_season()
+            if not season:
+                raise InvalidError('There is no current season. Create a season first.')
+            return season.id
+        if not SettingsService.get_season(season_id):
+            raise NotFoundError('Season')
+        return season_id
+
+    @staticmethod
+    def _check_material(material_id: Optional[str]) -> None:
+        if material_id is not None and not Material.query.get(material_id):
+            raise NotFoundError('Material')

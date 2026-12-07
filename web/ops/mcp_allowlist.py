@@ -17,21 +17,33 @@ MCP_ALLOWED_OPS = frozenset({
     'get_machine_settings',
     'get_general_settings',
 
-    # Projects: read, review, create and edit
-    'list_projects',
-    'get_project',
-    'preview_project',
-    'preview_projects',
-    'validate_project',
-    'create_project',
-    'update_project',
-    'duplicate_project',
+    # Seasons and categories: lookups for filing parts
+    'list_seasons',
+    'list_categories',
+
+    # Parts and jobs: read, review, create and edit
+    'list_parts',
+    'get_part',
+    'create_part',
+    'update_part',
+    'duplicate_part',
+    'get_job',
+    'create_job',
+    'update_job',
+    'save_part_jobs',
+    'move_job',
+    'reorder_jobs',
+    'preview_job',
+    'validate_job',
 
     # Deliberately not listed:
-    #   delete_project                      destructive
-    #   generate_gcode, download_gcode      undecided, see plans/mcp-access.md
-    #   create/update/delete material/tool  shared library affects every project
-    #   update_cutting_params               shared library affects every project
+    #   delete_part, delete_job             destructive
+    #   generate_gcode, download_gcode,
+    #   download_part                       undecided, see plans/mcp-access.md
+    #   create_season, set_current_season,
+    #   rename_category                     shop-wide, affect every part
+    #   create/update/delete material/tool  shared library affects every part
+    #   update_cutting_params               shared library affects every part
     #   get_cutting_params_table            undecided; get_cutting_params covers one pair
     #   update_machine/general_settings     shop-wide settings
 })
