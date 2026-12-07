@@ -87,8 +87,11 @@ they apply cleanly to the new moves.
       it should fail on current code.
 - [ ] Add a "no travel through uncut material" check where practical (e.g. all
       feed moves at depth stay within the cut channel ± tool radius).
-- [ ] Replace circle helical entry with on-profile helix (subroutine + inline +
-      first-pass-inline paths).
+- [x] Replace circle helical entry with on-profile helix (`src/utils/profile_ramp.py`;
+      one flow for subroutine and inline). Slope comes from the ramp angle, not the
+      helix pitch. Tests replay the generated G-code and check every cutting move stays
+      on the cut circle (`tests/src/test_profile_ramp.py`). Circles are also now cut in
+      the order given; before, a circle with its own lead-in went first.
 - [ ] Replace hexagon helical entry with on-profile ramp.
 - [ ] Remove the center-helix code paths and the `transition='arc'`/`'linear'`
       branches once unused. Update `calculate_helix_radius_*` or delete.

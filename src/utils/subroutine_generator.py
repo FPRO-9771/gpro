@@ -10,6 +10,7 @@ from .gcode_format import (
     generate_subroutine_end
 )
 from .lead_in import generate_helical_entry, _user_angle_to_math_angle
+from .profile_ramp import generate_circle_lap
 
 
 # Subroutine number ranges by operation type
@@ -161,51 +162,6 @@ def generate_ramp_preamble_absolute(
     ]
 
 
-def generate_helical_preamble_circle(
-    helix_radius: float,
-    cut_radius: float,
-    pass_depth: float,
-    helix_pitch: float,
-    plunge_rate: float,
-    feed_rate: float,
-    approach_angle: float = 90,
-    arc_feed_factor: float = 1.0
-) -> List[str]:
-    """
-    Generate helical lead-in preamble for circle subroutines.
-
-    Thin wrapper around generate_helical_entry() for relative Z mode
-    with arc transition from helix to cut profile.
-
-    Args:
-        helix_radius: Radius of the helical descent
-        cut_radius: Radius of the circle toolpath
-        pass_depth: Depth increment per pass
-        helix_pitch: Z drop per revolution
-        plunge_rate: Starting feed rate for the helical descent
-        feed_rate: Base cutting feed rate
-        approach_angle: Direction tool approaches from in degrees (0=top, 90=right)
-        arc_feed_factor: Multiplier for arc moves (default 1.0, use 0.8 for 80%)
-
-    Returns:
-        List of preamble G-code commands
-    """
-    arc_feed = feed_rate * arc_feed_factor
-
-    return generate_helical_entry(
-        helix_radius=helix_radius,
-        target_depth=pass_depth,
-        helix_pitch=helix_pitch,
-        plunge_rate=plunge_rate,
-        transition_feed=plunge_rate,
-        approach_angle=approach_angle,
-        helix_end_feed=arc_feed,
-        transition='arc',
-        cut_radius=cut_radius,
-        relative_z=True,
-    )
-
-
 def generate_helical_preamble_hexagon(
     center_x: float,
     center_y: float,
@@ -341,20 +297,19 @@ def generate_circle_pass_subroutine(
     feed_rate: float,
     lead_in_distance: Optional[float] = None,
     lead_in_type: str = 'ramp',
-    helix_radius: Optional[float] = None,
-    helix_pitch: float = 0.04,
     approach_angle: float = 90,
     hold_time: float = 0,
     arc_feed_factor: float = 1.0
 ) -> str:
     """
-    Generate a single-pass circle cut subroutine.
+    Generate a single-pass circle cut subroutine for a ramp or plunge entry.
 
     Cuts one full circle at relative depth. Use L parameter for multi-pass.
-    Supports three entry types: vertical plunge, ramped entry, or helical entry.
+    (A circle that ramps along its own profile is built from
+    profile_ramp.generate_circle_ramp_pass instead.)
 
-    Arc slowdown: All arc moves (helix, transition, profile, lead-out) use
-    feed_rate * arc_feed_factor to reduce stress on arcs.
+    Arc slowdown: The circle uses feed_rate * arc_feed_factor to reduce
+    stress on arcs.
 
     Args:
         cut_radius: Radius of toolpath (feature radius - tool radius)
@@ -362,9 +317,7 @@ def generate_circle_pass_subroutine(
         plunge_rate: Plunge feed rate (in/min)
         feed_rate: Base cutting feed rate (in/min)
         lead_in_distance: Lead-in distance for ramped entry (used if lead_in_type='ramp')
-        lead_in_type: Entry type - 'none', 'ramp', or 'helical'
-        helix_radius: Radius for helical entry (used if lead_in_type='helical')
-        helix_pitch: Z drop per revolution for helical entry
+        lead_in_type: Entry type - 'none' or 'ramp'
         approach_angle: Direction tool approaches from in degrees (0=top, 90=right)
                        Default 90° matches original 3 o'clock position
         hold_time: Dwell time in seconds at start of each pass (0 = no dwell)
@@ -374,20 +327,9 @@ def generate_circle_pass_subroutine(
         Complete subroutine file content
     """
     lines = []
+    use_ramp = lead_in_type == 'ramp' and lead_in_distance is not None and lead_in_distance > 0
 
-    # Apply arc slowdown to feed rate for all arc moves
-    arc_feed = feed_rate * arc_feed_factor
-
-    # Convert user angle to math angle for I/J calculations
-    math_angle = _user_angle_to_math_angle(approach_angle)
-
-    if lead_in_type == 'helical' and helix_radius is not None and helix_radius > 0:
-        # Helical lead-in: spiral down then arc to profile
-        lines.extend(generate_helical_preamble_circle(
-            helix_radius, cut_radius, pass_depth, helix_pitch, plunge_rate, feed_rate,
-            approach_angle, arc_feed_factor
-        ))
-    elif lead_in_type == 'ramp' and lead_in_distance is not None and lead_in_distance > 0:
+    if use_ramp:
         # Ramp lead-in: start at lead-in point, ramp to profile start
         lines.extend(generate_ramp_preamble_circle(lead_in_distance, pass_depth, plunge_rate, approach_angle))
     else:
@@ -399,26 +341,14 @@ def generate_circle_pass_subroutine(
         hold_time_ms = int(hold_time * 1000)
         lines.insert(1, f"G04 P{hold_time_ms}")
 
-    # Full circle arc - I/J point from current position (at approach angle) to center
-    i_offset = -cut_radius * math.cos(math_angle)
-    j_offset = -cut_radius * math.sin(math_angle)
-    lines.append(f"G02 I{format_coordinate(i_offset)} J{format_coordinate(j_offset)} F{format_coordinate(arc_feed, 1)}")
+    # Full circle, starting from the current position (at approach angle)
+    lines.append(generate_circle_lap(cut_radius, feed_rate * arc_feed_factor, approach_angle))
 
-    if lead_in_type == 'helical' and helix_radius is not None and helix_radius > 0:
-        # Lead-out for helical: arc back to helix start position
-        if abs(helix_radius - cut_radius) > 0.001:
-            delta_x = (helix_radius - cut_radius) * math.cos(math_angle)
-            delta_y = (helix_radius - cut_radius) * math.sin(math_angle)
-            lines.append("G91")
-            lines.append(
-                f"G02 X{format_coordinate(delta_x)} Y{format_coordinate(delta_y)} "
-                f"I{format_coordinate(i_offset)} J{format_coordinate(j_offset)} F{format_coordinate(arc_feed, 1)}"
-            )
-            lines.append("G90")
-    elif lead_in_type == 'ramp' and lead_in_distance is not None and lead_in_distance > 0:
+    if use_ramp:
         # Lead-out: return to lead-in point at cutting depth
         # After circle, we're at profile start (at approach angle position)
         # Move radially outward by lead_in_distance in the approach direction
+        math_angle = _user_angle_to_math_angle(approach_angle)
         delta_x = lead_in_distance * math.cos(math_angle)
         delta_y = lead_in_distance * math.sin(math_angle)
         lines.append("G91")
