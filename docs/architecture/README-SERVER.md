@@ -416,6 +416,10 @@ class GCodeService:
         point it comes from. Used by validation and the preview, so both can say
         which point a shape is."""
 
+    # The preview's lead-ins are not worked out here. _lead_in_planner(job) asks the
+    # engine (WebGCodeGenerator.plan_cut) where each cut starts and how the tool
+    # leads in, so the drawing is what generate() will do.
+
     @staticmethod
     def generate_preview_svg(job: Job, operations: Optional[List[Dict]] = None,
                              coords_mode: str = 'off') -> str:

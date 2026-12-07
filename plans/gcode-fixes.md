@@ -56,6 +56,36 @@ Hexagons spiral down at the center, then `G01` straight to the first vertex. Not
 invalid move, but it's a full-width slot through uncut material on every pass, and it
 gets longer as the hexagon gets bigger. Same "big = bad" pattern.
 
+### Bug 4: A ramp lead-in to a circle or hexagon starts outside it, whichever side is kept
+
+Found 7 December 2026, when the part screen's preview started drawing lead-ins from
+the engine's own plan (`WebGCodeGenerator.plan_cut`).
+
+`calculate_circle_lead_in_point` (`src/utils/lead_in.py`) puts the start of the ramp
+radially **outward** from the cut circle by the ramp length, and the ramp length is
+pass depth / tan(ramp angle): 1.29" for a 0.0675" pass at 3 degrees. It takes no
+compensation argument. For an interior circle (a hole), that is a slot ramping down
+through the material around the hole, on every pass. `calculate_hexagon_lead_in_point`
+with an approach angle does the same.
+
+Actual output, 2" interior circle at (2, 2), 3/16" end mill, ramp from 45 degrees:
+
+```
+G00 X3.5516 Y3.5516 Z0.2000      start is 2.19" from the centre; the hole's radius is 1"
+G01 X2.6408 Y2.6408 Z-0.0625     ramps in through 1.29" of the part that is kept
+G02 I-0.6408 J-0.6408
+G01 X3.5516 Y3.5516              and back out the same way, every pass
+```
+
+Seen on a real part (two flywheels: a 2" centre opening inside a 3.25" disc): the ramp
+starts outside the disc and crosses the whole ring. On the same part the exterior
+circle's default helical lead-in (Bug 2) crosses the ring from the centre outwards.
+
+The approach below (descend along the cut path itself) removes this too.
+
+**Until this is fixed, the preview is the check:** an orange lead-in line that crosses
+material being kept will be cut as drawn.
+
 ## Approach
 
 **Helix along the cut path itself.** Instead of spiraling down somewhere else and

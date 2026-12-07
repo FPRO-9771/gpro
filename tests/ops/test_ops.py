@@ -1,4 +1,6 @@
 """Tests for the registered ops, run through the funnel as the web UI would."""
+import re
+
 import pytest
 
 from tests import factories as f
@@ -521,6 +523,47 @@ class TestGCodeOps:
         assert f'data-job="{narrow.id}"' not in wide_face.svg
         assert [job.drawn for job in narrow_face.jobs] == [False, True]
         assert f'data-job="{narrow.id}"' in narrow_face.svg
+
+    def test_preview_part_draws_how_each_cut_is_led_in_to(
+            self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings):
+        """Lead-ins are the engine's: helical unless the operation says otherwise."""
+        def lead_ins(*operations):
+            job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, list(operations))
+            svg = run('preview_part', {'part_id': sample_part.id}).svg
+            run('delete_job', {'job_id': job.id})
+            return svg.count('<line class="pv-lead-in"'), svg.count('pv-helix"')
+
+        ramp = {'type': 'ramp', 'approach_angle': 45}
+        assert lead_ins(f.circle(2.0, f.single(5, 5))) == (1, 1)
+        assert lead_ins(f.circle(2.0, f.linear(3, 5, 'x+', 3, 2), lead_in=ramp)) == (2, 0)
+        assert lead_ins(f.hexagon(1.0, f.single(5, 5), lead_in=ramp)) == (1, 0)
+        assert lead_ins(f.circle(2.0, f.single(5, 5), lead_in={'type': 'none'})) == (0, 0)
+        assert lead_ins(f.line(f.straight(1, 1), f.straight(3, 1))) == (1, 0)
+
+    def test_preview_part_ramp_lead_in_starts_where_the_engine_starts(
+            self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings):
+        """The drawn ramp starts where the generated G-code rapids to before it cuts."""
+        job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [
+            f.circle(2.0, f.single(5, 5), lead_in={'type': 'ramp', 'approach_angle': 45})])
+
+        svg = run('preview_part', {'part_id': sample_part.id}).svg
+        gcode = run('generate_gcode', {'job_id': job.id})
+        text = gcode.main_gcode + ''.join(gcode.subroutines.values())
+        x, y = re.search(r'G00 X(\d+\.\d+) Y(\d+\.\d+) Z', text).groups()
+
+        # 50 units to the inch, 20 of padding, y measured down from the top of a 15 inch bed
+        line = re.search(r'<line class="pv-lead-in" x1="([\d.]+)" y1="([\d.]+)"', svg)
+        assert float(line.group(1)) == pytest.approx(20 + float(x) * 50, abs=0.01)
+        assert float(line.group(2)) == pytest.approx(20 + (15 - float(y)) * 50, abs=0.01)
+
+    def test_preview_part_draws_no_lead_in_without_cutting_parameters(
+            self, app, sample_tube_job, add_job, sample_end_mill, machine_settings):
+        """The tube material has no end mill parameters, so nothing could be generated."""
+        add_job(sample_tube_job.part, 'Cut', 'cut', sample_end_mill,
+                [f.circle(0.5, f.single(5, 1))])
+        svg = run('preview_part', {'part_id': sample_tube_job.part_id}).svg
+        assert 'class="pv-feature"' in svg
+        assert 'class="pv-lead-in"' not in svg
 
     def test_preview_part_not_found(self, app):
         with pytest.raises(OpNotFound):

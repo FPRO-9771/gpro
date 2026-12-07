@@ -1551,6 +1551,51 @@ class WebGCodeGenerator:
         config = self._line_to_path_config(path, params, compensation, operation)
         return self._generate_path_cut(config, params)
 
+    def set_lead_in_distance(self, cut_params: Optional[ToolParams]) -> None:
+        """Work out how far a ramp lead-in reaches, from the ramp angle and the pass depth."""
+        if cut_params and cut_params.pass_depth:
+            self.lead_in_distance = calculate_lead_in_distance(
+                self.settings.ramp_angle, cut_params.pass_depth
+            )
+        else:
+            self.lead_in_distance = 0.25  # Default fallback
+
+    def plan_cut(
+        self,
+        shape_type: str,
+        shape: Dict,
+        params: ToolParams
+    ) -> Optional[CutPathConfig]:
+        """
+        How one cut would be made: where its profile starts and how the tool
+        leads in to it. Generates no G-code, so a preview can draw exactly
+        what generate() will do. Call set_lead_in_distance() first.
+
+        Args:
+            shape_type: 'circle', 'hexagon' or 'line'
+            shape: One expanded cut from pattern_expander
+            params: Cutting parameters for the tool
+
+        Returns:
+            The cut's path configuration, or None for a path that can't be
+            cut (no points, or tool compensation fails)
+        """
+        if shape_type == 'circle':
+            return self._circle_to_path_config(shape, params)
+        if shape_type == 'hexagon':
+            return self._hexagon_to_path_config(shape, params)
+
+        path = shape.get('points', [])
+        compensation = shape.get('compensation', 'none')
+        if not path:
+            return None
+        if compensation != 'none':
+            try:
+                path = compensate_line_path(path, params.tool_diameter, compensation)
+            except ValueError:
+                return None
+        return self._line_to_path_config(path, params, compensation, shape)
+
     def generate(
         self,
         expanded_ops: Dict[str, List],
@@ -1572,13 +1617,7 @@ class WebGCodeGenerator:
         """
         main_lines = []
 
-        # Calculate lead-in distance from ramp angle and pass depth
-        if cut_params and cut_params.pass_depth:
-            self.lead_in_distance = calculate_lead_in_distance(
-                self.settings.ramp_angle, cut_params.pass_depth
-            )
-        else:
-            self.lead_in_distance = 0.25  # Default fallback
+        self.set_lead_in_distance(cut_params)
 
         # Determine spindle speed (use drill or cut params)
         spindle_speed = 1000
