@@ -1,100 +1,246 @@
 # Deployment (Google Cloud Run)
 
-GPRO runs on Cloud Run: service `gpro`, project `fpro-web`, region `us-central1`,
-served at cnc.fpro.team (https://gpro-941125348169.us-central1.run.app).
-There is no Dockerfile; Cloud Run builds from source. ScoutPro is deployed the
-same way.
+GPRO runs on Google Cloud Run. This is the one document for deploying it,
+looking after its database and rebuilding it from nothing.
 
-## Files that make it work
+| | |
+|---|---|
+| Site | https://cnc.fpro.team |
+| Direct address | https://gpro-941125348169.us-central1.run.app |
+| Cloud Run service | `gpro` |
+| Google Cloud project | `fpro-web` |
+| Region | `us-central1` |
+| Google account | `admin@fpro.team` |
+| Database bucket | `gs://fpro-web-gpro-db` |
 
-- `Procfile` - the start command: restore the database, run migrations, save,
-  then start gunicorn with one worker
-- `.python-version` - `3.13`, which the build uses to pick the Python version
-- `requirements.txt` - must include `gunicorn`
-- `.gcloudignore` - keeps `.venv/`, `.git/`, `tests/`, `.env`, `*.db` and
-  similar out of the upload
+ScoutPro (`scoutpro`, scout.fpro.team) lives in the same project and is set up
+the same way.
 
-## Deploy
-
-From a clean `main`:
+**Every `gcloud` command needs `--account admin@fpro.team --project fpro-web`.**
+Do not change the machine's gcloud defaults; they belong to other work. The
+commands below use this shorthand:
 
 ```bash
-gcloud run deploy gpro --source . --region us-central1 \
-  --account admin@fpro.team --project fpro-web
+G="--account admin@fpro.team --project fpro-web"
 ```
 
-Pass `--account` and `--project` on every command rather than changing the
-gcloud defaults. Migrations run on startup; a migration that fails stops the
-new revision from starting and leaves the saved database untouched.
+(In zsh write `$=G` where the commands say `$G`, or paste the two flags in full.)
 
-## Database: SQLite kept in a bucket
+## Deploy a new version
 
-Cloud Run's disk does not last, so:
+1. Commit the work and run the tests (`pytest`).
+2. Back up the live database (see [Back up](#back-up)).
+3. From the repository folder:
 
-- The live database is a local file: `DATABASE_URL=sqlite:////tmp/gpro.db`
-- Bucket `fpro-web-gpro-db` is mounted at `/mnt/gprodb`, with
+   ```bash
+   gcloud run deploy gpro --source . --region us-central1 $G
+   ```
+
+4. Open https://cnc.fpro.team and check the parts list loads.
+
+That is all. The command uploads the folder, builds it and switches traffic to
+the new version. Settings from earlier deploys (memory, bucket, environment
+variables) are kept, so they are not repeated here.
+
+Things to know:
+
+- **What gets uploaded** is the folder as it is on disk, minus what
+  `.gcloudignore` lists. Uncommitted changes go too, so deploy from a clean
+  checkout. `gcloud meta list-files-for-upload` shows the list.
+- **Migrations run on startup**, before the site takes traffic. If one fails,
+  the new version never starts, the old version keeps serving, and the saved
+  database is untouched.
+- **A deploy is a restart.** The site is briefly slow or answers "Rate
+  exceeded" while the new instance starts; that passes in a few seconds.
+- **`seed_data.py` does not run in production.** It would re-add default tools
+  the team has deleted.
+
+### If a deploy fails
+
+Read the startup log of the newest revision:
+
+```bash
+gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="gpro"' \
+  --limit 60 --freshness 30m --format="value(textPayload)" $G
+```
+
+### Go back to the previous version
+
+```bash
+gcloud run revisions list --service gpro --region us-central1 $G
+gcloud run services update-traffic gpro --region us-central1 --to-revisions <revision>=100 $G
+```
+
+If the failed version had already changed the database, also restore the
+backup taken before the deploy (see [Restore](#restore)).
+
+## How it works
+
+There is no Dockerfile. Cloud Run builds the app from source using these files:
+
+| File | Purpose |
+|---|---|
+| `Procfile` | The start command (below) |
+| `.python-version` | `3.13`; picks the Python version for the build |
+| `requirements.txt` | Dependencies; must include `gunicorn` |
+| `.gcloudignore` | What stays out of the upload (`.venv/`, `.git/`, `tests/`, `docs/`, `.env`, `*.db`, ...) |
+| `web/db_backup.py` | Keeps the database across restarts (below) |
+
+The start command, in order:
+
+1. `python -m web.db_backup restore` - copy the saved database from the bucket
+2. `flask db upgrade` - run any new migrations
+3. `python -m web.db_backup save` - copy the result back to the bucket
+4. `gunicorn --workers 1 --threads 8` - serve the site
+
+### The database
+
+The database is one SQLite file. Cloud Run's disk is wiped on every restart,
+so the file is kept in a bucket:
+
+- The live copy is a local file: `DATABASE_URL=sqlite:////tmp/gpro.db`
+- The bucket is mounted as a folder at `/mnt/gprodb`, and the saved copy is
   `DB_SAVE_PATH=/mnt/gprodb/gpro.db`
-- `web/db_backup.py` copies the saved file down on startup and copies a
-  snapshot back after every request that changed data. It refuses to start if
-  the mount is missing, so an empty database never overwrites the real one
-- This only works with **one instance and one gunicorn worker**; two would
-  overwrite each other's saves
+- On startup the saved copy is copied down. After every request that changed
+  data, a snapshot is copied back up before the response is sent
+- If the bucket is not mounted the app refuses to start, so an empty database
+  can never overwrite the real one
 
-Back up before a release:
+**The service must stay at one instance and one gunicorn worker.** Two copies
+of the app would each hold their own database and overwrite each other's
+saves. Never raise `--max-instances` or `--workers` without first moving to a
+real database server (Cloud SQL).
+
+### Service settings
+
+- 1 CPU, 512 MiB memory, second-generation execution environment, startup CPU
+  boost, at most 1 instance
+- Open to the public (`--no-invoker-iam-check`); the app's own optional
+  password is the only login
+- Runs as the project's default compute service account
+  (`941125348169-compute@developer.gserviceaccount.com`), which has
+  `roles/storage.objectUser` on the bucket
+- The bucket is private, with object versioning on
+
+Environment variables on the service:
+
+| Variable | Value |
+|---|---|
+| `FLASK_ENV` | `production` |
+| `SECRET_KEY` | Random; signs login sessions |
+| `DATABASE_URL` | `sqlite:////tmp/gpro.db` |
+| `DB_SAVE_PATH` | `/mnt/gprodb/gpro.db` |
+| `APP_PASSWORD` | Not set, so the site has no login. Set it to require a password |
+
+Change one with (this restarts the site):
+
+```bash
+gcloud run services update gpro --region us-central1 --update-env-vars NAME=value $G
+```
+
+## Database tasks
+
+### Back up
+
+Do this before every deploy and before any bulk change to the data:
 
 ```bash
 gcloud storage cp gs://fpro-web-gpro-db/gpro.db \
-  gs://fpro-web-gpro-db/backups/gpro-$(date +%Y%m%d-%H%M).db \
-  --account admin@fpro.team --project fpro-web
+  gs://fpro-web-gpro-db/backups/gpro-$(date +%Y%m%d-%H%M).db $G
 ```
 
-## Service settings
+`backups/` also holds the data as it left Heroku on 2026-12-07:
+`heroku-postgres-20261207.dump` (the Postgres dump) and
+`gpro-heroku-import-20261207.db` (the SQLite file made from it).
 
-- 1 CPU, 512 MiB, second-generation execution environment, at most 1 instance
-- Environment variables: `FLASK_ENV=production`, `SECRET_KEY`, `DATABASE_URL`,
-  `DB_SAVE_PATH`, and optionally `APP_PASSWORD`. Changing one starts a new
-  revision, which is a restart
+### Look at the data
 
-## First-time setup
+Download a copy and open it; never edit the bucket's file directly.
 
 ```bash
-gcloud storage buckets create gs://fpro-web-gpro-db --location us-central1 \
-  --account admin@fpro.team --project fpro-web
-
-# The service runs as the default compute service account; let it write the bucket
-gcloud storage buckets add-iam-policy-binding gs://fpro-web-gpro-db \
-  --member serviceAccount:941125348169-compute@developer.gserviceaccount.com \
-  --role roles/storage.objectUser --account admin@fpro.team --project fpro-web
-
-gcloud run deploy gpro --source . --region us-central1 \
-  --account admin@fpro.team --project fpro-web \
-  --no-invoker-iam-check --max-instances 1 --memory 512Mi --execution-environment gen2 --cpu-boost \
-  --add-volume name=gprodb,type=cloud-storage,bucket=fpro-web-gpro-db \
-  --add-volume-mount volume=gprodb,mount-path=/mnt/gprodb \
-  --set-env-vars FLASK_ENV=production,SECRET_KEY=...,DATABASE_URL=sqlite:////tmp/gpro.db,DB_SAVE_PATH=/mnt/gprodb/gpro.db
-
-gcloud beta run domain-mappings create --service gpro --domain cnc.fpro.team \
-  --region us-central1 --account admin@fpro.team --project fpro-web
+gcloud storage cp gs://fpro-web-gpro-db/gpro.db /tmp/gpro-copy.db $G
+sqlite3 /tmp/gpro-copy.db
 ```
 
-The domain mapping needs a DNS record: `cnc CNAME ghs.googlehosted.com.`
+To change live data, use the site or its API (`POST /api/ops/<name>`), so the
+change goes through the app and is saved properly.
 
-The bucket is private, with object versioning on. The original Heroku data is in
-`backups/` (a Postgres dump and the SQLite file made from it).
+### Restore
 
-## Moving data in from another database
+A running instance saves its own copy over the bucket's, so the order matters:
 
-`scripts/copy_database.py` copies every row from one database to another at the
-same migration. This is how the data came off Heroku Postgres:
+1. Copy the backup over the saved database:
+
+   ```bash
+   gcloud storage cp gs://fpro-web-gpro-db/backups/<backup>.db gs://fpro-web-gpro-db/gpro.db $G
+   ```
+
+2. Straight away, restart the site so it loads that file, before anyone
+   changes data on the old instance:
+
+   ```bash
+   gcloud run services update gpro --region us-central1 --update-labels restored=$(date +%Y%m%d-%H%M) $G
+   ```
+
+3. Check the site shows the restored data.
+
+### Bring data in from another database
+
+`scripts/copy_database.py` copies every row from one database into an empty
+one at the same migration. This is how the data came off Heroku Postgres:
 
 ```bash
 export DATABASE_URL=sqlite:////absolute/path/gpro.db
 flask db upgrade <migration the source is at>
 python scripts/copy_database.py "$SOURCE_URL" "$DATABASE_URL"
 flask db upgrade
-gcloud storage cp /absolute/path/gpro.db gs://fpro-web-gpro-db/gpro.db \
-  --account admin@fpro.team --project fpro-web
 ```
 
-Upload only while the service is stopped or before its first deploy: a running
-instance saves its own copy over the bucket's.
+Then put the file in place the same way as a restore.
+
+## Rebuild from nothing
+
+Only needed if the service or bucket is deleted. With the bucket gone, start
+from a backup copy of the database.
+
+```bash
+# 1. The bucket: private, versioned, writable by the service
+gcloud storage buckets create gs://fpro-web-gpro-db --location us-central1 \
+  --uniform-bucket-level-access --public-access-prevention $G
+gcloud storage buckets update gs://fpro-web-gpro-db --versioning $G
+gcloud storage buckets add-iam-policy-binding gs://fpro-web-gpro-db \
+  --member serviceAccount:941125348169-compute@developer.gserviceaccount.com \
+  --role roles/storage.objectUser $G
+
+# 2. The database (skip to start empty; then run seed_data.py locally first)
+gcloud storage cp /path/to/gpro.db gs://fpro-web-gpro-db/gpro.db $G
+
+# 3. The service
+gcloud run deploy gpro --source . --region us-central1 $G \
+  --no-invoker-iam-check --max-instances 1 --cpu 1 --memory 512Mi \
+  --execution-environment gen2 --cpu-boost \
+  --add-volume name=gprodb,type=cloud-storage,bucket=fpro-web-gpro-db \
+  --add-volume-mount volume=gprodb,mount-path=/mnt/gprodb \
+  --set-env-vars FLASK_ENV=production,SECRET_KEY=$(python3 -c "import secrets;print(secrets.token_hex(32))"),DATABASE_URL=sqlite:////tmp/gpro.db,DB_SAVE_PATH=/mnt/gprodb/gpro.db
+
+# 4. The domain
+gcloud beta run domain-mappings create --service gpro --domain cnc.fpro.team \
+  --region us-central1 $G
+```
+
+The domain also needs a DNS record where fpro.team's DNS is managed:
+`cnc CNAME ghs.googlehosted.com.` The certificate is issued by Google and can
+take up to an hour after the record exists; until then the address does not
+load.
+
+Two mistakes to avoid, both made the first time:
+
+- Without the `storage.objectUser` grant the app can read the database but not
+  save it, and fails on startup with `PermissionError`.
+- `--allow-unauthenticated` is refused in this project; use
+  `--no-invoker-iam-check` to open the site to the public.
+
+## History
+
+GPRO ran on Heroku (app `fpro-gpro`, Heroku Postgres) until 2026-12-07, when
+the data was moved here and the Heroku app was deleted.

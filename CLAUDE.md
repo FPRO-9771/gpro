@@ -18,6 +18,9 @@ This project has comprehensive documentation. Reading it first will save time an
 - `docs/architecture/README-UI.md` - Templates, JavaScript, styling
 - `docs/architecture/README-DATA.md` - Database models, schemas, relationships
 
+**Deployment:**
+- `docs/deploy.md` - Google Cloud Run: deploying, the database in its bucket, backups, rebuilding
+
 **Usage (how features work):**
 - `docs/usage/README-PARTS.md` - Parts, jobs, operations, validation, downloads
 - `docs/usage/README-SETTINGS.md` - Materials, tools, machine configuration
@@ -32,6 +35,7 @@ This project has comprehensive documentation. Reading it first will save time an
 | MCP / AI access | `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Frontend/template issue | `docs/architecture/README-UI.md` |
 | Database/model change | `docs/architecture/README-DATA.md` |
+| Deploy, production data, backups | `docs/deploy.md` |
 | New operation type | All architecture docs |
 | Settings feature | `docs/architecture/README-DATA.md`, `docs/usage/README-SETTINGS.md` |
 
