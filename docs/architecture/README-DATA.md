@@ -16,8 +16,7 @@ GPRO uses SQLAlchemy ORM with Flask-Migrate for database management. The data la
 
 - **ORM**: Flask-SQLAlchemy
 - **Migrations**: Flask-Migrate (Alembic)
-- **Production DB**: PostgreSQL (Heroku)
-- **Development DB**: SQLite
+- **Database**: SQLite. In production the file is kept in a Cloud Storage bucket (see `docs/deploy.md`)
 
 ## Model Files
 
@@ -334,8 +333,7 @@ flask db migrate -m "Description of change"
 # Development
 flask db upgrade
 
-# Production (Heroku)
-heroku run flask db upgrade
+# Production: runs on startup of every deploy (see the Procfile)
 ```
 
 ### Migration Files

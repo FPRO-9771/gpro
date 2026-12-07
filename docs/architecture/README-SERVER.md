@@ -18,7 +18,7 @@ GPRO uses Flask with the application factory pattern. The backend handles:
 - **Flask-Migrate**: Database migrations (Alembic)
 - **Flask-CORS**: Cross-origin support for API
 - **Gunicorn**: WSGI server (production)
-- **PostgreSQL** (production) / **SQLite** (development)
+- **SQLite** (in production, kept in a Cloud Storage bucket: see `docs/deploy.md`)
 
 ## File Structure
 
@@ -26,8 +26,9 @@ GPRO uses Flask with the application factory pattern. The backend handles:
 ├── app.py              # Application factory
 ├── config.py           # Configuration management
 ├── seed_data.py        # Database initialization
-├── Procfile            # Heroku process definition
-├── runtime.txt         # Python version (3.13.0)
+├── Procfile            # Start command (Cloud Run)
+├── .python-version     # Python version (3.13)
+├── .gcloudignore       # What stays out of a deploy
 │
 └── web/
     ├── __init__.py
@@ -97,6 +98,7 @@ Environment-based configuration:
 |----------|---------|---------|
 | `SECRET_KEY` | Flask session signing | `'dev-key-change-in-production'` |
 | `DATABASE_URL` | Database connection | `'sqlite:///gcode.db'` |
+| `DB_SAVE_PATH` | Where a SQLite database is kept between restarts (`web/db_backup.py`) | `None` (off) |
 | `APP_PASSWORD` | Optional simple auth | `None` (no auth) |
 | `SESSION_TIMEOUT_MINUTES` | Session expiry | `480` (8 hours) |
 
@@ -104,7 +106,7 @@ Environment-based configuration:
 class Config:
     SECRET_KEY = os.environ.get('SECRET_KEY', 'dev-key-change-in-production')
 
-    # Heroku says postgres://; SQLAlchemy needs postgresql://. The driver is named
+    # Some hosts say postgres://; SQLAlchemy needs postgresql://. The driver is named
     # because SQLAlchemy 2.1+ defaults to psycopg (v3) and we install psycopg2.
     database_url = os.environ.get('DATABASE_URL', 'sqlite:///gcode.db')
     for scheme in ('postgres://', 'postgresql://'):
@@ -503,20 +505,20 @@ python seed_data.py
 flask run --debug
 ```
 
-### Heroku
+### Google Cloud Run
 ```bash
-heroku create app-name
-heroku addons:create heroku-postgresql:essential-0
-heroku config:set SECRET_KEY=your-secret-key
-heroku config:set APP_PASSWORD=your-password
-git push heroku main
-heroku run flask db upgrade
-heroku run python seed_data.py
+gcloud run deploy gpro --source . --region us-central1 \
+  --account admin@fpro.team --project fpro-web
 ```
 
+The database is a SQLite file that `web/db_backup.py` restores from a Cloud
+Storage bucket on startup and saves back after every request that changed data.
+Migrations run on startup. See `docs/deploy.md`.
+
 Key files:
-- **Procfile**: `web: gunicorn app:app`
-- **runtime.txt**: `python-3.13.0`
+- **Procfile**: restore the database, `flask db upgrade`, save, then gunicorn with one worker
+- **.python-version**: `3.13`
+- **.gcloudignore**: what stays out of the upload
 
 ## Key Design Patterns
 

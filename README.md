@@ -43,17 +43,14 @@ flask run --debug
 
 Open http://localhost:5000 in your browser.
 
-### Production (Heroku)
+### Production (Google Cloud Run)
 
 ```bash
-heroku create your-app-name
-heroku addons:create heroku-postgresql:essential-0
-heroku config:set SECRET_KEY=your-secret-key
-heroku config:set APP_PASSWORD=your-password
-git push heroku main
-heroku run flask db upgrade
-heroku run python seed_data.py
+gcloud run deploy gpro --source . --region us-central1 \
+  --account admin@fpro.team --project fpro-web
 ```
+
+See [Deployment](docs/deploy.md) for the database, settings and first-time setup.
 
 ## Usage
 
@@ -90,10 +87,10 @@ Comprehensive documentation is available in the `docs/` directory:
 ## Tech Stack
 
 - **Backend**: Flask 3.0+, Flask-SQLAlchemy, Flask-Migrate
-- **Database**: PostgreSQL (production), SQLite (development)
+- **Database**: SQLite (kept in a Cloud Storage bucket in production)
 - **Frontend**: Jinja2 templates, Bootstrap 5, vanilla JavaScript
 - **Server**: Gunicorn (WSGI)
-- **Deployment**: Heroku
+- **Deployment**: Google Cloud Run
 
 ## Project Structure
 

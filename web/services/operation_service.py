@@ -216,12 +216,16 @@ class OperationService:
                 'spacing': item['spacing'], 'count': item['count'],
             }
         if item_type == 'pattern_grid':
-            return {
-                'type': 'grid',
-                'x': item['start_x'], 'y': item['start_y'],
-                'x_spacing': item['x_spacing'], 'y_spacing': item['y_spacing'],
-                'x_count': item['x_count'], 'y_count': item['y_count'],
-            }
+            point = {'type': 'grid', 'x_count': item['x_count'], 'y_count': item['y_count']}
+            for axis in ('x', 'y'):
+                start, spacing = item[f'start_{axis}'], item[f'{axis}_spacing']
+                if spacing < 0:
+                    # Old grids could run towards -X or -Y. A grid now always grows
+                    # in +X and +Y: the same places, starting from the far corner.
+                    start += spacing * (item[f'{axis}_count'] - 1)
+                    spacing = -spacing
+                point[axis], point[f'{axis}_spacing'] = start, spacing
+            return point
         return {'type': 'single', 'x': item[f'{at}x'], 'y': item[f'{at}y']}
 
     @staticmethod

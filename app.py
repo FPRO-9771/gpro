@@ -14,6 +14,10 @@ def create_app(config_class=Config):
     db.init_app(app)
     migrate.init_app(app, db)
 
+    # Keep a SQLite database across restarts where the disk doesn't last
+    from web import db_backup
+    db_backup.init_app(app, db)
+
     # Configure CORS - allow same origin by default
     CORS(app, resources={r"/api/*": {"origins": "*"}})
 

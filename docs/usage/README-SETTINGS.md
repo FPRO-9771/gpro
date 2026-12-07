@@ -442,6 +442,7 @@ Periodically export your database or note your settings. If the database is rese
 # SQLite backup (development)
 cp instance/gcode.db instance/gcode_backup.db
 
-# PostgreSQL backup (production)
-heroku pg:backups:capture
+# Production backup (see docs/deploy.md)
+gcloud storage cp gs://fpro-web-gpro-db/gpro.db gs://fpro-web-gpro-db/backups/gpro-$(date +%Y%m%d-%H%M).db \
+  --account admin@fpro.team --project fpro-web
 ```

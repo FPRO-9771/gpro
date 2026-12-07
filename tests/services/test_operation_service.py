@@ -204,6 +204,19 @@ class TestFromEngine:
         assert points[2]['axis'] == 'y-'
         assert (points[3]['x_count'], points[3]['y_spacing']) == (3, 2.0)
 
+    def test_grid_running_backwards_starts_from_its_far_corner(self):
+        legacy = {'drill_holes': [{
+            'type': 'pattern_grid', 'start_x': 2.5, 'start_y': 2.25,
+            'x_spacing': 0.5, 'y_spacing': -0.5, 'x_count': 15, 'y_count': 4}]}
+        point = convert(legacy, 'drill')[0]['points'][0]
+
+        assert (point['x'], point['y']) == (2.5, 0.75)
+        assert (point['x_spacing'], point['y_spacing']) == (0.5, 0.5)
+        before = expand_all_operations(legacy)['drill_points']
+        after = expand_all_operations(
+            OperationService.to_engine(convert(legacy, 'drill')))['drill_points']
+        assert sorted(after) == sorted(before)
+
     def test_manual_lead_in_is_kept_and_auto_is_dropped(self):
         default, ramp, hexagon, path, row = convert(LEGACY_CUT, 'cut')
 
