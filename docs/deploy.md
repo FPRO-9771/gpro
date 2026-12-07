@@ -1,7 +1,7 @@
 # Deployment (Google Cloud Run)
 
 GPRO runs on Cloud Run: service `gpro`, project `fpro-web`, region `us-central1`,
-served at gpro.fpro.team (https://gpro-941125348169.us-central1.run.app).
+served at cnc.fpro.team (https://gpro-941125348169.us-central1.run.app).
 There is no Dockerfile; Cloud Run builds from source. ScoutPro is deployed the
 same way.
 
@@ -73,11 +73,11 @@ gcloud run deploy gpro --source . --region us-central1 \
   --add-volume-mount volume=gprodb,mount-path=/mnt/gprodb \
   --set-env-vars FLASK_ENV=production,SECRET_KEY=...,DATABASE_URL=sqlite:////tmp/gpro.db,DB_SAVE_PATH=/mnt/gprodb/gpro.db
 
-gcloud beta run domain-mappings create --service gpro --domain gpro.fpro.team \
+gcloud beta run domain-mappings create --service gpro --domain cnc.fpro.team \
   --region us-central1 --account admin@fpro.team --project fpro-web
 ```
 
-The domain mapping needs a DNS record: `gpro CNAME ghs.googlehosted.com.`
+The domain mapping needs a DNS record: `cnc CNAME ghs.googlehosted.com.`
 
 The bucket is private, with object versioning on. The original Heroku data is in
 `backups/` (a Postgres dump and the SQLite file made from it).

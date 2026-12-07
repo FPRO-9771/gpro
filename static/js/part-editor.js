@@ -43,6 +43,8 @@ class PartEditor {
         const stored = JSON.parse(localStorage.getItem(this.viewKey()) || 'null');
         this.open = new Set(stored?.open ?? this.part.jobs.map(job => job.id));
         this.hidden = new Set(stored?.hidden ?? []);
+        // An empty job (a new one) is open, ready for its first operation
+        this.part.jobs.filter(job => !job.operations.length).forEach(job => this.open.add(job.id));
 
         this.unsaved = new UnsavedChanges();
         this.tree = new PartTree(this, document.getElementById('partTree'));
@@ -189,6 +191,14 @@ class PartEditor {
             event.stopPropagation();
             if (await this.savedFirst()) event.target.requestSubmit(event.submitter);
         }, true);
+
+        // Ask before one of those forms is opened in a modal, not on top of it once it is filled in
+        document.addEventListener('show.bs.modal', async event => {
+            const modal = event.target;
+            if (!this.unsaved.hasChanges() || !modal.querySelector('form')) return;
+            event.preventDefault();
+            if (await this.savedFirst()) bootstrap.Modal.getOrCreateInstance(modal).show();
+        });
 
         // Downloads are generated from the saved part
         document.addEventListener('click', async event => {
