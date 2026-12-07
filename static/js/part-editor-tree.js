@@ -435,6 +435,8 @@ class PartTree {
         } else {
             target[group][key] = value;
         }
+        // Turning a tube over for a job: show the face the job is now on
+        if (field === 'tube_orientation') this.editor.preview.setFace(value);
         this.decorate();
         this.editor.changed();
     }

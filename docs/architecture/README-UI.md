@@ -195,7 +195,8 @@ the outputs of `get_part` and `list_tools` and the part's material as
 - **What reloads the page asks to save first.** The header's forms and the job menu's
   Duplicate, Move to part and Delete work on the saved part. `PartEditor` intercepts
   them while there are unsaved changes and offers "Save and continue". Downloads do
-  the same.
+  the same. A modal that holds a form asks before it opens (`show.bs.modal`), so the
+  question never sits on top of a filled-in form.
 - **Job actions go through `API.op`** (`create_job` with `copy_from_job_id`,
   `move_job`, `delete_job`), then reload. Adding an empty job is the one job form post.
 - **View state** (which rows are open, what is hidden) is kept in `localStorage` per

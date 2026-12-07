@@ -53,11 +53,12 @@ Decisions made, where they differ from the plan below:
 11. Duplicate, move and delete a job go through `API.op` and reload the page.
 12. A path's problems name the operation, not the point: compensation moves and can
     add points, so they don't map back one to one.
+13. A modal that holds a form (Edit Part, New Job, Move to part) asks to save first
+    before it opens, rather than on top of the filled-in form.
+14. Changing a job's face on a tube part shows that face. An empty job starts open.
 
 Left to do:
 
-- **Tube parts are untested in the browser.** The face switch and the per-job tube
-  fields are built and the op is tested, but the dev database has no tube part.
 - **Touch.** Dragging rows uses SortableJS, which handles touch; panning the drawing
   uses pointer events; neither was tried on a tablet.
 - **SortableJS is loaded from a CDN,** like Bootstrap. Vendor it if the shop machine

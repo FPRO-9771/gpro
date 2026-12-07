@@ -84,7 +84,7 @@ Two tracks run in parallel:
   [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md) is built: one screen per part,
   with jobs, operations and points edited in place beside one live drawing of the
   whole part, drag reordering, and validation that points at the row. The old project
-  editor is gone. Not yet tried by students, on a tube part, or on a tablet. Next on
+  editor is gone. Not yet tried by students or on a tablet. Next on
   the app track: [foundation.md](foundation.md).
 
 ## Loose ends found (December 2026)

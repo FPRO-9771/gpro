@@ -98,9 +98,14 @@ class PartPreview {
 
     /** Tube parts: draw the jobs cut on another face. */
     showFace(face) {
+        this.setFace(face);
+        this.refresh();
+    }
+
+    /** Tube parts: choose the face the next drawing shows. */
+    setFace(face) {
         this.face = face;
         this.view = null;  // Another face is another outline
-        this.refresh();
     }
 
     /** Hide the jobs and operations whose eye is off. */
