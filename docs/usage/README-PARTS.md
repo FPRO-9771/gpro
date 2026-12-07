@@ -179,7 +179,7 @@ feature.
 | Each job | Its own colour, the same as the number on its row |
 | Drill holes | Filled circles, the size of the drill |
 | Circles, hexagons, paths | A solid line for the shape as designed, a dashed line for where the tool runs |
-| Lead-in of a path | Orange dashed line to an orange dot |
+| Lead-in of any cut | Orange: a dot where the tool comes down from and a dashed line to where the cut starts. A helical lead-in also shows the small circle the tool spirals down. This is what the G-code will do, so check that the orange line does not cross material you are keeping |
 | Origin (X0 Y0) | Red dot |
 | Stock | For a tube, its outline and hollow. A sheet has no size of its own, so the gray outline is the machine bed |
 

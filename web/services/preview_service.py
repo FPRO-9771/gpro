@@ -13,7 +13,6 @@ from src.utils.tool_compensation import (
     calculate_hexagon_compensated_vertices,
     compensate_line_path
 )
-from src.utils.lead_in import calculate_line_lead_in_point
 from src.utils.svg_arc import calculate_svg_arc_flags, calculate_arc_radius
 
 
@@ -63,7 +62,7 @@ text.pv-origin{{fill:{Colors.ORIGIN};stroke:none;text-anchor:end}}
 .pv-hole{{fill:currentColor;fill-opacity:.35;stroke:currentColor;stroke-width:1.5}}
 .pv-feature{{fill:none;stroke:currentColor;stroke-width:2}}
 .pv-toolpath{{fill:none;stroke:currentColor;stroke-width:1.5;stroke-dasharray:5,3;opacity:.7}}
-.pv-lead-in{{stroke:{Colors.LEAD_IN};stroke-width:2;stroke-dasharray:3,2}}
+.pv-lead-in{{fill:none;stroke:{Colors.LEAD_IN};stroke-width:2;stroke-dasharray:3,2}}
 .pv-dot.pv-lead-in{{stroke-width:7;stroke-dasharray:none}}
 .part-preview .pv-seq{{fill:currentColor;font-weight:bold;font-size:calc(13px / var(--pv-zoom, 1))}}
 .pv-seq-on,.pv-coord-under{{text-anchor:middle}}
@@ -126,13 +125,15 @@ class PreviewService:
                 id: The job id, written as data-job
                 color: The colour to draw it in
                 tool_diameter: For hole sizes and the compensated toolpath; may be None
-                lead_in_settings: Dict with 'type' and 'distance', or None
                 operations: List of dicts, each with
                     id: The operation id, written as data-op
                     type: 'drill', 'circle', 'hexagon' or 'line'
-                    shapes: (point id, shape) pairs in the order they are cut. A
-                        shape is an expanded item from src/pattern_expander.py:
-                        an (x, y) tuple for a hole, a dict for a cut
+                    shapes: (point id, shape, lead-in) in the order they are cut.
+                        A shape is an expanded item from src/pattern_expander.py:
+                        an (x, y) tuple for a hole, a dict for a cut. A lead-in
+                        is None, or a dict with 'type' ('ramp' or 'helical'),
+                        'start' and 'end' positions and, if helical, the
+                        spiral's 'center' and 'radius'
                     point_ids: For a line, the id of each vertex of its path
             width: Stock (or machine bed) width in inches
             height: Stock (or machine bed) height in inches
@@ -252,12 +253,14 @@ class PreviewService:
         seq_num = 1
         for operation in job['operations']:
             drawing.add(f'<g class="pv-op" data-op="{operation["id"]}">')
-            for point_id, shape in operation['shapes']:
+            for point_id, shape, lead_in in operation['shapes']:
                 if operation['type'] == 'line':
                     PreviewService._draw_line_cut(
                         drawing, shape, operation.get('point_ids') or [], job, coords_mode, seq_num)
                 else:
                     draw[operation['type']](drawing, shape, point_id, job, coords_mode, seq_num)
+                if lead_in:
+                    PreviewService._draw_lead_in(drawing, lead_in)
                 seq_num += 1
             drawing.add('</g>')
         drawing.add('</g>')
@@ -439,27 +442,38 @@ class PreviewService:
                 drawing.include(p['arc_center_x'], p['arc_center_y'], radius)
 
     @staticmethod
-    def _draw_lead_in(drawing: _Drawing, lead_in_x: float, lead_in_y: float,
-                      start_x: float, start_y: float) -> None:
-        """Draw lead-in line and start point marker."""
-        drawing.include(lead_in_x, lead_in_y)
+    def _draw_lead_in(drawing: _Drawing, lead_in: Dict) -> None:
+        """
+        Draw how the tool gets down to a cut: a dot where it comes down from,
+        and a dashed line to where the profile starts. A helical lead-in also
+        shows the circle the tool spirals down.
+        """
+        start_x, start_y = lead_in['start']
+        end_x, end_y = lead_in['end']
+        drawing.include(start_x, start_y)
+        if lead_in['type'] == 'helical':
+            center_x, center_y = lead_in['center']
+            drawing.include(center_x, center_y, lead_in['radius'])
+            drawing.add(
+                f'<circle class="pv-lead-in pv-helix" cx="{drawing.x(center_x)}" cy="{drawing.y(center_y)}" '
+                f'r="{round(lead_in["radius"] * drawing.SCALE, 3)}"/>'
+            )
         drawing.add(
-            f'<line class="pv-lead-in" x1="{drawing.x(lead_in_x)}" y1="{drawing.y(lead_in_y)}" '
-            f'x2="{drawing.x(start_x)}" y2="{drawing.y(start_y)}"/>'
-            + _dot('pv-lead-in', drawing.x(lead_in_x), drawing.y(lead_in_y))
+            f'<line class="pv-lead-in" x1="{drawing.x(start_x)}" y1="{drawing.y(start_y)}" '
+            f'x2="{drawing.x(end_x)}" y2="{drawing.y(end_y)}"/>'
+            + _dot('pv-lead-in', drawing.x(start_x), drawing.y(start_y))
         )
 
     @staticmethod
     def _draw_line_cut(drawing: _Drawing, cut: Dict, point_ids: List[str], job: Dict,
                        coords_mode: str, seq_num: int) -> None:
-        """Draw a path: the feature solid, the tool's path dashed, its lead-in and its vertices."""
+        """Draw a path: the feature solid, the tool's path dashed, and its vertices."""
         points = cut.get('points')
         if not points:
             return
 
         compensation = cut.get('compensation', 'none')
         tool_diameter = job.get('tool_diameter')
-        lead_in_settings = job.get('lead_in_settings')
         PreviewService._include_path(drawing, points)
 
         # Feature geometry
@@ -477,28 +491,6 @@ class PreviewService:
                     f'd="{PreviewService._points_to_svg_path(drawing, comp_points)}"/>')
             except ValueError:
                 pass
-
-        # Lead-in visualization: per-operation settings first, then the shop default
-        op_lead_in_mode = cut.get('lead_in_mode', 'auto')
-        op_lead_in_type = cut.get('lead_in_type')
-        approach_angle = cut.get('lead_in_approach_angle', 90)
-        lead_in_distance = (lead_in_settings or {}).get('distance', 0)
-
-        show_lead_in = False
-        if op_lead_in_mode == 'manual':
-            show_lead_in = bool(op_lead_in_type) and op_lead_in_type != 'none' and lead_in_distance > 0
-        elif op_lead_in_mode == 'auto' and lead_in_distance > 0:
-            show_lead_in = True
-            approach_angle = 90  # Default angle for auto mode
-
-        if show_lead_in:
-            lead_in_path = comp_points if comp_points else points
-            if len(lead_in_path) >= 2:
-                lead_in_x, lead_in_y = calculate_line_lead_in_point(
-                    lead_in_path, lead_in_distance, compensation, approach_angle)
-                PreviewService._draw_lead_in(
-                    drawing, lead_in_x, lead_in_y,
-                    lead_in_path[0].get('x', 0), lead_in_path[0].get('y', 0))
 
         # Vertices, so a point of the path can be picked out
         for index, p in enumerate(points):

@@ -56,6 +56,10 @@ Decisions made, where they differ from the plan below:
 13. A modal that holds a form (Edit Part, New Job, Move to part) asks to save first
     before it opens, rather than on top of the filled-in form.
 14. Changing a job's face on a tube part shows that face. An empty job starts open.
+15. Lead-ins are drawn for circles and hexagons as well as paths (asked for on 7
+    December), and come from the engine (`WebGCodeGenerator.plan_cut`), not from a
+    second calculation in the preview. This made two engine problems visible; see
+    [../gcode-fixes.md](../gcode-fixes.md).
 
 Left to do:
 

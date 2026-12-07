@@ -27,6 +27,7 @@ from src.utils.file_manager import (
     package_directories
 )
 from src.utils.config_writer import write_config_file
+from src.utils.lead_in import calculate_helix_start_point
 from src.utils.tool_compensation import compensate_line_path
 from src.utils.validators import validate_stepdown, validate_feed_rates
 from web.services.preview_service import Colors as PreviewColors, PreviewService
@@ -500,13 +501,18 @@ class GCodeService:
         if operations is None:
             operations = job.operations or []
 
+        lead_in = GCodeService._lead_in_planner(job)
         previews = []
         for operation in operations:
+            kind = operation['type']
             preview = {
-                'id': operation.get('id'), 'type': operation['type'],
-                'shapes': GCodeService.operation_shapes(operation),
+                'id': operation.get('id'), 'type': kind,
+                'shapes': [
+                    (point_id, shape, lead_in(kind, shape) if kind != 'drill' else None)
+                    for point_id, shape in GCodeService.operation_shapes(operation)
+                ],
             }
-            if operation['type'] == 'line':
+            if kind == 'line':
                 # Every copy of a path has the operation's points
                 preview['point_ids'] = [point.get('id') for point in operation['points']]
             previews.append(preview)
@@ -515,30 +521,50 @@ class GCodeService:
             'id': job.id,
             'color': PreviewColors.for_job(index),
             'tool_diameter': job.tool.size if job.tool else None,
-            'lead_in_settings': GCodeService._preview_lead_in(job),
             'operations': previews,
         }
 
     @staticmethod
-    def _preview_lead_in(job) -> Optional[Dict]:
-        """How far a path's ramp lead-in reaches, for drawing it. None if paths don't ramp in."""
-        general = SettingsService.get_general_settings()
-        ramp_angle = general.ramp_angle or 3.0  # Default to 3° if not set
-        if job.job_type == JOB_TYPE_DRILL or general.line_lead_in_type != 'ramp' or ramp_angle <= 0:
+    def _lead_in_planner(job):
+        """
+        A function that says how the tool leads in to one of a job's cuts, for
+        drawing it: lead_in(shape_type, shape) gives a dict, or None for a
+        plunge. The answer comes from the G-code engine (plan_cut), so the
+        drawing is what will be cut.
+
+        The dict has 'type' ('ramp' or 'helical'), 'start' (where the tool
+        comes down from) and 'end' (where the profile starts); a helical one
+        also has the 'center' and 'radius' of the spiral.
+
+        With no tool, or no cutting parameters for it in the part's material,
+        nothing can be generated and no lead-in is drawn.
+        """
+        params = None
+        if job.job_type != JOB_TYPE_DRILL:
+            params = GCodeService.build_tool_params(job.part.material, job.tool)
+        if not params:
+            return lambda shape_type, shape: None
+
+        # Depth plays no part in where a cut starts
+        generator = WebGCodeGenerator(GCodeService.build_generation_settings(), job.name, 0)
+        generator.set_lead_in_distance(params)
+
+        def lead_in(shape_type: str, shape: Dict) -> Optional[Dict]:
+            plan = generator.plan_cut(shape_type, shape, params)
+            config = plan.lead_in if plan else None
+            if config and config.lead_in_type == 'ramp' and config.lead_in_point:
+                return {'type': 'ramp', 'start': config.lead_in_point, 'end': plan.profile_start}
+            if config and config.lead_in_type == 'helical' and config.helix_radius:
+                return {
+                    'type': 'helical',
+                    'center': config.helix_center, 'radius': config.helix_radius,
+                    'start': calculate_helix_start_point(
+                        *config.helix_center, config.helix_radius, config.approach_angle),
+                    'end': plan.profile_start,
+                }
             return None
 
-        # The ramp covers one pass depth; estimate it if the material has none for this tool
-        pass_depth = 0.1
-        material = job.part.material
-        if material and job.tool:
-            params = GCodeService.get_gcode_params(material, job.tool.size, job.tool.tool_type)
-            if params and params.get('pass_depth'):
-                pass_depth = params['pass_depth']
-
-        return {
-            'type': general.line_lead_in_type,
-            'distance': pass_depth / math.tan(math.radians(ramp_angle)),
-        }
+        return lead_in
 
     @staticmethod
     def build_generation_settings() -> GenerationSettings:
