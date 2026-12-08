@@ -130,12 +130,11 @@ def seed_general_settings():
         travel_height=0.2,
         spindle_warmup_seconds=2,
         # Lead-in types per cut shape
-        circle_lead_in_type='helical',
-        hexagon_lead_in_type='helical',
-        line_lead_in_type='ramp',
+        circle_lead_in_type='trace',
+        hexagon_lead_in_type='trace',
+        line_lead_in_type='trace',
         # Lead-in parameters
         ramp_angle=3.0,
-        helix_pitch=0.04,
         # Safety features
         first_pass_feed_factor=0.7,
         max_stepdown_factor=0.5,

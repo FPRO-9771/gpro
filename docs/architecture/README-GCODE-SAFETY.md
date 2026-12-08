@@ -17,7 +17,7 @@ The safety features address each of these risks through configurable settings in
 
 | Feature | Default | Purpose |
 |---------|---------|---------|
-| Helical lead-in | Enabled | Spiral descent eliminates shock loading |
+| Trace lead-in | Enabled | Going down along the cut itself eliminates shock loading |
 | First pass feed reduction | 70% | Reduces stress during initial engagement |
 | Stepdown validation | 50% of tool diameter | Warns about aggressive pass depths |
 | Corner slowdown | Enabled, 50% | Reduces feed at sharp direction changes |
@@ -88,7 +88,7 @@ Adjusters are applied in order: First Pass → Corner → Arc. Only enabled adju
 
 ---
 
-## Helical Lead-In
+## Lead-In
 
 ### What It Does
 
@@ -96,35 +96,55 @@ Instead of plunging vertically into the material, the tool goes down gradually w
 
 ### Lead-In Types
 
-| Type | Best For | Description |
-|------|----------|-------------|
-| **Helical** | Circles, Hexagons | Circles: ramp along the cut circle itself. Hexagons: spiral descent at the center, then a move to the profile |
-| **Ramp** | Lines | Linear approach with simultaneous XY and Z |
-| **None** | Not recommended | Vertical plunge (highest risk) |
+| Type | Description |
+|------|-------------|
+| **Trace** | The tool goes down while it traces the line of the cut itself. Works on every cut type. The default |
+| **Ramp** | Straight ramp from a point beside the cut to where the cut starts, with simultaneous XY and Z |
+| **None** | Vertical plunge (highest risk) |
 
-### How Helical Works
+### How Trace Works
 
-**For Circles (ramp along the profile):**
-1. Tool positions on the cut circle itself, at the approach angle (3 o'clock by default)
-2. Each pass is laps of the cut circle that descend one pass depth (G02 with Z)
-3. After the last pass, one flat lap at full depth removes the slope that pass left
+The tool positions on the cut itself, where the cut starts, and never leaves the
+channel it is cutting:
 
-The tool never leaves the channel it is cutting, so the entry is the same for
-interior and exterior cuts, there is no move to or from the profile, and nothing
-beside the cut can be hit. The slope is never steeper than the ramp angle: a lap
-of a big circle takes a whole pass depth at a very shallow angle, and a small
-circle takes several laps per pass. The tool never descends faster than the
-plunge rate. The first pass is cut at the reduced first-pass feed; later passes
-share one subroutine per circle size.
+1. Each pass is laps of the cut's own path that descend one pass depth in all
+2. After the last pass, one flat lap at full depth removes the slope that pass left
 
-**For Hexagons:**
-1. Tool positions at helix start (center of hexagon + helix radius)
-2. Spirals down using G02 arcs with Z movement
-3. Linear move to first vertex at cutting depth
-4. Cuts around all 6 vertices
-5. Returns to helix position for next pass
+What a lap is depends on the path:
 
-### G-Code Output Example (Circle)
+- **A closed shape** (a circle, a hexagon, a line path that ends where it starts)
+  is lapped round and round, a continuous spiral down.
+- **An open line path** is traced there and back: down along the path to its end,
+  then further down on the way back. The tool never lifts between passes. The
+  flat lap runs once along the path from whichever end the tool finished at.
+
+Because the tool stays on the cut, the entry is the same for interior and exterior
+cuts, there is no move to or from the profile, and nothing beside the cut can be
+hit.
+
+The slope is never steeper than the ramp angle. A lap of a long path takes a whole
+pass depth at a very shallow angle; a short path or small shape takes several laps
+per pass. Z falls steadily along the whole lap, shared between its moves by their
+length. The tool moves at the cutting feed with the usual safety adjustments
+(first pass, arcs, corners), held back only where needed so that it never descends
+faster than the plunge rate.
+
+**Where the cut starts:**
+
+| Cut | Start |
+|-----|-------|
+| Circle | On the circle at the approach angle (3 o'clock by default) |
+| Hexagon | Where the approach angle meets the hexagon: the middle of the right-hand flat by default, a corner at 0° |
+| Line path | The path's first point. The approach angle is not used |
+
+**Subroutines:** descending laps are relative moves (G91), so one subroutine
+serves every pass (M98 with L), and every cut that makes the same moves shares
+it: circles or hexagons of one size, or copies of a path, anywhere on the part.
+The first pass is inline when its feed is reduced. An open path whose passes
+alternate direction (an odd number of laps per pass) puts two passes, there and
+back, in the subroutine.
+
+### G-Code Output Examples (Trace)
 
 A 2" hole through 0.265" with a 3/16" end mill, four passes (comments are for
 this document only; generated files have none):
@@ -133,38 +153,66 @@ this document only; generated files have none):
 G00 X2.9062 Y2.0000 Z0.2000                  ; Rapid to the cut circle
 G00 Z0.0000                                  ; To surface
 G91
-G02 X0 Y0 Z-0.0663 I-0.9062 J-0.0000 F25.2   ; Pass 1: one lap going down, first-pass feed
+G02 X0 Y0 Z-0.0663 I-0.9062 J0.0000 F25.2    ; Pass 1: one lap going down, first-pass feed
 G90
 M98 (-...\1100.nc) L3                        ; Passes 2-4: the same lap at full feed
-G02 I-0.9062 J-0.0000 F36.0                  ; Flat lap at full depth
+G02 I-0.9062 J0.0000 F36.0                   ; Flat lap at full depth
 G00 Z0.5000
 ```
+
+An open path (1, 1) to (4, 1) to (4, 2), same material and tool:
+
+```gcode
+G00 X1.0000 Y1.0000 Z0.2000                  ; Rapid to the path's first point
+G00 Z0.0000
+G91
+G01 X3.0000 Y0.0000 Z-0.0497 F...            ; Pass 1: there, going down
+G01 X0.0000 Y1.0000 Z-0.0166 F...
+G90
+M98 (-...\1300.nc) L1                        ; Passes 2 and 3: back, then there
+G91
+G01 X0.0000 Y-1.0000 Z-0.0166 F...           ; Pass 4: back
+G01 X-3.0000 Y0.0000 Z-0.0497 F...
+G90
+G01 X4.0000 Y1.0000 F...                     ; Flat traverse at full depth
+G01 X4.0000 Y2.0000 F...
+G00 Z0.5000
+```
+
+### How Ramp Works
+
+The tool starts at a lead-in point beside the cut, one ramp length away (pass depth
+/ tan(ramp angle)), and moves in a straight line to the profile start while
+descending one pass depth. After a closed shape's lap it returns to the lead-in
+point for the next pass.
+
+Known problems, recorded in `plans/gcode-fixes.md`: a circle's or hexagon's
+lead-in point is always outside the shape, so on an interior cut the ramp crosses
+material that is kept; and an open path with more than one pass does not return
+to its start between passes. Prefer Trace.
 
 ### Settings
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `lead_in_type` | `helical` | Entry strategy: 'helical', 'ramp', or 'none' |
-| `lead_in_distance` | 0.25" | Distance for ramp approach (ramp mode only) |
-| `ramp_angle` | 3° | Steepest slope of a ramp, and of a circle's laps |
-| `helix_pitch` | 0.04" | Z descent per revolution (hexagons) |
+| `circle_lead_in_type`, `hexagon_lead_in_type`, `line_lead_in_type` | `trace` | Entry strategy: 'trace', 'ramp', or 'none' |
+| `ramp_angle` | 3° | Entry angle of a ramp, and the steepest slope of a trace |
 
 ### Fallback Behavior
 
-If a hexagon is too small for helical entry (helix radius would be < 0.05"), the system automatically falls back to ramp lead-in and adds a warning to the generation result.
-
-A circle of any size can ramp along its own profile. Only a circle no bigger than the tool has no circle to follow; it is plunged, with a warning.
+A circle or hexagon of any size can trace its own line. Only an interior one no
+bigger than the tool has nothing to follow; it is plunged, with a warning.
 
 ### Per-Operation Lead-In Settings
 
-Individual operations can override the global lead-in settings to customize the approach direction.
+Individual operations can override the global lead-in settings.
 
 **Available Fields:**
 
 | Field | Values | Description |
 |-------|--------|-------------|
 | `lead_in_mode` | `auto` / `manual` | Use global settings or override |
-| `lead_in_type` | `helical` / `ramp` / `none` | Entry strategy (manual only) |
+| `lead_in_type` | `trace` / `ramp` / `none` | Entry strategy (manual only) |
 | `lead_in_approach_angle` | 0-360° | Direction tool approaches from (manual only) |
 
 **Approach Angle Convention:**
@@ -176,39 +224,27 @@ Individual operations can override the global lead-in settings to customize the 
 | 180° | Bottom | 6 o'clock |
 | 270° | Left | 9 o'clock |
 
-The default 90° (3 o'clock) matches the original hardcoded behavior, ensuring backward compatibility.
-
 **Use Cases:**
 
 - Avoid clamping: Set approach angle to avoid collision with clamps or fixtures
 - Material grain: Approach from a specific direction for better surface finish
 - Obstruction avoidance: Route lead-in away from other features
 
-**Example:**
-
-To have a circle's lead-in approach from the top (12 o'clock):
-1. Edit the circle operation
-2. Change "Lead-In Settings" from "Auto" to "Manual"
-3. Set "Approach Angle" to 0°
-
 **How It Works:**
 
 When `lead_in_mode` is `manual`:
-- The profile start point is positioned at the approach angle on the circle/hexagon
-- The lead-in point (for ramp) or helix start (for a helical hexagon) is calculated based on that angle; a helical circle starts at the profile start itself
+- A trace starts where the approach angle meets the circle or hexagon (see
+  "Where the cut starts" above); a traced line path ignores the angle
+- A ramp's lead-in point is calculated from the angle; for a line path the angle
+  **fully overrides** the automatic path-based direction
 - I/J offsets for G02/G03 arcs are adjusted accordingly
-
-**Lines and Approach Angle:**
-
-For line cuts with manual lead-in, the approach angle **fully overrides** the automatic path-based direction. The tool will approach from the specified angle regardless of path geometry.
 
 ### Implementation Files
 
-- `src/utils/profile_ramp.py` - Ramp along the profile (circles): laps per pass, feed, the G-code of a pass
-- `src/utils/lead_in.py` - Ramp points, hexagon helix functions, angle conversion
-- `src/utils/subroutine_generator.py` - Hexagon helical preamble for subroutines
-- `tests/src/test_profile_ramp.py` - Runs generated circle cuts and checks every cutting move stays on the cut circle
-- `src/gcode_generator.py` - Integration in circle/hexagon/line generation
+- `src/utils/trace.py` - The trace: segments of a path, laps per pass, feed, the G-code of a pass and of the flat lap, where a polygon starts
+- `src/gcode_generator.py` - `_generate_trace_cut` (one flow for circles, hexagons and lines, subroutine and inline); `_generate_path_cut` and the `*_with_subroutine` flows for ramp and plunge
+- `src/utils/lead_in.py` - Ramp lead-in points, angle conversion
+- `tests/src/test_trace.py` - Runs generated circle, hexagon and line cuts and checks every cutting move stays on the cut
 - `tests/src/test_lead_in_angle.py` - Unit tests for angle calculations
 
 ---
@@ -429,9 +465,8 @@ All safety features are configurable in **Settings → General Settings**.
 
 ### Lead-In Settings Section
 
-- **Lead-In Type**: Dropdown (Helical/Ramp/None) per cut type
-- **Ramp Angle**: Input for ramp entry angle
-- **Helix Pitch**: Input for Z drop per revolution (hexagons)
+- **Lead-In Type**: Dropdown (Trace/Ramp/None) per cut type
+- **Ramp Angle**: Entry angle of a ramp, and the steepest slope of a trace
 
 ### Feed Rate Safety Section
 
@@ -456,11 +491,10 @@ Columns in `GeneralSettings` model:
 
 ```python
 # Lead-in settings (per cut type)
-circle_lead_in_type = db.Column(db.String(20), default='helical')
-hexagon_lead_in_type = db.Column(db.String(20), default='helical')
-line_lead_in_type = db.Column(db.String(20), default='ramp')
-ramp_angle = db.Column(db.Float, default=3.0)
-helix_pitch = db.Column(db.Float, default=0.04)
+circle_lead_in_type = db.Column(db.String(20))   # 'trace' if not set
+hexagon_lead_in_type = db.Column(db.String(20))  # 'trace' if not set
+line_lead_in_type = db.Column(db.String(20))     # 'trace' if not set
+ramp_angle = db.Column(db.Float)                 # 3.0 if not set
 
 # First pass feed reduction
 first_pass_feed_factor = db.Column(db.Float, default=0.7)
@@ -498,7 +532,7 @@ pytest tests/src/test_safety/test_coordinator.py -v
 
 ## Best Practices
 
-1. **Always use helical lead-in** for circles and hexagons
+1. **Always use the trace lead-in** for circles and hexagons
 2. **Start with conservative settings** (defaults are good)
 3. **Monitor warnings** - they indicate potential issues
 4. **Test with air cuts** before cutting material
@@ -509,8 +543,7 @@ pytest tests/src/test_safety/test_coordinator.py -v
 
 | Issue | Possible Cause | Solution |
 |-------|---------------|----------|
-| "Too small for helical" warning | Hexagon < tool + clearance | Use ramp lead-in or smaller tool |
-| "No bigger than the tool: plunging" warning | Circle diameter <= tool diameter | Use a smaller tool, or a drill |
+| "No bigger than the tool: plunging" warning | Circle diameter or hexagon flat-to-flat <= tool diameter | Use a smaller tool, or a drill |
 | Excessive pass warnings | Aggressive material settings | Reduce pass_depth in material G-code standards |
 | Slow cutting at corners | Corner slowdown too aggressive | Increase `corner_feed_factor` |
 | Tool chatter on first pass | First pass still too fast | Decrease `first_pass_feed_factor` |

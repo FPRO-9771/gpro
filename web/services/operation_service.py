@@ -20,12 +20,10 @@ _ENGINE_LISTS = {
 # The setting that holds the size of a circle or hexagon
 _SIZE_FIELDS = {'circle': 'diameter', 'hexagon': 'flat_to_flat'}
 _DEFAULT_COMPENSATION = {'circle': 'interior', 'hexagon': 'interior', 'line': 'none'}
-_DEFAULT_LEAD_IN_TYPE = {'circle': 'helical', 'hexagon': 'helical', 'line': 'ramp'}
-_LEAD_IN_TYPES = {
-    'circle': ('helical', 'ramp', 'none'),
-    'hexagon': ('helical', 'ramp', 'none'),
-    'line': ('ramp', 'none'),
-}
+_DEFAULT_LEAD_IN_TYPE = {'circle': 'trace', 'hexagon': 'trace', 'line': 'ramp'}
+_LEAD_IN_TYPES = ('trace', 'ramp', 'none')
+# Names a lead-in type used to be stored under
+_OLD_LEAD_IN_TYPES = {'helical': 'trace'}
 
 
 class OperationService:
@@ -166,6 +164,8 @@ class OperationService:
             'compensation': operation['compensation'],
             'hold_time': operation.get('hold_time', 0),
         }
+        if operation.get('depth'):
+            settings['depth'] = operation['depth']
         lead_in = operation.get('lead_in')
         if lead_in:
             settings.update({
@@ -257,7 +257,8 @@ class OperationService:
         lead_in = None
         if item.get('lead_in_mode') == 'manual':
             lead_in_type = item.get('lead_in_type', _DEFAULT_LEAD_IN_TYPE[kind])
-            if lead_in_type not in _LEAD_IN_TYPES[kind]:
+            lead_in_type = _OLD_LEAD_IN_TYPES.get(lead_in_type, lead_in_type)
+            if lead_in_type not in _LEAD_IN_TYPES:
                 lead_in_type = 'none'  # What the engine does with a type it can't use
             lead_in = {
                 'type': lead_in_type,
@@ -266,6 +267,7 @@ class OperationService:
         return {
             'compensation': item.get('compensation', _DEFAULT_COMPENSATION[kind]),
             'hold_time': item.get('hold_time', 0),
+            'depth': item.get('depth'),
             'lead_in': lead_in,
         }
 

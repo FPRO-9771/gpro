@@ -15,7 +15,7 @@
 
 const COMPENSATION_LABELS = { interior: 'Inside', exterior: 'Outside', none: 'On the line' };
 const AXIS_LABELS = { 'x+': '→ +X', 'x-': '← −X', 'y+': '↑ +Y', 'y-': '↓ −Y' };
-const LEAD_IN_LABELS = { helical: 'Helical', ramp: 'Ramp', none: 'Plunge' };
+const LEAD_IN_LABELS = { trace: 'Trace', ramp: 'Ramp', none: 'Plunge' };
 // Choosing a lead-in or a repeat adds its other settings, starting from these
 const GROUP_DEFAULTS = { lead_in: { approach_angle: 90 }, pattern: { spacing: 1, count: 2 } };
 
@@ -57,13 +57,14 @@ class PartTree {
     }
 
     static hasOverrides(operation) {
-        return Boolean(operation.lead_in || operation.hold_time || operation.pattern);
+        return Boolean(operation.lead_in || operation.hold_time || operation.pattern || operation.depth);
     }
 
     static operationSummary(operation) {
         const places = PartTree.operationPlaces(operation);
         if (operation.type === 'drill') return PartTree.plural(places, 'hole');
-        const side = COMPENSATION_LABELS[operation.compensation].toLowerCase();
+        const side = COMPENSATION_LABELS[operation.compensation].toLowerCase()
+            + (operation.depth ? ` · ${operation.depth} deep` : '');
         if (operation.type === 'circle') {
             return `⌀${operation.diameter ?? '?'} ${side} · ${PartTree.plural(places, 'place')}`;
         }
@@ -132,9 +133,10 @@ class PartTree {
                     <i class="bi ${off ? 'bi-eye-slash' : 'bi-eye'}"></i></button>`;
     }
 
-    numberHtml(field, value, whole = false) {
+    numberHtml(field, value, whole = false, placeholder = '') {
         return `<input class="form-control form-control-sm ${whole ? 'int' : 'num'}" inputmode="decimal"
-                       data-field="${field}" data-kind="${whole ? 'int' : 'num'}" value="${value ?? ''}">`;
+                       data-field="${field}" data-kind="${whole ? 'int' : 'num'}" value="${value ?? ''}"
+                       placeholder="${placeholder}">`;
     }
 
     /** A select. The option with an empty key stands for null. */
@@ -244,7 +246,7 @@ class PartTree {
         </div>`;
     }
 
-    /** A cut's shared settings: its size and side, and (behind the gear) hold time, lead-in and repeat. */
+    /** A cut's shared settings: its size and side, and (behind the gear) depth, hold time, lead-in and repeat. */
     operationSettingsHtml(operation) {
         const isPath = operation.type === 'line';
         const size = operation.type === 'circle'
@@ -252,14 +254,16 @@ class PartTree {
             : operation.type === 'hexagon'
                 ? `<label>Across flats ${this.numberHtml('flat_to_flat', operation.flat_to_flat)}</label>` : '';
 
-        // A path can't spiral in
-        const { helical, ...pathLeadIns } = LEAD_IN_LABELS;
-        const leadIns = { '': 'Shop default', ...(isPath ? pathLeadIns : LEAD_IN_LABELS) };
+        const leadIns = { '': 'Shop default', ...LEAD_IN_LABELS };
+        // A traced path starts at its first point, so it has no angle to choose
+        const hasAngle = operation.lead_in && !(isPath && operation.lead_in.type === 'trace');
         const more = !this.settingsOpen.has(operation.id) ? '' : `
             <div class="pj-settings pj-more">
+                <label title="How deep to cut, for a counterbore or pocket. Leave empty to cut through.">Depth
+                    ${this.numberHtml('depth', operation.depth, false, 'through')}</label>
                 <label>Hold ${this.numberHtml('hold_time', operation.hold_time)} s</label>
                 <label>Lead-in ${this.selectHtml('lead_in.type', operation.lead_in?.type, leadIns)}</label>
-                ${operation.lead_in ? `
+                ${hasAngle ? `
                 <label>from ${this.numberHtml('lead_in.approach_angle', operation.lead_in.approach_angle, true)}°
                     <span class="text-muted small">0 top, 90 right</span></label>` : ''}
                 ${isPath ? `
@@ -403,7 +407,7 @@ class PartTree {
         const field = control.dataset.field;
         if (!field) return;
         const kind = control.dataset.kind;
-        const optional = field === 'tool_id';
+        const optional = field === 'tool_id' || field === 'depth';  // No depth: cut through
         let value = control.type === 'checkbox' ? control.checked : control.value;
         let invalid = false;
         if (kind === 'num' || kind === 'int') {
@@ -522,7 +526,7 @@ class PartTree {
     addOperation(job, type) {
         const newPoint = (pointType, x, y) => ({ id: PartEditor.newId('pt'), type: pointType, x, y });
         const operation = { id: PartEditor.newId('op'), type, label: '', points: [newPoint('single', 1, 1)] };
-        if (type !== 'drill') Object.assign(operation, { hold_time: 0, lead_in: null, compensation: 'interior' });
+        if (type !== 'drill') Object.assign(operation, { hold_time: 0, depth: null, lead_in: null, compensation: 'interior' });
         if (type === 'circle') operation.diameter = 0.5;
         if (type === 'hexagon') operation.flat_to_flat = 0.5;
         if (type === 'line') {

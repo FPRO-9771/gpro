@@ -419,6 +419,8 @@ class GCodeService:
     # The preview's lead-ins are not worked out here. _lead_in_planner(job) asks the
     # engine (WebGCodeGenerator.plan_cut) where each cut starts and how the tool
     # leads in, so the drawing is what generate() will do.
+    # A cut that comes down on its own profile (a circle's ramp along itself, a
+    # plunge) is a 'profile' lead-in: a dot where the profile starts.
 
     @staticmethod
     def generate_preview_svg(job: Job, operations: Optional[List[Dict]] = None,

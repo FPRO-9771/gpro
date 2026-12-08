@@ -1,10 +1,13 @@
 """Settings ops: machine and general G-code settings (one shared set each)."""
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
 from web.ops.core import NoInput, OpContext, OpInput, OpKind, OpOutput, op
 from web.services.settings_service import SettingsService
+
+
+LeadInType = Literal['none', 'ramp', 'trace']
 
 
 # --- Shapes ---
@@ -44,16 +47,16 @@ class GeneralSettingsFields(BaseModel):
         default=None, description='Z height in inches for moves between cuts.')
     spindle_warmup_seconds: Optional[int] = Field(
         default=None, ge=0, description='Dwell after spindle start, in seconds.')
-    circle_lead_in_type: Optional[str] = Field(
-        default=None, description="Lead-in for circles: 'none', 'ramp' or 'helical'.")
-    hexagon_lead_in_type: Optional[str] = Field(
-        default=None, description="Lead-in for hexagons: 'none', 'ramp' or 'helical'.")
-    line_lead_in_type: Optional[str] = Field(
-        default=None, description="Lead-in for line paths: 'none' or 'ramp'.")
+    circle_lead_in_type: Optional[LeadInType] = Field(
+        default=None, description="Lead-in for circles: 'none', 'ramp' or 'trace'.")
+    hexagon_lead_in_type: Optional[LeadInType] = Field(
+        default=None, description="Lead-in for hexagons: 'none', 'ramp' or 'trace'.")
+    line_lead_in_type: Optional[LeadInType] = Field(
+        default=None, description="Lead-in for line paths: 'none', 'ramp' or 'trace'.")
     ramp_angle: Optional[float] = Field(
-        default=None, description='Ramp entry angle in degrees (2-5 recommended).')
-    helix_pitch: Optional[float] = Field(
-        default=None, description='Helical entry Z drop per revolution, in inches.')
+        default=None,
+        description='Entry angle of a ramp and steepest slope of a trace, in degrees '
+                    '(2-5 recommended).')
     first_pass_feed_factor: Optional[float] = Field(
         default=None, description='Feed multiplier for the first pass, e.g. 0.7.')
     max_stepdown_factor: Optional[float] = Field(

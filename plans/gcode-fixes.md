@@ -1,8 +1,9 @@
 # Plan: G-code Engine Fixes
 
-**Status:** On hold for a decision (7 December 2026): the approach is agreed in
-outline, but the questions under "To decide before starting" are open. Nothing is
-built. · **Priority:** 1 (do before cutting metal this season)
+**Status:** The trace lead-in is built for every cut type (8 December 2026; not yet
+deployed or air-cut). It replaces Helical and is the default for every cut type. Ramp
+is kept as it was, with Bug 4, and Bug 5 (open paths with Ramp or Plunge) is new and
+open. · **Priority:** 1 (do before cutting metal this season)
 
 ## Goal
 
@@ -83,18 +84,56 @@ Seen on a real part (two flywheels: a 2" centre opening inside a 3.25" disc): th
 starts outside the disc and crosses the whole ring. On the same part the exterior
 circle's default helical lead-in (Bug 2) crosses the ring from the centre outwards.
 
-The approach below (descend along the cut path itself) removes this too.
+The Trace lead-in does not have this problem. Ramp was kept as it is by decision (8
+December 2026), so the bug is still there for anyone who chooses Ramp.
 
 **Until this is fixed, the preview is the check:** an orange lead-in line that crosses
 material being kept will be cut as drawn.
 
+### Bug 5: An open path cut with Ramp or Plunge is wrong after its first pass
+
+Found 8 December 2026 while building the trace. An open line path ends each pass at
+its far end, and nothing takes the tool back to the start for the next pass. Actual
+output for the path (1, 1) to (4, 1) to (4, 2), three passes, from the code as
+deployed on 7 December:
+
+- **Plunge, subroutines on or off:** passes 2 and 3 plunge at the far end (4, 2), move
+  back to (4, 1) and return. The first leg, (1, 1) to (4, 1), is cut on pass 1 only,
+  so it is left one pass deep. A straight two-point slot is cut one pass deep, then
+  the tool plunges the remaining depth at its far end.
+- **Ramp, subroutines on:** each later pass makes its ramp move (a relative move the
+  length of the ramp, 1.29") from the far end, so it cuts down and out to (5.288, 2),
+  off the path, then across to (4, 1). The first leg is again cut on pass 1 only.
+- **Ramp, subroutines off:** each later pass cuts in a straight line from the far end
+  back to the start while descending, through whatever lies between.
+
+Lines defaulted to Ramp, so this is what an open path did until 8 December 2026, when
+the line default became Trace (below). It is still what an open path does if Ramp or
+Plunge is chosen for it. A closed path is not affected. Not fixed: Ramp was to stay as it is, and
+this needs a decision (see "Still to decide").
+
 ## Approach
 
-**Done for circles on 7 December 2026** (`src/utils/profile_ramp.py`, deployed): a
-circle's "helical" lead-in now descends along the cut circle. That fixes Bug 1 and
-Bug 2 for circles. Hexagons still use the centre helix (Bugs 2 and 3), and the Ramp
-type is untouched for every shape (Bug 4). What follows is the original approach, with
-notes where the circle work settled something.
+**Built on 8 December 2026 as the Trace lead-in** (`src/utils/trace.py`): the tool
+goes down along the line of the cut itself, on any cut type. It replaces Helical
+(stored `helical` values become `trace` in migration `b7e41f0a93c5`, which also drops
+the helix pitch setting). The centre helix is gone, and with it Bugs 1, 2 and 3. The
+Ramp type is untouched for every shape (Bug 4). Circles had been done on their own
+the day before (deployed 7 December); the trace is the same entry made general, and
+a circle's G-code is unchanged by it.
+
+How it was built, where the outline below left a choice:
+
+- **Closed shapes spiral, they don't ramp one stretch.** A hexagon or closed path goes
+  down steadily all the way round, like a circle, not across its first segment with a
+  re-cut. Fewer moves, a gentler slope, and one behaviour for every closed shape.
+- **Open paths go there and back** (decision 3 below).
+- **Subroutines are shared by what they cut.** Laps are relative moves, so hexagons of
+  one size, or copies of a path, share one subroutine wherever they are.
+- **A hexagon's trace starts where the approach angle meets it** (the middle of the
+  right-hand flat by default), so the angle means the same as on a circle.
+
+What follows is the original approach, with notes where the work settled something.
 
 **Helix along the cut path itself.** Instead of spiraling down somewhere else and
 then traveling to the profile, descend *while cutting the profile*:
@@ -123,10 +162,38 @@ faster than the plunge rate. The stepped feed ramping is not used.*
 In the preview, the orange lead-in would then lie on the cut line itself and never
 cross material that is kept.
 
-### To decide before starting
+### Decided on 8 December 2026 (by the user)
 
-Raised on 7 December 2026 and left to think about. The recommendation in each is
-Claude's, not yet agreed.
+- **The name (question 0):** Helical is dropped. The entry is called **Trace**, stored
+  as `trace`, and every cut type can use it.
+- **Ramp (question 1):** kept everywhere, as it is. Only Helical was replaced. So Bug 4
+  stays until Ramp is looked at separately.
+- **Open paths (question 3):** traced there and back. Each traverse goes down; the
+  tool never lifts between passes; one flat traverse finishes.
+- **Lines default to Trace**, like circles and hexagons, because of Bug 5. The
+  migration changes a shop setting of Ramp for lines to Trace; an operation's own
+  Ramp lead-in is left alone.
+
+Settled in building it (Claude's choices, open to change):
+
+- **The approach angle (question 2):** kept. For a trace it chooses where on a circle
+  or hexagon the cut starts. A traced path starts at its first point, so the part
+  screen hides the angle for it.
+- **Too small to trace (question 4):** an interior circle or hexagon no bigger than
+  the tool is plunged, with a warning. Anything bigger takes more laps per pass.
+
+### Still to decide
+
+1. **Bug 5: open paths with Ramp or Plunge.** Trace is now the default for lines, which
+   avoids it. Still open for a path set to Ramp or Plunge: fix them (return to the
+   start between passes, or go there and back as Trace does), or warn in validation?
+2. **Bug 4: Ramp on circles and hexagons.** Leave it with the preview as the check,
+   start the ramp on the waste side, or warn in validation when a ramp crosses
+   material that is kept (question 5 below)?
+
+### The questions as they were raised (7 December 2026)
+
+Kept for the reasoning. The recommendation in each was Claude's.
 
 1. **What "Ramp" means for a circle or hexagon once the helical entry is on the
    profile.** The approach above replaces the helical entry; it does not say what the
@@ -172,12 +239,12 @@ Claude's, not yet agreed.
 Worked out on the flywheel part (a 2" centre opening inside a 3.25" disc, 3/16" end
 mill), by looking at the preview:
 
-- **Circle, helical lead-in, interior or exterior:** safe. The tool stays on the cut
+- **Circle, trace lead-in (called helical on 7 December), interior or exterior:** safe. The tool stays on the cut
   circle (since 7 December 2026).
-- **Interior hexagon, default helical lead-in:** the spiral and the move out to the
-  profile are inside the hole, in waste.
+- **Any cut, trace lead-in (from 8 December 2026):** safe in the same way. The tool
+  stays on the cut.
 - **Interior circle or hexagon, ramp lead-in:** not safe (Bug 4).
-- **Exterior hexagon, helical lead-in:** not safe (Bug 2).
+- **Open path of more than one pass, ramp or plunge:** not cut correctly (Bug 5).
 - **Exterior circle or hexagon, ramp lead-in:** the ramp starts outside the shape,
   which is waste for an exterior cut, so it is safe if nothing else that is kept lies
   within the ramp's length of the edge.
@@ -199,25 +266,30 @@ mill), by looking at the preview:
       helix pitch. Tests replay the generated G-code and check every cutting move stays
       on the cut circle (`tests/src/test_profile_ramp.py`). Circles are also now cut in
       the order given; before, a circle with its own lead-in went first.
-- [ ] Replace hexagon helical entry with on-profile ramp.
-- [ ] Remove the center-helix code paths and the `transition='arc'`/`'linear'`
-      branches once unused. Update `calculate_helix_radius_*` or delete. *Circles: done
-      (`transition='arc'` and `calculate_helix_radius_for_circle` are gone). The
-      hexagon's helix and `'linear'` transition remain.*
+- [x] Replace hexagon helical entry with a trace, and give lines one too (8 December
+      2026: `_generate_trace_cut` in `src/gcode_generator.py`, one flow for all three
+      shapes). Tests replay hexagon and line programs the same way.
+- [x] Remove the center-helix code paths (`generate_helical_entry` and the rest of the
+      helix functions in `lead_in.py`, the hexagon helix preamble, the helix pitch
+      setting and its column).
+- [ ] Bug 5: open paths with Ramp or Plunge (see "Still to decide").
+- [ ] Bug 4: Ramp on circles and hexagons (see "Still to decide").
 - [ ] The preview needs no change of its own: it draws whatever
       `WebGCodeGenerator.plan_cut` reports (`GCodeService._lead_in_planner`). Make sure
       `plan_cut`'s `LeadInConfig` describes the new entry, and add a way to draw a
       lead-in that lies along the profile (today it draws a dot, a line and, for a
-      helix, a circle). *A helical circle now reports no helix centre, so the preview
-      draws nothing for its lead-in.*
-- [ ] The part screen's lead-in fields (`static/js/part-editor-tree.js`,
-      `LEAD_IN_LABELS`) and the `LeadIn` models in `web/ops/operations.py` follow
-      whatever is decided in "To decide before starting" (types offered, what the
-      angle means).
-- [ ] Update `docs/architecture/README-GCODE-SAFETY.md` (helical section, example
-      G-code, troubleshooting table). *Circles: done. Hexagons: with their fix.*
-- [ ] Air-cut test on the machine: one small (0.5") and one big (3"+) circle, interior
-      and exterior, before cutting material.
+      helix, a circle). *Done: a trace is drawn as a dot on the tool path where the
+      cut starts, as a plunge is.*
+- [x] The part screen's lead-in fields (`static/js/part-editor-tree.js`,
+      `LEAD_IN_LABELS`) and the `LeadIn` model in `web/ops/operations.py`: Trace, Ramp
+      or Plunge for every cut type; the angle is hidden for a traced path.
+- [x] Update `docs/architecture/README-GCODE-SAFETY.md` (lead-in section, example
+      G-code, troubleshooting table).
+- [ ] Deploy (the migration runs on start).
+- [ ] Air-cut test on the machine before cutting material: circles as before (one
+      small, one big, interior and exterior), **and now a hexagon and an open path
+      with Trace**, which have not run on the machine. Watch that Mach3 takes the
+      relative G01 moves with Z and, on a path with arcs, relative G02/G03 with Z.
 
 ### Housekeeping found during survey
 

@@ -41,13 +41,18 @@ from .utils.lead_in import (
     calculate_circle_lead_in_point,
     calculate_hexagon_lead_in_point,
     calculate_line_lead_in_point,
-    is_closed_path,
-    calculate_helix_radius_for_hexagon,
-    calculate_helix_start_point,
-    generate_helical_entry,
-    adjust_helix_depth
+    is_closed_path
 )
-from .utils.profile_ramp import generate_circle_ramp_pass, generate_circle_lap
+from .utils.trace import (
+    TraceSegment,
+    calculate_trace_laps,
+    generate_circle_lap,
+    generate_flat_lap,
+    generate_trace_pass,
+    polygon_start_at_angle,
+    reverse_trace,
+    trace_length
+)
 from .utils.corner_detection import generate_corner_slowdown_points
 from .utils.safety import create_safety_coordinator, FeedContext
 
@@ -64,11 +69,11 @@ class GenerationSettings:
     max_x: float
     max_y: float
     # Per-cut-type lead-in settings
-    circle_lead_in_type: str = 'helical'  # 'none', 'ramp', 'helical'
-    hexagon_lead_in_type: str = 'helical'  # 'none', 'ramp', 'helical'
-    line_lead_in_type: str = 'ramp'  # 'none', 'ramp' (no helical for lines)
-    ramp_angle: float = 3.0  # Ramp entry angle in degrees (2-5° recommended)
-    helix_pitch: float = 0.04  # Z drop per revolution for helical lead-in
+    circle_lead_in_type: str = 'trace'  # 'none', 'ramp', 'trace'
+    hexagon_lead_in_type: str = 'trace'  # 'none', 'ramp', 'trace'
+    line_lead_in_type: str = 'trace'  # 'none', 'ramp', 'trace'
+    # Entry angle of a ramp, and the steepest slope of a trace, in degrees (2-5° recommended)
+    ramp_angle: float = 3.0
     first_pass_feed_factor: float = 0.7  # Reduce first pass feed to 70%
     max_stepdown_factor: float = 0.5  # Warn if pass_depth > 50% of tool diameter
     corner_slowdown_enabled: bool = True
@@ -115,16 +120,11 @@ class PathMove:
 @dataclass
 class LeadInConfig:
     """Lead-in strategy configuration."""
-    # 'none', 'ramp' or 'helical'. A helical circle ramps along its own profile
-    # (utils/profile_ramp.py) and has no helix_center; a helical hexagon
-    # spirals down at helix_center and then moves to the profile.
+    # 'none' (plunge at the profile start), 'ramp' (straight ramp from
+    # lead_in_point to the profile start) or 'trace' (down along the profile
+    # itself, from the profile start: see utils/trace.py)
     lead_in_type: str = 'none'
     lead_in_point: Optional[Tuple[float, float]] = None
-    helix_center: Optional[Tuple[float, float]] = None
-    helix_radius: Optional[float] = None
-    helix_pitch: float = 0.04
-    profile_transition: str = 'none'  # 'linear' or 'none'
-    profile_transition_target: Optional[Tuple[float, float]] = None
     approach_angle: float = 90  # Direction tool approaches from (0=top, 90=right)
 
 
@@ -137,6 +137,7 @@ class CutPathConfig:
     is_closed: bool = True
     apply_corner_slowdown: bool = False
     shape_type: str = 'generic'  # 'circle', 'hexagon', 'line'
+    depth: Optional[float] = None  # How deep the cut goes; None cuts through the material
 
 
 class WebGCodeGenerator:
@@ -160,6 +161,8 @@ class WebGCodeGenerator:
         self.project_name = sanitize_project_name(project_name)
         self.material_depth = material_depth
         self.subroutines: Dict[int, str] = {}
+        # Path of each subroutine that cuts can share, by what it cuts
+        self._shared_subroutine_paths: Dict[Tuple, str] = {}
         self.used_subroutine_numbers: List[int] = []
         self.warnings: List[str] = []
         # Default lead-in distance (will be recalculated in generate() based on pass_depth)
@@ -245,12 +248,12 @@ class WebGCodeGenerator:
         params: ToolParams
     ) -> List[str]:
         """
-        Generate G-code for a cutting path using unified logic.
+        Generate G-code for a ramp or plunge cut using unified logic.
 
         This method handles all shape types (circle, hexagon, line) using a
         common path representation. It manages:
         - Multi-pass iteration with depth accumulation
-        - Lead-in handling (helical, ramp, none)
+        - Lead-in handling (ramp, none); a trace is _generate_trace_cut
         - Feed rate adjustments (first pass, corners, arcs)
         - Safety height movements
 
@@ -264,15 +267,9 @@ class WebGCodeGenerator:
         lines = []
         pass_depth = params.pass_depth or 0.025
         lead_in = config.lead_in
-        approach_angle = lead_in.approach_angle
 
         # Determine starting position based on lead-in type
-        if lead_in.lead_in_type == 'helical' and lead_in.helix_center and lead_in.helix_radius:
-            start_x, start_y = calculate_helix_start_point(
-                lead_in.helix_center[0], lead_in.helix_center[1], lead_in.helix_radius,
-                approach_angle
-            )
-        elif lead_in.lead_in_type == 'ramp' and lead_in.lead_in_point:
+        if lead_in.lead_in_type == 'ramp' and lead_in.lead_in_point:
             start_x, start_y = lead_in.lead_in_point
         else:
             start_x, start_y = config.profile_start
@@ -282,35 +279,12 @@ class WebGCodeGenerator:
         lines.append(generate_rapid_move(z=0))
 
         # Multi-pass cutting
-        for pass_num, current_depth, actual_pass_depth in iter_passes(self.material_depth, pass_depth):
+        for pass_num, current_depth, actual_pass_depth in iter_passes(
+                config.depth or self.material_depth, pass_depth):
             current_feed = self._get_adjusted_feed(params.feed_rate, pass_num)
 
             # Execute lead-in based on type
-            if lead_in.lead_in_type == 'helical' and lead_in.helix_center and lead_in.helix_radius:
-                # Determine transition type and parameters
-                transition = 'none'
-                target_point = None
-
-                if lead_in.profile_transition == 'linear' and lead_in.profile_transition_target:
-                    target_point = lead_in.profile_transition_target
-                    transition = 'linear'
-
-                # Helical descent + transition, then adjust Z for cumulative depth
-                helix_lines = generate_helical_entry(
-                    helix_radius=lead_in.helix_radius,
-                    target_depth=actual_pass_depth,
-                    helix_pitch=lead_in.helix_pitch,
-                    plunge_rate=params.plunge_rate,
-                    transition_feed=params.plunge_rate,
-                    approach_angle=approach_angle,
-                    helix_end_feed=current_feed,
-                    transition=transition,
-                    target_point=target_point,
-                    center=lead_in.helix_center,
-                )
-                lines.extend(adjust_helix_depth(helix_lines, actual_pass_depth, current_depth))
-
-            elif lead_in.lead_in_type == 'ramp' and lead_in.lead_in_point:
+            if lead_in.lead_in_type == 'ramp' and lead_in.lead_in_point:
                 # Ramp from lead-in to profile start while descending
                 profile_x, profile_y = config.profile_start
                 lines.append(
@@ -341,24 +315,13 @@ class WebGCodeGenerator:
                 current_x, current_y = move.x, move.y
 
             # Lead-out for closed paths
-            if config.is_closed:
-                if lead_in.lead_in_type == 'helical' and lead_in.helix_center and lead_in.helix_radius:
-                    # Return to helix start (at approach angle)
-                    helix_start_x, helix_start_y = calculate_helix_start_point(
-                        lead_in.helix_center[0], lead_in.helix_center[1],
-                        lead_in.helix_radius, approach_angle
-                    )
-                    lines.append(
-                        f"G01 X{format_coordinate(helix_start_x)} Y{format_coordinate(helix_start_y)} "
-                        f"F{format_coordinate(current_feed, 1)}"
-                    )
-                elif lead_in.lead_in_type == 'ramp' and lead_in.lead_in_point:
-                    # Return to lead-in point
-                    lead_x, lead_y = lead_in.lead_in_point
-                    lines.append(
-                        f"G01 X{format_coordinate(lead_x)} Y{format_coordinate(lead_y)} "
-                        f"F{format_coordinate(current_feed, 1)}"
-                    )
+            if config.is_closed and lead_in.lead_in_type == 'ramp' and lead_in.lead_in_point:
+                # Return to lead-in point
+                lead_x, lead_y = lead_in.lead_in_point
+                lines.append(
+                    f"G01 X{format_coordinate(lead_x)} Y{format_coordinate(lead_y)} "
+                    f"F{format_coordinate(current_feed, 1)}"
+                )
 
         # Retract to safety height
         lines.append(generate_rapid_move(z=self.settings.safety_height))
@@ -386,7 +349,7 @@ class WebGCodeGenerator:
         # Determine lead-in settings (per-operation or global)
         lead_in_mode = circle.get('lead_in_mode', 'auto')
         if lead_in_mode == 'manual':
-            lead_in_type = circle.get('lead_in_type', 'helical')
+            lead_in_type = circle.get('lead_in_type', 'trace')
             approach_angle = circle.get('lead_in_approach_angle', 90)
         else:
             lead_in_type = self.settings.circle_lead_in_type
@@ -404,16 +367,16 @@ class WebGCodeGenerator:
         )
 
         # Configure lead-in
-        if lead_in_type == 'helical' and cut_radius <= 0:
+        if lead_in_type == 'trace' and cut_radius <= 0:
             self.warnings.append(
-                f"Circle d={circle['diameter']}\" is no bigger than the tool: plunging instead of ramping"
+                f"Circle d={circle['diameter']}\" is no bigger than the tool: plunging instead of tracing"
             )
             lead_in_type = 'none'
 
         lead_in = LeadInConfig(lead_in_type='none', approach_angle=approach_angle)
-        if lead_in_type == 'helical':
-            # Ramp along the circle itself: the entry starts at the profile start
-            lead_in = LeadInConfig(lead_in_type='helical', approach_angle=approach_angle)
+        if lead_in_type == 'trace':
+            # Down along the circle itself: the entry starts at the profile start
+            lead_in = LeadInConfig(lead_in_type='trace', approach_angle=approach_angle)
         elif lead_in_type == 'ramp' and self.lead_in_distance > 0:
             lead_in_point = calculate_circle_lead_in_point(
                 cx, cy, cut_radius, self.lead_in_distance, approach_angle
@@ -441,7 +404,8 @@ class WebGCodeGenerator:
             lead_in=lead_in,
             is_closed=True,
             apply_corner_slowdown=False,
-            shape_type='circle'
+            shape_type='circle',
+            depth=self._cut_depth(circle)
         )
 
     def _hexagon_to_path_config(
@@ -471,35 +435,27 @@ class WebGCodeGenerator:
         # Determine lead-in settings (per-operation or global)
         lead_in_mode = hexagon.get('lead_in_mode', 'auto')
         if lead_in_mode == 'manual':
-            lead_in_type = hexagon.get('lead_in_type', 'helical')
+            lead_in_type = hexagon.get('lead_in_type', 'trace')
             approach_angle = hexagon.get('lead_in_approach_angle', 90)
         else:
             lead_in_type = self.settings.hexagon_lead_in_type
             approach_angle = 90  # Default for auto mode
 
         # Configure lead-in
-        helix_radius = None
-        if lead_in_type == 'helical':
-            helix_radius = calculate_helix_radius_for_hexagon(
-                flat_to_flat, params.tool_diameter, compensation
+        if lead_in_type == 'trace' and compensation == 'interior' and flat_to_flat <= params.tool_diameter:
+            self.warnings.append(
+                f"Hexagon ftf={flat_to_flat}\" is no bigger than the tool: plunging instead of tracing"
             )
-        effective_lead_in_type, helix_radius = self._determine_effective_lead_in(
-            lead_in_type, helix_radius,
-            f"Hexagon ftf={flat_to_flat}\" at ({cx}, {cy})"
-        )
+            lead_in_type = 'none'
 
         lead_in = LeadInConfig(lead_in_type='none', approach_angle=approach_angle)
-        if effective_lead_in_type == 'helical' and helix_radius:
-            lead_in = LeadInConfig(
-                lead_in_type='helical',
-                helix_center=(cx, cy),
-                helix_radius=helix_radius,
-                helix_pitch=self.settings.helix_pitch,
-                profile_transition='linear',
-                profile_transition_target=profile_start,
-                approach_angle=approach_angle
-            )
-        elif effective_lead_in_type == 'ramp' and self.lead_in_distance > 0:
+        if lead_in_type == 'trace':
+            # Down along the hexagon itself, starting where the approach angle
+            # meets it (the middle of the right-hand flat by default)
+            profile_start, vertices = polygon_start_at_angle(vertices, (cx, cy), approach_angle)
+            vertices = [profile_start] + vertices
+            lead_in = LeadInConfig(lead_in_type='trace', approach_angle=approach_angle)
+        elif lead_in_type == 'ramp' and self.lead_in_distance > 0:
             lead_in_point = calculate_hexagon_lead_in_point(
                 vertices, self.lead_in_distance,
                 center=(cx, cy), approach_angle=approach_angle if lead_in_mode == 'manual' else None
@@ -524,7 +480,8 @@ class WebGCodeGenerator:
             lead_in=lead_in,
             is_closed=True,
             apply_corner_slowdown=False,
-            shape_type='hexagon'
+            shape_type='hexagon',
+            depth=self._cut_depth(hexagon)
         )
 
     def _line_to_path_config(
@@ -583,11 +540,14 @@ class WebGCodeGenerator:
             lead_in_type = self.settings.line_lead_in_type
             approach_angle = None  # Use automatic direction for auto mode
 
-        # Configure lead-in (lines only support ramp)
+        # Configure lead-in
         lead_in = LeadInConfig(lead_in_type='none', approach_angle=approach_angle or 90)
         use_lead_in = lead_in_type == 'ramp' and self.lead_in_distance > 0
 
-        if use_lead_in:
+        if lead_in_type == 'trace' and len(processed_path) > 1:
+            # Down along the path itself, from its first point
+            lead_in = LeadInConfig(lead_in_type='trace', approach_angle=approach_angle or 90)
+        elif use_lead_in:
             lead_in_point = calculate_line_lead_in_point(
                 processed_path, self.lead_in_distance, compensation, approach_angle
             )
@@ -629,32 +589,9 @@ class WebGCodeGenerator:
             lead_in=lead_in,
             is_closed=path_is_closed,
             apply_corner_slowdown=self.settings.corner_slowdown_enabled,
-            shape_type='line'
+            shape_type='line',
+            depth=self._cut_depth(operation)
         )
-
-    def _determine_effective_lead_in(
-        self,
-        lead_in_type: str,
-        helix_radius: Optional[float],
-        shape_desc: str
-    ) -> Tuple[str, Optional[float]]:
-        """
-        Determine effective lead-in type, falling back to ramp if helix not possible.
-
-        Args:
-            lead_in_type: Requested lead-in type ('none', 'ramp', 'helical')
-            helix_radius: Calculated helix radius (None if helix not possible)
-            shape_desc: Description for warning message (e.g., "Circle d=0.5\"")
-
-        Returns:
-            Tuple of (effective_lead_in_type, helix_radius)
-        """
-        if lead_in_type == 'helical' and helix_radius is None:
-            self.warnings.append(
-                f"{shape_desc} too small for helical lead-in, using ramp"
-            )
-            return ('ramp', None)
-        return (lead_in_type, helix_radius)
 
     def generate_drill_gcode(
         self,
@@ -804,7 +741,7 @@ class WebGCodeGenerator:
         Generate G-code for circular cuts, in the order given.
 
         Supports three entry types:
-        - helical: Ramp along the cut circle itself (see utils/profile_ramp.py)
+        - trace: Down along the cut circle itself (see utils/trace.py)
         - ramp: Straight ramp from a point outside the circle
         - none: Vertical plunge (highest risk of tool breakage)
 
@@ -816,16 +753,14 @@ class WebGCodeGenerator:
             List of G-code lines for main file
         """
         lines = []
-        subroutine_paths: Dict[Tuple, str] = {}
         for circle in circles:
-            lines.extend(self._generate_circle(circle, params, subroutine_paths))
+            lines.extend(self._generate_circle(circle, params))
         return lines
 
     def _generate_circle(
         self,
         circle: Dict[str, float],
-        params: ToolParams,
-        subroutine_paths: Dict[Tuple, str]
+        params: ToolParams
     ) -> List[str]:
         """
         Generate G-code for one circle, choosing how by its lead-in.
@@ -833,73 +768,114 @@ class WebGCodeGenerator:
         Args:
             circle: Circle dict with center_x, center_y, diameter, etc.
             params: Cutting parameters
-            subroutine_paths: Subroutines made so far for this job's circles,
-                by what they cut, so circles that cut the same share one
 
         Returns:
             List of G-code lines for main file
         """
         config = self._circle_to_path_config(circle, params)
-        if config.lead_in.lead_in_type == 'helical':
-            return self._generate_circle_profile_ramp(circle, config, params, subroutine_paths)
+        if config.lead_in.lead_in_type == 'trace':
+            return self._generate_trace_cut(config, params, circle.get('hold_time', 0), 'circular')
         if circle.get('lead_in_mode') == 'manual' or not self.settings.supports_subroutines:
             return self._generate_path_cut(config, params)
-        return self._generate_circle_with_subroutine(circle, params, subroutine_paths)
+        return self._generate_circle_with_subroutine(circle, params)
 
-    def _shared_subroutine(
-        self,
-        subroutine_paths: Dict[Tuple, str],
-        key: Tuple,
-        content: str
-    ) -> str:
-        """
-        Path of the circle subroutine for `key`, storing `content` as a new
-        subroutine the first time the key is seen.
-        """
-        if key not in subroutine_paths:
-            sub_num = get_next_subroutine_number('circular', self.used_subroutine_numbers)
-            self.used_subroutine_numbers.append(sub_num)
-            self.subroutines[sub_num] = content
-            subroutine_paths[key] = build_subroutine_path(
-                self.settings.gcode_base_path, self.project_name, sub_num
-            )
-        return subroutine_paths[key]
+    def _cut_depth(self, cut: Optional[Dict]) -> float:
+        """How deep one cut goes: its own depth if it has one, else through the material."""
+        return (cut or {}).get('depth') or self.material_depth
 
-    def _generate_circle_profile_ramp(
-        self,
-        circle: Dict[str, float],
-        config: CutPathConfig,
-        params: ToolParams,
-        subroutine_paths: Dict[Tuple, str]
-    ) -> List[str]:
+    def _shared_subroutine(self, operation_type: str, key: Tuple, content: str) -> str:
         """
-        Generate a circle cut that ramps down along the circle itself.
-
-        Each pass is laps of the cut circle that descend one pass depth; one
-        flat lap at full depth finishes the cut. The first pass is inline when
-        its feed is reduced; the passes after it share a subroutine.
+        Path of the subroutine for `key`, storing `content` as a new
+        subroutine the first time the key is seen. Cuts that would run the
+        same subroutine share one.
 
         Args:
-            circle: Circle dict with center_x, center_y, diameter, etc.
-            config: The circle's path configuration
+            operation_type: 'circular', 'hexagonal' or 'line': the range the
+                subroutine's number comes from
+            key: What the subroutine cuts
+            content: The subroutine file
+        """
+        key = (operation_type,) + key
+        if key not in self._shared_subroutine_paths:
+            sub_num = get_next_subroutine_number(operation_type, self.used_subroutine_numbers)
+            self.used_subroutine_numbers.append(sub_num)
+            self.subroutines[sub_num] = content
+            self._shared_subroutine_paths[key] = build_subroutine_path(
+                self.settings.gcode_base_path, self.project_name, sub_num
+            )
+        return self._shared_subroutine_paths[key]
+
+    @staticmethod
+    def _trace_segments(config: CutPathConfig) -> List[TraceSegment]:
+        """A cut's path as the segments a trace follows, each with its ends and any arc resolved."""
+        segments = []
+        position = config.profile_start
+        for move in config.moves:
+            end = (move.x, move.y)
+            center = direction = None
+            if move.move_type == 'full_circle':
+                center = (position[0] + move.i_offset, position[1] + move.j_offset)
+                direction = 'G02'
+            elif move.move_type == 'arc':
+                center = (
+                    move.arc_center_x if move.arc_center_x is not None else move.x,
+                    move.arc_center_y if move.arc_center_y is not None else move.y
+                )
+                direction = calculate_arc_direction(position, end, center, move.arc_direction)
+            segments.append(TraceSegment(
+                start=position, end=end, center=center, direction=direction,
+                corner_feed_factor=move.corner_feed_factor
+            ))
+            position = end
+        return segments
+
+    def _generate_trace_cut(
+        self,
+        config: CutPathConfig,
+        params: ToolParams,
+        hold_time: float,
+        operation_type: str
+    ) -> List[str]:
+        """
+        Generate a cut that goes down along its own path (see utils/trace.py).
+
+        Each pass is laps of the path that descend one pass depth; one flat
+        lap at full depth finishes the cut. A closed path is lapped round and
+        round. An open path is traced there and back, so with an odd number
+        of laps per pass the passes alternate between its two ends.
+
+        The first pass is inline when its feed is reduced. The passes after
+        it are a subroutine, shared by every cut that makes the same moves
+        (the moves are relative, so the same shape anywhere on the part).
+
+        Args:
+            config: The cut's path configuration
             params: Cutting parameters
-            subroutine_paths: Subroutines made so far for this job's circles
+            hold_time: Seconds to dwell before cutting
+            operation_type: 'circular', 'hexagonal' or 'line' (subroutine numbering)
 
         Returns:
             List of G-code lines for main file
         """
-        compensation = circle.get('compensation', 'interior')
-        cut_radius = calculate_cut_radius(circle['diameter'], params.tool_diameter, compensation)
-        approach_angle = config.lead_in.approach_angle
-        hold_time = circle.get('hold_time', 0)
-        num_passes = calculate_num_passes(self.material_depth, params.pass_depth or 0.025)
-        pass_depth = self.material_depth / num_passes
+        segments = self._trace_segments(config)
+        closed = config.is_closed
+        depth = config.depth or self.material_depth
+        num_passes = calculate_num_passes(depth, params.pass_depth or 0.025)
+        pass_depth = depth / num_passes
+        laps = calculate_trace_laps(trace_length(segments), pass_depth, self.settings.ramp_angle)
+        # Passes repeat exactly, unless an open path ends each pass at its other end
+        period = 1 if closed or laps % 2 == 0 else 2
 
-        def ramp_pass(pass_num: int) -> List[str]:
-            return generate_circle_ramp_pass(
-                cut_radius, pass_depth, self.settings.ramp_angle,
-                self._get_adjusted_feed(params.feed_rate, pass_num, is_arc=True),
-                params.plunge_rate, approach_angle
+        def feed_for(pass_num: int):
+            return lambda segment: self._get_adjusted_feed(
+                params.feed_rate, pass_num,
+                is_arc=segment.is_arc, corner_factor=segment.corner_feed_factor
+            )
+
+        def trace_pass(pass_num: int) -> List[str]:
+            return generate_trace_pass(
+                segments, pass_depth, laps, feed_for(pass_num), params.plunge_rate,
+                closed=closed, from_end=(pass_num * laps) % 2 == 1
             )
 
         start_x, start_y = config.profile_start
@@ -910,35 +886,32 @@ class WebGCodeGenerator:
         if hold_time > 0:
             lines.append(f"G04 P{int(hold_time * 1000)}")
 
-        first_pass, later_pass = ramp_pass(0), ramp_pass(1)
-        remaining = num_passes
-        if first_pass != later_pass:
-            lines.extend(first_pass)
-            remaining -= 1
-        if remaining and self.settings.supports_subroutines:
+        done = 0
+        if trace_pass(0) != trace_pass(period):
+            # The first pass is cut slower, so it can't come from the subroutine
+            lines.extend(trace_pass(0))
+            done = 1
+        calls = (num_passes - done) // period
+        if calls and self.settings.supports_subroutines:
+            repeated = [line for pass_num in range(done, done + period) for line in trace_pass(pass_num)]
             sub_path = self._shared_subroutine(
-                subroutine_paths,
-                ('profile_ramp', circle['diameter'], compensation, approach_angle),
-                generate_subroutine_file(later_pass)
-            )
-            lines.append(generate_subroutine_call(sub_path, remaining))
-        else:
-            lines.extend(later_pass * remaining)
+                operation_type, tuple(repeated), generate_subroutine_file(repeated))
+            lines.append(generate_subroutine_call(sub_path, calls))
+            done += calls * period
+        for pass_num in range(done, num_passes):
+            lines.extend(trace_pass(pass_num))
 
         # Flat lap at full depth: removes the slope the last pass left
-        lines.append(generate_circle_lap(
-            cut_radius,
-            self._get_adjusted_feed(params.feed_rate, num_passes, is_arc=True),
-            approach_angle
-        ))
+        at_end = not closed and (num_passes * laps) % 2 == 1
+        lines.extend(generate_flat_lap(
+            reverse_trace(segments) if at_end else segments, feed_for(num_passes)))
         lines.append(generate_rapid_move(z=self.settings.safety_height))
         return lines
 
     def _generate_circle_with_subroutine(
         self,
         circle: Dict[str, float],
-        params: ToolParams,
-        subroutine_paths: Dict[Tuple, str]
+        params: ToolParams
     ) -> List[str]:
         """
         Generate a ramp or plunge circle cut whose passes are a subroutine.
@@ -949,7 +922,6 @@ class WebGCodeGenerator:
         Args:
             circle: Circle dict with center_x, center_y, diameter, etc.
             params: Cutting parameters
-            subroutine_paths: Subroutines made so far for this job's circles
 
         Returns:
             List of G-code lines for main file
@@ -959,8 +931,9 @@ class WebGCodeGenerator:
         compensation = circle.get('compensation', 'interior')
         hold_time = circle.get('hold_time', 0)
         cut_radius = calculate_cut_radius(diameter, params.tool_diameter, compensation)
-        num_passes = calculate_num_passes(self.material_depth, params.pass_depth or 0.025)
-        actual_pass_depth = self.material_depth / num_passes
+        depth = self._cut_depth(circle)
+        num_passes = calculate_num_passes(depth, params.pass_depth or 0.025)
+        actual_pass_depth = depth / num_passes
         lead_in_type = self.settings.circle_lead_in_type
         use_ramp = lead_in_type == 'ramp' and self.lead_in_distance
 
@@ -970,8 +943,8 @@ class WebGCodeGenerator:
 
         # Subroutine always uses full feed (first pass handled inline if needed)
         sub_path = self._shared_subroutine(
-            subroutine_paths,
-            ('pass', diameter, compensation, hold_time),
+            'circular',
+            ('pass', diameter, compensation, hold_time, actual_pass_depth),
             generate_circle_pass_subroutine(
                 cut_radius, actual_pass_depth, params.plunge_rate, params.feed_rate,
                 lead_in_distance=self.lead_in_distance if use_ramp else None,
@@ -1102,9 +1075,9 @@ class WebGCodeGenerator:
         Generate G-code for hexagonal cuts.
 
         Supports three entry types:
-        - none: Vertical plunge at first vertex
+        - trace: Down along the hexagon itself (see utils/trace.py)
         - ramp: Linear ramped entry along first edge direction
-        - helical: Spiral descent at center, then linear to first vertex
+        - none: Vertical plunge at first vertex
 
         Args:
             hexagons: List of dicts with center_x, center_y, flat_to_flat, and optional compensation
@@ -1118,55 +1091,27 @@ class WebGCodeGenerator:
 
         lines = []
         pass_depth = params.pass_depth or 0.025
-        num_passes = calculate_num_passes(self.material_depth, pass_depth)
-        actual_pass_depth = self.material_depth / num_passes
 
-        # Determine lead-in type (hexagon-specific setting)
-        global_lead_in_type = self.settings.hexagon_lead_in_type
-
-        if self.settings.supports_subroutines:
-            # Note: Hexagon subroutines use absolute coordinates for vertices,
-            # so each hexagon at a different position needs its own subroutine.
-            for hexagon in hexagons:
-                flat_to_flat = hexagon['flat_to_flat']
-                compensation = hexagon.get('compensation', 'interior')
-                cx, cy = hexagon['center_x'], hexagon['center_y']
+        for hexagon in hexagons:
+            config = self._hexagon_to_path_config(hexagon, params)
+            if config.lead_in.lead_in_type == 'trace':
+                lines.extend(self._generate_trace_cut(
+                    config, params, hexagon.get('hold_time', 0), 'hexagonal'))
+            elif not self.settings.supports_subroutines:
+                lines.extend(self._generate_path_cut(config, params))
+            else:
+                # Ramp or plunge, each pass a subroutine. The subroutine uses
+                # absolute coordinates for vertices, so each hexagon has its own.
                 hold_time = hexagon.get('hold_time', 0)
+                depth = self._cut_depth(hexagon)
+                num_passes = calculate_num_passes(depth, pass_depth)
+                actual_pass_depth = depth / num_passes
 
                 vertices = calculate_compensated_vertices(
-                    cx, cy, flat_to_flat, params.tool_diameter, compensation
+                    hexagon['center_x'], hexagon['center_y'], hexagon['flat_to_flat'],
+                    params.tool_diameter, hexagon.get('compensation', 'interior')
                 )
-
-                # Determine lead-in settings (per-operation or global)
-                lead_in_mode = hexagon.get('lead_in_mode', 'auto')
-                if lead_in_mode == 'manual':
-                    lead_in_type = hexagon.get('lead_in_type', 'helical')
-                    approach_angle = hexagon.get('lead_in_approach_angle', 90)
-                else:
-                    lead_in_type = global_lead_in_type
-                    approach_angle = 90  # Default for auto mode
-
-                # Determine effective lead-in type and parameters
-                lead_in_point = None
-                helix_radius = None
-                center = None
-
-                if lead_in_type == 'helical':
-                    helix_radius = calculate_helix_radius_for_hexagon(
-                        flat_to_flat, params.tool_diameter, compensation
-                    )
-                effective_lead_in_type, helix_radius = self._determine_effective_lead_in(
-                    lead_in_type, helix_radius,
-                    f"Hexagon ftf={flat_to_flat}\" at ({cx}, {cy})"
-                )
-                if effective_lead_in_type == 'helical' and helix_radius:
-                    center = (cx, cy)
-
-                if effective_lead_in_type == 'ramp' and self.lead_in_distance > 0:
-                    lead_in_point = calculate_hexagon_lead_in_point(
-                        vertices, self.lead_in_distance,
-                        center=(cx, cy), approach_angle=approach_angle if lead_in_mode == 'manual' else None
-                    )
+                lead_in_point = config.lead_in.lead_in_point
 
                 # Check if first pass feed reduction is enabled
                 use_first_pass_reduction = self.settings.first_pass_feed_factor < 1.0
@@ -1174,19 +1119,11 @@ class WebGCodeGenerator:
                 sub_num = get_next_subroutine_number('hexagonal', self.used_subroutine_numbers)
                 self.used_subroutine_numbers.append(sub_num)
 
-                # Apply arc slowdown factor if enabled (affects helix arcs only)
-                arc_factor = self.settings.arc_feed_factor if self.settings.arc_slowdown_enabled else 1.0
                 # Subroutine always uses full feed (first pass handled inline if needed)
                 sub_content = generate_hexagon_pass_subroutine(
                     vertices, actual_pass_depth, params.plunge_rate, params.feed_rate,
                     lead_in_point=lead_in_point,
-                    lead_in_type=effective_lead_in_type,
-                    center=center,
-                    helix_radius=helix_radius,
-                    helix_pitch=self.settings.helix_pitch,
-                    approach_angle=approach_angle,
-                    hold_time=hold_time if not use_first_pass_reduction else 0,  # Dwell in inline first pass
-                    arc_feed_factor=arc_factor
+                    hold_time=hold_time if not use_first_pass_reduction else 0  # Dwell in inline first pass
                 )
                 self.subroutines[sub_num] = sub_content
 
@@ -1195,25 +1132,14 @@ class WebGCodeGenerator:
                 )
 
                 # Position tool at start point based on entry type
-                if effective_lead_in_type == 'helical' and helix_radius:
-                    helix_start_x, helix_start_y = calculate_helix_start_point(
-                        cx, cy, helix_radius, approach_angle
-                    )
-                    lines.append(generate_rapid_move(x=helix_start_x, y=helix_start_y, z=self.settings.travel_height))
-                elif effective_lead_in_type == 'ramp' and lead_in_point:
-                    lines.append(generate_rapid_move(x=lead_in_point[0], y=lead_in_point[1], z=self.settings.travel_height))
-                else:
-                    start_x, start_y = vertices[0]
-                    lines.append(generate_rapid_move(x=start_x, y=start_y, z=self.settings.travel_height))
-
+                start_x, start_y = lead_in_point or vertices[0]
+                lines.append(generate_rapid_move(x=start_x, y=start_y, z=self.settings.travel_height))
                 lines.append(generate_rapid_move(z=0))
 
                 if use_first_pass_reduction:
                     # First pass inline at reduced feed, remaining passes via subroutine
                     lines.extend(self._generate_hexagon_first_pass_inline(
-                        hexagon, vertices, params, actual_pass_depth,
-                        helix_radius, effective_lead_in_type, lead_in_point,
-                        approach_angle=approach_angle, hold_time=hold_time
+                        vertices, params, actual_pass_depth, lead_in_point, hold_time=hold_time
                     ))
                     # Call subroutine for remaining passes (if any)
                     if num_passes > 1:
@@ -1223,110 +1149,60 @@ class WebGCodeGenerator:
                     lines.append(generate_subroutine_call(sub_path, num_passes))
 
                 lines.append(generate_rapid_move(z=self.settings.safety_height))
-        else:
-            # Inline generation
-            for hexagon in hexagons:
-                lines.extend(self._generate_hexagon_inline(hexagon, params))
 
         return lines
 
-    def _generate_hexagon_inline(
-        self,
-        hexagon: Dict[str, float],
-        params: ToolParams
-    ) -> List[str]:
-        """Generate inline hexagon cut G-code using unified path cutting."""
-        config = self._hexagon_to_path_config(hexagon, params)
-        return self._generate_path_cut(config, params)
-
     def _generate_hexagon_first_pass_inline(
         self,
-        hexagon: Dict[str, float],
         vertices: List[Tuple[float, float]],
         params: ToolParams,
         pass_depth: float,
-        helix_radius: Optional[float],
-        effective_lead_in_type: str,
         lead_in_point: Optional[Tuple[float, float]],
-        approach_angle: float = 90,
         hold_time: float = 0
     ) -> List[str]:
         """
-        Generate inline G-code for the first pass of a hexagon cut at reduced feed.
+        Generate inline G-code for the first pass of a ramp or plunge hexagon
+        cut at reduced feed.
 
         Used when first_pass_feed_factor < 1.0 with subroutines enabled.
         Generates the first pass inline so feed reduction can be applied,
         while remaining passes use the subroutine at full feed.
 
         Args:
-            hexagon: Hexagon dict with center_x, center_y, flat_to_flat, etc.
             vertices: List of 6 (x, y) vertex coordinates (absolute)
             params: Tool parameters including feed rates
             pass_depth: Depth for this pass
-            helix_radius: Radius for helical entry (None if not using helical)
-            effective_lead_in_type: 'none', 'ramp', or 'helical'
-            lead_in_point: (x, y) lead-in point for ramp entry
-            approach_angle: Direction tool approaches from in degrees (0=top, 90=right)
+            lead_in_point: (x, y) lead-in point for ramp entry; None plunges
             hold_time: Dwell time in seconds at start (0 = no dwell)
 
         Returns:
             List of G-code lines for the first pass (no retract at end)
         """
         lines = []
-        cx, cy = hexagon['center_x'], hexagon['center_y']
         profile_start_x, profile_start_y = vertices[0]
 
         # Apply first pass feed reduction (hexagon profile is linear, not arc)
         first_pass_feed = self._get_adjusted_feed(params.feed_rate, pass_num=0, is_arc=False)
-        # For helical lead-in arcs, use arc slowdown
-        first_pass_arc_feed = self._get_adjusted_feed(params.feed_rate, pass_num=0, is_arc=True)
-
-        # Convert user angle to math angle for helix position calculations
-        math_angle = _user_angle_to_math_angle(approach_angle)
 
         # Add dwell if specified (before plunge)
         if hold_time > 0:
             hold_time_ms = int(hold_time * 1000)
             lines.append(f"G04 P{hold_time_ms}")
 
-        # Entry based on lead-in type
-        if effective_lead_in_type == 'helical' and helix_radius is not None and helix_radius > 0:
-            # Helical lead-in: spiral down at center, then linear to first vertex
-            lines.extend(generate_helical_entry(
-                helix_radius=helix_radius,
-                target_depth=pass_depth,
-                helix_pitch=self.settings.helix_pitch,
-                plunge_rate=params.plunge_rate,
-                transition_feed=params.plunge_rate,
-                approach_angle=approach_angle,
-                helix_end_feed=first_pass_arc_feed,
-                transition='linear',
-                target_point=(profile_start_x, profile_start_y),
-                relative_z=True,
-            ))
-            # Track helix end position for lead-out
-            helix_end_x = cx + helix_radius * math.cos(math_angle)
-            helix_end_y = cy + helix_radius * math.sin(math_angle)
-
-        elif effective_lead_in_type == 'ramp' and lead_in_point is not None:
+        lines.append("G91")
+        if lead_in_point is not None:
             # Ramp lead-in: ramp from lead-in point to profile start
             lead_in_x, lead_in_y = lead_in_point
             dx = profile_start_x - lead_in_x
             dy = profile_start_y - lead_in_y
-
-            lines.append("G91")
             lines.append(
                 f"G01 X{format_coordinate(dx)} Y{format_coordinate(dy)} Z{format_coordinate(-pass_depth)} "
                 f"F{format_coordinate(params.plunge_rate, 1)}"
             )
-            lines.append("G90")
-            helix_end_x, helix_end_y = None, None
         else:
             # Vertical plunge
-            lines.append("G91")
             lines.append(f"G01 Z{format_coordinate(-pass_depth)} F{format_coordinate(params.plunge_rate, 1)}")
-            lines.append("G90")
-            helix_end_x, helix_end_y = None, None
+        lines.append("G90")
 
         # Cut to each vertex at first-pass-reduced feed (starting from second)
         for i in range(1, len(vertices)):
@@ -1337,12 +1213,8 @@ class WebGCodeGenerator:
         x, y = vertices[0]
         lines.append(f"G01 X{format_coordinate(x)} Y{format_coordinate(y)}")
 
-        # Lead-out based on entry type (stay at depth for subroutine to continue)
-        if effective_lead_in_type == 'helical' and helix_end_x is not None:
-            # Return to helix start position for next pass
-            lines.append(f"G01 X{format_coordinate(helix_end_x)} Y{format_coordinate(helix_end_y)}")
-        elif effective_lead_in_type == 'ramp' and lead_in_point is not None:
-            # Return to lead-in point at cutting depth
+        if lead_in_point is not None:
+            # Return to lead-in point at cutting depth (stay there for the subroutine to continue)
             lead_in_x, lead_in_y = lead_in_point
             lines.append(f"G01 X{format_coordinate(lead_in_x)} Y{format_coordinate(lead_in_y)}")
 
@@ -1467,8 +1339,6 @@ class WebGCodeGenerator:
 
         lines = []
         pass_depth = params.pass_depth or 0.025
-        num_passes = calculate_num_passes(self.material_depth, pass_depth)
-        actual_pass_depth = self.material_depth / num_passes
 
         # Global lead-in setting (fallback for auto mode)
         global_use_lead_in = self.settings.line_lead_in_type == 'ramp' and self.lead_in_distance > 0
@@ -1477,6 +1347,9 @@ class WebGCodeGenerator:
             path = line_cut.get('points', [])
             compensation = line_cut.get('compensation', 'none')
             hold_time = line_cut.get('hold_time', 0)
+            depth = self._cut_depth(line_cut)
+            num_passes = calculate_num_passes(depth, pass_depth)
+            actual_pass_depth = depth / num_passes
 
             if not path:
                 continue
@@ -1494,6 +1367,11 @@ class WebGCodeGenerator:
                 except ValueError as e:
                     self.warnings.append(str(e))
                     continue
+
+            config = self._line_to_path_config(path, params, compensation, line_cut)
+            if config.lead_in.lead_in_type == 'trace':
+                lines.extend(self._generate_trace_cut(config, params, hold_time, 'line'))
+                continue
 
             # Determine lead-in settings (per-operation or global)
             lead_in_mode = line_cut.get('lead_in_mode', 'auto')
@@ -1555,20 +1433,9 @@ class WebGCodeGenerator:
 
                 lines.append(generate_rapid_move(z=self.settings.safety_height))
             else:
-                lines.extend(self._generate_line_inline(path, params, compensation, line_cut))
+                lines.extend(self._generate_path_cut(config, params))
 
         return lines
-
-    def _generate_line_inline(
-        self,
-        path: List[Dict],
-        params: ToolParams,
-        compensation: str = 'none',
-        operation: Optional[Dict] = None
-    ) -> List[str]:
-        """Generate inline line cut G-code using unified path cutting."""
-        config = self._line_to_path_config(path, params, compensation, operation)
-        return self._generate_path_cut(config, params)
 
     def set_lead_in_distance(self, cut_params: Optional[ToolParams]) -> None:
         """Work out how far a ramp lead-in reaches, from the ramp angle and the pass depth."""

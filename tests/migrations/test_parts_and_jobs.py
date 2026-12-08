@@ -97,8 +97,8 @@ class TestUpgrade:
         assert all(o['id'].startswith('op_') for o in drill.operations + cut.operations)
 
     def test_the_migrated_database_matches_the_models(self, old_database):
-        """Every table and column the models declare exists after the upgrade."""
-        upgrade(revision=AFTER)
+        """Every table and column the models declare exists after every migration."""
+        upgrade()
 
         inspector = sa.inspect(db.engine)
         for table in db.metadata.sorted_tables:

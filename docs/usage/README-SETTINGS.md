@@ -245,8 +245,8 @@ Configure G-code generation defaults.
 | Safety Height | Z height for safe moves | 0.5" |
 | Travel Height | Z height during rapids | 0.2" |
 | Spindle Warmup | Dwell after spindle start | 3 seconds |
-| Lead-In Type | Entry method for profile cuts | Ramp |
-| Lead-In Distance | Approach distance for ramped entry | 0.25" |
+| Lead-In Type | Entry method for profile cuts, per cut type | Trace |
+| Ramp Angle | Entry angle of a ramp; steepest slope of a trace | 3° |
 
 ### Height Definitions
 
@@ -264,31 +264,20 @@ A G4 dwell command is inserted after the spindle starts (M03) to allow it to rea
 
 ### Lead-In Settings
 
-Lead-in controls how the tool enters profile cuts (circles, hexagons, line cuts). This setting does **not** affect drill operations.
+Lead-in controls how the tool enters profile cuts. Circles, hexagons and line cuts each have their own setting, and an operation can override it on the part screen. This setting does **not** affect drill operations.
 
 **Lead-In Type:**
 
 | Type | Description |
 |------|-------------|
-| **Ramp** (recommended) | Tool descends gradually while approaching the profile start. Eliminates shock loading that can snap end mills. |
+| **Trace** (recommended; the default) | The tool goes down while it traces the line of the cut itself: round and round a circle, hexagon or closed path, there and back along an open path. It never leaves the cut, so it cannot hit clamps or material beside the cut. |
+| **Ramp** | The tool starts at a point beside the cut and descends in a straight line to where the cut starts. Check the orange lead-in line in the part preview: on a circle or hexagon the ramp starts outside the shape, whichever side is kept. |
 | **None** | Traditional vertical plunge followed by immediate lateral cut. May cause tool breakage with aggressive parameters. |
 
-**Lead-In Distance:**
-The distance from the profile start where the ramped approach begins. The tool rapids to this point, then ramps down while moving toward the profile.
+**Ramp Angle:**
+The entry angle of a ramp, and the steepest slope of a trace (a short cut takes several laps per pass to stay under it). 2-5° is recommended for aluminum; the default is 3°. A ramp's length follows from it: pass depth / tan(angle).
 
-**Recommendations:**
-- **0.25"** (default): Good balance for most operations
-- **0.125"**: Tighter spaces with limited waste area
-- **0.5"**: More gradual entry for aggressive cuts
-
-**Example:**
-For a circle cut at center (5, 5) with a 1" diameter and 0.25" lead-in:
-1. Tool rapids to lead-in point: (5.6875, 5) - outside the circle
-2. Tool ramps from (5.6875, 5, Z0) to (5.4375, 5, Z-0.0625) - descending while approaching
-3. Tool cuts the full circle at depth
-4. Tool returns to lead-in point, ready for next pass
-
-**Note:** Lead-in adds a small amount to the cutting area. Ensure there's material (not void or clamps) at the lead-in point.
+**Note:** A ramp lead-in adds to the cutting area. Ensure there's material (not void or clamps) at its lead-in point. A trace adds nothing.
 
 ### Editing General Settings
 
@@ -409,7 +398,7 @@ When setting up GPRO for a new machine:
 **Cause:** Vertical plunge with immediate lateral cut creates shock loading.
 
 **Fix:**
-1. Enable ramped lead-in in General Settings
+1. Use the Trace lead-in (General Settings, or the operation's own lead-in)
 2. Reduce feed rate or pass depth in material G-code standards
 3. Ensure proper chip evacuation
 

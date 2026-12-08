@@ -54,17 +54,14 @@ class GeneralSettings(db.Model):
     spindle_warmup_seconds = db.Column(db.Integer)
 
     # Per-cut-type lead-in settings
-    # Circles and hexagons support: 'none', 'ramp', 'helical'
-    # Lines only support: 'none', 'ramp' (no helical)
+    # Each is 'none' (plunge), 'ramp' (straight ramp from beside the cut) or
+    # 'trace' (down along the line of the cut itself)
     circle_lead_in_type = db.Column(db.String(20))
     hexagon_lead_in_type = db.Column(db.String(20))
     line_lead_in_type = db.Column(db.String(20))
 
-    # Shared lead-in parameters
-    ramp_angle = db.Column(db.Float)  # Ramp entry angle in degrees (2-5° recommended)
-
-    # Helical lead-in settings
-    helix_pitch = db.Column(db.Float)  # Z drop per revolution (inches)
+    # Entry angle of a ramp and steepest slope of a trace, in degrees (2-5° recommended)
+    ramp_angle = db.Column(db.Float)
 
     # First pass feed reduction (reduces feed on first pass to reduce tool stress)
     first_pass_feed_factor = db.Column(db.Float)  # 70% of normal feed

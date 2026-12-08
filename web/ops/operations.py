@@ -4,7 +4,8 @@ A job holds an ordered list of operations. An operation is a type, the
 settings its points share, and a list of points:
 
     {"id": "op_1a2b3c4d", "type": "circle", "label": "Bearing bores",
-     "diameter": 1.125, "compensation": "interior", "hold_time": 0, "lead_in": null,
+     "diameter": 1.125, "compensation": "interior", "hold_time": 0, "depth": null,
+     "lead_in": null,
      "points": [{"id": "pt_5e6f7a8b", "type": "single", "x": 2.0, "y": 3.0}]}
 
 These models validate what the browser, the API and MCP send, describe what
@@ -90,16 +91,15 @@ PathPoint = Annotated[
 
 class LeadIn(_Shape):
     """How the tool enters the material for one operation, instead of the shop default."""
-    type: Literal['helical', 'ramp', 'none'] = Field(
-        description="'helical' (spiral down), 'ramp' (slope down) or 'none' (plunge).")
+    type: Literal['trace', 'ramp', 'none'] = Field(
+        description="'trace' (go down while following the line of the cut itself), "
+                    "'ramp' (slope down in a straight line from beside the cut) or "
+                    "'none' (plunge).")
     approach_angle: float = Field(
         default=90, ge=0, le=360,
-        description='Side the tool enters from, in degrees: 0 top, 90 right, 180 bottom, 270 left.')
-
-
-class LineLeadIn(LeadIn):
-    type: Literal['ramp', 'none'] = Field(
-        description="'ramp' (slope down along the path) or 'none' (plunge).")
+        description='Side the tool enters from, in degrees: 0 top, 90 right, 180 bottom, '
+                    '270 left. For a trace, where on a circle or hexagon the cut starts; '
+                    'a traced path always starts at its first point.')
 
 
 class LinePattern(_Shape):
@@ -118,6 +118,11 @@ class _Operation(_Shape):
 class _CutOperation(_Operation):
     hold_time: float = Field(
         default=0, ge=0, description='Seconds to dwell at the start of the cut. Usually 0.')
+    depth: Optional[float] = Field(
+        default=None, gt=0,
+        description='How deep to cut, in inches, for a counterbore or pocket that stops '
+                    'part-way. No deeper than the material is thick. Null cuts through '
+                    'the material.')
 
 
 # --- Operations ---
@@ -165,7 +170,7 @@ class LineOperation(_CutOperation):
         default='none',
         description="Which side of the path the tool runs: 'interior' or 'exterior' "
                     "for a closed path, 'none' to run on the line.")
-    lead_in: Optional[LineLeadIn] = Field(
+    lead_in: Optional[LeadIn] = Field(
         default=None, description='Entry for this operation. Null uses the shop default.')
     pattern: Optional[LinePattern] = Field(
         default=None, description='Repeat the whole path at even spacing. Null for one path.')

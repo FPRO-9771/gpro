@@ -152,7 +152,7 @@ def save_general():
     data = form_data(
         ['safety_height', 'travel_height', 'spindle_warmup_seconds',
          'circle_lead_in_type', 'hexagon_lead_in_type', 'line_lead_in_type',
-         'ramp_angle', 'helix_pitch', 'first_pass_feed_factor',
+         'ramp_angle', 'first_pass_feed_factor',
          'max_stepdown_factor', 'corner_feed_factor', 'arc_feed_factor',
          'cut_through_buffer'],
         checkboxes=['corner_slowdown_enabled', 'arc_slowdown_enabled',

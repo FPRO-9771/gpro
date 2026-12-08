@@ -9,8 +9,8 @@ from .gcode_format import (
     generate_arc_move,
     generate_subroutine_end
 )
-from .lead_in import generate_helical_entry, _user_angle_to_math_angle
-from .profile_ramp import generate_circle_lap
+from .lead_in import _user_angle_to_math_angle
+from .trace import generate_circle_lap
 
 
 # Subroutine number ranges by operation type
@@ -162,57 +162,6 @@ def generate_ramp_preamble_absolute(
     ]
 
 
-def generate_helical_preamble_hexagon(
-    center_x: float,
-    center_y: float,
-    helix_radius: float,
-    first_vertex_x: float,
-    first_vertex_y: float,
-    pass_depth: float,
-    helix_pitch: float,
-    plunge_rate: float,
-    feed_rate: float,
-    approach_angle: float = 90,
-    arc_feed_factor: float = 1.0
-) -> List[str]:
-    """
-    Generate helical lead-in preamble for hexagon subroutines.
-
-    Thin wrapper around generate_helical_entry() for relative Z mode
-    with linear transition from helix end to first hexagon vertex.
-
-    Args:
-        center_x: Hexagon center X coordinate
-        center_y: Hexagon center Y coordinate
-        helix_radius: Radius of the helical descent
-        first_vertex_x: X coordinate of first hexagon vertex
-        first_vertex_y: Y coordinate of first hexagon vertex
-        pass_depth: Depth increment per pass
-        helix_pitch: Z drop per revolution
-        plunge_rate: Starting feed rate for the helical descent
-        feed_rate: Base cutting feed rate
-        approach_angle: Direction tool approaches from in degrees (0=top, 90=right)
-        arc_feed_factor: Multiplier for arc moves (default 1.0, use 0.8 for 80%)
-
-    Returns:
-        List of preamble G-code commands
-    """
-    arc_feed = feed_rate * arc_feed_factor
-
-    return generate_helical_entry(
-        helix_radius=helix_radius,
-        target_depth=pass_depth,
-        helix_pitch=helix_pitch,
-        plunge_rate=plunge_rate,
-        transition_feed=plunge_rate,
-        approach_angle=approach_angle,
-        helix_end_feed=arc_feed,
-        transition='linear',
-        target_point=(first_vertex_x, first_vertex_y),
-        relative_z=True,
-    )
-
-
 def build_subroutine_path(
     base_path: str,
     project_name: str,
@@ -305,8 +254,8 @@ def generate_circle_pass_subroutine(
     Generate a single-pass circle cut subroutine for a ramp or plunge entry.
 
     Cuts one full circle at relative depth. Use L parameter for multi-pass.
-    (A circle that ramps along its own profile is built from
-    profile_ramp.generate_circle_ramp_pass instead.)
+    (A circle that traces its own line is built from
+    trace.generate_trace_pass instead.)
 
     Arc slowdown: The circle uses feed_rate * arc_feed_factor to reduce
     stress on arcs.
@@ -367,37 +316,22 @@ def generate_hexagon_pass_subroutine(
     plunge_rate: float,
     feed_rate: float,
     lead_in_point: Optional[Tuple[float, float]] = None,
-    lead_in_type: str = 'ramp',
-    center: Optional[Tuple[float, float]] = None,
-    helix_radius: Optional[float] = None,
-    helix_pitch: float = 0.04,
-    approach_angle: float = 90,
-    hold_time: float = 0,
-    arc_feed_factor: float = 1.0
+    hold_time: float = 0
 ) -> str:
     """
-    Generate a single-pass hexagon cut subroutine.
+    Generate a single-pass hexagon cut subroutine for a ramp or plunge entry.
 
     Cuts around all 6 vertices at relative depth. Use L parameter for multi-pass.
-    Supports three entry types: vertical plunge, ramped entry, or helical entry.
-
-    Arc slowdown: Helix arc moves use feed_rate * arc_feed_factor. The hexagon
-    profile cuts are linear (G01), so arc_feed_factor only affects the helix.
+    (A hexagon that traces its own line is built from trace.generate_trace_pass
+    instead.)
 
     Args:
         vertices: List of 6 (x, y) vertex coordinates (absolute)
         pass_depth: Depth increment per pass
         plunge_rate: Plunge feed rate (in/min)
         feed_rate: Base cutting feed rate (in/min)
-        lead_in_point: (x, y) lead-in point for ramped entry
-        lead_in_type: Entry type - 'none', 'ramp', or 'helical'
-        center: (x, y) hexagon center for helical entry
-        helix_radius: Radius for helical entry
-        helix_pitch: Z drop per revolution for helical entry
-        approach_angle: Direction tool approaches from in degrees (0=top, 90=right)
-                       Default 90° matches original 3 o'clock position
+        lead_in_point: (x, y) lead-in point for ramped entry; None plunges
         hold_time: Dwell time in seconds at start of each pass (0 = no dwell)
-        arc_feed_factor: Multiplier for arc moves (default 1.0, use 0.8 for 80%)
 
     Returns:
         Complete subroutine file content
@@ -406,32 +340,15 @@ def generate_hexagon_pass_subroutine(
 
     profile_start_x, profile_start_y = vertices[0]
 
-    # Convert user angle to math angle for helix position calculations
-    math_angle = _user_angle_to_math_angle(approach_angle)
-
-    if lead_in_type == 'helical' and center is not None and helix_radius is not None and helix_radius > 0:
-        # Helical lead-in: spiral down at center, then linear to first vertex
-        center_x, center_y = center
-        lines.extend(generate_helical_preamble_hexagon(
-            center_x, center_y, helix_radius,
-            profile_start_x, profile_start_y,
-            pass_depth, helix_pitch, plunge_rate, feed_rate,
-            approach_angle, arc_feed_factor
-        ))
-        # Track helix end position for lead-out (at approach angle)
-        helix_end_x = center_x + helix_radius * math.cos(math_angle)
-        helix_end_y = center_y + helix_radius * math.sin(math_angle)
-    elif lead_in_type == 'ramp' and lead_in_point is not None:
+    if lead_in_point is not None:
         lead_in_x, lead_in_y = lead_in_point
         lines.extend(generate_ramp_preamble_absolute(
             lead_in_x, lead_in_y,
             profile_start_x, profile_start_y,
             pass_depth, plunge_rate
         ))
-        helix_end_x, helix_end_y = None, None
     else:
         lines.extend(generate_cut_preamble(pass_depth, plunge_rate))
-        helix_end_x, helix_end_y = None, None
 
     # Add dwell right after G91, before plunge - value in milliseconds for Mach3
     if hold_time > 0:
@@ -447,11 +364,7 @@ def generate_hexagon_pass_subroutine(
     x, y = vertices[0]
     lines.append(f"G01 X{format_coordinate(x)} Y{format_coordinate(y)}")
 
-    # Lead-out based on entry type
-    if lead_in_type == 'helical' and helix_end_x is not None:
-        # Return to helix start position for next pass
-        lines.append(f"G01 X{format_coordinate(helix_end_x)} Y{format_coordinate(helix_end_y)}")
-    elif lead_in_type == 'ramp' and lead_in_point is not None:
+    if lead_in_point is not None:
         # Lead-out: return to lead-in point at cutting depth
         lead_in_x, lead_in_y = lead_in_point
         lines.append(f"G01 X{format_coordinate(lead_in_x)} Y{format_coordinate(lead_in_y)}")

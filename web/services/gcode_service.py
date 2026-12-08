@@ -27,7 +27,6 @@ from src.utils.file_manager import (
     package_directories
 )
 from src.utils.config_writer import write_config_file
-from src.utils.lead_in import calculate_helix_start_point
 from src.utils.tool_compensation import compensate_line_path
 from src.utils.validators import validate_stepdown, validate_feed_rates
 from web.services.preview_service import Colors as PreviewColors, PreviewService
@@ -261,8 +260,15 @@ class GCodeService:
             elif not allow_negative and (x - reach_x < 0 or y - reach_y < 0):
                 problem(f"{label} at ({x}, {y}) extends past zero", operation, point_id)
 
+        thickness = get_material_depth(material) if material else None
+
         for operation in operations:
             kind = operation['type']
+            # A cut with its own depth stops part-way: it can't go deeper than the material
+            depth = operation.get('depth')
+            if depth and thickness is not None and depth > thickness + 1e-9:
+                problem(f'Depth {depth:g}" is deeper than the material is thick ({thickness:g}")',
+                        operation)
             for point_id, shape in GCodeService.operation_shapes(operation):
                 if kind == 'drill':
                     x, y = shape
@@ -350,11 +356,11 @@ class GCodeService:
             engine_ops = GCodeService.engine_operations(job, operations)
             disabled_lead_ins = []
 
-            if engine_ops['circular_cuts'] and (general.circle_lead_in_type or 'helical') == 'none':
+            if engine_ops['circular_cuts'] and (general.circle_lead_in_type or 'trace') == 'none':
                 disabled_lead_ins.append('circle')
-            if engine_ops['hexagonal_cuts'] and (general.hexagon_lead_in_type or 'helical') == 'none':
+            if engine_ops['hexagonal_cuts'] and (general.hexagon_lead_in_type or 'trace') == 'none':
                 disabled_lead_ins.append('hexagon')
-            if engine_ops['line_cuts'] and (general.line_lead_in_type or 'ramp') == 'none':
+            if engine_ops['line_cuts'] and (general.line_lead_in_type or 'trace') == 'none':
                 disabled_lead_ins.append('line')
 
             if disabled_lead_ins:
@@ -362,7 +368,7 @@ class GCodeService:
                 warnings.append(
                     f"Lead-in is disabled for {cut_types} cuts. "
                     "This increases risk of end mill breakage from vertical plunge. "
-                    "Consider enabling 'Helical' or 'Ramp' lead-in in General Settings."
+                    "Consider enabling 'Trace' or 'Ramp' lead-in in General Settings."
                 )
 
         return warnings
@@ -529,14 +535,13 @@ class GCodeService:
         """
         A function that says how the tool leads in to one of a job's cuts, for
         drawing it: lead_in(shape_type, shape) gives a dict, or None for a
-        plunge. The answer comes from the G-code engine (plan_cut), so the
+        cut that can't be made. The answer comes from the G-code engine (plan_cut), so the
         drawing is what will be cut.
 
-        The dict has 'type' ('ramp' or 'helical'), 'start' (where the tool
-        comes down from) and 'end' (where the profile starts); a helical one
-        also has the 'center' and 'radius' of the spiral. A circle's helical
-        lead-in ramps down along the circle itself, so it gives None: there is
-        nothing to draw beside the cut.
+        The dict has 'type' ('ramp' or 'profile'), 'start' (where the tool
+        comes down from) and 'end' (where the profile starts). A 'profile'
+        one comes down where the profile starts: a trace, which goes down
+        along the cut's own line, and a plunge.
 
         With no tool, or no cutting parameters for it in the part's material,
         nothing can be generated and no lead-in is drawn.
@@ -556,14 +561,8 @@ class GCodeService:
             config = plan.lead_in if plan else None
             if config and config.lead_in_type == 'ramp' and config.lead_in_point:
                 return {'type': 'ramp', 'start': config.lead_in_point, 'end': plan.profile_start}
-            if config and config.lead_in_type == 'helical' and config.helix_radius:
-                return {
-                    'type': 'helical',
-                    'center': config.helix_center, 'radius': config.helix_radius,
-                    'start': calculate_helix_start_point(
-                        *config.helix_center, config.helix_radius, config.approach_angle),
-                    'end': plan.profile_start,
-                }
+            if plan:
+                return {'type': 'profile', 'start': plan.profile_start, 'end': plan.profile_start}
             return None
 
         return lead_in
@@ -587,11 +586,10 @@ class GCodeService:
             gcode_base_path=machine.gcode_base_path,
             max_x=machine.max_x,
             max_y=machine.max_y,
-            circle_lead_in_type=general.circle_lead_in_type or 'helical',
-            hexagon_lead_in_type=general.hexagon_lead_in_type or 'helical',
-            line_lead_in_type=general.line_lead_in_type or 'ramp',
+            circle_lead_in_type=general.circle_lead_in_type or 'trace',
+            hexagon_lead_in_type=general.hexagon_lead_in_type or 'trace',
+            line_lead_in_type=general.line_lead_in_type or 'trace',
             ramp_angle=general.ramp_angle or 3.0,
-            helix_pitch=general.helix_pitch or 0.04,
             first_pass_feed_factor=general.first_pass_feed_factor or 0.7,
             max_stepdown_factor=general.max_stepdown_factor or 0.5,
             corner_slowdown_enabled=general.corner_slowdown_enabled if general.corner_slowdown_enabled is not None else True,
@@ -872,7 +870,6 @@ class GCodeService:
                 'hexagon_lead_in_type': general.hexagon_lead_in_type,
                 'line_lead_in_type': general.line_lead_in_type,
                 'ramp_angle': general.ramp_angle,
-                'helix_pitch': general.helix_pitch,
                 'first_pass_feed_factor': general.first_pass_feed_factor,
                 'max_stepdown_factor': general.max_stepdown_factor,
                 'corner_slowdown_enabled': general.corner_slowdown_enabled,

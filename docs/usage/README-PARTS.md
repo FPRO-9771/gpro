@@ -84,8 +84,8 @@ first.
 - **+ Hole / + Place**, **+ Row** and **+ Grid** add points; a path has **+ Point**,
   **+ Arc** and **Close the path**.
 - A cut's size and **Tool runs** (inside, outside or on the line) are above its
-  points. The **gear** holds what is rarely changed: hold time, lead-in and, for a
-  path, repeat. The gear is filled in when any of them is set.
+  points. The **gear** holds what is rarely changed: depth, hold time, lead-in and,
+  for a path, repeat. The gear is filled in when any of them is set.
 - The **x** on the row deletes the operation; the small x on a point deletes the point.
 
 **Changing the order**
@@ -156,11 +156,31 @@ Example: to cut out a 1" square with a 1/4" end mill, draw a 1" x 1" path and ch
 If an arc is too small for interior compensation with the chosen tool, validation
 reports it.
 
+### Depth
+
+A cut goes through the material unless its **Depth** (behind the gear) is set. Set it
+to stop part-way: a counterbore for a screw head, or a hexagon pocket that holds a nut.
+The cut is made in the usual passes down to that depth, with no cut-through buffer. A
+depth greater than the material's thickness is an error and the job is not generated.
+
+A circle or hexagon removes a ring one tool wide, not everything inside it. A recess
+is cleared to its middle only when it is no wider than twice the tool (plus the hole
+already drilled there, if any).
+
 ### Lead-In
 
 By default an operation enters the material the way General Settings says for its
-shape. An operation can override that with its own type (helical, ramp or none; lines
-can't use helical) and approach angle:
+shape. An operation can override that with its own type and approach angle. The types:
+
+- **Trace**: the tool goes down while it traces the line of the cut itself. A circle,
+  hexagon or closed path is lapped round and round; an open path is traced there and
+  back. The tool never leaves the cut, so nothing beside it can be hit.
+- **Ramp**: a straight ramp down from a point beside the cut to where the cut starts.
+- **Plunge**: straight down where the cut starts.
+
+For a trace, the angle chooses where on a circle or hexagon the cut starts (a traced
+path always starts at its first point, so it has no angle). For a ramp, it is the side
+the ramp comes in from:
 
 | Angle | Direction | Clock Position |
 |-------|-----------|----------------|
@@ -178,8 +198,8 @@ feature.
 |---------|-----------------|
 | Each job | Its own colour, the same as the number on its row |
 | Drill holes | Filled circles, the size of the drill |
-| Circles, hexagons, paths | A solid line for the shape as designed, a dashed line for where the tool runs |
-| Lead-in of any cut | Orange: a dot where the tool comes down from and a dashed line to where the cut starts. A helical lead-in also shows the small circle the tool spirals down. This is what the G-code will do, so check that the orange line does not cross material you are keeping |
+| Circles, hexagons, paths | A solid line for the shape as designed, a dashed line for where the tool runs. A cut that stops part-way (it has a depth) is tinted |
+| Lead-in of any cut | Orange: a dot where the tool comes down from and a dashed line to where the cut starts. A cut that traces its own line, and any cut that is plunged, has the dot alone, on the dashed tool path where the cut starts. This is what the G-code will do, so check that the orange line does not cross material you are keeping |
 | Origin (X0 Y0) | Red dot |
 | Stock | For a tube, its outline and hollow. A sheet has no size of its own, so the gray outline is the machine bed |
 

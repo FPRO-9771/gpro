@@ -31,7 +31,7 @@ src/
     ├── gcode_format.py       # G-code command formatting
     ├── subroutine_generator.py  # M98 subroutine files
     ├── lead_in.py            # Ramped lead-in geometry calculations
-    ├── profile_ramp.py       # Ramp along the cut profile (circles)
+    ├── trace.py              # Trace lead-in: down along the cut's own line
     ├── validators.py         # Coordinate validation
     ├── file_manager.py       # Output file handling
     ├── config_writer.py      # Debug config file generation
@@ -398,22 +398,35 @@ generate_hexagon_pass_subroutine(vertices, pass_depth, plunge_rate, feed_rate, l
 generate_line_path_subroutine(path, pass_depth, plunge_rate, feed_rate, lead_in_point=None)
 ```
 
-### profile_ramp.py
-Ramps down along the cut profile itself: a circle is cut as laps that descend, then one flat lap at full depth. The tool never leaves the channel it is cutting. This is the circle's `helical` lead-in; see `README-GCODE-SAFETY.md`.
+### trace.py
+The trace lead-in: the tool goes down while it traces the line of the cut itself, then makes one flat lap at full depth. It works on any path, given as `TraceSegment`s. A closed path is lapped round and round; an open path is traced there and back. See `README-GCODE-SAFETY.md`.
 
 ```python
-calculate_circle_ramp_laps(cut_radius, pass_depth, ramp_angle) → int
+TraceSegment(start, end, center=None, direction=None, corner_feed_factor=1.0)
+    # One move: a straight line, or an arc ('G02'/'G03') when it has a center.
+    # .length, .is_arc, .is_full_circle, .reversed()
+
+trace_length(segments) → float            # Length of one lap
+reverse_trace(segments) → List[TraceSegment]  # The path from its end back to its start
+
+calculate_trace_laps(lap_length, pass_depth, ramp_angle) → int
     # Laps needed for one pass depth without exceeding the ramp angle
 
-calculate_circle_ramp_feed(cut_radius, drop_per_lap, feed_rate, plunge_rate) → float
+calculate_descent_feed(length, drop, feed_rate, plunge_rate) → float
     # Cutting feed, held back so the descent never exceeds the plunge rate
 
-generate_circle_ramp_pass(cut_radius, pass_depth, ramp_angle, feed_rate, plunge_rate, approach_angle=90)
+generate_trace_pass(segments, pass_depth, laps, feed_for, plunge_rate, closed=True, from_end=False)
     → List[str]
-    # One pass in relative Z: used inline and as the M98 subroutine
+    # One pass as relative moves (G91): used inline and as the M98 subroutine
+
+generate_flat_lap(segments, feed_for) → List[str]
+    # One lap at the depth the tool is at, in absolute coordinates
+
+polygon_start_at_angle(vertices, center, approach_angle) → (start, vertices in cutting order)
+    # Where a hexagon's trace starts
 
 generate_circle_lap(cut_radius, feed_rate, approach_angle=90) → str
-    # One flat lap
+    # One flat lap of a circle, for the ramp and plunge circle cuts
 ```
 
 ### lead_in.py
@@ -496,8 +509,10 @@ class GenerationSettings:
     gcode_base_path: str           # e.g., "C:\Mach3\GCode"
     max_x: float                   # Machine travel limit
     max_y: float                   # Machine travel limit
-    lead_in_type: str = 'ramp'     # 'none' or 'ramp' (for profile cuts)
-    lead_in_distance: float = 0.25 # Distance from profile start (inches)
+    circle_lead_in_type: str = 'trace'   # 'none', 'ramp' or 'trace'
+    hexagon_lead_in_type: str = 'trace'  # 'none', 'ramp' or 'trace'
+    line_lead_in_type: str = 'trace'     # 'none', 'ramp' or 'trace'
+    ramp_angle: float = 3.0              # Ramp entry angle; steepest slope of a trace
 ```
 
 ### ToolParams
@@ -574,7 +589,8 @@ class GenerationResult:
 2. **Filter** tube void operations (if applicable)
 3. **Expand** patterns to coordinates
 4. **Generate** G-code for each operation type:
-   - Calculate multi-pass depths
+   - Calculate multi-pass depths: to a cut's own `depth` if it has one (a counterbore or
+     pocket, `_cut_depth`), else through the material plus the cut-through buffer
    - Create subroutine files (if supported)
    - Generate M98 calls or inline G-code
 5. **Assemble** main.nc + subroutine files
@@ -613,6 +629,6 @@ M98 (-C:\Mach3\GCode\ProjectName\1000.nc) L31
 
 6. **Static Utility Functions**: All utilities are stateless for testability.
 
-7. **Ramped Lead-In**: Profile cuts (circles, hexagons, lines) use ramped entry by default to eliminate shock loading. The tool descends gradually while moving toward the profile start, instead of plunging vertically then immediately cutting laterally.
+7. **Gradual Lead-In**: Profile cuts (circles, hexagons, lines) enter the material gradually to eliminate shock loading, instead of plunging vertically then immediately cutting laterally. By default every cut traces its own line (the tool goes down along the cut itself); a ramp in from beside the cut can be chosen instead. See `README-GCODE-SAFETY.md`.
 
 8. **Lead-In Not For Drills**: Drilling operations use vertical plunge with optional peck cycles. Lead-in is only applied to profile cuts where the tool will move laterally at depth.

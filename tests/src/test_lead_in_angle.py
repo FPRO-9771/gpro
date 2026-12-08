@@ -5,10 +5,8 @@ import pytest
 from src.utils.lead_in import (
     _user_angle_to_math_angle,
     calculate_circle_lead_in_point,
-    calculate_helix_start_point,
     calculate_hexagon_lead_in_point,
-    calculate_line_lead_in_point,
-    generate_helical_entry
+    calculate_line_lead_in_point
 )
 
 
@@ -103,49 +101,6 @@ class TestCircleLeadInPoint:
 
         # Lead-in at 270° (9 o'clock): X = cx - cut_radius - lead_in_distance
         expected_x = cx - cut_radius - lead_in_distance
-        expected_y = cy
-
-        assert abs(x - expected_x) < 0.0001
-        assert abs(y - expected_y) < 0.0001
-
-
-class TestHelixStartPoint:
-    """Tests for calculate_helix_start_point() with approach angle."""
-
-    def test_default_angle_90_matches_original_behavior(self):
-        """Default 90° angle should position helix start at 3 o'clock."""
-        cx, cy = 5.0, 5.0
-        helix_radius = 0.5
-
-        x, y = calculate_helix_start_point(cx, cy, helix_radius)
-
-        expected_x = cx + helix_radius
-        expected_y = cy
-
-        assert abs(x - expected_x) < 0.0001
-        assert abs(y - expected_y) < 0.0001
-
-    def test_angle_0_positions_at_top(self):
-        """0° angle should position helix start at 12 o'clock."""
-        cx, cy = 5.0, 5.0
-        helix_radius = 0.5
-
-        x, y = calculate_helix_start_point(cx, cy, helix_radius, approach_angle=0)
-
-        expected_x = cx
-        expected_y = cy + helix_radius
-
-        assert abs(x - expected_x) < 0.0001
-        assert abs(y - expected_y) < 0.0001
-
-    def test_angle_270_positions_at_left(self):
-        """270° angle should position helix start at 9 o'clock."""
-        cx, cy = 5.0, 5.0
-        helix_radius = 0.5
-
-        x, y = calculate_helix_start_point(cx, cy, helix_radius, approach_angle=270)
-
-        expected_x = cx - helix_radius
         expected_y = cy
 
         assert abs(x - expected_x) < 0.0001
@@ -253,48 +208,6 @@ class TestLineLeadInPoint:
         assert abs(y - expected_y) < 0.0001
 
 
-class TestHelicalLeadInGcode:
-    """Tests for generate_helical_entry() with approach angle."""
-
-    def test_default_angle_90_has_negative_i_offset(self):
-        """Default 90° should produce G02 commands with negative I offset."""
-        lines = generate_helical_entry(
-            helix_radius=0.5,
-            target_depth=0.1,
-            helix_pitch=0.04,
-            plunge_rate=10,
-            transition_feed=10,
-            center=(5.0, 5.0),
-        )
-
-        # Check that G02 commands exist with I offset
-        g02_lines = [line for line in lines if line.startswith('G02')]
-        assert len(g02_lines) > 0
-
-        # At 90° angle, I offset should be negative (pointing from 3 o'clock to center)
-        for line in g02_lines:
-            assert 'I-0.5' in line or 'I-0.50' in line
-
-    def test_angle_0_has_negative_j_offset(self):
-        """0° angle should produce G02 commands with negative J offset."""
-        lines = generate_helical_entry(
-            helix_radius=0.5,
-            target_depth=0.1,
-            helix_pitch=0.04,
-            plunge_rate=10,
-            transition_feed=10,
-            approach_angle=0,
-            center=(5.0, 5.0),
-        )
-
-        g02_lines = [line for line in lines if line.startswith('G02')]
-        assert len(g02_lines) > 0
-
-        # At 0° angle, J offset should be negative (pointing from 12 o'clock to center)
-        for line in g02_lines:
-            assert 'J-0.5' in line or 'J-0.50' in line
-
-
 class TestRegressionBehavior:
     """Regression tests to ensure default behavior matches original implementation."""
 
@@ -309,20 +222,6 @@ class TestRegressionBehavior:
 
         # Without angle (default)
         x2, y2 = calculate_circle_lead_in_point(cx, cy, cut_radius, lead_in_distance)
-
-        assert abs(x1 - x2) < 0.0001
-        assert abs(y1 - y2) < 0.0001
-
-    def test_helix_start_90_degrees_equals_original(self):
-        """90° approach angle should produce same helix start as original."""
-        cx, cy = 10.0, 10.0
-        helix_radius = 0.75
-
-        # With explicit 90° angle
-        x1, y1 = calculate_helix_start_point(cx, cy, helix_radius, approach_angle=90)
-
-        # Without angle (default)
-        x2, y2 = calculate_helix_start_point(cx, cy, helix_radius)
 
         assert abs(x1 - x2) < 0.0001
         assert abs(y1 - y2) < 0.0001

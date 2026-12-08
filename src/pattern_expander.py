@@ -121,10 +121,11 @@ def expand_circular_operations(operations: List[Dict[str, Any]]) -> List[Dict[st
     for op in operations:
         op_type = op.get('type', 'single')
 
-        # Extract lead-in settings that should be preserved when expanding
+        # Extract settings that should be preserved when expanding
         lead_in_settings = {
+            'depth': op.get('depth'),
             'lead_in_mode': op.get('lead_in_mode', 'auto'),
-            'lead_in_type': op.get('lead_in_type', 'helical'),
+            'lead_in_type': op.get('lead_in_type', 'trace'),
             'lead_in_approach_angle': op.get('lead_in_approach_angle', 90)
         }
 
@@ -169,10 +170,11 @@ def expand_hexagonal_operations(operations: List[Dict[str, Any]]) -> List[Dict[s
     for op in operations:
         op_type = op.get('type', 'single')
 
-        # Extract lead-in settings that should be preserved when expanding
+        # Extract settings that should be preserved when expanding
         lead_in_settings = {
+            'depth': op.get('depth'),
             'lead_in_mode': op.get('lead_in_mode', 'auto'),
-            'lead_in_type': op.get('lead_in_type', 'helical'),
+            'lead_in_type': op.get('lead_in_type', 'trace'),
             'lead_in_approach_angle': op.get('lead_in_approach_angle', 90)
         }
 
@@ -224,6 +226,7 @@ def expand_line_operations(operations: List[Dict[str, Any]]) -> List[Dict[str, A
         shared = {
             'compensation': op.get('compensation', 'none'),
             'hold_time': op.get('hold_time', 0),
+            'depth': op.get('depth'),
             'lead_in_mode': op.get('lead_in_mode', 'auto'),
             'lead_in_type': op.get('lead_in_type', 'ramp'),
             'lead_in_approach_angle': op.get('lead_in_approach_angle', 90),

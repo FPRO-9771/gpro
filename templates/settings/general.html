@@ -65,26 +65,27 @@
                     <select class="form-select" name="circle_lead_in_type">
                         <option value="none" {% if settings.circle_lead_in_type == 'none' %}selected{% endif %}>None (vertical plunge)</option>
                         <option value="ramp" {% if settings.circle_lead_in_type == 'ramp' %}selected{% endif %}>Ramp (linear approach)</option>
-                        <option value="helical" {% if settings.circle_lead_in_type == 'helical' or not settings.circle_lead_in_type %}selected{% endif %}>Helical (recommended)</option>
+                        <option value="trace" {% if settings.circle_lead_in_type == 'trace' or not settings.circle_lead_in_type %}selected{% endif %}>Trace (recommended)</option>
                     </select>
-                    <div class="form-text">Spiral descent at center, then arc to profile</div>
+                    <div class="form-text">Trace goes down while following the cut circle itself</div>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">Hexagon Lead-In</label>
                     <select class="form-select" name="hexagon_lead_in_type">
                         <option value="none" {% if settings.hexagon_lead_in_type == 'none' %}selected{% endif %}>None (vertical plunge)</option>
                         <option value="ramp" {% if settings.hexagon_lead_in_type == 'ramp' %}selected{% endif %}>Ramp (linear approach)</option>
-                        <option value="helical" {% if settings.hexagon_lead_in_type == 'helical' or not settings.hexagon_lead_in_type %}selected{% endif %}>Helical (recommended)</option>
+                        <option value="trace" {% if settings.hexagon_lead_in_type == 'trace' or not settings.hexagon_lead_in_type %}selected{% endif %}>Trace (recommended)</option>
                     </select>
-                    <div class="form-text">Spiral descent at center, then move to first vertex</div>
+                    <div class="form-text">Trace goes down while following the hexagon itself</div>
                 </div>
                 <div class="col-md-4">
                     <label class="form-label">Line Lead-In</label>
                     <select class="form-select" name="line_lead_in_type">
                         <option value="none" {% if settings.line_lead_in_type == 'none' %}selected{% endif %}>None (vertical plunge)</option>
-                        <option value="ramp" {% if settings.line_lead_in_type == 'ramp' or not settings.line_lead_in_type %}selected{% endif %}>Ramp (recommended)</option>
+                        <option value="ramp" {% if settings.line_lead_in_type == 'ramp' %}selected{% endif %}>Ramp (linear approach)</option>
+                        <option value="trace" {% if settings.line_lead_in_type == 'trace' or not settings.line_lead_in_type %}selected{% endif %}>Trace (recommended)</option>
                     </select>
-                    <div class="form-text">Linear ramp from lead-in point to profile start</div>
+                    <div class="form-text">Trace goes down while following the path: round a closed path, there and back along an open one</div>
                 </div>
             </div>
 
@@ -95,15 +96,7 @@
                         <input type="number" class="form-control" name="ramp_angle" step="0.5" min="1" max="15" value="{{ settings.ramp_angle or 3.0 }}" required>
                         <span class="input-group-text">degrees</span>
                     </div>
-                    <div class="form-text">Entry angle for ramp lead-in, and the steepest slope of a circle's helical lead-in (2-5° recommended for aluminum)</div>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label">Helix Pitch</label>
-                    <div class="input-group">
-                        <input type="number" class="form-control" name="helix_pitch" step="0.01" min="0.01" max="0.25" value="{{ settings.helix_pitch or 0.04 }}" required>
-                        <span class="input-group-text">in/rev</span>
-                    </div>
-                    <div class="form-text">Z descent per revolution during a hexagon's helical lead-in (0.02-0.10" typical)</div>
+                    <div class="form-text">Entry angle of a ramp lead-in, and the steepest slope of a trace (2-5° recommended for aluminum)</div>
                 </div>
             </div>
 

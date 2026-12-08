@@ -284,6 +284,7 @@ class TestJobOps:
         (f.line(f.straight(0, 0), lead_in={'type': 'helical'}), 'operations.0.line.lead_in.type'),
         (f.drill(f.linear(0, 0, 'x', 1, 2)), 'operations.0.drill.points.0.linear.axis'),
         (f.drill(f.single(1, 1), depth=3), 'operations.0.drill.depth'),
+        (f.circle(1.0, f.single(1, 1), depth=0), 'operations.0.circle.depth'),
         ({'type': 'slot', 'points': []}, 'operations.0'),
     ])
     def test_update_job_rejects_operations_off_the_schema(self, app, sample_cut_job, operation, field):
@@ -527,23 +528,43 @@ class TestGCodeOps:
     def test_preview_part_draws_how_each_cut_is_led_in_to(
             self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings):
         """
-        Lead-ins are the engine's. A circle ramps down along its own profile
-        by default, so it has nothing to draw beside the cut; a hexagon
-        spirals down at its centre.
+        Lead-ins are the engine's. Every cut has a dot where the tool comes
+        down. A cut traces its own line by default, so it has the dot alone,
+        as a plunge does; a ramp has a line to the profile.
         """
         def lead_ins(*operations):
             job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, list(operations))
             svg = run('preview_part', {'part_id': sample_part.id}).svg
             run('delete_job', {'job_id': job.id})
-            return svg.count('<line class="pv-lead-in"'), svg.count('pv-helix"')
+            return (svg.count('<line class="pv-lead-in"'), svg.count('class="pv-dot pv-lead-in"'))
 
         ramp = {'type': 'ramp', 'approach_angle': 45}
-        assert lead_ins(f.circle(2.0, f.single(5, 5))) == (0, 0)
-        assert lead_ins(f.hexagon(1.0, f.single(5, 5))) == (1, 1)
-        assert lead_ins(f.circle(2.0, f.linear(3, 5, 'x+', 3, 2), lead_in=ramp)) == (2, 0)
-        assert lead_ins(f.hexagon(1.0, f.single(5, 5), lead_in=ramp)) == (1, 0)
-        assert lead_ins(f.circle(2.0, f.single(5, 5), lead_in={'type': 'none'})) == (0, 0)
-        assert lead_ins(f.line(f.straight(1, 1), f.straight(3, 1))) == (1, 0)
+        assert lead_ins(f.circle(2.0, f.single(5, 5))) == (0, 1)
+        assert lead_ins(f.hexagon(1.0, f.single(5, 5))) == (0, 1)
+        assert lead_ins(f.circle(2.0, f.linear(3, 5, 'x+', 3, 2), lead_in=ramp)) == (2, 2)
+        assert lead_ins(f.hexagon(1.0, f.single(5, 5), lead_in=ramp)) == (1, 1)
+        assert lead_ins(f.circle(2.0, f.single(5, 5), lead_in={'type': 'none'})) == (0, 1)
+        assert lead_ins(f.line(f.straight(1, 1), f.straight(3, 1))) == (0, 1)
+        assert lead_ins(f.line(f.straight(1, 1), f.straight(3, 1), lead_in=ramp)) == (1, 1)
+
+    @pytest.mark.parametrize('shape', [
+        f.circle(2.0, f.single(5, 5), lead_in={'type': 'trace', 'approach_angle': 45}),
+        f.hexagon(1.0, f.single(5, 5), lead_in={'type': 'trace', 'approach_angle': 45}),
+    ])
+    def test_preview_part_trace_start_dot_is_where_the_engine_starts(
+            self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings,
+            shape):
+        """A cut that traces its own line has its dot where the G-code comes down."""
+        job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [shape])
+
+        svg = run('preview_part', {'part_id': sample_part.id}).svg
+        x, y = re.search(r'G00 X(\d+\.\d+) Y(\d+\.\d+) Z',
+                         run('generate_gcode', {'job_id': job.id}).main_gcode).groups()
+
+        # 50 units to the inch, 20 of padding, y measured down from the top of a 15 inch bed
+        dot = re.search(r'class="pv-dot pv-lead-in" d="M([\d.]+) ([\d.]+)h', svg)
+        assert float(dot.group(1)) == pytest.approx(20 + float(x) * 50, abs=0.01)
+        assert float(dot.group(2)) == pytest.approx(20 + (15 - float(y)) * 50, abs=0.01)
 
     def test_preview_part_ramp_lead_in_starts_where_the_engine_starts(
             self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings):
@@ -649,6 +670,88 @@ class TestGCodeOps:
             'part_id': part.id, 'job_type': 'drill', 'tool_id': sample_tool.id})
         with pytest.raises(OpInvalid, match='material'):
             run('generate_gcode', {'job_id': job.id})
+
+    @staticmethod
+    def _lowest_z(gcode) -> float:
+        """The deepest Z a generated job reaches, following its subroutine calls."""
+        state = {'z': 0.0, 'lowest': 0.0, 'relative': False}
+
+        def follow(lines):
+            for line in lines:
+                call = re.search(r'(\d+)\.nc\) L(\d+)', line)
+                if call:
+                    name = next(key for key in gcode.subroutines if call.group(1) in str(key))
+                    for _ in range(int(call.group(2))):
+                        follow(gcode.subroutines[name].splitlines())
+                    continue
+                if line.startswith(('G90', 'G91')):
+                    state['relative'] = line.startswith('G91')
+                z = re.search(r'Z(-?[\d.]+)', line)
+                if z:
+                    state['z'] = float(z.group(1)) + (state['z'] if state['relative'] else 0)
+                    state['lowest'] = min(state['lowest'], state['z'])
+
+        follow(gcode.main_gcode.splitlines())
+        return state['lowest']
+
+    @pytest.mark.parametrize('operation', [
+        f.circle(1.0, f.single(5, 5), depth=0.05),
+        f.circle(1.0, f.single(5, 5), depth=0.05, lead_in={'type': 'ramp'}),
+        f.circle(1.0, f.single(5, 5), depth=0.05, lead_in={'type': 'none'}),
+        f.hexagon(1.0, f.single(5, 5), depth=0.05),
+        f.hexagon(1.0, f.single(5, 5), depth=0.05, lead_in={'type': 'none'}),
+        f.line(f.straight(1, 1), f.straight(3, 1), depth=0.05),
+        f.line(f.straight(1, 1), f.straight(3, 1), depth=0.05, lead_in={'type': 'ramp'}),
+        f.line(f.straight(1, 1), f.straight(3, 1), depth=0.05,
+               pattern={'axis': 'y+', 'spacing': 1, 'count': 2}),
+    ])
+    @pytest.mark.parametrize('shop_circle_lead_in', ['trace', 'ramp'])
+    def test_generate_gcode_stops_at_an_operations_depth(
+            self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings,
+            operation, shop_circle_lead_in):
+        """A cut with a depth goes that deep and no deeper; one without goes through."""
+        general_settings.circle_lead_in_type = shop_circle_lead_in
+        partial = add_job(sample_part, 'Partial', 'cut', sample_end_mill, [operation])
+        through = add_job(sample_part, 'Through', 'cut', sample_end_mill,
+                          [{**operation, 'depth': None}])
+
+        lowest = self._lowest_z(run('generate_gcode', {'job_id': partial.id}))
+        assert lowest == pytest.approx(-0.05, abs=0.0005)
+        # The material is 0.125 thick
+        assert self._lowest_z(run('generate_gcode', {'job_id': through.id})) <= -0.125
+
+    def test_generate_gcode_circles_of_different_depths_share_no_subroutine(
+            self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings):
+        """Same size, different depth per pass: each has its own passes."""
+        job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [
+            f.circle(1.0, f.single(3, 5), depth=0.1),    # Four passes of 0.025
+            f.circle(1.0, f.single(6, 5), depth=0.09),   # Four passes of 0.0225
+            f.circle(1.0, f.single(9, 5), depth=0.1),
+        ])
+        assert len(run('generate_gcode', {'job_id': job.id}).subroutines) == 2
+
+    def test_a_depth_deeper_than_the_material_is_not_generated(
+            self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings):
+        """The material is 0.125 thick. A depth may be all of it, and no more."""
+        job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [
+            f.circle(1.0, f.single(3, 5), depth=0.125),
+            f.hexagon(1.0, f.single(6, 5), depth=0.126),
+        ])
+
+        issues = run('validate_part', {'part_id': sample_part.id}).jobs[0].issues
+        assert [(issue.operation_id, issue.severity) for issue in issues] == [
+            (job.operations[1]['id'], 'error')]
+        assert 'deeper than the material is thick (0.125")' in issues[0].message
+        with pytest.raises(OpError, match='deeper than the material'):
+            run('generate_gcode', {'job_id': job.id})
+
+    def test_preview_part_tints_a_cut_that_stops_part_way(
+            self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings):
+        add_job(sample_part, 'Cut', 'cut', sample_end_mill, [
+            f.circle(1.0, f.single(3, 5), depth=0.05), f.circle(1.0, f.single(6, 5))])
+        svg = run('preview_part', {'part_id': sample_part.id}).svg
+        assert svg.count('class="pv-feature pv-partial"') == 1
+        assert svg.count('class="pv-feature"') == 1
 
     def test_download_gcode_returns_a_file(self, app, sample_job, machine_settings, general_settings):
         result = run('download_gcode', {'job_id': sample_job.id})
@@ -917,7 +1020,7 @@ class TestSettingsOps:
         values = {
             'safety_height': 0.6, 'travel_height': 0.3, 'spindle_warmup_seconds': 4,
             'circle_lead_in_type': 'ramp', 'hexagon_lead_in_type': 'none',
-            'line_lead_in_type': 'none', 'ramp_angle': 4.0, 'helix_pitch': 0.05,
+            'line_lead_in_type': 'trace', 'ramp_angle': 4.0,
             'first_pass_feed_factor': 0.6, 'max_stepdown_factor': 0.4,
             'corner_slowdown_enabled': False, 'corner_feed_factor': 0.4,
             'arc_slowdown_enabled': False, 'arc_feed_factor': 0.7,

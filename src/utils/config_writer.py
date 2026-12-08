@@ -139,7 +139,6 @@ def _format_general_section(lines: list, general: Dict) -> None:
     lines.append(f"  Hexagon: {general.get('hexagon_lead_in_type', 'N/A')}")
     lines.append(f"  Line: {general.get('line_lead_in_type', 'N/A')}")
     lines.append(f"Ramp Angle: {general.get('ramp_angle', 'N/A')}°")
-    lines.append(f"Helix Pitch: {general.get('helix_pitch', 'N/A')} in/rev")
     lines.append("")
 
     # Feed adjustments

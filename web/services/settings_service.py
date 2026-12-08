@@ -240,8 +240,6 @@ class SettingsService:
             settings.line_lead_in_type = data['line_lead_in_type']
         if 'ramp_angle' in data:
             settings.ramp_angle = float(data['ramp_angle'])
-        if 'helix_pitch' in data:
-            settings.helix_pitch = float(data['helix_pitch'])
         if 'first_pass_feed_factor' in data:
             settings.first_pass_feed_factor = float(data['first_pass_feed_factor'])
         if 'max_stepdown_factor' in data:

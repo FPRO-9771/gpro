@@ -61,6 +61,7 @@ _STYLE = f"""
 text.pv-origin{{fill:{Colors.ORIGIN};stroke:none;text-anchor:end}}
 .pv-hole{{fill:currentColor;fill-opacity:.35;stroke:currentColor;stroke-width:1.5}}
 .pv-feature{{fill:none;stroke:currentColor;stroke-width:2}}
+.pv-partial{{fill:currentColor;fill-opacity:.18}}
 .pv-toolpath{{fill:none;stroke:currentColor;stroke-width:1.5;stroke-dasharray:5,3;opacity:.7}}
 .pv-lead-in{{fill:none;stroke:{Colors.LEAD_IN};stroke-width:2;stroke-dasharray:3,2}}
 .pv-dot.pv-lead-in{{stroke-width:7;stroke-dasharray:none}}
@@ -131,9 +132,8 @@ class PreviewService:
                     shapes: (point id, shape, lead-in) in the order they are cut.
                         A shape is an expanded item from src/pattern_expander.py:
                         an (x, y) tuple for a hole, a dict for a cut. A lead-in
-                        is None, or a dict with 'type' ('ramp' or 'helical'),
-                        'start' and 'end' positions and, if helical, the
-                        spiral's 'center' and 'radius'
+                        is None, or a dict with 'type' ('ramp' or
+                        'profile') and 'start' and 'end' positions
                     point_ids: For a line, the id of each vertex of its path
             width: Stock (or machine bed) width in inches
             height: Stock (or machine bed) height in inches
@@ -266,6 +266,11 @@ class PreviewService:
         drawing.add('</g>')
 
     @staticmethod
+    def _feature_class(cut: Dict) -> str:
+        """The classes of a cut's shape as designed. One that stops part-way is tinted."""
+        return 'pv-feature pv-partial' if cut.get('depth') else 'pv-feature'
+
+    @staticmethod
     def _sequence_number(drawing: _Drawing, x: float, y: float, seq_num: int,
                          beside: bool = False) -> None:
         """The place of a shape in its job's cutting order: on it, or beside a small one."""
@@ -300,7 +305,7 @@ class PreviewService:
     @staticmethod
     def _draw_circular_cut(drawing: _Drawing, cut: Dict, point_id: str, job: Dict,
                            coords_mode: str, seq_num: int) -> None:
-        """Draw a circular cut: the feature solid, the tool's path dashed."""
+        """Draw a circular cut: the feature solid (tinted if it stops part-way), the tool's path dashed."""
         cx, cy = drawing.x(cut['center_x']), drawing.y(cut['center_y'])
         radius = cut['diameter'] / 2
         r = radius * drawing.SCALE
@@ -311,7 +316,7 @@ class PreviewService:
         # Feature geometry
         drawing.add(
             f'<g class="pv-point" data-point="{point_id}">'
-            f'<circle class="pv-feature" cx="{cx}" cy="{cy}" r="{r}"/>'
+            f'<circle class="{PreviewService._feature_class(cut)}" cx="{cx}" cy="{cy}" r="{r}"/>'
         )
 
         # Compensated toolpath
@@ -355,7 +360,8 @@ class PreviewService:
             ))
         drawing.add(
             f'<g class="pv-point" data-point="{point_id}">'
-            f'<polygon class="pv-feature" points="{PreviewService._polygon(drawing, points)}"/>'
+            f'<polygon class="{PreviewService._feature_class(cut)}" '
+            f'points="{PreviewService._polygon(drawing, points)}"/>'
         )
 
         # Compensated toolpath
@@ -445,23 +451,21 @@ class PreviewService:
     def _draw_lead_in(drawing: _Drawing, lead_in: Dict) -> None:
         """
         Draw how the tool gets down to a cut: a dot where it comes down from,
-        and a dashed line to where the profile starts. A helical lead-in also
-        shows the circle the tool spirals down.
+        and a dashed line to where the profile starts. A 'profile' lead-in
+        (a trace or a plunge) comes down on the profile itself, so it is the
+        dot alone, on the tool's path.
         """
         start_x, start_y = lead_in['start']
         end_x, end_y = lead_in['end']
         drawing.include(start_x, start_y)
-        if lead_in['type'] == 'helical':
-            center_x, center_y = lead_in['center']
-            drawing.include(center_x, center_y, lead_in['radius'])
-            drawing.add(
-                f'<circle class="pv-lead-in pv-helix" cx="{drawing.x(center_x)}" cy="{drawing.y(center_y)}" '
-                f'r="{round(lead_in["radius"] * drawing.SCALE, 3)}"/>'
-            )
+        dot = _dot('pv-lead-in', drawing.x(start_x), drawing.y(start_y))
+        if lead_in['type'] == 'profile':
+            drawing.add(dot)
+            return
         drawing.add(
             f'<line class="pv-lead-in" x1="{drawing.x(start_x)}" y1="{drawing.y(start_y)}" '
             f'x2="{drawing.x(end_x)}" y2="{drawing.y(end_y)}"/>'
-            + _dot('pv-lead-in', drawing.x(start_x), drawing.y(start_y))
+            + dot
         )
 
     @staticmethod
@@ -478,7 +482,8 @@ class PreviewService:
 
         # Feature geometry
         drawing.add(
-            f'<path class="pv-feature" d="{PreviewService._points_to_svg_path(drawing, points)}"/>')
+            f'<path class="{PreviewService._feature_class(cut)}" '
+            f'd="{PreviewService._points_to_svg_path(drawing, points)}"/>')
 
         # Compensated toolpath
         comp_points = None

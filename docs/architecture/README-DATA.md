@@ -89,9 +89,9 @@ uses.
 | Operation | Job type | Shared settings | Points |
 |-----------|----------|-----------------|--------|
 | `drill` | drill | `label` | `single`, `linear`, `grid` |
-| `circle` | cut | `label`, `diameter`, `compensation`, `hold_time`, `lead_in` | `single`, `linear` |
-| `hexagon` | cut | `label`, `flat_to_flat`, `compensation`, `hold_time`, `lead_in` | `single`, `linear` |
-| `line` | cut | `label`, `compensation`, `hold_time`, `lead_in`, `pattern` | `straight`, `arc` |
+| `circle` | cut | `label`, `diameter`, `compensation`, `hold_time`, `depth`, `lead_in` | `single`, `linear` |
+| `hexagon` | cut | `label`, `flat_to_flat`, `compensation`, `hold_time`, `depth`, `lead_in` | `single`, `linear` |
+| `line` | cut | `label`, `compensation`, `hold_time`, `depth`, `lead_in`, `pattern` | `straight`, `arc` |
 
 | Point | Fields |
 |-------|--------|
@@ -101,11 +101,13 @@ uses.
 | `straight` | `x`, `y`. The first point of a path is its start. |
 | `arc` | `x`, `y` (the end), `center_x`, `center_y`, optional `direction` |
 
+- **`depth`** is how deep a cut goes, in inches, for a counterbore or pocket that stops
+  part-way. `null` (or left out, as in operations saved before it existed) cuts through
+  the material. Validation rejects a depth greater than the material's thickness.
 - **`axis`** is `x+`, `x-`, `y+` or `y-`.
 - **`compensation`** is `interior`, `exterior` or `none`.
 - **`lead_in`** is `null` for the shop default (General Settings), otherwise
-  `{type, approach_angle}`. Types: `helical`, `ramp`, `none` for circles and hexagons;
-  `ramp`, `none` for lines.
+  `{type, approach_angle}`. Types: `trace`, `ramp`, `none`, for every cut type.
 - **`pattern`** on a line (`{axis, spacing, count}`) repeats the whole path.
 - **Arc `direction`** is `cw` (G02) or `ccw` (G03). Leave it out to work it out from the
   points by cross product. A half circle (180°) can't be worked out and needs it set.

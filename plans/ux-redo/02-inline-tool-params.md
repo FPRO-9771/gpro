@@ -13,7 +13,7 @@ run, without leaving the page.
   size as a string (`web/models.py`). Lookup: material + tool → params.
 - The `get_cutting_params` op (`web/ops/gcode.py`) returns the parameters for one
   material + tool: `API.op('get_cutting_params', {material_id, tool_id})`.
-- Safety settings (first-pass factor, arc/corner slowdown, helix pitch, stepdown limit)
+- Safety settings (first-pass factor, arc/corner slowdown, stepdown limit)
   are in General Settings and modify the effective feed. Students currently can't see
   the combined effect.
 - **Already built (December 2026, with Compare Materials):**

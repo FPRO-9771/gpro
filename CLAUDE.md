@@ -12,7 +12,7 @@ This project has comprehensive documentation. Reading it first will save time an
 
 **Architecture (how the code works):**
 - `docs/architecture/README-GCODE.md` - G-code generation pipeline, algorithms, utilities
-- `docs/architecture/README-GCODE-SAFETY.md` - Safety features (helical lead-in, corner slowdown, validation)
+- `docs/architecture/README-GCODE-SAFETY.md` - Safety features (trace and ramp lead-ins, corner slowdown, validation)
 - `docs/architecture/README-SERVER.md` - Flask routes, services, API design
 - `docs/architecture/README-OPS.md` - Ops: the single set of actions behind the UI, API and MCP
 - `docs/architecture/README-UI.md` - Templates, JavaScript, styling
@@ -54,8 +54,8 @@ This project has comprehensive documentation. Reading it first will save time an
    - `subroutine_generator.py` - M98 subroutine generation
    - `validators.py` - Coordinate and stepdown validation
    - `file_manager.py` - File output handling
-   - `lead_in.py` - Lead-in strategies (helical, ramp)
-   - `profile_ramp.py` - Ramp along the cut profile (a circle's helical lead-in)
+   - `lead_in.py` - Ramp lead-in points, approach angle conversion
+   - `trace.py` - Trace lead-in: down along the cut's own line (any cut type)
    - `corner_detection.py` - Corner analysis and feed reduction
    - `config_writer.py` - Debug config file generation
    - `svg_arc.py` - SVG arc parameter conversion for previews

@@ -34,7 +34,7 @@ LEGACY_CUT = {
     ],
     'hexagonal_cuts': [
         {'id': 'h1', 'type': 'single', 'center_x': 8.0, 'center_y': 8.0, 'flat_to_flat': 0.5,
-         'compensation': 'none', 'lead_in_mode': 'manual', 'lead_in_type': 'helical'},
+         'compensation': 'none', 'lead_in_mode': 'manual', 'lead_in_type': 'trace'},
     ],
     'line_cuts': [
         {'id': 'l1', 'compensation': 'interior', 'points': [
@@ -222,9 +222,15 @@ class TestFromEngine:
 
         assert default['lead_in'] is None
         assert ramp['lead_in'] == {'type': 'ramp', 'approach_angle': 180}
-        assert hexagon['lead_in'] == {'type': 'helical', 'approach_angle': 90}
+        assert hexagon['lead_in'] == {'type': 'trace', 'approach_angle': 90}
         assert path['lead_in'] is None
         assert row['lead_in'] == {'type': 'ramp', 'approach_angle': 270}
+
+    def test_a_lead_in_stored_under_its_old_name_becomes_trace(self):
+        old = {'circular_cuts': [{
+            'id': 'c1', 'type': 'single', 'center_x': 1.0, 'center_y': 1.0, 'diameter': 0.5,
+            'lead_in_mode': 'manual', 'lead_in_type': 'helical'}]}
+        assert convert(old, 'cut')[0]['lead_in']['type'] == 'trace'
 
     def test_line_keeps_its_arcs_and_pattern(self):
         path, row = convert(LEGACY_CUT, 'cut')[3:]

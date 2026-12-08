@@ -121,6 +121,7 @@ class PartEditor {
                 [operation.diameter, operation.flat_to_flat, operation.hold_time,
                     operation.lead_in?.approach_angle, operation.pattern?.spacing, operation.pattern?.count]
                     .forEach(value => value !== undefined && check(value));
+                if (Number.isNaN(operation.depth)) complete = false;  // Empty is fine: cut through
                 operation.points.forEach(point => Object.entries(point).forEach(([field, value]) => {
                     if (field !== 'direction') check(value);  // An arc may have no direction
                 }));
