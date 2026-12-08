@@ -534,7 +534,9 @@ class GCodeService:
 
         The dict has 'type' ('ramp' or 'helical'), 'start' (where the tool
         comes down from) and 'end' (where the profile starts); a helical one
-        also has the 'center' and 'radius' of the spiral.
+        also has the 'center' and 'radius' of the spiral. A circle's helical
+        lead-in ramps down along the circle itself, so it gives None: there is
+        nothing to draw beside the cut.
 
         With no tool, or no cutting parameters for it in the part's material,
         nothing can be generated and no lead-in is drawn.

@@ -95,7 +95,7 @@
                         <input type="number" class="form-control" name="ramp_angle" step="0.5" min="1" max="15" value="{{ settings.ramp_angle or 3.0 }}" required>
                         <span class="input-group-text">degrees</span>
                     </div>
-                    <div class="form-text">Entry angle for ramp lead-in (2-5° recommended for aluminum)</div>
+                    <div class="form-text">Entry angle for ramp lead-in, and the steepest slope of a circle's helical lead-in (2-5° recommended for aluminum)</div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">Helix Pitch</label>
@@ -103,7 +103,7 @@
                         <input type="number" class="form-control" name="helix_pitch" step="0.01" min="0.01" max="0.25" value="{{ settings.helix_pitch or 0.04 }}" required>
                         <span class="input-group-text">in/rev</span>
                     </div>
-                    <div class="form-text">Z descent per revolution during helical lead-in (0.02-0.10" typical)</div>
+                    <div class="form-text">Z descent per revolution during a hexagon's helical lead-in (0.02-0.10" typical)</div>
                 </div>
             </div>
 

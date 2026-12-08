@@ -31,6 +31,7 @@ src/
     ├── gcode_format.py       # G-code command formatting
     ├── subroutine_generator.py  # M98 subroutine files
     ├── lead_in.py            # Ramped lead-in geometry calculations
+    ├── profile_ramp.py       # Ramp along the cut profile (circles)
     ├── validators.py         # Coordinate validation
     ├── file_manager.py       # Output file handling
     ├── config_writer.py      # Debug config file generation
@@ -395,6 +396,24 @@ generate_peck_drill_subroutine(pecks, plunge_rate, travel_height, axis, spacing)
 generate_circle_pass_subroutine(cut_radius, pass_depth, plunge_rate, feed_rate, lead_in_distance=None)
 generate_hexagon_pass_subroutine(vertices, pass_depth, plunge_rate, feed_rate, lead_in_point=None)
 generate_line_path_subroutine(path, pass_depth, plunge_rate, feed_rate, lead_in_point=None)
+```
+
+### profile_ramp.py
+Ramps down along the cut profile itself: a circle is cut as laps that descend, then one flat lap at full depth. The tool never leaves the channel it is cutting. This is the circle's `helical` lead-in; see `README-GCODE-SAFETY.md`.
+
+```python
+calculate_circle_ramp_laps(cut_radius, pass_depth, ramp_angle) → int
+    # Laps needed for one pass depth without exceeding the ramp angle
+
+calculate_circle_ramp_feed(cut_radius, drop_per_lap, feed_rate, plunge_rate) → float
+    # Cutting feed, held back so the descent never exceeds the plunge rate
+
+generate_circle_ramp_pass(cut_radius, pass_depth, ramp_angle, feed_rate, plunge_rate, approach_angle=90)
+    → List[str]
+    # One pass in relative Z: used inline and as the M98 subroutine
+
+generate_circle_lap(cut_radius, feed_rate, approach_angle=90) → str
+    # One flat lap
 ```
 
 ### lead_in.py

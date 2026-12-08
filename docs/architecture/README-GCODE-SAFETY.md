@@ -92,24 +92,30 @@ Adjusters are applied in order: First Pass → Corner → Arc. Only enabled adju
 
 ### What It Does
 
-Instead of plunging vertically into the material, the tool spirals down in a helix pattern. This distributes the cutting forces and eliminates the shock of transitioning from vertical to lateral movement.
+Instead of plunging vertically into the material, the tool goes down gradually while it moves. This distributes the cutting forces and eliminates the shock of transitioning from vertical to lateral movement.
 
 ### Lead-In Types
 
 | Type | Best For | Description |
 |------|----------|-------------|
-| **Helical** | Circles, Hexagons | Spiral descent using G02/G03 with Z movement |
+| **Helical** | Circles, Hexagons | Circles: ramp along the cut circle itself. Hexagons: spiral descent at the center, then a move to the profile |
 | **Ramp** | Lines | Linear approach with simultaneous XY and Z |
 | **None** | Not recommended | Vertical plunge (highest risk) |
 
 ### How Helical Works
 
-**For Circles:**
-1. Tool positions at helix start (3 o'clock position, inside the cut)
-2. Spirals down using G02 arcs with Z movement
-3. Arcs tangentially onto the circle profile at cutting depth
-4. Cuts the full circle
-5. Returns to helix position for next pass
+**For Circles (ramp along the profile):**
+1. Tool positions on the cut circle itself, at the approach angle (3 o'clock by default)
+2. Each pass is laps of the cut circle that descend one pass depth (G02 with Z)
+3. After the last pass, one flat lap at full depth removes the slope that pass left
+
+The tool never leaves the channel it is cutting, so the entry is the same for
+interior and exterior cuts, there is no move to or from the profile, and nothing
+beside the cut can be hit. The slope is never steeper than the ramp angle: a lap
+of a big circle takes a whole pass depth at a very shallow angle, and a small
+circle takes several laps per pass. The tool never descends faster than the
+plunge rate. The first pass is cut at the reduced first-pass feed; later passes
+share one subroutine per circle size.
 
 **For Hexagons:**
 1. Tool positions at helix start (center of hexagon + helix radius)
@@ -120,13 +126,18 @@ Instead of plunging vertically into the material, the tool spirals down in a hel
 
 ### G-Code Output Example (Circle)
 
+A 2" hole through 0.265" with a 3/16" end mill, four passes (comments are for
+this document only; generated files have none):
+
 ```gcode
-G00 X2.1875 Y3.0000 Z0.2    ; Rapid to helix start
-G00 Z0                       ; To surface
-G02 X2.1875 Y3.0000 Z-0.04 I-0.1875 J0 F8.0  ; Helix revolution 1
-G02 X2.1875 Y3.0000 Z-0.0625 I-0.1875 J0 F8.0  ; Helix to depth
-G02 X2.5000 Y3.0000 I-0.1875 J0 F8.0  ; Arc onto profile
-G02 I-0.5000 J0 F45.0        ; Cut circle
+G00 X2.9062 Y2.0000 Z0.2000                  ; Rapid to the cut circle
+G00 Z0.0000                                  ; To surface
+G91
+G02 X0 Y0 Z-0.0663 I-0.9062 J-0.0000 F25.2   ; Pass 1: one lap going down, first-pass feed
+G90
+M98 (-...\1100.nc) L3                        ; Passes 2-4: the same lap at full feed
+G02 I-0.9062 J-0.0000 F36.0                  ; Flat lap at full depth
+G00 Z0.5000
 ```
 
 ### Settings
@@ -135,11 +146,14 @@ G02 I-0.5000 J0 F45.0        ; Cut circle
 |---------|---------|-------------|
 | `lead_in_type` | `helical` | Entry strategy: 'helical', 'ramp', or 'none' |
 | `lead_in_distance` | 0.25" | Distance for ramp approach (ramp mode only) |
-| `helix_pitch` | 0.04" | Z descent per revolution |
+| `ramp_angle` | 3° | Steepest slope of a ramp, and of a circle's laps |
+| `helix_pitch` | 0.04" | Z descent per revolution (hexagons) |
 
 ### Fallback Behavior
 
-If a circle or hexagon is too small for helical entry (helix radius would be < 0.05"), the system automatically falls back to ramp lead-in and adds a warning to the generation result.
+If a hexagon is too small for helical entry (helix radius would be < 0.05"), the system automatically falls back to ramp lead-in and adds a warning to the generation result.
+
+A circle of any size can ramp along its own profile. Only a circle no bigger than the tool has no circle to follow; it is plunged, with a warning.
 
 ### Per-Operation Lead-In Settings
 
@@ -181,7 +195,7 @@ To have a circle's lead-in approach from the top (12 o'clock):
 
 When `lead_in_mode` is `manual`:
 - The profile start point is positioned at the approach angle on the circle/hexagon
-- The lead-in point (for ramp) or helix start (for helical) is calculated based on that angle
+- The lead-in point (for ramp) or helix start (for a helical hexagon) is calculated based on that angle; a helical circle starts at the profile start itself
 - I/J offsets for G02/G03 arcs are adjusted accordingly
 
 **Lines and Approach Angle:**
@@ -190,8 +204,10 @@ For line cuts with manual lead-in, the approach angle **fully overrides** the au
 
 ### Implementation Files
 
-- `src/utils/lead_in.py` - Helical calculation functions, angle conversion
-- `src/utils/subroutine_generator.py` - Helical preamble for subroutines
+- `src/utils/profile_ramp.py` - Ramp along the profile (circles): laps per pass, feed, the G-code of a pass
+- `src/utils/lead_in.py` - Ramp points, hexagon helix functions, angle conversion
+- `src/utils/subroutine_generator.py` - Hexagon helical preamble for subroutines
+- `tests/src/test_profile_ramp.py` - Runs generated circle cuts and checks every cutting move stays on the cut circle
 - `src/gcode_generator.py` - Integration in circle/hexagon/line generation
 - `tests/src/test_lead_in_angle.py` - Unit tests for angle calculations
 
@@ -415,7 +431,7 @@ All safety features are configurable in **Settings → General Settings**.
 
 - **Lead-In Type**: Dropdown (Helical/Ramp/None) per cut type
 - **Ramp Angle**: Input for ramp entry angle
-- **Helix Pitch**: Input for Z drop per revolution
+- **Helix Pitch**: Input for Z drop per revolution (hexagons)
 
 ### Feed Rate Safety Section
 
@@ -493,7 +509,8 @@ pytest tests/src/test_safety/test_coordinator.py -v
 
 | Issue | Possible Cause | Solution |
 |-------|---------------|----------|
-| "Too small for helical" warning | Feature diameter < tool + clearance | Use ramp lead-in or smaller tool |
+| "Too small for helical" warning | Hexagon < tool + clearance | Use ramp lead-in or smaller tool |
+| "No bigger than the tool: plunging" warning | Circle diameter <= tool diameter | Use a smaller tool, or a drill |
 | Excessive pass warnings | Aggressive material settings | Reduce pass_depth in material G-code standards |
 | Slow cutting at corners | Corner slowdown too aggressive | Increase `corner_feed_factor` |
 | Tool chatter on first pass | First pass still too fast | Decrease `first_pass_feed_factor` |

@@ -526,7 +526,11 @@ class TestGCodeOps:
 
     def test_preview_part_draws_how_each_cut_is_led_in_to(
             self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings):
-        """Lead-ins are the engine's: helical unless the operation says otherwise."""
+        """
+        Lead-ins are the engine's. A circle ramps down along its own profile
+        by default, so it has nothing to draw beside the cut; a hexagon
+        spirals down at its centre.
+        """
         def lead_ins(*operations):
             job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, list(operations))
             svg = run('preview_part', {'part_id': sample_part.id}).svg
@@ -534,7 +538,8 @@ class TestGCodeOps:
             return svg.count('<line class="pv-lead-in"'), svg.count('pv-helix"')
 
         ramp = {'type': 'ramp', 'approach_angle': 45}
-        assert lead_ins(f.circle(2.0, f.single(5, 5))) == (1, 1)
+        assert lead_ins(f.circle(2.0, f.single(5, 5))) == (0, 0)
+        assert lead_ins(f.hexagon(1.0, f.single(5, 5))) == (1, 1)
         assert lead_ins(f.circle(2.0, f.linear(3, 5, 'x+', 3, 2), lead_in=ramp)) == (2, 0)
         assert lead_ins(f.hexagon(1.0, f.single(5, 5), lead_in=ramp)) == (1, 0)
         assert lead_ins(f.circle(2.0, f.single(5, 5), lead_in={'type': 'none'})) == (0, 0)

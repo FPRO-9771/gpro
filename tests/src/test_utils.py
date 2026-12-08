@@ -42,7 +42,6 @@ from src.utils.lead_in import (
     calculate_hexagon_lead_in_point,
     calculate_line_lead_in_point,
     is_closed_path,
-    calculate_helix_radius_for_circle,
     calculate_helix_radius_for_hexagon,
     calculate_helix_start_point,
     calculate_helix_revolutions,
@@ -1524,26 +1523,6 @@ class TestCornerDetection:
 class TestHelicalLeadIn:
     """Tests for helical lead-in utilities."""
 
-    def test_calculate_helix_radius_for_circle_normal(self):
-        """Test helix radius calculation for normal circle."""
-        # 1" diameter circle cut with 0.125" tool
-        cut_radius = 0.4375  # (1.0 - 0.125) / 2
-        tool_diameter = 0.125
-
-        radius = calculate_helix_radius_for_circle(cut_radius, tool_diameter)
-        assert radius is not None
-        assert radius > 0
-        assert radius < cut_radius
-
-    def test_calculate_helix_radius_for_circle_too_small(self):
-        """Test helix radius returns None for tiny circle."""
-        # Very small circle that can't fit helix
-        cut_radius = 0.04  # Smaller than MIN_HELIX_RADIUS
-        tool_diameter = 0.125
-
-        radius = calculate_helix_radius_for_circle(cut_radius, tool_diameter)
-        assert radius is None
-
     def test_calculate_helix_radius_for_hexagon_normal(self):
         """Test helix radius calculation for normal hexagon."""
         flat_to_flat = 1.0
@@ -1676,58 +1655,6 @@ class TestHelicalEntry:
         assert 'G91' not in lines
         assert 'G90' not in lines
 
-    def test_arc_transition_absolute(self):
-        """Test arc transition in absolute mode."""
-        lines = generate_helical_entry(
-            helix_radius=0.1,
-            target_depth=0.04,
-            helix_pitch=0.04,
-            plunge_rate=8.0,
-            transition_feed=45.0,
-            center=(5.0, 5.0),
-            transition='arc',
-            cut_radius=0.5,
-        )
-        # Last line should be the arc transition (G02 without Z)
-        arc_line = lines[-1]
-        assert arc_line.startswith('G02')
-        assert 'Z' not in arc_line
-        assert 'F45.0' in arc_line
-
-    def test_arc_transition_relative(self):
-        """Test arc transition in relative Z mode uses G91 delta."""
-        lines = generate_helical_entry(
-            helix_radius=0.1,
-            target_depth=0.04,
-            helix_pitch=0.04,
-            plunge_rate=8.0,
-            transition_feed=45.0,
-            relative_z=True,
-            transition='arc',
-            cut_radius=0.5,
-        )
-        # Should have G91..G90 for helix, then G91..G90 for arc transition
-        g91_count = lines.count("G91")
-        g90_count = lines.count("G90")
-        assert g91_count == 2
-        assert g90_count == 2
-
-    def test_arc_transition_skipped_when_radii_equal(self):
-        """No arc transition when helix_radius equals cut_radius."""
-        lines = generate_helical_entry(
-            helix_radius=0.5,
-            target_depth=0.04,
-            helix_pitch=0.04,
-            plunge_rate=8.0,
-            transition_feed=45.0,
-            center=(5.0, 5.0),
-            transition='arc',
-            cut_radius=0.5,
-        )
-        # Only helix lines, no transition
-        for line in lines:
-            assert 'Z' in line  # All lines are helix (have Z)
-
     def test_linear_transition(self):
         """Test linear transition to target point."""
         lines = generate_helical_entry(
@@ -1829,22 +1756,6 @@ class TestHelicalEntry:
 class TestTransitionFeedRate:
     """Tests that helical transition moves use 80% of cutting feed."""
 
-    def test_circle_preamble_transition_uses_cutting_feed(self):
-        """Circle subroutine preamble: arc transition should use 80% of arc feed."""
-        from src.utils.subroutine_generator import generate_helical_preamble_circle
-
-        lines = generate_helical_preamble_circle(
-            helix_radius=0.1, cut_radius=0.5,
-            pass_depth=0.04, helix_pitch=0.04,
-            plunge_rate=8.0, feed_rate=45.0,
-            approach_angle=90, arc_feed_factor=0.8
-        )
-        # Find the arc transition (G02 without Z, after the G90 that ends the helix)
-        arc_transitions = [l for l in lines if l.startswith('G02') and 'Z' not in l]
-        assert len(arc_transitions) == 1
-        # Should use 90% of arc_feed (36.0 * 0.9 = 32.4)
-        assert 'F28.8' in arc_transitions[0]
-
     def test_hexagon_preamble_transition_uses_cutting_feed(self):
         """Hexagon subroutine preamble: linear transition should use 80% of arc feed."""
         from src.utils.subroutine_generator import generate_helical_preamble_hexagon
@@ -1863,39 +1774,6 @@ class TestTransitionFeedRate:
         # Should use 90% of arc_feed (36.0 * 0.9 = 32.4)
         assert 'F28.8' in linear_transition
 
-    def test_helix_still_ramps_toward_cutting_feed(self):
-        """Helix revolutions should still ramp toward arc_feed, not plunge_rate."""
-        from src.utils.subroutine_generator import generate_helical_preamble_circle
-
-        lines = generate_helical_preamble_circle(
-            helix_radius=0.1, cut_radius=0.5,
-            pass_depth=0.12, helix_pitch=0.04,
-            plunge_rate=8.0, feed_rate=45.0,
-            approach_angle=90, arc_feed_factor=0.8
-        )
-        # 3 revolutions (0.12 / 0.04), helix lines are the G02 with Z
-        helix_lines = [l for l in lines if l.startswith('G02') and 'Z' in l]
-        assert len(helix_lines) == 3
-
-        # Extract feed rates from helix lines
-        feeds = []
-        for line in helix_lines:
-            f_idx = line.index('F')
-            feed_str = line[f_idx + 1:].split()[0]
-            feeds.append(float(feed_str))
-
-        # arc_feed = 45.0 * 0.8 = 36.0
-        # Step 1 (25%): 8 + 0.25 * 28 = 15.0
-        # Step 2 (50%): 8 + 0.50 * 28 = 22.0
-        # Step 3 (75%): 8 + 0.75 * 28 = 29.0
-        assert abs(feeds[0] - 15.0) < 0.1
-        assert abs(feeds[1] - 22.0) < 0.1
-        assert abs(feeds[2] - 29.0) < 0.1
-
-        # Transition should use 90% of arc_feed (36.0 * 0.9 = 32.4)
-        arc_transitions = [l for l in lines if l.startswith('G02') and 'Z' not in l]
-        assert len(arc_transitions) == 1
-        assert 'F28.8' in arc_transitions[0]
 
 
 class TestStepdownValidation:

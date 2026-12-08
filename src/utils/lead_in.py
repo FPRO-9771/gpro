@@ -6,7 +6,8 @@ gradually while moving in X/Y, reducing stress on end mills.
 
 Lead-in types:
 - ramp: Linear approach with simultaneous XY and Z movement (for lines)
-- helical: Spiral descent using G02/G03 with Z (for circles and hexagons)
+- helical: Spiral descent using G02/G03 with Z (for hexagons; a circle ramps
+  along its own profile instead, see profile_ramp.py)
 
 Approach angle convention:
 - 0°: From top (12 o'clock)
@@ -438,46 +439,6 @@ def is_closed_path(path: List[dict], tolerance: float = 0.0001) -> bool:
 MIN_HELIX_RADIUS = 0.05  # inches
 
 
-def calculate_helix_radius_for_circle(
-    cut_radius: float,
-    tool_diameter: float,
-    clearance: float = 0.025
-) -> Optional[float]:
-    """
-    Calculate helix radius for circular cuts.
-
-    The helix must fit inside the circle being cut. For interior cuts,
-    the tool center follows a path smaller than the feature radius.
-    The helix radius should be small enough that the tool fits inside.
-
-    Args:
-        cut_radius: Radius of the toolpath (feature radius - tool_radius for interior)
-        tool_diameter: Diameter of the end mill
-        clearance: Extra clearance between helix and cut profile
-
-    Returns:
-        Helix radius, or None if circle is too small for helical entry
-    """
-    tool_radius = tool_diameter / 2
-
-    # Helix must be inside the cut radius with clearance
-    # The helix radius determines where the tool center spirals
-    # Tool edge extends tool_radius beyond center
-    max_helix_radius = cut_radius - clearance
-
-    if max_helix_radius < MIN_HELIX_RADIUS:
-        return None
-
-    # Use a reasonable helix radius (half the available space or tool_radius, whichever is smaller)
-    helix_radius = min(max_helix_radius, tool_radius + clearance)
-
-    # Ensure minimum radius for smooth helical motion
-    if helix_radius < MIN_HELIX_RADIUS:
-        return None
-
-    return helix_radius
-
-
 def calculate_helix_radius_for_hexagon(
     flat_to_flat: float,
     tool_diameter: float,
@@ -581,7 +542,6 @@ def generate_helical_entry(
     approach_angle: float = 90,
     helix_end_feed: Optional[float] = None,
     transition: str = 'none',
-    cut_radius: Optional[float] = None,
     target_point: Optional[Tuple[float, float]] = None,
     center: Optional[Tuple[float, float]] = None,
     relative_z: bool = False,
@@ -600,9 +560,6 @@ def generate_helical_entry(
       same position) with G91 relative Z descent. Used for subroutine preambles.
 
     Transition types:
-    - 'arc': G02 arc from helix radius to cut_radius at the approach angle.
-      In absolute mode, targets absolute XY on the cut profile.
-      In relative_z mode, uses G91 delta XY.
     - 'linear': G01 move to target_point (always absolute XY).
     - 'none': No transition move after helix descent.
 
@@ -619,8 +576,7 @@ def generate_helical_entry(
         transition_feed: Feed rate for the transition move to profile
         approach_angle: Direction tool approaches from in degrees (0=top, 90=right)
         helix_end_feed: Target feed for helix ramp steps. If None, uses transition_feed.
-        transition: Type of transition: 'arc', 'linear', or 'none'
-        cut_radius: Profile radius for arc transition (required when transition='arc')
+        transition: Type of transition: 'linear' or 'none'
         target_point: (x, y) for linear transition (required when transition='linear')
         center: (x, y) helix center for absolute mode. None = relative Z mode.
         relative_z: If True and center is None, wrap helix in G91/G90.
@@ -678,29 +634,7 @@ def generate_helical_entry(
             lines.append("G90")
 
     # Transition to profile
-    if transition == 'arc' and cut_radius is not None:
-        if abs(helix_radius - cut_radius) > 0.001:
-            if center is not None:
-                # Absolute mode: arc to absolute target on cut profile
-                target_x = center[0] + cut_radius * math.cos(math_angle)
-                target_y = center[1] + cut_radius * math.sin(math_angle)
-                lines.append(generate_arc_move(
-                    "G02", target_x, target_y,
-                    i_offset, j_offset,
-                    feed=transition_feed
-                ))
-            else:
-                # Relative mode: delta XY from helix to cut profile
-                delta_x = (cut_radius - helix_radius) * math.cos(math_angle)
-                delta_y = (cut_radius - helix_radius) * math.sin(math_angle)
-                lines.append("G91")
-                lines.append(
-                    f"G02 X{format_coordinate(delta_x)} Y{format_coordinate(delta_y)} "
-                    f"I{format_coordinate(i_offset)} J{format_coordinate(j_offset)} F{format_coordinate(transition_feed, 1)}"
-                )
-                lines.append("G90")
-
-    elif transition == 'linear' and target_point is not None:
+    if transition == 'linear' and target_point is not None:
         # Linear move to target point (always absolute)
         lines.append(
             f"G01 X{format_coordinate(target_point[0])} Y{format_coordinate(target_point[1])} "
