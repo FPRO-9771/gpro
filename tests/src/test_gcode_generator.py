@@ -145,6 +145,40 @@ class TestDrillGCodeGeneration:
         # Should have generated a subroutine
         assert len(generator.subroutines) > 0
 
+    @pytest.mark.parametrize('operation, holes', [
+        ({'type': 'pattern_linear', 'start_x': 1.0, 'start_y': 1.0,
+          'axis': 'x', 'spacing': 2.0, 'count': 3},
+         [(1, 1), (3, 1), (5, 1)]),
+        ({'type': 'pattern_linear', 'start_x': 5.0, 'start_y': 1.0,
+          'axis': 'y-', 'spacing': 0.5, 'count': 2},
+         [(5, 1), (5, 0.5)]),
+        ({'type': 'pattern_linear', 'start_x': 1.0, 'start_y': 1.0,
+          'axis': 'x', 'spacing': 2.0, 'count': 1},
+         [(1, 1)]),
+        ({'type': 'pattern_grid', 'start_x': 1.0, 'start_y': 1.0,
+          'x_spacing': 2.0, 'y_spacing': 1.0, 'x_count': 3, 'y_count': 2},
+         [(1, 1), (3, 1), (5, 1), (1, 2), (3, 2), (5, 2)]),
+    ])
+    def test_a_pattern_drills_each_hole_and_goes_no_further(
+            self, generation_settings, drill_params, operation, holes):
+        """The tool used to go one spacing past the last hole of a row before retracting."""
+        from tests.src.test_trace import cutting_moves
+
+        generator = WebGCodeGenerator(generation_settings, 'DrillTest', 0.125)
+        lines = generator.generate_drill_gcode(holes + [(0, 0)], drill_params, [operation])
+        moves = cutting_moves(generator, lines, rapids=True)
+
+        # The tool is only ever over a hole
+        visited = [end[:2] for _, end, _ in moves[1:]]
+        assert all(any(point == pytest.approx(hole) for hole in holes) for point in visited)
+
+        # Each hole is drilled once to full depth, in order
+        drilled = [end[:2] for _, end, _ in moves if end[2] == pytest.approx(-0.125, abs=1e-3)]
+        assert drilled == [pytest.approx(hole) for hole in holes]
+
+        # Rows of a grid share one subroutine
+        assert len(generator.subroutines) == (1 if len(holes) > 1 else 0)
+
     def test_empty_drill_points(self, generation_settings, drill_params):
         """Test with no drill points."""
         generator = WebGCodeGenerator(

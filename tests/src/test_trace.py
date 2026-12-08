@@ -87,10 +87,11 @@ def feed_of(line_text):
     return float(re.search(r'F(\d+\.?\d*)', line_text).group(1))
 
 
-def cutting_moves(generator, lines):
+def cutting_moves(generator, lines, rapids=False):
     """
     Run a program and return each feed move as (start, end, centre), where a
-    point is (x, y, z) and centre is None for a straight move.
+    point is (x, y, z) and centre is None for a straight move. With `rapids`,
+    rapid moves are returned too.
     """
     moves = []
     position = [0.0, 0.0, 0.0]
@@ -115,7 +116,7 @@ def cutting_moves(generator, lines):
                 for index, axis in enumerate('XYZ'):
                     if axis in words:
                         position[index] = words[axis] + (position[index] if relative else 0)
-                if line[:3] != 'G00':
+                if line[:3] != 'G00' or rapids:
                     centre = None
                     if line[:3] in ('G02', 'G03'):
                         centre = (start[0] + words.get('I', 0), start[1] + words.get('J', 0))
@@ -428,10 +429,8 @@ class TestLinesTraceTheirLine:
         assert descends_gently(generator, lines)
 
         # It ends with the whole path at full depth, from one end to the other
-        legs = len(points) - 1
-        flat_lap = moves[-legs:]
-        assert all(move[0][2] == pytest.approx(-DEPTH, abs=1e-3) for move in flat_lap)
-        assert all(move[1][2] == pytest.approx(-DEPTH, abs=1e-3) for move in flat_lap)
+        flat_lap = [move for move in moves if move[0][2] == pytest.approx(-DEPTH, abs=1e-3)]
+        assert flat_lap == moves[-len(flat_lap):]
         ends = sorted([flat_lap[0][0][:2], flat_lap[-1][1][:2]])
         for end, expected in zip(ends, sorted([points[0], points[-1]])):
             assert end == pytest.approx(expected, abs=1e-3)
@@ -448,9 +447,13 @@ class TestLinesTraceTheirLine:
 
         for start, end, _ in moves:
             assert distance_to_outline(end, square[:-1]) < 1e-3
-        assert len(moves) == 4 * 5  # Four passes of one lap, and the flat lap
+        # Four passes of one lap, and the flat lap
+        laps = [end for _, end, _ in moves if end[:2] == pytest.approx((1, 1), abs=1e-3)]
+        assert len(laps) == 5
         assert len(generator.subroutines) == 1
-        assert all(move[1][2] == pytest.approx(-DEPTH, abs=1e-3) for move in moves[-4:])
+        flat_lap = [move for move in moves if move[0][2] == pytest.approx(-DEPTH, abs=1e-3)]
+        assert flat_lap == moves[-len(flat_lap):]
+        assert sum(math.dist(start[:2], end[:2]) for start, end, _ in flat_lap) == pytest.approx(8, abs=1e-3)
 
     def test_arcs_go_down_too_and_keep_their_centre(self):
         slot = [dict(x=1, y=1), dict(x=3, y=1),

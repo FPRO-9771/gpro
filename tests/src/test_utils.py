@@ -34,8 +34,7 @@ from src.utils.subroutine_generator import (
     build_subroutine_path,
     SUBROUTINE_RANGES,
     generate_circle_pass_subroutine,
-    generate_hexagon_pass_subroutine,
-    generate_line_path_subroutine
+    generate_hexagon_pass_subroutine
 )
 from src.utils.lead_in import (
     calculate_circle_lead_in_point,
@@ -1230,77 +1229,6 @@ class TestLeadInSubroutines:
         # Should contain lead-out to lead-in point
         assert "X4.8000 Y5.7000" in content
 
-    def test_line_subroutine_without_lead_in(self):
-        """Test line subroutine without lead-in uses vertical plunge."""
-        path = [
-            {'x': 1, 'y': 1, 'line_type': 'start'},
-            {'x': 2, 'y': 1, 'line_type': 'straight'},
-            {'x': 2, 'y': 2, 'line_type': 'straight'},
-        ]
-        content = generate_line_path_subroutine(
-            path=path,
-            pass_depth=0.0625,
-            plunge_rate=8.0,
-            feed_rate=45.0,
-            lead_in_point=None
-        )
-        # Should contain vertical plunge (relative mode, plunge)
-        # Note: G00 Z0 was removed to fix multi-pass depth bug
-        assert "G91" in content
-        assert "G01 Z-0.0625" in content
-
-    def test_line_subroutine_with_lead_in_closed_path(self):
-        """Test line subroutine with lead-in for closed path includes lead-out."""
-        # Closed rectangle path
-        path = [
-            {'x': 1, 'y': 1, 'line_type': 'start'},
-            {'x': 2, 'y': 1, 'line_type': 'straight'},
-            {'x': 2, 'y': 2, 'line_type': 'straight'},
-            {'x': 1, 'y': 2, 'line_type': 'straight'},
-            {'x': 1, 'y': 1, 'line_type': 'straight'},  # Close to start
-        ]
-        lead_in_point = (0.75, 1.0)
-        content = generate_line_path_subroutine(
-            path=path,
-            pass_depth=0.0625,
-            plunge_rate=8.0,
-            feed_rate=45.0,
-            lead_in_point=lead_in_point
-        )
-        # Should contain ramp entry
-        assert "G91" in content
-        # Offset from (0.75, 1) to (1, 1) is (0.25, 0)
-        assert "X0.2500" in content
-        assert "Y0.0000" in content
-        # Should contain lead-out for closed path
-        assert "X0.7500 Y1.0000" in content
-
-    def test_line_subroutine_with_lead_in_open_path(self):
-        """Test line subroutine with lead-in for open path has no lead-out."""
-        # Open path (doesn't return to start)
-        path = [
-            {'x': 1, 'y': 1, 'line_type': 'start'},
-            {'x': 2, 'y': 1, 'line_type': 'straight'},
-            {'x': 2, 'y': 2, 'line_type': 'straight'},
-        ]
-        lead_in_point = (0.75, 1.0)
-        content = generate_line_path_subroutine(
-            path=path,
-            pass_depth=0.0625,
-            plunge_rate=8.0,
-            feed_rate=45.0,
-            lead_in_point=lead_in_point
-        )
-        # Should contain ramp entry
-        assert "G91" in content
-        # Should NOT contain lead-out to (0.75, 1) - open path ends at (2, 2)
-        # The last move should be to (2, 2), not to lead-in point
-        lines = [l for l in content.split('\n') if l.strip() and not l.startswith('%')]
-        # Find last G01 move
-        last_moves = [l for l in lines if l.startswith('G01')]
-        # Last move should be to (2, 2), not to lead-in
-        assert "X2.0000 Y2.0000" in last_moves[-1]
-
 
 class TestCornerDetection:
     """Tests for corner detection utilities."""
@@ -1404,31 +1332,28 @@ class TestCornerDetection:
         for corner in corners:
             assert corner['angle'] < 120.0
 
-    def test_identify_corners_above_threshold(self):
-        """Test that path segments with angle >= threshold are not flagged.
-
-        Note: identify_corners() finds corners where angle < threshold.
-        The angle represents deviation between consecutive direction vectors:
-        - 0 degrees = same direction (straight)
-        - 90 degrees = right angle turn
-        - 180 degrees = complete reversal
-
-        For a threshold of 120, angles >= 120 are not marked as corners.
-        """
-        # Path with a U-turn (angle close to 180 between segments)
-        path = [
-            {'x': 0, 'y': 0},
-            {'x': 1, 'y': 0},    # Going right
-            {'x': 0, 'y': 0.1},  # Reversing direction (angle ~170 degrees)
-            {'x': -1, 'y': 0.2}, # Continue leftward
-        ]
-        # Use threshold where the U-turn angle (>120) won't be flagged
+    @pytest.mark.parametrize('third_point, angle', [
+        ((2, 0), None),             # Straight on: not a corner
+        ((1.866, 0.5), None),       # A gentle 30 degree bend: not a corner
+        ((1, 1), 90),               # A right angle
+        ((0.134, 0.5), 30),         # Doubling back: the sharpest
+    ])
+    def test_a_corner_is_sharper_the_more_the_path_turns(self, third_point, angle):
+        path = [{'x': 0, 'y': 0}, {'x': 1, 'y': 0}, {'x': third_point[0], 'y': third_point[1]}]
         corners = identify_corners(path, angle_threshold=120.0)
-        # The ~170 degree turn should not be flagged as a corner
-        # But the second turn might be, depending on exact angles
-        # Let's just verify that high-angle turns aren't flagged
-        for corner in corners:
-            assert corner['angle'] < 120.0
+
+        if angle is None:
+            assert corners == []
+        else:
+            assert [corner['angle'] for corner in corners] == [pytest.approx(angle, abs=0.1)]
+
+    def test_an_arc_that_leaves_a_line_smoothly_is_not_a_corner(self):
+        """A slot's end: the arc starts in the direction the line was going."""
+        path = [{'x': 1, 'y': 1}, {'x': 3, 'y': 1},
+                {'x': 3, 'y': 2, 'line_type': 'arc', 'arc_center_x': 3, 'arc_center_y': 1.5,
+                 'arc_direction': 'ccw'},
+                {'x': 1, 'y': 2}]
+        assert identify_corners(path) == []
 
     def test_identify_corners_short_path(self):
         """Test corner identification for too-short path."""
@@ -1465,15 +1390,42 @@ class TestCornerDetection:
         ]
         result = generate_corner_slowdown_points(path, angle_threshold=120.0)
 
-        # All points should have corner_feed_factor
-        assert all('corner_feed_factor' in p for p in result)
+        # Only the 0.05" either side of the corner is slow, by the corner's severity
+        assert [(p['x'], p['y'], p['corner_feed_factor']) for p in result] == [
+            (0, 0, 1.0),
+            (pytest.approx(0.95), 0, 1.0),
+            (1, 0, 0.75),
+            (1, pytest.approx(0.05), 0.75),
+            (1, 1, 1.0),
+        ]
 
-        # First and last should be 1.0 (not corners)
-        assert result[0]['corner_feed_factor'] == 1.0
-        assert result[-1]['corner_feed_factor'] == 1.0
+    def test_a_move_too_short_to_split_is_slow_throughout(self):
+        path = [{'x': 0, 'y': 0}, {'x': 1, 'y': 0}, {'x': 1, 'y': 0.08}, {'x': 2, 'y': 0.08}]
+        result = generate_corner_slowdown_points(path)
 
-        # Middle point should have reduced feed factor
-        assert result[1]['corner_feed_factor'] < 1.0
+        # Two corners 0.08" apart: the move between them has no room for a fast stretch
+        assert [(p['x'], p['y']) for p in result if p['corner_feed_factor'] < 1.0] == [
+            (1, 0), (1, 0.08), (pytest.approx(1.05), 0.08)]
+
+    def test_an_arc_is_split_into_arcs_about_the_same_centre(self):
+        # A quarter circle up from (1, 0) to (0, 1), then a sharp turn back to the right
+        path = [{'x': 1, 'y': 0},
+                {'x': 0, 'y': 1, 'line_type': 'arc', 'arc_center_x': 0, 'arc_center_y': 0},
+                {'x': 2, 'y': 1}]
+        before_corner, corner = generate_corner_slowdown_points(path)[1:3]
+
+        assert (corner['x'], corner['y']) == (0, 1)
+        assert corner['corner_feed_factor'] < 1.0 and before_corner['corner_feed_factor'] == 1.0
+        for piece in (before_corner, corner):
+            assert piece['line_type'] == 'arc' and piece['arc_direction'] == 'ccw'
+            assert (piece['arc_center_x'], piece['arc_center_y']) == (0, 0)
+        assert math.hypot(before_corner['x'], before_corner['y']) == pytest.approx(1)
+        assert math.dist((before_corner['x'], before_corner['y']), (0, 1)) == pytest.approx(0.05, abs=1e-4)
+
+    def test_a_path_without_corners_is_unchanged(self):
+        path = [{'x': 0, 'y': 0}, {'x': 1, 'y': 0}, {'x': 2, 'y': 0}]
+        result = generate_corner_slowdown_points(path)
+        assert result == [{**p, 'corner_feed_factor': 1.0} for p in path]
 
     def test_get_corner_adjusted_feed_enabled(self):
         """Test corner-adjusted feed with slowdown enabled."""

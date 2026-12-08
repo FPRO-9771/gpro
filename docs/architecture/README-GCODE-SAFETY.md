@@ -160,7 +160,8 @@ G02 I-0.9062 J0.0000 F36.0                   ; Flat lap at full depth
 G00 Z0.5000
 ```
 
-An open path (1, 1) to (4, 1) to (4, 2), same material and tool:
+An open path (1, 1) to (4, 1) to (4, 2), same material and tool (shown with corner
+slowdown off; with it on, each leg is split 0.05" from the corner):
 
 ```gcode
 G00 X1.0000 Y1.0000 Z0.2000                  ; Rapid to the path's first point
@@ -186,10 +187,56 @@ The tool starts at a lead-in point beside the cut, one ramp length away (pass de
 descending one pass depth. After a closed shape's lap it returns to the lead-in
 point for the next pass.
 
-Known problems, recorded in `plans/gcode-fixes.md`: a circle's or hexagon's
+Known problem, recorded in `plans/gcode-fixes.md`: a circle's or hexagon's
 lead-in point is always outside the shape, so on an interior cut the ramp crosses
-material that is kept; and an open path with more than one pass does not return
-to its start between passes. Prefer Trace.
+material that is kept. Prefer Trace.
+
+Validation refuses a ramp whose lead-in point is outside the machine's travel.
+
+### Passes of a Ramp or Plunge Cut
+
+Every pass is made the same way: down one pass depth at the entry (along the ramp,
+or straight down at the profile start for a plunge), then along the path from start
+to end. Between passes the tool gets back to the entry without lifting:
+
+- **A closed path** ends where it starts. After a ramp the tool goes back out to
+  the lead-in point, at depth.
+- **An open path** ends away from its start. Before each pass after the first, the
+  tool goes back along the channel it has just cut, at the depth it cut it, and on
+  to the lead-in point for a ramp. Going back is not slowed for corners, since
+  nothing is being cut. The last pass ends at the end of the path.
+
+An open path (1, 1) to (4, 1) to (4, 2) with a plunge, four passes (shown with
+corner slowdown off; with it on, each leg is split 0.05" from the corner):
+
+```gcode
+G00 X1.0000 Y1.0000 Z0.2000                  ; Rapid to the path's first point
+G00 Z0.0000
+G91
+G01 Z-0.0663 F8.0                            ; Pass 1: down
+G90
+G01 X4.0000 Y1.0000 F...                     ; ...and along the path, first-pass feed
+G01 X4.0000 Y2.0000 F...
+M98 (-...\1300.nc) L3                        ; Passes 2-4
+G00 Z0.5000
+```
+
+and the subroutine:
+
+```gcode
+G01 X4.0000 Y1.0000 F45.0                    ; Back along the channel to the start
+G01 X1.0000 Y1.0000 F45.0
+G91
+G01 Z-0.0663 F8.0                            ; Down
+G90
+G01 X4.0000 Y1.0000 F...                     ; Along the path
+G01 X4.0000 Y2.0000 F...
+```
+
+Line paths, and circles and hexagons that are cut inline, are made this way by
+`_generate_path_cut`. The first pass is inline when it differs from the rest; the
+passes after it are one subroutine. A dwell (hold time) happens once, before
+cutting.
 
 ### Settings
 
@@ -242,9 +289,10 @@ When `lead_in_mode` is `manual`:
 ### Implementation Files
 
 - `src/utils/trace.py` - The trace: segments of a path, laps per pass, feed, the G-code of a pass and of the flat lap, where a polygon starts
-- `src/gcode_generator.py` - `_generate_trace_cut` (one flow for circles, hexagons and lines, subroutine and inline); `_generate_path_cut` and the `*_with_subroutine` flows for ramp and plunge
+- `src/gcode_generator.py` - `_generate_trace_cut` (one flow for circles, hexagons and lines, subroutine and inline); `_generate_path_cut` (ramp and plunge: every line path, and circles and hexagons cut inline) and the circle and hexagon subroutine flows for ramp and plunge; `_generate_passes` (first pass inline, the rest a shared subroutine) serves both
 - `src/utils/lead_in.py` - Ramp lead-in points, angle conversion
 - `tests/src/test_trace.py` - Runs generated circle, hexagon and line cuts and checks every cutting move stays on the cut
+- `tests/src/test_path_cut.py` - Runs generated ramp and plunge paths and checks every pass cuts the whole path, the tool stays on the path and its lead-in, and it only goes down at the entry
 - `tests/src/test_lead_in_angle.py` - Unit tests for angle calculations
 
 ---
@@ -327,13 +375,19 @@ Automatically reduces feed rate at sharp corners in line cuts. Sharp direction c
 
 ### How Corners Are Detected
 
-The system analyzes the path to find points where consecutive segments change direction by more than a threshold angle (default 120°).
+A corner's angle is the angle between the two segments that meet at a point: 180° where the path goes straight on, 90° at a right angle, 0° where it doubles back. A point is a corner when its angle is below the threshold (default 120°).
 
 For each point in the path:
 1. Calculate incoming direction (line or arc tangent)
 2. Calculate outgoing direction (line or arc tangent)
-3. Measure angle between directions
+3. The corner's angle is 180° less the turn between them
 4. If angle < 120°, mark as corner with severity-based feed factor
+
+An arc that carries on in the direction the line before it was going (the end of a slot, a rounded corner) is not a corner.
+
+### Where the Tool Slows
+
+Only next to the corner: the last 0.05" into it and the first 0.05" out of it. `generate_corner_slowdown_points` splits the moves either side of a corner there (an arc is split into arcs about the same centre), and the rest of each move is cut at the normal feed. A move too short to hold a normal stretch is slow throughout. A move that goes back along a channel already cut (a ramp or plunge path returning to its start) is not slowed.
 
 ### Corner Severity and Feed Factors
 
@@ -351,6 +405,8 @@ The `CornerSlowdownAdjuster` applies: `feed × corner_feed_factor × severity_fa
 With `corner_feed_factor = 0.5` and a 60° corner (moderate, factor=0.5):
 - Base feed: 45 in/min
 - Corner feed: 45 × 0.5 × 0.5 = 11.25 in/min
+
+A right angle (mild, 0.75) is cut at 45 × 0.5 × 0.75 = 16.9 in/min.
 
 ### Settings
 

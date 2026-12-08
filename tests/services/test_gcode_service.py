@@ -295,6 +295,20 @@ class TestValidate:
 
         assert any('exceeds machine bounds' in e for e in GCodeService.validate(job))
 
+    def test_validate_ramp_that_starts_outside_the_machine(
+            self, app, sample_part, add_job, sample_end_mill, machine_settings):
+        """A ramp comes down from beside the cut, which can be past the machine's travel."""
+        def problems(lead_in):
+            path = f.line(f.straight(0.1, 5.0), f.straight(4.0, 5.0), lead_in=lead_in)
+            job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [path])
+            return [e for e in GCodeService.validate(job) if 'Ramp lead-in' in e]
+
+        # From the left (270) the ramp starts past zero; from the right it lies over the path
+        assert len(problems({'type': 'ramp', 'approach_angle': 270})) == 1
+        assert problems({'type': 'ramp', 'approach_angle': 90}) == []
+        assert problems({'type': 'trace', 'approach_angle': 270}) == []
+        assert problems({'type': 'none', 'approach_angle': 270}) == []
+
     def test_validate_unsaved_operations(self, app, sample_job, machine_settings):
         """Validation checks the operations it is given, not the saved ones."""
         unsaved = f.stored([f.drill(f.single(20.0, 5.0))], 'drill')

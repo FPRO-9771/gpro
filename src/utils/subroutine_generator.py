@@ -6,7 +6,6 @@ from .gcode_format import (
     format_coordinate,
     generate_rapid_move,
     generate_linear_move,
-    generate_arc_move,
     generate_subroutine_end
 )
 from .lead_in import _user_angle_to_math_angle
@@ -368,108 +367,5 @@ def generate_hexagon_pass_subroutine(
         # Lead-out: return to lead-in point at cutting depth
         lead_in_x, lead_in_y = lead_in_point
         lines.append(f"G01 X{format_coordinate(lead_in_x)} Y{format_coordinate(lead_in_y)}")
-
-    return generate_subroutine_file(lines)
-
-
-def generate_line_path_subroutine(
-    path: List[dict],
-    pass_depth: float,
-    plunge_rate: float,
-    feed_rate: float,
-    lead_in_point: Optional[Tuple[float, float]] = None,
-    hold_time: float = 0
-) -> str:
-    """
-    Generate a single-pass line path cut subroutine.
-
-    Supports straight lines and arcs. Use L parameter for multi-pass.
-    When lead_in_point is provided, uses ramped entry instead of vertical plunge.
-    For closed paths with lead-in, returns to lead-in point after completing path.
-
-    Args:
-        path: List of path points with 'x', 'y', 'line_type', and optional arc data
-        pass_depth: Depth increment per pass
-        plunge_rate: Plunge feed rate (in/min)
-        feed_rate: Cutting feed rate (in/min)
-        lead_in_point: Optional (x, y) lead-in point for ramped entry
-        hold_time: Dwell time in seconds at start of each pass (0 = no dwell)
-
-    Returns:
-        Complete subroutine file content
-    """
-    if not path:
-        return generate_subroutine_file([])
-
-    lines = []
-
-    profile_start_x = path[0].get('x', 0)
-    profile_start_y = path[0].get('y', 0)
-
-    if lead_in_point is not None:
-        lead_in_x, lead_in_y = lead_in_point
-        lines.extend(generate_ramp_preamble_absolute(
-            lead_in_x, lead_in_y,
-            profile_start_x, profile_start_y,
-            pass_depth, plunge_rate
-        ))
-    else:
-        lines.extend(generate_cut_preamble(pass_depth, plunge_rate))
-
-    # Add dwell right after G91, before plunge - value in milliseconds for Mach3
-    if hold_time > 0:
-        hold_time_ms = int(hold_time * 1000)
-        lines.insert(1, f"G04 P{hold_time_ms}")
-
-    # Track current position for arc calculations
-    current_x = profile_start_x
-    current_y = profile_start_y
-
-    # Process each point after the start
-    for point in path[1:]:
-        x = point.get('x', 0)
-        y = point.get('y', 0)
-        line_type = point.get('line_type', 'straight')
-
-        if line_type == 'arc':
-            # Arc move
-            arc_center_x = point.get('arc_center_x', x)
-            arc_center_y = point.get('arc_center_y', y)
-            arc_dir_hint = point.get('arc_direction')
-
-            # Calculate I, J offsets
-            i_offset = arc_center_x - current_x
-            j_offset = arc_center_y - current_y
-
-            # Determine direction
-            from .arc_utils import calculate_arc_direction
-            direction = calculate_arc_direction(
-                (current_x, current_y),
-                (x, y),
-                (arc_center_x, arc_center_y),
-                arc_dir_hint
-            )
-
-            lines.append(
-                f"{direction} X{format_coordinate(x)} Y{format_coordinate(y)} "
-                f"I{format_coordinate(i_offset)} J{format_coordinate(j_offset)} "
-                f"F{format_coordinate(feed_rate, 1)}"
-            )
-        else:
-            # Straight line
-            lines.append(
-                f"G01 X{format_coordinate(x)} Y{format_coordinate(y)} "
-                f"F{format_coordinate(feed_rate, 1)}"
-            )
-
-        current_x = x
-        current_y = y
-
-    # For closed paths with lead-in, return to lead-in point
-    if lead_in_point is not None:
-        from .lead_in import is_closed_path
-        if is_closed_path(path):
-            lead_in_x, lead_in_y = lead_in_point
-            lines.append(f"G01 X{format_coordinate(lead_in_x)} Y{format_coordinate(lead_in_y)}")
 
     return generate_subroutine_file(lines)

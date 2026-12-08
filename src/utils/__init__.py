@@ -26,8 +26,7 @@ from .subroutine_generator import (
     build_subroutine_path,
     generate_peck_drill_subroutine,
     generate_circle_pass_subroutine,
-    generate_hexagon_pass_subroutine,
-    generate_line_path_subroutine
+    generate_hexagon_pass_subroutine
 )
 from .validators import (
     validate_bounds,
@@ -74,7 +73,6 @@ __all__ = [
     'generate_peck_drill_subroutine',
     'generate_circle_pass_subroutine',
     'generate_hexagon_pass_subroutine',
-    'generate_line_path_subroutine',
     # validators
     'validate_bounds',
     'validate_all_points',

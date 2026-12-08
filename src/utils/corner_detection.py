@@ -7,6 +7,11 @@ tool deflection and improve cut quality.
 import math
 from typing import List, Tuple, Optional, Dict
 
+from .arc_utils import calculate_arc_direction
+from .trace import TraceSegment
+
+_TOLERANCE = 1e-6
+
 
 def calculate_segment_angle(
     p1: Tuple[float, float],
@@ -144,9 +149,9 @@ def identify_corners(
     """
     Identify sharp corners in a line path.
 
-    A corner is where consecutive segments change direction by more than
-    the threshold. Returns information about each corner including its
-    location and severity.
+    A corner's angle is the angle between the two segments that meet at it:
+    180 where the path goes straight on, 90 at a right angle, 0 where it
+    doubles back. A corner is sharp when its angle is below the threshold.
 
     Args:
         path: List of path points with 'x', 'y', 'line_type', and optional arc data
@@ -174,11 +179,7 @@ def identify_corners(
         if curr_type == 'arc' and 'arc_center_x' in curr_point:
             # Incoming is an arc - use tangent at endpoint
             center = (curr_point['arc_center_x'], curr_point['arc_center_y'])
-            arc_dir = curr_point.get('arc_direction', 'G02')
-            if arc_dir.lower() == 'ccw':
-                arc_dir = 'G03'
-            elif arc_dir.lower() == 'cw':
-                arc_dir = 'G02'
+            arc_dir = calculate_arc_direction(p1, p2, center, curr_point.get('arc_direction'))
             incoming = get_arc_tangent_at_point(center, p2, arc_dir)
         else:
             # Incoming is a line - direction from p1 to p2
@@ -189,20 +190,15 @@ def identify_corners(
         if next_type == 'arc' and 'arc_center_x' in next_point:
             # Outgoing is an arc - use tangent at start point
             center = (next_point['arc_center_x'], next_point['arc_center_y'])
-            arc_dir = next_point.get('arc_direction', 'G02')
-            if arc_dir.lower() == 'ccw':
-                arc_dir = 'G03'
-            elif arc_dir.lower() == 'cw':
-                arc_dir = 'G02'
+            arc_dir = calculate_arc_direction(p2, p3, center, next_point.get('arc_direction'))
             outgoing = get_arc_tangent_at_point(center, p2, arc_dir)
         else:
             # Outgoing is a line - direction from p2 to p3
             outgoing = calculate_direction_vector(p2, p3)
 
-        # Calculate angle between directions
-        angle = angle_between_vectors(incoming, outgoing)
+        # The corner's angle: 180 less how far the direction turns
+        angle = 180.0 - angle_between_vectors(incoming, outgoing)
 
-        # If angle exceeds threshold, this is a sharp corner
         if angle < angle_threshold:
             corners.append({
                 'index': i,
@@ -247,66 +243,81 @@ def calculate_corner_feed_factor(angle: float) -> float:
         return 0.30
 
 
+def _path_segment(start: Dict, end: Dict) -> TraceSegment:
+    """The move from one path point to the next, with any arc resolved."""
+    start_xy = (start.get('x', 0), start.get('y', 0))
+    end_xy = (end.get('x', 0), end.get('y', 0))
+    if end.get('line_type') != 'arc' or 'arc_center_x' not in end:
+        return TraceSegment(start_xy, end_xy)
+    center = (end['arc_center_x'], end['arc_center_y'])
+    return TraceSegment(
+        start_xy, end_xy, center=center,
+        direction=calculate_arc_direction(start_xy, end_xy, center, end.get('arc_direction'))
+    )
+
+
 def generate_corner_slowdown_points(
     path: List[Dict],
     angle_threshold: float = 120.0,
-    approach_distance: float = 0.05,
-    base_feed_factor: float = 0.5
+    approach_distance: float = 0.05
 ) -> List[Dict]:
     """
-    Generate additional path points for corner slowdown.
+    Split a path around its sharp corners, so that only the stretch next to
+    a corner is cut slowly.
 
-    Inserts deceleration and acceleration points before and after
-    sharp corners to smoothly reduce and restore feed rate.
+    Every point of the result has a 'corner_feed_factor' for the move that
+    ends at it: how sharp the corner is (see calculate_corner_feed_factor)
+    for the last `approach_distance` into a corner and the first
+    `approach_distance` out of it, and 1.0 everywhere else. A move too short
+    to hold its slow stretches and anything between them is slow throughout.
+
+    The factor is the corner's severity only. The shop's corner feed factor
+    is applied with it by CornerSlowdownAdjuster.
 
     Args:
         path: Original path points
         angle_threshold: Angle below which corners need slowdown
-        approach_distance: Distance from corner to start/end slowdown
-        base_feed_factor: Base corner feed factor (further modified by angle)
+        approach_distance: How far either side of a corner is cut slowly
 
     Returns:
-        New path with slowdown points inserted (includes 'corner_feed_factor' key)
+        New path with points inserted either side of each corner. An arc is
+        split into arcs about the same centre.
     """
-    if len(path) < 3:
-        # Return original path with feed factors of 1.0
-        result = []
-        for p in path:
-            new_p = dict(p)
-            new_p['corner_feed_factor'] = 1.0
-            result.append(new_p)
-        return result
+    if not path:
+        return []
 
-    # Find all corners
-    corners = identify_corners(path, angle_threshold)
+    severity = {
+        corner['index']: calculate_corner_feed_factor(corner['angle'])
+        for corner in identify_corners(path, angle_threshold)
+    }
 
-    if not corners:
-        # No corners, return original path with feed factors of 1.0
-        result = []
-        for p in path:
-            new_p = dict(p)
-            new_p['corner_feed_factor'] = 1.0
-            result.append(new_p)
-        return result
+    result = [{**path[0], 'corner_feed_factor': 1.0}]
+    for index in range(1, len(path)):
+        end = path[index]
+        leaving, entering = severity.get(index - 1), severity.get(index)
+        slow = [factor for factor in (leaving, entering) if factor is not None]
+        segment = _path_segment(path[index - 1], end)
 
-    # Create corner index set for quick lookup
-    corner_indices = {c['index']: c for c in corners}
+        if not slow:
+            result.append({**end, 'corner_feed_factor': 1.0})
+            continue
+        if segment.length <= approach_distance * len(slow) + _TOLERANCE:
+            result.append({**end, 'corner_feed_factor': min(slow)})
+            continue
 
-    # Build new path with feed factors
-    result = []
-    for i, point in enumerate(path):
-        new_point = dict(point)
+        if segment.is_arc:
+            # Each piece turns the way the whole arc does
+            end = {**end, 'arc_direction': 'cw' if segment.direction == 'G02' else 'ccw'}
 
-        if i in corner_indices:
-            # This is a corner point - apply reduced feed
-            corner = corner_indices[i]
-            angle_factor = calculate_corner_feed_factor(corner['angle'])
-            new_point['corner_feed_factor'] = base_feed_factor * angle_factor
-        else:
-            # Normal point
-            new_point['corner_feed_factor'] = 1.0
+        def piece(distance: float, factor: float) -> Dict:
+            x, y = segment.point_at(distance)
+            return {**end, 'x': x, 'y': y, 'corner_feed_factor': factor}
 
-        result.append(new_point)
+        if leaving is not None:
+            result.append(piece(approach_distance, leaving))
+        if entering is not None:
+            result.append(piece(segment.length - approach_distance, 1.0))
+        result.append({**end, 'corner_feed_factor': 1.0 if entering is None else entering})
 
     return result
 

@@ -12,7 +12,8 @@ from typing import Dict, List, Tuple, Optional
 from dataclasses import dataclass
 
 from .hexagon_generator import calculate_compensated_vertices
-from .utils.multipass import calculate_num_passes, calculate_pass_depths, iter_passes
+from .pattern_expander import expand_linear_pattern
+from .utils.multipass import calculate_num_passes, calculate_pass_depths
 from .utils.tool_compensation import calculate_cut_radius, compensate_line_path
 from .utils.gcode_format import (
     format_coordinate,
@@ -20,18 +21,16 @@ from .utils.gcode_format import (
     generate_footer,
     generate_rapid_move,
     generate_linear_move,
-    generate_arc_move,
     generate_subroutine_call,
     sanitize_project_name
 )
-from .utils.arc_utils import calculate_arc_direction, calculate_ij_offsets
+from .utils.arc_utils import calculate_arc_direction
 from .utils.subroutine_generator import (
     get_next_subroutine_number,
     build_subroutine_path,
     generate_peck_drill_subroutine,
     generate_circle_pass_subroutine,
     generate_hexagon_pass_subroutine,
-    generate_line_path_subroutine,
     generate_subroutine_file
 )
 from .utils.validators import validate_arc_geometry
@@ -200,130 +199,135 @@ class WebGCodeGenerator:
         )
         return self.safety_coordinator.get_adjusted_feed(base_feed_rate, context)
 
-    def _generate_move_from_path(
-        self,
-        move: PathMove,
-        current_pos: Tuple[float, float],
-        feed: float
-    ) -> str:
+    def _segment_feed(self, params: ToolParams, pass_num: int, cutting: bool = True):
         """
-        Generate G-code for a single path move.
+        The feed for each segment of a cut on one pass, with the safety
+        adjustments. A move that is not cutting (it goes back along a channel
+        already cut) does not slow for corners.
+        """
+        return lambda segment: self._get_adjusted_feed(
+            params.feed_rate, pass_num,
+            is_arc=segment.is_arc,
+            corner_factor=segment.corner_feed_factor if cutting else 1.0
+        )
+
+    def _generate_passes(
+        self,
+        pass_lines,
+        num_passes: int,
+        operation_type: str,
+        period: int = 1
+    ) -> List[str]:
+        """
+        Put the passes of a cut into the main program, as a subroutine where
+        they repeat.
+
+        The first pass is inline when it differs from the ones after it (its
+        feed is reduced, say). The passes after it are a subroutine, called
+        once per repeat and shared by every cut that makes the same moves.
+        Without subroutines every pass is inline.
 
         Args:
-            move: PathMove object describing the move
-            current_pos: Current (x, y) position
-            feed: Feed rate for this move
+            pass_lines: pass_lines(pass_num) gives the G-code of one pass. It
+                must leave the tool where the next pass expects it
+            num_passes: How many passes the cut takes
+            operation_type: 'circular', 'hexagonal' or 'line' (subroutine numbering)
+            period: After how many passes the G-code repeats (2 for a cut
+                whose passes alternate direction)
 
         Returns:
-            G-code command string
+            List of G-code lines for main file
         """
-        if move.move_type == 'full_circle':
-            # Full circle using I/J offsets
-            return (
-                f"G02 I{format_coordinate(move.i_offset)} J{format_coordinate(move.j_offset)} "
-                f"F{format_coordinate(feed, 1)}"
-            )
-        elif move.move_type == 'arc':
-            # Arc move with center point
-            arc_cx = move.arc_center_x if move.arc_center_x is not None else move.x
-            arc_cy = move.arc_center_y if move.arc_center_y is not None else move.y
-            direction = move.arc_direction
-            if direction is None:
-                direction = calculate_arc_direction(
-                    current_pos, (move.x, move.y), (arc_cx, arc_cy)
-                )
-            i, j = calculate_ij_offsets(current_pos, (arc_cx, arc_cy))
-            return (
-                f"{direction} X{format_coordinate(move.x)} Y{format_coordinate(move.y)} "
-                f"I{format_coordinate(i)} J{format_coordinate(j)} "
-                f"F{format_coordinate(feed, 1)}"
-            )
-        else:
-            # Linear move
-            return generate_linear_move(x=move.x, y=move.y, feed=feed)
+        lines = []
+        done = 0
+        if pass_lines(0) != pass_lines(period):
+            lines.extend(pass_lines(0))
+            done = 1
+        calls = (num_passes - done) // period
+        if calls and self.settings.supports_subroutines:
+            repeated = [line for pass_num in range(done, done + period) for line in pass_lines(pass_num)]
+            sub_path = self._shared_subroutine(
+                operation_type, tuple(repeated), generate_subroutine_file(repeated))
+            lines.append(generate_subroutine_call(sub_path, calls))
+            done += calls * period
+        for pass_num in range(done, num_passes):
+            lines.extend(pass_lines(pass_num))
+        return lines
 
     def _generate_path_cut(
         self,
         config: CutPathConfig,
-        params: ToolParams
+        params: ToolParams,
+        hold_time: float,
+        operation_type: str
     ) -> List[str]:
         """
-        Generate G-code for a ramp or plunge cut using unified logic.
+        Generate a ramp or plunge cut of any shape (a trace is _generate_trace_cut).
 
-        This method handles all shape types (circle, hexagon, line) using a
-        common path representation. It manages:
-        - Multi-pass iteration with depth accumulation
-        - Lead-in handling (ramp, none); a trace is _generate_trace_cut
-        - Feed rate adjustments (first pass, corners, arcs)
-        - Safety height movements
+        Every pass is made the same way: the tool goes down one pass depth at
+        the entry (straight down at the profile start for a plunge, or along
+        the ramp from the lead-in point), then cuts the path from start to
+        end. Between passes the tool gets back to the entry without lifting:
+
+        - A closed path ends where it starts. After a ramp the tool also goes
+          back out to the lead-in point, as it does after the last pass.
+        - An open path ends away from its start, so before each pass after
+          the first the tool goes back along the channel it has just cut, and
+          on to the lead-in point for a ramp.
 
         Args:
-            config: Complete path configuration including moves and lead-in
-            params: Tool-specific cutting parameters
+            config: The cut's path configuration
+            params: Cutting parameters
+            hold_time: Seconds to dwell before cutting
+            operation_type: 'circular', 'hexagonal' or 'line' (subroutine numbering)
 
         Returns:
-            List of G-code lines
+            List of G-code lines for main file
         """
-        lines = []
-        pass_depth = params.pass_depth or 0.025
-        lead_in = config.lead_in
+        segments = self._trace_segments(config)
+        closed = config.is_closed
+        depth = config.depth or self.material_depth
+        num_passes = calculate_num_passes(depth, params.pass_depth or 0.025)
+        pass_depth = depth / num_passes
+        profile_x, profile_y = config.profile_start
 
-        # Determine starting position based on lead-in type
-        if lead_in.lead_in_type == 'ramp' and lead_in.lead_in_point:
-            start_x, start_y = lead_in.lead_in_point
-        else:
-            start_x, start_y = config.profile_start
+        lead_in_point = None
+        if config.lead_in.lead_in_type == 'ramp':
+            lead_in_point = config.lead_in.lead_in_point
+        entry_x, entry_y = lead_in_point or config.profile_start
 
-        # Rapid to start position
-        lines.append(generate_rapid_move(x=start_x, y=start_y, z=self.settings.travel_height))
-        lines.append(generate_rapid_move(z=0))
+        entry_words = f"Z{format_coordinate(-pass_depth)} F{format_coordinate(params.plunge_rate, 1)}"
+        if lead_in_point:
+            entry_words = (
+                f"X{format_coordinate(profile_x - entry_x)} "
+                f"Y{format_coordinate(profile_y - entry_y)} {entry_words}"
+            )
 
-        # Multi-pass cutting
-        for pass_num, current_depth, actual_pass_depth in iter_passes(
-                config.depth or self.material_depth, pass_depth):
-            current_feed = self._get_adjusted_feed(params.feed_rate, pass_num)
+        def path_pass(pass_num: int) -> List[str]:
+            feed_for = self._segment_feed(params, pass_num)
+            to_lead_in_point = []
+            if lead_in_point:
+                to_lead_in_point = [generate_linear_move(
+                    x=entry_x, y=entry_y, feed=self._get_adjusted_feed(params.feed_rate, pass_num))]
 
-            # Execute lead-in based on type
-            if lead_in.lead_in_type == 'ramp' and lead_in.lead_in_point:
-                # Ramp from lead-in to profile start while descending
-                profile_x, profile_y = config.profile_start
-                lines.append(
-                    f"G01 X{format_coordinate(profile_x)} Y{format_coordinate(profile_y)} "
-                    f"Z{format_coordinate(-current_depth)} F{format_coordinate(params.plunge_rate, 1)}"
-                )
-            else:
-                # Vertical plunge
-                lines.append(generate_linear_move(z=-current_depth, feed=params.plunge_rate))
+            lines = []
+            if pass_num > 0 and not closed:
+                lines.extend(generate_flat_lap(
+                    reverse_trace(segments), self._segment_feed(params, pass_num, cutting=False)))
+                lines.extend(to_lead_in_point)
+            lines.extend(["G91", f"G01 {entry_words}", "G90"])
+            lines.extend(generate_flat_lap(segments, feed_for))
+            if closed:
+                lines.extend(to_lead_in_point)
+            return lines
 
-            # Execute path moves
-            current_x, current_y = config.profile_start
-            for move in config.moves:
-                # Apply corner slowdown if configured
-                move_feed = current_feed
-                if config.apply_corner_slowdown and move.corner_feed_factor < 1.0:
-                    move_feed = self._get_adjusted_feed(
-                        params.feed_rate, pass_num,
-                        is_arc=(move.move_type == 'arc'),
-                        corner_factor=move.corner_feed_factor
-                    )
-                elif move.move_type == 'arc':
-                    move_feed = self._get_adjusted_feed(
-                        params.feed_rate, pass_num, is_arc=True
-                    )
-
-                lines.append(self._generate_move_from_path(move, (current_x, current_y), move_feed))
-                current_x, current_y = move.x, move.y
-
-            # Lead-out for closed paths
-            if config.is_closed and lead_in.lead_in_type == 'ramp' and lead_in.lead_in_point:
-                # Return to lead-in point
-                lead_x, lead_y = lead_in.lead_in_point
-                lines.append(
-                    f"G01 X{format_coordinate(lead_x)} Y{format_coordinate(lead_y)} "
-                    f"F{format_coordinate(current_feed, 1)}"
-                )
-
-        # Retract to safety height
+        lines = [
+            generate_rapid_move(x=entry_x, y=entry_y, z=self.settings.travel_height),
+            generate_rapid_move(z=0),
+        ]
+        if hold_time > 0:
+            lines.append(f"G04 P{int(hold_time * 1000)}")
+        lines.extend(self._generate_passes(path_pass, num_passes, operation_type))
         lines.append(generate_rapid_move(z=self.settings.safety_height))
         return lines
 
@@ -514,11 +518,7 @@ class WebGCodeGenerator:
 
         # Pre-process path for corner slowdown
         if self.settings.corner_slowdown_enabled:
-            processed_path = generate_corner_slowdown_points(
-                path,
-                angle_threshold=120.0,
-                base_feed_factor=self.settings.corner_feed_factor
-            )
+            processed_path = generate_corner_slowdown_points(path, angle_threshold=120.0)
         else:
             processed_path = path
 
@@ -639,6 +639,25 @@ class WebGCodeGenerator:
 
         return lines
 
+    def _drill_hole(
+        self,
+        x: float,
+        y: float,
+        params: ToolParams,
+        pecks: List[float]
+    ) -> List[str]:
+        """One hole, pecked, in the main program. The tool ends above it at the safety height."""
+        lines = [
+            generate_rapid_move(x=x, y=y, z=self.settings.travel_height),
+            generate_rapid_move(z=0),
+        ]
+        for peck_depth in pecks:
+            lines.append(generate_linear_move(z=-peck_depth, feed=params.plunge_rate))
+            lines.append(generate_rapid_move(z=self.settings.safety_height))
+            if peck_depth < pecks[-1]:  # Not the last peck
+                lines.append(generate_rapid_move(z=0))
+        return lines
+
     def _generate_drill_inline(
         self,
         points: List[Tuple[float, float]],
@@ -647,19 +666,40 @@ class WebGCodeGenerator:
     ) -> List[str]:
         """Generate inline (no subroutine) drilling G-code."""
         lines = []
-
         for x, y in points:
-            # Move to position
-            lines.append(generate_rapid_move(x=x, y=y, z=self.settings.travel_height))
-            lines.append(generate_rapid_move(z=0))
+            lines.extend(self._drill_hole(x, y, params, pecks))
+        return lines
 
-            # Peck drill cycle
-            for peck_depth in pecks:
-                lines.append(generate_linear_move(z=-peck_depth, feed=params.plunge_rate))
-                lines.append(generate_rapid_move(z=self.settings.safety_height))
-                if peck_depth < pecks[-1]:  # Not the last peck
-                    lines.append(generate_rapid_move(z=0))
+    def _drill_row(
+        self,
+        holes: List[Tuple[float, float]],
+        axis: str,
+        spacing: float,
+        params: ToolParams,
+        pecks: List[float]
+    ) -> List[str]:
+        """
+        A row of evenly spaced holes. The subroutine drills a hole and moves
+        on to the next, so it drills every hole but the last: that one is
+        drilled in the main program, and the tool goes no further than it.
 
+        Args:
+            holes: The (x, y) of each hole, in order
+            axis: Direction of the row ('x', 'x+', 'x-', 'y', 'y+', 'y-')
+            spacing: Distance between holes
+        """
+        lines = []
+        if len(holes) > 1:
+            # Rows with the same spacing and direction share one subroutine
+            content = generate_peck_drill_subroutine(
+                pecks, params.plunge_rate, self.settings.travel_height, axis, spacing
+            )
+            sub_path = self._shared_subroutine('drill', (content,), content)
+            lines.append(generate_rapid_move(
+                x=holes[0][0], y=holes[0][1], z=self.settings.travel_height
+            ))
+            lines.append(generate_subroutine_call(sub_path, len(holes) - 1))
+        lines.extend(self._drill_hole(*holes[-1], params, pecks))
         return lines
 
     def _generate_drill_with_subroutines(
@@ -672,63 +712,26 @@ class WebGCodeGenerator:
         """Generate subroutine-based drilling G-code."""
         lines = []
 
-        # Group points by pattern for efficient subroutine use
         for op in operations:
             op_type = op.get('type', 'single')
 
             if op_type == 'single':
-                # Single holes inline
-                x, y = op['x'], op['y']
-                lines.append(generate_rapid_move(x=x, y=y, z=self.settings.travel_height))
-                lines.append(generate_rapid_move(z=0))
-                for peck_depth in pecks:
-                    lines.append(generate_linear_move(z=-peck_depth, feed=params.plunge_rate))
-                    lines.append(generate_rapid_move(z=self.settings.safety_height))
-                    if peck_depth < pecks[-1]:
-                        lines.append(generate_rapid_move(z=0))
+                lines.extend(self._drill_hole(op['x'], op['y'], params, pecks))
 
             elif op_type == 'pattern_linear':
-                # Linear pattern uses subroutine
-                sub_num = get_next_subroutine_number('drill', self.used_subroutine_numbers)
-                self.used_subroutine_numbers.append(sub_num)
-
-                sub_content = generate_peck_drill_subroutine(
-                    pecks, params.plunge_rate, self.settings.travel_height,
-                    op['axis'], op['spacing']
+                holes = expand_linear_pattern(
+                    op['start_x'], op['start_y'], op['axis'], op['spacing'], op['count']
                 )
-                self.subroutines[sub_num] = sub_content
-
-                # Position at start and call subroutine
-                lines.append(generate_rapid_move(
-                    x=op['start_x'], y=op['start_y'], z=self.settings.travel_height
-                ))
-                sub_path = build_subroutine_path(
-                    self.settings.gcode_base_path, self.project_name, sub_num
-                )
-                lines.append(generate_subroutine_call(sub_path, op['count']))
+                lines.extend(self._drill_row(holes, op['axis'], op['spacing'], params, pecks))
 
             elif op_type == 'pattern_grid':
-                # Grid pattern: subroutine for rows, loop through columns
-                sub_num = get_next_subroutine_number('drill', self.used_subroutine_numbers)
-                self.used_subroutine_numbers.append(sub_num)
-
-                sub_content = generate_peck_drill_subroutine(
-                    pecks, params.plunge_rate, self.settings.travel_height,
-                    'x', op['x_spacing']
-                )
-                self.subroutines[sub_num] = sub_content
-
-                sub_path = build_subroutine_path(
-                    self.settings.gcode_base_path, self.project_name, sub_num
-                )
-
-                # Call subroutine for each row
+                # One row at a time, each along X
                 for row in range(op['y_count']):
-                    y_pos = op['start_y'] + row * op['y_spacing']
-                    lines.append(generate_rapid_move(
-                        x=op['start_x'], y=y_pos, z=self.settings.travel_height
-                    ))
-                    lines.append(generate_subroutine_call(sub_path, op['x_count']))
+                    holes = expand_linear_pattern(
+                        op['start_x'], op['start_y'] + row * op['y_spacing'],
+                        'x', op['x_spacing'], op['x_count']
+                    )
+                    lines.extend(self._drill_row(holes, 'x', op['x_spacing'], params, pecks))
 
         return lines
 
@@ -776,7 +779,7 @@ class WebGCodeGenerator:
         if config.lead_in.lead_in_type == 'trace':
             return self._generate_trace_cut(config, params, circle.get('hold_time', 0), 'circular')
         if circle.get('lead_in_mode') == 'manual' or not self.settings.supports_subroutines:
-            return self._generate_path_cut(config, params)
+            return self._generate_path_cut(config, params, circle.get('hold_time', 0), 'circular')
         return self._generate_circle_with_subroutine(circle, params)
 
     def _cut_depth(self, cut: Optional[Dict]) -> float:
@@ -866,15 +869,9 @@ class WebGCodeGenerator:
         # Passes repeat exactly, unless an open path ends each pass at its other end
         period = 1 if closed or laps % 2 == 0 else 2
 
-        def feed_for(pass_num: int):
-            return lambda segment: self._get_adjusted_feed(
-                params.feed_rate, pass_num,
-                is_arc=segment.is_arc, corner_factor=segment.corner_feed_factor
-            )
-
         def trace_pass(pass_num: int) -> List[str]:
             return generate_trace_pass(
-                segments, pass_depth, laps, feed_for(pass_num), params.plunge_rate,
+                segments, pass_depth, laps, self._segment_feed(params, pass_num), params.plunge_rate,
                 closed=closed, from_end=(pass_num * laps) % 2 == 1
             )
 
@@ -886,25 +883,12 @@ class WebGCodeGenerator:
         if hold_time > 0:
             lines.append(f"G04 P{int(hold_time * 1000)}")
 
-        done = 0
-        if trace_pass(0) != trace_pass(period):
-            # The first pass is cut slower, so it can't come from the subroutine
-            lines.extend(trace_pass(0))
-            done = 1
-        calls = (num_passes - done) // period
-        if calls and self.settings.supports_subroutines:
-            repeated = [line for pass_num in range(done, done + period) for line in trace_pass(pass_num)]
-            sub_path = self._shared_subroutine(
-                operation_type, tuple(repeated), generate_subroutine_file(repeated))
-            lines.append(generate_subroutine_call(sub_path, calls))
-            done += calls * period
-        for pass_num in range(done, num_passes):
-            lines.extend(trace_pass(pass_num))
+        lines.extend(self._generate_passes(trace_pass, num_passes, operation_type, period))
 
         # Flat lap at full depth: removes the slope the last pass left
         at_end = not closed and (num_passes * laps) % 2 == 1
         lines.extend(generate_flat_lap(
-            reverse_trace(segments) if at_end else segments, feed_for(num_passes)))
+            reverse_trace(segments) if at_end else segments, self._segment_feed(params, num_passes)))
         lines.append(generate_rapid_move(z=self.settings.safety_height))
         return lines
 
@@ -1098,7 +1082,8 @@ class WebGCodeGenerator:
                 lines.extend(self._generate_trace_cut(
                     config, params, hexagon.get('hold_time', 0), 'hexagonal'))
             elif not self.settings.supports_subroutines:
-                lines.extend(self._generate_path_cut(config, params))
+                lines.extend(self._generate_path_cut(
+                    config, params, hexagon.get('hold_time', 0), 'hexagonal'))
             else:
                 # Ramp or plunge, each pass a subroutine. The subroutine uses
                 # absolute coordinates for vertices, so each hexagon has its own.
@@ -1221,104 +1206,6 @@ class WebGCodeGenerator:
         # Note: No retract - stay at depth for subroutine to continue
         return lines
 
-    def _generate_line_first_pass_inline(
-        self,
-        path: List[Dict],
-        params: ToolParams,
-        pass_depth: float,
-        lead_in_point: Optional[Tuple[float, float]],
-        hold_time: float = 0
-    ) -> List[str]:
-        """
-        Generate inline G-code for the first pass of a line cut at reduced feed.
-
-        Used when first_pass_feed_factor < 1.0 with subroutines enabled.
-        Generates the first pass inline so feed reduction can be applied,
-        while remaining passes use the subroutine at full feed.
-
-        Args:
-            path: List of path points with 'x', 'y', 'line_type', and arc data
-            params: Tool parameters including feed rates
-            pass_depth: Depth for this pass
-            lead_in_point: Optional (x, y) lead-in point for ramped entry
-            hold_time: Dwell time in seconds at start (0 = no dwell)
-
-        Returns:
-            List of G-code lines for the first pass (no retract at end)
-        """
-        lines = []
-        profile_start_x = path[0].get('x', 0)
-        profile_start_y = path[0].get('y', 0)
-
-        # Apply first pass feed reduction
-        reduced_feed = self._get_adjusted_feed(params.feed_rate, pass_num=0)
-
-        # Add dwell if specified (before plunge)
-        if hold_time > 0:
-            hold_time_ms = int(hold_time * 1000)
-            lines.append(f"G04 P{hold_time_ms}")
-
-        # Entry: ramp or plunge to first pass depth
-        if lead_in_point is not None:
-            # Ramp from lead-in to profile start while descending
-            lines.append(
-                f"G01 X{format_coordinate(profile_start_x)} Y{format_coordinate(profile_start_y)} "
-                f"Z{format_coordinate(-pass_depth)} F{format_coordinate(params.plunge_rate, 1)}"
-            )
-        else:
-            # Vertical plunge
-            lines.append(generate_linear_move(z=-pass_depth, feed=params.plunge_rate))
-
-        # Track current position for arc calculations
-        current_x = profile_start_x
-        current_y = profile_start_y
-
-        # Process each point after the start
-        for point in path[1:]:
-            x = point.get('x', 0)
-            y = point.get('y', 0)
-            line_type = point.get('line_type', 'straight')
-
-            if line_type == 'arc':
-                arc_center_x = point.get('arc_center_x', x)
-                arc_center_y = point.get('arc_center_y', y)
-                arc_dir_hint = point.get('arc_direction')
-
-                i_offset = arc_center_x - current_x
-                j_offset = arc_center_y - current_y
-
-                direction = calculate_arc_direction(
-                    (current_x, current_y),
-                    (x, y),
-                    (arc_center_x, arc_center_y),
-                    arc_dir_hint
-                )
-
-                lines.append(
-                    f"{direction} X{format_coordinate(x)} Y{format_coordinate(y)} "
-                    f"I{format_coordinate(i_offset)} J{format_coordinate(j_offset)} "
-                    f"F{format_coordinate(reduced_feed, 1)}"
-                )
-            else:
-                lines.append(
-                    f"G01 X{format_coordinate(x)} Y{format_coordinate(y)} "
-                    f"F{format_coordinate(reduced_feed, 1)}"
-                )
-
-            current_x = x
-            current_y = y
-
-        # For closed paths with lead-in, return to lead-in point
-        if lead_in_point is not None and is_closed_path(path):
-            lead_in_x, lead_in_y = lead_in_point
-            lines.append(
-                f"G01 X{format_coordinate(lead_in_x)} Y{format_coordinate(lead_in_y)} "
-                f"F{format_coordinate(reduced_feed, 1)}"
-            )
-
-        # Note: No retract - stay at depth for subroutine to continue
-        return lines
-
     def generate_line_gcode(
         self,
         line_cuts: List[Dict],
@@ -1334,22 +1221,12 @@ class WebGCodeGenerator:
         Returns:
             List of G-code lines for main file
         """
-        if not line_cuts:
-            return []
-
         lines = []
-        pass_depth = params.pass_depth or 0.025
-
-        # Global lead-in setting (fallback for auto mode)
-        global_use_lead_in = self.settings.line_lead_in_type == 'ramp' and self.lead_in_distance > 0
 
         for line_cut in line_cuts:
             path = line_cut.get('points', [])
             compensation = line_cut.get('compensation', 'none')
             hold_time = line_cut.get('hold_time', 0)
-            depth = self._cut_depth(line_cut)
-            num_passes = calculate_num_passes(depth, pass_depth)
-            actual_pass_depth = depth / num_passes
 
             if not path:
                 continue
@@ -1371,69 +1248,8 @@ class WebGCodeGenerator:
             config = self._line_to_path_config(path, params, compensation, line_cut)
             if config.lead_in.lead_in_type == 'trace':
                 lines.extend(self._generate_trace_cut(config, params, hold_time, 'line'))
-                continue
-
-            # Determine lead-in settings (per-operation or global)
-            lead_in_mode = line_cut.get('lead_in_mode', 'auto')
-            if lead_in_mode == 'manual':
-                op_lead_in_type = line_cut.get('lead_in_type', 'ramp')
-                approach_angle = line_cut.get('lead_in_approach_angle', 90)
-                use_lead_in = op_lead_in_type == 'ramp' and self.lead_in_distance > 0
             else:
-                approach_angle = None  # Use automatic direction for auto mode
-                use_lead_in = global_use_lead_in
-
-            # Calculate lead-in point if enabled
-            lead_in_point = None
-            if use_lead_in:
-                lead_in_point = calculate_line_lead_in_point(
-                    path, self.lead_in_distance, compensation, approach_angle
-                )
-
-            if self.settings.supports_subroutines:
-                # Check if first pass feed reduction is enabled
-                use_first_pass_reduction = self.settings.first_pass_feed_factor < 1.0
-
-                sub_num = get_next_subroutine_number('line', self.used_subroutine_numbers)
-                self.used_subroutine_numbers.append(sub_num)
-
-                # Subroutine always uses full feed (first pass handled inline if needed)
-                sub_content = generate_line_path_subroutine(
-                    path, actual_pass_depth, params.plunge_rate, params.feed_rate,
-                    lead_in_point=lead_in_point,
-                    hold_time=hold_time if not use_first_pass_reduction else 0  # Dwell in inline first pass
-                )
-                self.subroutines[sub_num] = sub_content
-
-                sub_path = build_subroutine_path(
-                    self.settings.gcode_base_path, self.project_name, sub_num
-                )
-
-                # Rapid to start position
-                if use_lead_in:
-                    lines.append(generate_rapid_move(x=lead_in_point[0], y=lead_in_point[1], z=self.settings.travel_height))
-                else:
-                    start_x = path[0].get('x', 0)
-                    start_y = path[0].get('y', 0)
-                    lines.append(generate_rapid_move(x=start_x, y=start_y, z=self.settings.travel_height))
-
-                lines.append(generate_rapid_move(z=0))
-
-                if use_first_pass_reduction:
-                    # First pass inline at reduced feed, remaining passes via subroutine
-                    lines.extend(self._generate_line_first_pass_inline(
-                        path, params, actual_pass_depth, lead_in_point, hold_time
-                    ))
-                    # Call subroutine for remaining passes (if any)
-                    if num_passes > 1:
-                        lines.append(generate_subroutine_call(sub_path, num_passes - 1))
-                else:
-                    # All passes via subroutine at full feed
-                    lines.append(generate_subroutine_call(sub_path, num_passes))
-
-                lines.append(generate_rapid_move(z=self.settings.safety_height))
-            else:
-                lines.extend(self._generate_path_cut(config, params))
+                lines.extend(self._generate_path_cut(config, params, hold_time, 'line'))
 
         return lines
 

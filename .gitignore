@@ -47,3 +47,7 @@ instance/
 
 # Logs
 *.log
+
+# Test run leftovers
+.coverage
+C:\\Mach3\\GCode/

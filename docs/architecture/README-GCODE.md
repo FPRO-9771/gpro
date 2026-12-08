@@ -395,7 +395,6 @@ build_subroutine_path(base_path, project_name, subroutine_number) → str
 generate_peck_drill_subroutine(pecks, plunge_rate, travel_height, axis, spacing)
 generate_circle_pass_subroutine(cut_radius, pass_depth, plunge_rate, feed_rate, lead_in_distance=None)
 generate_hexagon_pass_subroutine(vertices, pass_depth, plunge_rate, feed_rate, lead_in_point=None)
-generate_line_path_subroutine(path, pass_depth, plunge_rate, feed_rate, lead_in_point=None)
 ```
 
 ### trace.py

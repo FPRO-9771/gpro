@@ -69,6 +69,22 @@ class TraceSegment:
         sweep = start_angle - end_angle if self.direction == 'G02' else end_angle - start_angle
         return radius * (sweep % (2 * math.pi))
 
+    def point_at(self, distance: float) -> Point:
+        """The point `distance` along the move from its start."""
+        if not self.is_arc:
+            fraction = distance / self.length
+            return (
+                self.start[0] + fraction * (self.end[0] - self.start[0]),
+                self.start[1] + fraction * (self.end[1] - self.start[1])
+            )
+        radius = math.dist(self.start, self.center)
+        turned = distance / radius * (-1 if self.direction == 'G02' else 1)
+        angle = math.atan2(self.start[1] - self.center[1], self.start[0] - self.center[0]) + turned
+        return (
+            self.center[0] + radius * math.cos(angle),
+            self.center[1] + radius * math.sin(angle)
+        )
+
     def reversed(self) -> 'TraceSegment':
         """The same move, made the other way."""
         direction = None

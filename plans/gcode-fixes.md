@@ -2,8 +2,8 @@
 
 **Status:** The trace lead-in is built for every cut type (8 December 2026; not yet
 deployed or air-cut). It replaces Helical and is the default for every cut type. Ramp
-is kept as it was, with Bug 4, and Bug 5 (open paths with Ramp or Plunge) is new and
-open. · **Priority:** 1 (do before cutting metal this season)
+is kept as it was, with Bug 4. Bug 5 (open paths with Ramp or Plunge) is fixed (8
+December 2026; not yet deployed or air-cut). · **Priority:** 1 (do before cutting metal this season)
 
 ## Goal
 
@@ -109,8 +109,55 @@ deployed on 7 December:
 
 Lines defaulted to Ramp, so this is what an open path did until 8 December 2026, when
 the line default became Trace (below). It is still what an open path does if Ramp or
-Plunge is chosen for it. A closed path is not affected. Not fixed: Ramp was to stay as it is, and
-this needs a decision (see "Still to decide").
+Plunge is chosen for it. A closed path is not affected.
+
+**Fixed 8 December 2026** (Claude's choice of the two options, open to change): before
+each pass after the first, the tool goes back along the channel it has just cut, at
+depth, to where the pass starts (and on to the lead-in point for a ramp). It never
+lifts and never leaves the path and its lead-in. Going there and back while cutting
+is what Trace does; returning keeps Ramp and Plunge what they are, with every pass
+cut the same way. The line flows became one: `_generate_path_cut` now makes every
+ramp or plunge line path, with or without subroutines (three copies before), and
+shares `_generate_passes` with the trace. With that:
+
+- Corner and arc slowdown now apply to a ramp or plunge path's subroutine passes
+  (before, only when subroutines were off).
+- Hold time dwells once before cutting (before: every pass, once, or never,
+  depending on the settings).
+- Validation refuses a ramp whose lead-in point is outside the machine's travel
+  (the example above rapids to X-0.288).
+
+Tests replay the programs: `tests/src/test_path_cut.py`.
+
+### Bug 6: Corner slowdown slowed the wrong moves (fixed 8 December 2026)
+
+Found with Bug 5, in the deployed code, on every line path (Trace included). Three
+things were wrong in `src/utils/corner_detection.py`; the user asked for the fix.
+
+- **The whole leg into a corner was slow, not just the corner.** The factor was put
+  on the corner point and applied to the whole move that ends there. Now the moves
+  either side of a corner are split 0.05" from it and only those stretches are slow.
+- **The shop's corner factor was applied twice.** A 3" leg into a right angle was cut
+  at 19% of the feed (8.4 in/min for 45). Now the corner is cut at 37.5% (16.9), as
+  documented, and the rest of the leg at the full feed.
+- **The corner's angle was measured backwards.** A point where the path went straight
+  on, or an arc that left a line smoothly (the end of a slot), counted as the sharpest
+  corner; a path that doubled back was not a corner at all. Right angles came out the
+  same either way.
+
+**This makes line paths cut faster than they have on the machine**: legs into corners
+at the full feed, where they were at about a fifth of it, and slots with round ends
+at the full feed throughout. Air-cut a path with corners before cutting material.
+
+### Bug 7: A row of drilled holes ended with a stray move (fixed 8 December 2026)
+
+Seen on the machine cutting the flywheel part: after drilling, the tool ran off to
+the right before going home. The drill subroutine drills a hole and moves on to the
+next, and it was called once per hole, so after the last hole of a row (or of each
+row of a grid) the tool went one more spacing along, at the travel height. Now the
+subroutine is called for every hole but the last, and the last is drilled in the
+main program (`_drill_row` in `src/gcode_generator.py`). The subroutine file itself
+is unchanged.
 
 ## Approach
 
@@ -184,10 +231,13 @@ Settled in building it (Claude's choices, open to change):
 
 ### Still to decide
 
-1. **Bug 5: open paths with Ramp or Plunge.** Trace is now the default for lines, which
-   avoids it. Still open for a path set to Ramp or Plunge: fix them (return to the
-   start between passes, or go there and back as Trace does), or warn in validation?
-2. **Bug 4: Ramp on circles and hexagons.** Leave it with the preview as the check,
+1. *Bug 5: settled, see above.*
+2. *Corner slowdown: settled, see Bug 6 above.*
+3. **A line's own Ramp comes from the right by default.** An operation's lead-in has
+   an approach angle (90, right, unless changed), and for a ramp on a path it
+   overrides the in-line direction the shop setting uses. Should a path's own ramp
+   default to in line with the path?
+4. **Bug 4: Ramp on circles and hexagons.** Leave it with the preview as the check,
    start the ramp on the waste side, or warn in validation when a ramp crosses
    material that is kept (question 5 below)?
 
@@ -244,7 +294,8 @@ mill), by looking at the preview:
 - **Any cut, trace lead-in (from 8 December 2026):** safe in the same way. The tool
   stays on the cut.
 - **Interior circle or hexagon, ramp lead-in:** not safe (Bug 4).
-- **Open path of more than one pass, ramp or plunge:** not cut correctly (Bug 5).
+- **Open path of more than one pass, ramp or plunge:** cut correctly once the Bug 5
+  fix is deployed. A ramp still cuts its own length beside the start of the path.
 - **Exterior circle or hexagon, ramp lead-in:** the ramp starts outside the shape,
   which is waste for an exterior cut, so it is safe if nothing else that is kept lies
   within the ramp's length of the edge.
@@ -272,7 +323,10 @@ mill), by looking at the preview:
 - [x] Remove the center-helix code paths (`generate_helical_entry` and the rest of the
       helix functions in `lead_in.py`, the hexagon helix preamble, the helix pitch
       setting and its column).
-- [ ] Bug 5: open paths with Ramp or Plunge (see "Still to decide").
+- [x] Bug 5: open paths with Ramp or Plunge. Air-cut an open path with Ramp and one
+      with Plunge before cutting material.
+- [x] Corner slowdown slowed the wrong moves (Bug 6). Air-cut a path with corners.
+- [x] A row of drilled holes ended with a stray move (Bug 7).
 - [ ] Bug 4: Ramp on circles and hexagons (see "Still to decide").
 - [ ] The preview needs no change of its own: it draws whatever
       `WebGCodeGenerator.plan_cut` reports (`GCodeService._lead_in_planner`). Make sure

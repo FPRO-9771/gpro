@@ -261,6 +261,7 @@ class GCodeService:
                 problem(f"{label} at ({x}, {y}) extends past zero", operation, point_id)
 
         thickness = get_material_depth(material) if material else None
+        lead_in = GCodeService._lead_in_planner(job)
 
         for operation in operations:
             kind = operation['type']
@@ -270,6 +271,14 @@ class GCodeService:
                 problem(f'Depth {depth:g}" is deeper than the material is thick ({thickness:g}")',
                         operation)
             for point_id, shape in GCodeService.operation_shapes(operation):
+                # A ramp comes down from beside the cut: that point must be reachable too
+                entry = lead_in(kind, shape) if kind != 'drill' else None
+                if entry and entry['type'] == 'ramp':
+                    x, y = entry['start']
+                    if x > max_x or y > max_y or (not allow_negative and (x < 0 or y < 0)):
+                        problem(f"Ramp lead-in starts at ({x:.3f}, {y:.3f}), outside machine bounds. "
+                                "Use the Trace lead-in, or change the ramp's approach angle",
+                                operation, point_id)
                 if kind == 'drill':
                     x, y = shape
                     if x > max_x or y > max_y:
