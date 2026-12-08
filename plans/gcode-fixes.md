@@ -90,6 +90,12 @@ material being kept will be cut as drawn.
 
 ## Approach
 
+**Done for circles on 7 December 2026** (`src/utils/profile_ramp.py`, deployed): a
+circle's "helical" lead-in now descends along the cut circle. That fixes Bug 1 and
+Bug 2 for circles. Hexagons still use the centre helix (Bugs 2 and 3), and the Ramp
+type is untouched for every shape (Bug 4). What follows is the original approach, with
+notes where the circle work settled something.
+
 **Helix along the cut path itself.** Instead of spiraling down somewhere else and
 then traveling to the profile, descend *while cutting the profile*:
 
@@ -105,10 +111,14 @@ then traveling to the profile, descend *while cutting the profile*:
   segment(s) at the ramp angle while moving along the path, complete the loop at
   depth, then re-cut the ramped portion flat. Same principle, linear moves.
 - **Very small circles** (cut_radius below a minimum): fall back to ramp/plunge with
-  a warning, as today.
+  a warning, as today. *As built: no fallback is needed. The slope is capped by the
+  ramp angle, so a small circle takes several laps per pass. Only a circle no bigger
+  than the tool is plunged, with a warning.*
 
 Keep the existing feed ramping (`calculate_ramped_helix_feed`) and safety adjusters;
-they apply cleanly to the new moves.
+they apply cleanly to the new moves. *As built for circles: laps are cut at the
+safety-adjusted arc feed (first pass reduced), held back so the tool never descends
+faster than the plunge rate. The stepped feed ramping is not used.*
 
 In the preview, the orange lead-in would then lie on the cut line itself and never
 cross material that is kept.
@@ -130,6 +140,10 @@ Claude's, not yet agreed.
      fallback, and it still leaves a scar where it meets the profile.
    - If (a): is one lead-in type enough for closed shapes? The choice left would be
      "descend along the cut" or "plunge".
+0. **The name.** On a circle "Helical" now means "descend along the cut"; on a hexagon
+   it still means "spiral down at the centre". Raised by the user on 7 December 2026
+   and put off: one name should not mean two things. It goes away if hexagons get the
+   same entry, or the circle's type is renamed (with a migration of stored values).
 2. **What the approach angle is for.** With an on-profile entry there is no separate
    place the tool comes down from, so the angle would only choose where on the circle
    or hexagon the cut starts (and so where any witness mark is left). Keep it with
@@ -144,7 +158,8 @@ Claude's, not yet agreed.
    gentle on-profile descent. Today the fallback is a ramp, which is Bug 4. The
    fallback should be a plunge at plunge feed with a warning, or a refusal to
    generate. **Recommended: plunge with a warning**, and show the warning in the part
-   screen's validation list against the operation.
+   screen's validation list against the operation. *Settled for circles: see "Very
+   small circles" above. Still open for hexagons.*
 5. **Until the fix lands: warn, or block?** The preview now shows the lead-in, but
    nothing stops a student downloading a part whose lead-in crosses material that is
    kept. A check that the lead-in stays out of kept material could be added to
@@ -157,13 +172,15 @@ Claude's, not yet agreed.
 Worked out on the flywheel part (a 2" centre opening inside a 3.25" disc, 3/16" end
 mill), by looking at the preview:
 
-- **Interior circle or hexagon, default helical lead-in:** the spiral and the move out
-  to the profile are inside the hole, in waste. The arc out is still invalid (Bug 1),
-  worse the bigger the hole.
+- **Circle, helical lead-in, interior or exterior:** safe. The tool stays on the cut
+  circle (since 7 December 2026).
+- **Interior hexagon, default helical lead-in:** the spiral and the move out to the
+  profile are inside the hole, in waste.
 - **Interior circle or hexagon, ramp lead-in:** not safe (Bug 4).
-- **Exterior circle or hexagon, any lead-in but none:** helical is not safe (Bug 2).
-  Ramp starts outside the shape, which is waste for an exterior cut, so it is safe if
-  nothing else that is kept lies within the ramp's length of the edge.
+- **Exterior hexagon, helical lead-in:** not safe (Bug 2).
+- **Exterior circle or hexagon, ramp lead-in:** the ramp starts outside the shape,
+  which is waste for an exterior cut, so it is safe if nothing else that is kept lies
+  within the ramp's length of the edge.
 - **Lead-in "none" (plunge):** crosses nothing, but plunges straight down, which is
   what the lead-ins exist to avoid.
 
@@ -173,7 +190,8 @@ mill), by looking at the preview:
       relative), check start-radius == end-radius within tolerance. Run it over
       generated output for circles/hexagons at sizes 0.25"–6", interior/exterior,
       subroutine and inline, auto and manual approach angles. **Write this first** —
-      it should fail on current code.
+      it should fail on current code. *Circles: done as a replay of the generated
+      program in `tests/src/test_profile_ramp.py`. Hexagons: still to do.*
 - [ ] Add a "no travel through uncut material" check where practical (e.g. all
       feed moves at depth stay within the cut channel ± tool radius).
 - [x] Replace circle helical entry with on-profile helix (`src/utils/profile_ramp.py`;
@@ -183,18 +201,21 @@ mill), by looking at the preview:
       the order given; before, a circle with its own lead-in went first.
 - [ ] Replace hexagon helical entry with on-profile ramp.
 - [ ] Remove the center-helix code paths and the `transition='arc'`/`'linear'`
-      branches once unused. Update `calculate_helix_radius_*` or delete.
+      branches once unused. Update `calculate_helix_radius_*` or delete. *Circles: done
+      (`transition='arc'` and `calculate_helix_radius_for_circle` are gone). The
+      hexagon's helix and `'linear'` transition remain.*
 - [ ] The preview needs no change of its own: it draws whatever
       `WebGCodeGenerator.plan_cut` reports (`GCodeService._lead_in_planner`). Make sure
       `plan_cut`'s `LeadInConfig` describes the new entry, and add a way to draw a
       lead-in that lies along the profile (today it draws a dot, a line and, for a
-      helix, a circle).
+      helix, a circle). *A helical circle now reports no helix centre, so the preview
+      draws nothing for its lead-in.*
 - [ ] The part screen's lead-in fields (`static/js/part-editor-tree.js`,
       `LEAD_IN_LABELS`) and the `LeadIn` models in `web/ops/operations.py` follow
       whatever is decided in "To decide before starting" (types offered, what the
       angle means).
 - [ ] Update `docs/architecture/README-GCODE-SAFETY.md` (helical section, example
-      G-code, troubleshooting table).
+      G-code, troubleshooting table). *Circles: done. Hexagons: with their fix.*
 - [ ] Air-cut test on the machine: one small (0.5") and one big (3"+) circle, interior
       and exterior, before cutting material.
 
@@ -222,6 +243,6 @@ mill), by looking at the preview:
 - What exactly did a "failed" big circle look like — controller error, wrong path,
   broken bit? Roughly what diameter? A `.nc` file that broke a bit would be ideal.
 - ~~Confirm the controller is Mach3.~~ Confirmed: Mach3. (Version still useful.)
-- Is the helix pitch (0.04"/rev) right for the tools in use? With the on-profile
-  helix, pitch could instead be derived from a ramp angle setting so it scales with
-  circle size.
+- ~~Is the helix pitch (0.04"/rev) right for the tools in use?~~ For circles the
+  descent now comes from the ramp angle setting, so it scales with circle size. Helix
+  pitch applies to hexagons only.

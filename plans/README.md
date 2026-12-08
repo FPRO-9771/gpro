@@ -19,7 +19,7 @@ v1 still has a bit-breaking bug.
 
 | Plan | What | Status | Priority |
 |------|------|--------|----------|
-| [gcode-fixes.md](gcode-fixes.md) | Engine bug fixes: helical and ramp lead-ins cutting through material that is kept, big circles failing | **On hold for a decision** (7 December 2026): approach outlined, five questions open | **1, in parallel** (separate session) |
+| [gcode-fixes.md](gcode-fixes.md) | Engine bug fixes: helical and ramp lead-ins cutting through material that is kept, big circles failing | **Circles fixed** (7 December 2026, deployed): they descend along the cut circle. Hexagons and the Ramp type still to do; questions open | **1, in parallel** (separate session) |
 | [ux-redo/](ux-redo/README.md) | Parts with jobs, categories and seasons; new home screen; the part screen (accordion editor with live combined preview); inline tool settings; shapes & fillets | **05 and 06 built**; inline tool panel and shapes & fillets still to do | **1, first new work** |
 | [foundation.md](foundation.md) | Part versioning, change log, live change events, comments (accounts deferred) | Next on the app track | 2 |
 | [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | **Op registry done** (`web/ops/`); server and auth still to do; Part and Job ops arrive with ux-redo | 3 |
