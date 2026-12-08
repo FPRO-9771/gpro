@@ -408,8 +408,9 @@ TraceSegment(start, end, center=None, direction=None, corner_feed_factor=1.0)
 trace_length(segments) → float            # Length of one lap
 reverse_trace(segments) → List[TraceSegment]  # The path from its end back to its start
 
-calculate_trace_laps(lap_length, pass_depth, ramp_angle) → int
-    # Laps needed for one pass depth without exceeding the ramp angle
+calculate_trace_laps(lap_length, pass_depth, ramp_angle, closed=True) → int
+    # Laps needed for one pass depth without exceeding the ramp angle.
+    # An open path takes at least two (there and back)
 
 calculate_descent_feed(length, drop, feed_rate, plunge_rate) → float
     # Cutting feed, held back so the descent never exceeds the plunge rate
@@ -418,8 +419,9 @@ generate_trace_pass(segments, pass_depth, laps, feed_for, plunge_rate, closed=Tr
     → List[str]
     # One pass as relative moves (G91): used inline and as the M98 subroutine
 
-generate_flat_lap(segments, feed_for) → List[str]
-    # One lap at the depth the tool is at, in absolute coordinates
+generate_flat_lap(segments, feed_for, depth=None) → List[str]
+    # One lap at the depth the tool is at, in absolute coordinates.
+    # With depth, its first move takes the tool to exactly that depth
 
 polygon_start_at_angle(vertices, center, approach_angle) → (start, vertices in cutting order)
     # Where a hexagon's trace starts

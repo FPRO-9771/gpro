@@ -843,9 +843,10 @@ class WebGCodeGenerator:
         Generate a cut that goes down along its own path (see utils/trace.py).
 
         Each pass is laps of the path that descend one pass depth; one flat
-        lap at full depth finishes the cut. A closed path is lapped round and
-        round. An open path is traced there and back, so with an odd number
-        of laps per pass the passes alternate between its two ends.
+        lap at exactly full depth finishes the cut. A closed path is lapped
+        round and round. An open path is traced there and back, at least
+        twice a pass; with an odd number of laps per pass the passes
+        alternate between its two ends.
 
         The first pass is inline when its feed is reduced. The passes after
         it are a subroutine, shared by every cut that makes the same moves
@@ -865,7 +866,8 @@ class WebGCodeGenerator:
         depth = config.depth or self.material_depth
         num_passes = calculate_num_passes(depth, params.pass_depth or 0.025)
         pass_depth = depth / num_passes
-        laps = calculate_trace_laps(trace_length(segments), pass_depth, self.settings.ramp_angle)
+        laps = calculate_trace_laps(
+            trace_length(segments), pass_depth, self.settings.ramp_angle, closed)
         # Passes repeat exactly, unless an open path ends each pass at its other end
         period = 1 if closed or laps % 2 == 0 else 2
 
@@ -885,10 +887,13 @@ class WebGCodeGenerator:
 
         lines.extend(self._generate_passes(trace_pass, num_passes, operation_type, period))
 
-        # Flat lap at full depth: removes the slope the last pass left
+        # Flat lap at full depth: removes the slope the last pass left. The
+        # rounded relative moves of the laps can add up a little out, so its
+        # first move takes the tool to exactly full depth
         at_end = not closed and (num_passes * laps) % 2 == 1
         lines.extend(generate_flat_lap(
-            reverse_trace(segments) if at_end else segments, self._segment_feed(params, num_passes)))
+            reverse_trace(segments) if at_end else segments,
+            self._segment_feed(params, num_passes), depth))
         lines.append(generate_rapid_move(z=self.settings.safety_height))
         return lines
 

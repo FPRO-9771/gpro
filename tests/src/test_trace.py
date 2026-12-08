@@ -275,10 +275,12 @@ class TestCirclesTraceTheirLine:
         moves = cutting_moves(generator, lines)
 
         depths = [end[2] for _, end, _ in moves]
-        assert depths == sorted(depths, reverse=True)
-        assert depths[-1] == pytest.approx(-DEPTH, abs=1e-3)
+        assert depths[:-1] == sorted(depths[:-1], reverse=True)
+        # The flat lap ends at exactly full depth, taking up what rounding left
         last_start, last_end, _ = moves[-1]
-        assert last_start[2] == pytest.approx(last_end[2])
+        assert last_start[2] == pytest.approx(-DEPTH, abs=1e-3)
+        assert last_end[2] == pytest.approx(-DEPTH, abs=1e-9)
+        assert lines[-2] == 'G02 Z-0.2650 I-0.9062 J0.0000 F36.0'
         assert len(moves) == 5  # four passes of one lap, then the flat lap
 
     def test_first_pass_is_slower_and_inline_and_the_rest_share_a_subroutine(self):
@@ -360,11 +362,11 @@ class TestHexagonsTraceTheirLine:
         moves = cutting_moves(generator, lines)
 
         depths = [end[2] for _, end, _ in moves]
-        assert depths == sorted(depths, reverse=True)
-        assert depths[-1] == pytest.approx(-DEPTH, abs=1e-3)
+        assert depths[:-7] == sorted(depths[:-7], reverse=True)
         # Seven moves a lap: from the middle of a flat, round six corners, back
         assert len(moves) == 7 * 5
-        assert all(start[2] == pytest.approx(end[2]) for start, end, _ in moves[-7:])
+        assert all(start[2] == pytest.approx(-DEPTH, abs=1e-3) for start, _, _ in moves[-7:])
+        assert all(end[2] == pytest.approx(-DEPTH, abs=1e-9) for _, end, _ in moves[-7:])
         assert moves[-1][1][:2] == pytest.approx(moves[0][0][:2], abs=1e-4)
 
     def test_starts_in_the_middle_of_the_right_hand_flat(self):
@@ -407,8 +409,55 @@ class TestHexagonsTraceTheirLine:
 
 class TestLinesTraceTheirLine:
 
-    LONG = [(1, 1), (4, 1), (4, 2)]     # One traverse a pass
+    LONG = [(1, 1), (4, 1), (4, 2)]     # Two traverses a pass: there and back
     SHORT = [(1, 1), (1.5, 1)]          # Three traverses a pass
+
+    @staticmethod
+    def deepest_bite(points, moves):
+        """
+        The most the tool ever cuts down into at once, anywhere along a path
+        of straight legs: how far below the floor left by earlier moves it goes.
+        """
+        floor = {}
+        deepest = 0.0
+        for start, end, _ in moves:
+            for step in range(41):
+                fraction = step / 40
+                x, y, z = (start[i] + fraction * (end[i] - start[i]) for i in range(3))
+                # Where along the path this is, to the nearest hundredth of an inch
+                along, best = 0.0, math.inf
+                travelled = 0.0
+                for a, b in zip(points, points[1:]):
+                    length = math.dist(a, b)
+                    t = ((x - a[0]) * (b[0] - a[0]) + (y - a[1]) * (b[1] - a[1])) / length ** 2
+                    t = min(1, max(0, t))
+                    off = math.hypot(x - a[0] - t * (b[0] - a[0]), y - a[1] - t * (b[1] - a[1]))
+                    if off < best:
+                        along, best = travelled + t * length, off
+                    travelled += length
+                key = round(along, 2)
+                deepest = max(deepest, floor.get(key, 0.0) - z)
+                floor[key] = min(floor.get(key, 0.0), z)
+        return deepest
+
+    def test_one_traverse_a_pass_would_bite_two_pass_depths_at_the_ends(self):
+        """What deepest_bite is there to catch: down a pass depth going, another coming back."""
+        there_and_back = [((1, 1, 0.0), (3, 1, -0.1), None), ((3, 1, -0.1), (1, 1, -0.2), None)]
+        assert self.deepest_bite([(1, 1), (3, 1)], there_and_back) == pytest.approx(0.2, abs=0.01)
+
+    def test_an_open_path_takes_at_least_two_traverses_a_pass(self):
+        assert calculate_trace_laps(10.0, 0.0675, 3.0, closed=False) == 2
+        assert calculate_trace_laps(10.0, 0.0675, 3.0, closed=True) == 1
+        assert calculate_trace_laps(0.5, 0.0675, 3.0, closed=False) == 3
+
+    def test_many_short_laps_still_end_at_exactly_full_depth(self):
+        """Each lap's drop is rounded to four places: they must not add up to a skin left uncut."""
+        generator, lines = generate_lines([line((1, 1), (1.25, 1))], supports_subroutines=False)
+        moves = cutting_moves(generator, lines)
+
+        assert len(moves) > 20
+        assert moves[-1][0][2] == pytest.approx(-DEPTH, abs=2.5e-4)
+        assert moves[-1][1][2] == pytest.approx(-DEPTH, abs=1e-9)
 
     @pytest.mark.parametrize('subroutines', [True, False])
     @pytest.mark.parametrize('first_pass_feed_factor', [0.7, 1.0])
@@ -424,9 +473,10 @@ class TestLinesTraceTheirLine:
             # Every move carries on from the last: the tool never lifts or jumps
             assert start == pytest.approx(position, abs=1e-3)
             assert distance_to_outline(end, points, closed=False) < 1e-3
-            assert end[2] <= start[2] + 1e-9
             position = end
         assert descends_gently(generator, lines)
+        assert moves[-1][1][2] == pytest.approx(-DEPTH, abs=1e-9)
+        assert self.deepest_bite(points, moves) <= DEPTH / 4 + 1e-3
 
         # It ends with the whole path at full depth, from one end to the other
         flat_lap = [move for move in moves if move[0][2] == pytest.approx(-DEPTH, abs=1e-3)]

@@ -11,10 +11,14 @@ and arcs):
 - A closed shape (a circle, a hexagon, a path that ends where it starts) is
   cut as laps that each drop a little, one pass depth per pass.
 - An open path is traced there and back: down along the path to its end,
-  then further down on the way back.
+  then further down on the way back. Where the tool turns round it is
+  cutting what two traverses have gone down, so a pass is at least two
+  traverses: the deepest bite, at the ends, is then one pass depth.
 
 Either way one flat lap at full depth finishes the cut, removing the slope
-the last pass left.
+the last pass left. Its first move also takes the tool to exactly full
+depth, since the relative moves of many laps are each rounded and can add
+up a little out.
 
 The slope is never steeper than the ramp angle. A lap of a long profile
 takes a whole pass depth at a very shallow angle. A lap of a short one can
@@ -103,22 +107,34 @@ def reverse_trace(segments: List[TraceSegment]) -> List[TraceSegment]:
     return [segment.reversed() for segment in reversed(segments)]
 
 
-def calculate_trace_laps(lap_length: float, pass_depth: float, ramp_angle: float) -> int:
+def calculate_trace_laps(
+    lap_length: float,
+    pass_depth: float,
+    ramp_angle: float,
+    closed: bool = True
+) -> int:
     """
     Number of laps a path needs to go down one pass depth.
+
+    An open path takes at least two (there and back). At the end where the
+    tool turns round, it cuts what the traverse before and the traverse
+    after go down between them: twice one traverse's drop. With two or more
+    traverses a pass, that is never more than the pass depth.
 
     Args:
         lap_length: Length of one lap of the path
         pass_depth: Depth to descend (positive value)
         ramp_angle: Steepest slope allowed, in degrees
+        closed: True if the path ends where it starts
 
     Returns:
-        Number of full laps (at least 1)
+        Number of full laps (at least 1, or 2 for an open path)
     """
+    fewest = 1 if closed else 2
     if lap_length <= 0 or pass_depth <= 0 or ramp_angle <= 0:
-        return 1
+        return fewest
     max_drop_per_lap = lap_length * math.tan(math.radians(ramp_angle))
-    return max(1, math.ceil(pass_depth / max_drop_per_lap - 1e-9))
+    return max(fewest, math.ceil(pass_depth / max_drop_per_lap - 1e-9))
 
 
 def calculate_descent_feed(
@@ -294,19 +310,29 @@ def generate_trace_pass(
     lines = ["G91"]
     for lap in range(laps):
         forwards = closed or (lap % 2 == 0) != from_end
+        # What the machine will read, so that the laps add up to the pass
+        # depth however many there are
+        drop = _rounded(pass_depth * (lap + 1) / laps) - _rounded(pass_depth * lap / laps)
         lines.extend(generate_trace_lap(
-            there if forwards else back, pass_depth / laps, feed_for, plunge_rate))
+            there if forwards else back, drop, feed_for, plunge_rate))
     lines.append("G90")
     return lines
 
 
-def generate_flat_lap(segments: List[TraceSegment], feed_for: FeedFor) -> List[str]:
+def generate_flat_lap(
+    segments: List[TraceSegment],
+    feed_for: FeedFor,
+    depth: Optional[float] = None
+) -> List[str]:
     """
     One lap of a path at the depth the tool is at, in absolute coordinates.
 
     Args:
         segments: The path
         feed_for: Feed for a segment
+        depth: If given, the first move also takes the tool to exactly this
+            depth (positive value), in case the moves before left it a
+            little out
 
     Returns:
         List of G-code command strings
@@ -316,17 +342,20 @@ def generate_flat_lap(segments: List[TraceSegment], feed_for: FeedFor) -> List[s
         if segment.length < _TOLERANCE:
             continue
         feed = feed_for(segment)
+        z = -depth if depth is not None and not lines else None
+        z_word = f"Z{format_coordinate(z)} " if z is not None else ""
         if segment.is_full_circle:
             lines.append(
-                f"{segment.direction} {_center_offsets(segment)} F{format_coordinate(feed, 1)}")
+                f"{segment.direction} {z_word}{_center_offsets(segment)} "
+                f"F{format_coordinate(feed, 1)}")
         elif segment.is_arc:
             lines.append(
                 f"{segment.direction} X{format_coordinate(segment.end[0])} "
-                f"Y{format_coordinate(segment.end[1])} {_center_offsets(segment)} "
+                f"Y{format_coordinate(segment.end[1])} {z_word}{_center_offsets(segment)} "
                 f"F{format_coordinate(feed, 1)}"
             )
         else:
-            lines.append(generate_linear_move(x=segment.end[0], y=segment.end[1], feed=feed))
+            lines.append(generate_linear_move(x=segment.end[0], y=segment.end[1], z=z, feed=feed))
     return lines
 
 

@@ -108,7 +108,9 @@ The tool positions on the cut itself, where the cut starts, and never leaves the
 channel it is cutting:
 
 1. Each pass is laps of the cut's own path that descend one pass depth in all
-2. After the last pass, one flat lap at full depth removes the slope that pass left
+2. After the last pass, one flat lap at full depth removes the slope that pass left.
+   Its first move also takes the tool to exactly full depth: the relative moves of
+   the laps are each rounded to four places and can add up a few ten-thousandths out
 
 What a lap is depends on the path:
 
@@ -117,6 +119,11 @@ What a lap is depends on the path:
 - **An open line path** is traced there and back: down along the path to its end,
   then further down on the way back. The tool never lifts between passes. The
   flat lap runs once along the path from whichever end the tool finished at.
+  A pass is at least two traverses (there and back), each going down half a pass
+  depth or less. Where the tool turns round it is cutting what two traverses have
+  gone down between them, so this keeps the deepest bite, at the ends, to one
+  pass depth. (With one traverse a pass, as it was until 8 December 2026, the ends
+  of a long path were cut two pass depths at once.)
 
 Because the tool stays on the cut, the entry is the same for interior and exterior
 cuts, there is no move to or from the profile, and nothing beside the cut can be
@@ -141,8 +148,8 @@ faster than the plunge rate.
 serves every pass (M98 with L), and every cut that makes the same moves shares
 it: circles or hexagons of one size, or copies of a path, anywhere on the part.
 The first pass is inline when its feed is reduced. An open path whose passes
-alternate direction (an odd number of laps per pass) puts two passes, there and
-back, in the subroutine.
+alternate direction (an odd number of laps per pass, so a short path) puts two
+passes in the subroutine.
 
 ### G-Code Output Examples (Trace)
 
@@ -156,7 +163,7 @@ G91
 G02 X0 Y0 Z-0.0663 I-0.9062 J0.0000 F25.2    ; Pass 1: one lap going down, first-pass feed
 G90
 M98 (-...\1100.nc) L3                        ; Passes 2-4: the same lap at full feed
-G02 I-0.9062 J0.0000 F36.0                   ; Flat lap at full depth
+G02 Z-0.2650 I-0.9062 J0.0000 F36.0          ; Flat lap, to exactly full depth
 G00 Z0.5000
 ```
 
@@ -167,15 +174,13 @@ slowdown off; with it on, each leg is split 0.05" from the corner):
 G00 X1.0000 Y1.0000 Z0.2000                  ; Rapid to the path's first point
 G00 Z0.0000
 G91
-G01 X3.0000 Y0.0000 Z-0.0497 F...            ; Pass 1: there, going down
-G01 X0.0000 Y1.0000 Z-0.0166 F...
+G01 X3.0000 Y0.0000 Z-0.0248 F...            ; Pass 1: there, down half a pass depth
+G01 X0.0000 Y1.0000 Z-0.0083 F...
+G01 X0.0000 Y-1.0000 Z-0.0083 F...           ; ...and back, down the other half
+G01 X-3.0000 Y0.0000 Z-0.0249 F...
 G90
-M98 (-...\1300.nc) L1                        ; Passes 2 and 3: back, then there
-G91
-G01 X0.0000 Y-1.0000 Z-0.0166 F...           ; Pass 4: back
-G01 X-3.0000 Y0.0000 Z-0.0497 F...
-G90
-G01 X4.0000 Y1.0000 F...                     ; Flat traverse at full depth
+M98 (-...\1300.nc) L3                        ; Passes 2-4: the same, at full feed
+G01 X4.0000 Y1.0000 Z-0.2650 F...            ; Flat traverse, to exactly full depth
 G01 X4.0000 Y2.0000 F...
 G00 Z0.5000
 ```

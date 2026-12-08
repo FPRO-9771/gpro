@@ -159,6 +159,26 @@ subroutine is called for every hole but the last, and the last is drilled in the
 main program (`_drill_row` in `src/gcode_generator.py`). The subroutine file itself
 is unchanged.
 
+### Bug 8: A traced open path cut two pass depths at its ends (fixed 8 December 2026)
+
+Found by an audit of generated G-code. A path long enough to go down a whole pass
+depth in one traverse (1.27" or more at 3 degrees and a 0.066" pass) went down one
+pass depth on the way out and another on the way back. Where the tool turns round
+it cuts what both traverses went down: 0.133", 71% of a 3/16" tool, against the 50%
+stepdown limit. Shorter paths were not affected (they already took several shallow
+traverses a pass), nor closed shapes. Now an open path takes at least two traverses
+a pass (`calculate_trace_laps(..., closed=False)`), so the deepest bite is one pass
+depth. A long open path takes twice as many traverses as before.
+
+### Bug 9: Many laps left the depth a little out (fixed 8 December 2026)
+
+Same audit: a short open slot came out at 0.264" for 0.265", a 0.001" skin on a cut
+that should go through. Each lap's drop was rounded to four places on its own, and
+the error added up over many laps. Now the laps of a pass add up to the rounded pass
+depth (`generate_trace_pass`), and the first move of the flat lap takes the tool to
+exactly full depth (`generate_flat_lap(..., depth)`). A ramp or plunge cut can still
+end up to 0.00005" out per pass (0.0002" on the flywheel part); not changed.
+
 ## Approach
 
 **Built on 8 December 2026 as the Trace lead-in** (`src/utils/trace.py`): the tool
@@ -327,6 +347,10 @@ mill), by looking at the preview:
       with Plunge before cutting material.
 - [x] Corner slowdown slowed the wrong moves (Bug 6). Air-cut a path with corners.
 - [x] A row of drilled holes ended with a stray move (Bug 7).
+- [x] A traced open path cut two pass depths at its ends (Bug 8); many laps left the
+      depth a little out (Bug 9). The flat lap's first move now has a Z word: on a
+      circle that is `G02 Z.. I.. J..` in absolute mode, which has not run on the
+      machine.
 - [ ] Bug 4: Ramp on circles and hexagons (see "Still to decide").
 - [ ] The preview needs no change of its own: it draws whatever
       `WebGCodeGenerator.plan_cut` reports (`GCodeService._lead_in_planner`). Make sure
