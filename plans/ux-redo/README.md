@@ -71,5 +71,6 @@ don't start there.
 
 ## Open questions
 
-- Who's using it and where: team laptops in the shop, Heroku-hosted? Touchscreen?
+- Who's using it and where: team laptops in the shop? Touchscreen? (Where it is
+  hosted is settled: https://cnc.fpro.team, on Google Cloud Run; `docs/deploy.md`.)
 - Is there value in a separate "design" vs "machine" view, or is one screen enough?

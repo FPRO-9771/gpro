@@ -43,7 +43,8 @@ Part:
 | MCP ([mcp-access.md](mcp-access.md)) | Versions for safe edits; change log for undo; comments |
 | Inline tool parameters ([ux-redo/02](ux-redo/02-inline-tool-params.md)) | Nothing new; overrides are part of the Job and versioned with it |
 
-The G-code engine fixes ([gcode-fixes.md](gcode-fixes.md)) are independent.
+The G-code engine fixes are done (see "Done so far" in [README.md](README.md)) and
+were independent.
 
 ## Approach
 
@@ -63,9 +64,18 @@ The G-code engine fixes ([gcode-fixes.md](gcode-fixes.md)) are independent.
 
 ### Change events and live updates
 
-- When a Part changes, open part screens for it are told. Server-Sent Events fit
-  Flask; short polling on `version` is the simple fallback. Check what Heroku's router
-  allows for long-lived connections.
+- When a Part changes, open part screens for it are told. Two ways:
+  - **Short polling on `version`** (a tiny read op every few seconds while the screen
+    is open). Nothing new on the server.
+  - **Server-Sent Events.** Cloud Run allows streamed responses, and because there is
+    exactly one instance and one worker (`docs/deploy.md`) events can be passed in
+    memory with no message broker. But the app is served by gunicorn with 8 threads,
+    and every open event stream holds one for as long as the screen is open, so a
+    handful of open part screens would leave none for ordinary requests. It would
+    need more threads or an async server, and streams are cut at Cloud Run's request
+    timeout, so the browser must reconnect.
+  - **Default: polling.** It fits the hosting as it is. Revisit if the MCP work moves
+    the app to an async server anyway ([mcp-access.md](mcp-access.md)).
 - **On the part screen:** if there are no unsaved edits, refresh the accordion and
   preview and highlight what changed ("Claude added 4 holes"). If there are unsaved
   edits, say that the part changed and offer reload or keep editing; Save then hits the
@@ -107,7 +117,7 @@ Change logs and comments need a "who":
 
 ## Open questions
 
-- SSE on Heroku, or polling?
+- ~~SSE or polling?~~ Polling by default; see "Change events and live updates".
 - How long to keep change log rows?
 - Is undo "revert the last change by anyone" or "revert my last change"?
 

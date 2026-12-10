@@ -19,22 +19,17 @@ v1 still has a bit-breaking bug.
 
 | Plan | What | Status | Priority |
 |------|------|--------|----------|
-| [gcode-fixes.md](gcode-fixes.md) | Engine bug fixes: lead-ins cutting through material that is kept, big circles failing | **Trace lead-in built** (8 December 2026, not yet deployed): every cut type can go down along its own line; it replaces Helical. The Ramp type is unchanged and still has its bugs; open paths cut with Ramp or Plunge are wrong after the first pass | **1, in parallel** (separate session) |
 | [ux-redo/](ux-redo/README.md) | Parts with jobs, categories and seasons; new home screen; the part screen (accordion editor with live combined preview); inline tool settings; shapes & fillets | **05 and 06 built**; inline tool panel and shapes & fillets still to do | **1, first new work** |
 | [foundation.md](foundation.md) | Part versioning, change log, live change events, comments (accounts deferred) | Next on the app track | 2 |
 | [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | **Op registry done** (`web/ops/`); server and auth still to do; Part and Job ops arrive with ux-redo | 3 |
 | [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF into a Part's jobs | After the part screen | 4 |
 | [machine-control.md](machine-control.md) | GPRO talks directly to the CNC ("print" button) | **Ambition**, blocked on replacing the interface board | 5 |
 
+The engine track (lead-ins that cut through material being kept) is done and its plan
+removed; see "Done so far" and "Engine: what is left".
+
 ## Suggested order
 
-Two tracks run in parallel:
-
-- **Engine track: G-code fixes.** The helical lead-in generates invalid arcs that cut
-  through solid material. Self-contained in `src/`; land it before anyone cuts metal.
-  The part screen's preview now draws every lead-in as the engine will cut it, so a
-  bad one can be seen before cutting. The fix itself is waiting on decisions recorded
-  in [gcode-fixes.md](gcode-fixes.md) under "To decide before starting".
 - **App track:**
   1. **Parts, jobs and the home screen**
      ([ux-redo/05](ux-redo/05-parts-and-home.md)). A Part has many Jobs; a Job is what
@@ -52,6 +47,16 @@ Two tracks run in parallel:
   7. **Machine control.** Only once a new interface board is installed.
 
 ## Done so far
+
+- **Engine fixes (7 and 8 December 2026).** The lead-in that broke bits is gone. Every
+  cut type now has **Trace**: the tool goes down along the line of the cut itself
+  (`src/utils/trace.py`), so it never crosses material that is kept. Trace replaced
+  Helical and is the default for circles, hexagons and paths. Ramp and Plunge are
+  kept as choices. Also fixed: open paths cut with Ramp or Plunge after their first
+  pass, corner slowdown slowing the wrong moves, a stray move after a row of drilled
+  holes, and two depth errors in traced cuts. How it works is in
+  `docs/architecture/README-GCODE-SAFETY.md`; the plan (`gcode-fixes.md`) was removed
+  on 9 December 2026 and is in git history (last at `55461a0`).
 
 - **Op registry (December 2026).** Every action in the current app is an op in
   `web/ops/`, run through one funnel, with an MCP allow list. All routes and the editor
@@ -90,6 +95,32 @@ Two tracks run in parallel:
   editor is gone. Not yet tried by students or on a tablet. Next on
   the app track: [foundation.md](foundation.md).
 
+## Engine: what is left
+
+Carried over from the engine plan when it was removed. None of it is being worked on.
+
+- **Ramp on an interior circle or hexagon still crosses material that is kept.** The
+  ramp starts outside the shape whichever side is kept, one ramp length away (1.29" at
+  a 0.0675" pass and 3 degrees). Ramp was kept as it is by decision (8 December 2026);
+  Trace is the default and does not have the problem. The preview draws the ramp in
+  orange, and that is the only check: nothing warns or blocks.
+- **A path's own Ramp comes from the right by default.** An operation's lead-in has an
+  approach angle (90 unless changed), which for a ramp on a path overrides the
+  in-line direction the shop setting uses.
+- **Air-cut before cutting material,** if not already done: a hexagon and an open path
+  with Trace (relative `G01` with Z; on a path with arcs, relative `G02`/`G03` with
+  Z), a circle's flat lap (`G02 Z.. I.. J..` in absolute mode), an open path with Ramp
+  and one with Plunge, and a path with corners, which now cuts faster than it has on
+  the machine (legs into corners at full feed, where they were at about a fifth).
+- **Tests not written:** a replay check that a hexagon's arcs and moves stay on its
+  cut line at a range of sizes (circles have one), and a general "no feed move
+  through uncut material" check.
+- **A material with no thickness stored is cut 0.125" deep without warning**
+  (`get_material_depth` falls back to `DEFAULT_MATERIAL_DEPTH`). Validation should
+  refuse or warn. Compare Materials already flags it.
+- **Tests write to a literal `C:\Mach3\GCode\...` folder inside the repo** on a Mac
+  or Linux. Point them at `tmp_path`.
+
 ## Loose ends found (December 2026)
 
 Small things noticed while building the above. None are fixed yet.
@@ -98,7 +129,11 @@ Small things noticed while building the above. None are fixed yet.
   silently) and parameters for only one tool. Four materials hold parameters for a 1/4"
   single-flute end mill that is not in the tool library; saving one of them from its own
   page drops those values. The 0.14" drill is described as "9/16 bit".
-- **Pass count rounding.** See "Housekeeping" in [gcode-fixes.md](gcode-fixes.md).
+- **Pass count rounding.** `calculate_num_passes` (`src/utils/multipass.py`) is
+  `ceil(depth / pass_depth)` with no tolerance, so a depth that divides exactly can
+  round up to an extra pass: 0.27" at 0.045" is 6 passes but runs 7. Harmless but
+  surprising; subtract a small epsilon before `ceil`. `materials-compare.js` repeats
+  the line and must change with it.
 - **Hold time on circles and hexagons does nothing.** It is stored, and the generator
   reads it, but `src/pattern_expander.py` drops it when expanding circles and hexagons,
   so only lines dwell. Left as it is so the parts-and-jobs migration changed no G-code.
@@ -107,9 +142,11 @@ Small things noticed while building the above. None are fixed yet.
   `test_get_general_settings_creates_default` in
   `tests/services/test_settings_service.py` expect defaults the models don't set.
 - **Generated files are written under the working directory.** Downloading G-code
-  writes to `gcode_base_path` on the server, which on a Mac or Heroku is a folder
-  literally named `C:\Mach3\GCode` in the app directory. Files from earlier runs
-  stay there and are included in later ZIPs for the same folder name.
+  writes to `gcode_base_path` on the server, which on a Mac or on Cloud Run is a
+  folder literally named `C:\Mach3\GCode` in the app directory. Files from earlier
+  runs stay there and are included in later ZIPs for the same folder name. On Cloud
+  Run they last only until the next restart, but its disk is held in memory, so
+  until then they count against the service's 512 MiB.
 - **Editor.** The problems recorded in
   [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md) under "Problems in today's
   editor to design out" are designed out, except two: validation does not notice a path
@@ -120,4 +157,6 @@ Small things noticed while building the above. None are fixed yet.
 
 - Each plan has: Goal, Background, Scope, Approach, Tasks (checkboxes), Open questions.
 - Check off tasks as they land; note the PR next to the task.
-- When a plan is done, mark its status here rather than deleting it.
+- When a plan is done, mark its status here rather than deleting it. (The engine plan
+  was removed at the user's request once its work was done; what was left of it is
+  under "Engine: what is left".)

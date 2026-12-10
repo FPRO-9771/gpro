@@ -7,8 +7,8 @@ operations, become 'trace'. The helix pitch setting is no longer used.
 
 The shop's lead-in for lines also changes from 'ramp' to 'trace'. Ramp was
 only ever the default there, and an open path cut with a ramp is wrong after
-its first pass (plans/gcode-fixes.md, Bug 5). An operation's own ramp lead-in
-is left alone.
+its first pass (fixed since; see tests/src/test_path_cut.py). An operation's
+own ramp lead-in is left alone.
 
 The downgrade puts 'helical' back for circles and hexagons. A line could not
 be helical, so a traced line becomes a ramp.

@@ -32,14 +32,15 @@ machine state and position. That status query *is* the telemetry milestone.
 Proprietary controllers (UCCNC, Masso, etc.) are less open to direct control from our
 own software. **Choose the board with this plan in mind.**
 
-### 2. GPRO runs on Heroku; the machine is in the shop
+### 2. GPRO runs in the cloud; the machine is in the shop
 
 A cloud server can't reach a USB device on a shop computer. Options:
 
 - **Browser Web Serial API (recommended to evaluate first):** the GPRO page, open in
   Chrome/Edge on the shop computer, connects straight to the controller over USB. No
-  local server needed; GPRO can stay on Heroku. Supported in Chrome and Edge, not
-  Firefox or Safari.
+  local server needed; GPRO can stay where it is, on Google Cloud Run at
+  https://cnc.fpro.team (`docs/deploy.md`). Web Serial only works on an HTTPS page,
+  which that is. Supported in Chrome and Edge, not Firefox or Safari.
 - **Run GPRO locally on the shop computer** and talk serial from Python (`pyserial`).
   Simple, but means running/updating a local install.
 - **Small local "bridge" agent** on the shop computer that relays between GPRO and the

@@ -42,7 +42,8 @@ EVERY_MACHINE = pytest.mark.parametrize('subroutines', [True, False])
 @pytest.mark.parametrize('first_pass_feed_factor', [0.7, 1.0])
 @pytest.mark.parametrize('points', [SLOT, BENT])
 class TestOpenPaths:
-    """An open path ends away from where it starts (Bug 5 in plans/gcode-fixes.md)."""
+    """An open path ends away from where it starts, so each pass after the first
+    has to get the tool back there. Once, nothing did."""
 
     def test_every_pass_cuts_the_whole_path(self, points, lead_in, subroutines, first_pass_feed_factor):
         generator, lines = cut(points, lead_in, subroutines, first_pass_feed_factor)

@@ -192,9 +192,13 @@ The tool starts at a lead-in point beside the cut, one ramp length away (pass de
 descending one pass depth. After a closed shape's lap it returns to the lead-in
 point for the next pass.
 
-Known problem, recorded in `plans/gcode-fixes.md`: a circle's or hexagon's
-lead-in point is always outside the shape, so on an interior cut the ramp crosses
-material that is kept. Prefer Trace.
+Known problem, left as it is by decision (8 December 2026): a circle's or hexagon's
+lead-in point is always outside the shape, whichever side is kept
+(`calculate_circle_lead_in_point` and `calculate_hexagon_lead_in_point` in
+`src/utils/lead_in.py` take no compensation). So on an interior cut the ramp crosses
+material that is kept, on every pass: a 2" hole cut with a 3/16" end mill at a
+0.0675" pass and 3 degrees starts its ramp 2.19" from the centre. The preview draws
+the ramp in orange; nothing else warns. Prefer Trace.
 
 Validation refuses a ramp whose lead-in point is outside the machine's travel.
 

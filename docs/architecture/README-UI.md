@@ -381,39 +381,28 @@ it can update while typing; the depth it divides comes from the server.
 
 ### Unsaved Changes Tracker (`static/js/unsaved-changes.js`)
 
-`markFieldsSaved(fields)` records that some fields were saved on their own, leaving any
-other unsaved changes unsaved.
-
-Dirty state tracking:
+`UnsavedChanges` answers one question for a page: is what is on screen different from
+what was last saved? It holds two JSON snapshots, shows or hides the floating box
+(`partials/unsaved_indicator.html`, found by its id `unsavedIndicator`), and warns
+before the page is left with changes unsaved. It knows nothing about the data; the
+page's controller tells it.
 
 ```javascript
-class UnsavedChangesTracker {
-    constructor(editor) {
-        this.editor = editor;
-        this.indicator = document.getElementById('unsaved-indicator');
+this.unsaved = new UnsavedChanges();
 
-        window.addEventListener('beforeunload', (e) => {
-            if (this.isDirty()) {
-                e.preventDefault();
-                e.returnValue = '';
-            }
-        });
-    }
-
-    isDirty() {
-        const current = JSON.stringify(this.editor.project.operations);
-        return current !== this.editor.lastSavedData;
-    }
-
-    markDirty() {
-        this.indicator?.classList.remove('d-none');
-    }
-
-    markClean() {
-        this.indicator?.classList.add('d-none');
-    }
-}
+this.unsaved.setOriginal(data);      // What was loaded or just saved: now clean
+this.unsaved.update(data);           // After every edit: dirty if it differs from the original
+this.unsaved.hasChanges();           // true while dirty
+const saved = this.unsaved.discard();// Back to the original, which it returns
+this.unsaved.markSaved(data);        // Same as setOriginal
+this.unsaved.markFieldsSaved({ name });  // Some fields were saved on their own;
+                                         // any other unsaved changes stay unsaved
 ```
+
+`data` is whatever describes the page's state and can be turned into JSON: the part
+screen passes its jobs, Compare Materials its list of changes. The Save and Discard
+buttons in the box call `save()` and `discard()` on the page's controller, not on this
+class.
 
 ## Styling
 

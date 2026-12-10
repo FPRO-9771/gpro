@@ -171,7 +171,9 @@ operation ops and comments arrive with
 - Built on the existing SVG preview (`web/services/preview_service.py`), so what Claude
   sees matches what students see.
 - SVG → PNG on the server. matplotlib is already a dependency; `cairosvg` is cleaner
-  but needs system Cairo. Check what works on Heroku.
+  but needs system Cairo, and the app is built from source with no Dockerfile
+  (`docs/deploy.md`), so a system library means adding one. Prefer something that
+  installs from `requirements.txt` alone.
 - Make the image readable to a model: high contrast, labeled operations, optional
   dimension callouts, a scale bar, origin marker, stock outline. Iterate by actually
   asking Claude to review real parts.
@@ -181,10 +183,16 @@ operation ops and comments arrive with
 - **Library:** official MCP Python SDK (`mcp` package, `FastMCP`), which already uses
   pydantic.
 - **Transport:** Streamable HTTP served from the deployed app at `/mcp`.
-  - Flask is WSGI; the MCP SDK's HTTP transport is ASGI. Options: run both under one
-    ASGI server (Flask wrapped with `asgiref`'s `WsgiToAsgi`, MCP mounted at `/mcp`,
-    served by uvicorn on the same dyno), or a separate Heroku app sharing the DB.
-    **Spike first.**
+  - Flask is WSGI; the MCP SDK's HTTP transport is ASGI. Run both in one process:
+    Flask wrapped with `asgiref`'s `WsgiToAsgi`, MCP mounted at `/mcp`, served by
+    uvicorn in place of gunicorn in the `Procfile`. **Spike first.**
+  - **It has to be the same process.** The database is one SQLite file held by the one
+    running instance, saved to a bucket after each write (`web/db_backup.py`,
+    `docs/deploy.md`). A second service or a second worker would have its own copy
+    and the two would overwrite each other. So "a separate app sharing the database"
+    is not an option unless the database moves to a server (Cloud SQL) first.
+  - The save to the bucket is hooked to Flask requests. Writes that arrive through MCP
+    must trigger it too; check this in the spike.
 - **Generated from the registry:** `web/mcp/server.py` loops over
   `tool_definitions(SOURCE_MCP)` and registers tools that call `run_op`. No per-tool
   MCP code. MCP runs outside a Flask request, so it must push an app context.
@@ -217,8 +225,13 @@ operation ops and comments arrive with
 
 ## Tasks
 
-- [ ] Audit routes and `project-editor.js` for logic not yet in services; move it down.
-      (The part screen replaces that file; see [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md).)
+- [ ] Audit routes and the part screen's editor (`static/js/part-editor*.js`) for logic
+      not yet in services; move it down. `project-editor.js`, which this task was
+      written about, is gone. Routes are thin. What the editor still works out on its
+      own, and an MCP caller would not get: the starting values of a new operation or
+      point (`addOperation`, `addPoint`), "Close the path", and where a new operation
+      goes in the run order (the server re-sorts on save, so that one is only for
+      show).
 - [x] Action registry for the **current** system (December 2026). Built as `web/ops/`
       and called "ops" rather than "actions": `op()` / `run_op()` funnel, allow list in
       `web/ops/mcp_allowlist.py`, one `/api/ops/<name>` endpoint, all routes and JS moved
@@ -226,9 +239,11 @@ operation ops and comments arrive with
 - [ ] Part and Job ops and their allow-list entries (done as part of
       [ux-redo/05-parts-and-home.md](ux-redo/05-parts-and-home.md)); version checks,
       attribution and change events go in `run_op` with [foundation.md](foundation.md).
-- [ ] Spike: FastMCP Streamable HTTP alongside Flask on Heroku (one dyno vs. two apps).
+- [ ] Spike: FastMCP Streamable HTTP alongside Flask in one process on Cloud Run
+      (uvicorn serving both), including the database save after an MCP write.
 - [ ] MCP server generated from registry; deny = absent + refused.
-- [ ] `render_part`: SVG → PNG on Heroku; readability options (labels, dims, zoom).
+- [ ] `render_part`: SVG → PNG with what installs from `requirements.txt`; readability
+      options (labels, dims, zoom).
 - [ ] MCP tokens (labeled, revocable) + connector auth.
 - [ ] Verify live updates: MCP edit → open editor refreshes and highlights.
 - [ ] Try it with students: design 3–5 real team parts from plain-English requests,

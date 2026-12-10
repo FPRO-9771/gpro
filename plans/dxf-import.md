@@ -15,10 +15,12 @@ This is the practical path to the "STEP → G-code" holy grail.
   pockets at known depths. A 2D outline captures it fully.
 - Onshape can export a **face** or a **sketch** as DXF/DWG directly (right-click a face
   → Export as DXF/DWG), and sheet-metal flat patterns export as DXF too.
-- Reading DXF needs a small pure-Python library (`ezdxf`), which installs cleanly on
-  Heroku.
+- Reading DXF needs a small pure-Python library (`ezdxf`), which is one line in
+  `requirements.txt` and nothing more: Cloud Run builds the app from source with no
+  Dockerfile (`docs/deploy.md`).
 - Reading STEP means a full solid-modeling kernel (OpenCascade, via `pythonocc` or
-  CadQuery): a large binary dependency, awkward on Heroku, and much more code (find
+  CadQuery): a large binary dependency that would likely mean writing a Dockerfile
+  and raising the service's 512 MiB of memory, and much more code (find
   the flat face, project, classify features by depth). Worth revisiting later, likely
   with the Onshape API instead of STEP files.
 
