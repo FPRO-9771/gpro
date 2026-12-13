@@ -78,6 +78,7 @@ Serial.
 
 | Order | Sub-plan | What | Needs hardware |
 |-------|----------|------|----------------|
+| 0 | [00-hardware.md](00-hardware.md) | Background: the no-cut controller swap, the parts, wiring, and the hardware facts the code must respect | It is the hardware |
 | 1 | [01-core.md](01-core.md) | The `machine/` package: transport, protocol, link, machine state, services, simulator; command line with diagnostics | Only to finish (power-on day) |
 | 2 | [02-agent-and-setup.md](02-agent-and-setup.md) | The agent process: local API, pass-through to cnc.fpro.team, status reports, install scripts, auto-start, self-update, how-to page | No |
 | 3 | [03-cnc-screen.md](03-cnc-screen.md) | The UI: CNC menu item, manual screen, job screen, read-only view, cut history, time estimates | No (simulator) |
