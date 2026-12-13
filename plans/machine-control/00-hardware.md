@@ -1,0 +1,133 @@
+# Plan 00: The Hardware Swap
+
+**Status:** Parts ordered 8 December 2026 (arriving from 11 December); one part still
+open (power converter) · Part of [machine-control](README.md) · Done by hand in the
+shop, not in code
+
+## Goal
+
+Replace the CNC's Mach3 controller card with an open grblHAL controller that GPRO can
+talk to, **without cutting a single existing wire**, so the machine can be put back
+exactly as it was in about 15 minutes if the project goes sideways.
+
+This page is background for the software plans: what is being wired, how, and the
+facts about the hardware that the code has to respect.
+
+## The machine today
+
+| Part | What it is | Plan |
+|------|------------|------|
+| Machine | OMIO X8-2200L, 4 axes: X, Y, Z and an A rotary chuck (AH60-XX80M-10) | Keep |
+| Controller | OMIO USB card M3-USB-JB4 (label M-USB-4J CH:V5.3.2), USB-powered, only works with Mach3 (closed plugin DLL, private protocol) | **Replace**, but keep it in the box, unplugged |
+| Stepper drivers | 4 separate drivers (X, Y, Z, A), step/direction inputs on green pluggable terminals, no enable wire | Keep, untouched |
+| Motor supply | One large supply; voltage not yet read off the label (likely 36-48 V) | Keep |
+| Spindle | Jingrui VFD, 110 V input, controlled by FWD/GND (run) and AI1 (0-10 V speed) | Keep |
+| E-stop | Front-panel mushroom button, wired to the old card's ESTOP input | Keep |
+| Limit switches | Present on X, Y, Z (LIMIT jack); not yet confirmed working | Keep; check before homing |
+
+Every signal leaves the old card on a white plug-in connector. That is what makes a
+no-cut swap possible.
+
+## The new controller
+
+```
+Control laptop ──USB-C──▶ PicoBOB (RP2040, grblHAL)
+                              │ DB25
+                              ▼
+                     DAOKI 5-axis breakout board ──▶ stepper drivers (X, Y, Z, A)
+                     (12-24 V, 0-10 V out, relay)  ──▶ VFD: relay closes FWD-GND, 0-10 V into AI1
+                                                   ◀── limit switches, E-stop
+```
+
+- **Expatria PicoBOB** ($18, order 2711): a small RP2040 board running grblHAL that
+  plugs into a standard Mach3-style parallel-port breakout board. It talks to the
+  computer over USB-C as a plain serial device (no driver needed).
+- **DAOKI 12-24 V 5-axis breakout board** (two ordered, one spare): drives the stepper
+  drivers, has a built-in 0-10 V speed output (P1) and a spindle relay (P17), which is
+  exactly what the VFD needs. Powered at 12-24 V; its 5 V logic is fed from the PicoBOB
+  over a short micro-USB cable.
+- Chosen over the Flexi-HAL A7 (sold out, no restock date) and the FlexiHAL 2350
+  ($280, beta, needs extra spindle parts). The whole order came to about $125.
+
+### What this choice means for the software
+
+| Fact | Consequence |
+|------|-------------|
+| Ships as XYYZ (two Y motors) | Flash an **XYZA** build from the grblHAL Web Builder (RP2040, PicoBOB) before first use. Plan 01's diagnostics fail any other build |
+| Only 5 inputs on the breakout board | **X and Z limit switches share one input.** Home one axis at a time; diagnostics must expect one press to light both |
+| No SD card | No subroutines or loops on the board: GPRO must send every move written out in full (no M98) |
+| Single-ended 5 V step signals, common anode | Same kind of signal the old card sends. If motors stutter, flip step pulse polarity (`$2`) |
+| HALT/E-stop input only tells grblHAL to stop | The hardware E-stop must keep doing whatever it does today. On-screen Stop is never the safety system |
+| 0-10 V spindle output | Spindle speed range (`$30`, `$31`) must match the VFD's AI1 range |
+
+## How the no-cut swap works
+
+1. **On the bench, build seven adapters:** four motor, one spindle, one limit, one
+   E-stop. Each has a JST header (male pins) that the existing white harness plug fits
+   into, wired on perfboard to the breakout board's matching header or screw terminal.
+   Each header copies the old card's pin order exactly; check with a continuity meter.
+2. **Swap day:** unplug the seven harness plugs from the old card, plug each into its
+   adapter. The old card stays on its standoffs.
+3. **Power:** the breakout board gets 24 V from the motor supply (directly if it is
+   24 V, through a DC-DC converter if it is 36 or 48 V) or from a 24 V wall adapter.
+4. **Mounting:** adhesive standoffs, no drilling. The PicoBOB and breakout board take
+   about 90 × 70 mm.
+5. **Revert:** unplug the seven harness plugs from the adapters, plug them back into the
+   old card, disconnect the converter's two wires. About 15 minutes, a screwdriver only.
+
+### Adapter wiring
+
+| Adapter | Harness side | Breakout board side |
+|---------|--------------|---------------------|
+| Motor ×4 | JST XH 4-pin header | Axis header via a 4-pin pigtail: PUL+ and DIR+ to +5 V, PUL- to CLK, DIR- to CW. EN unconnected |
+| Spindle | JST VH 4-pin header (3.96 mm; won't fit perfboard, solder and heat-shrink) | FWD and GND across the relay (P17 jumper set to Relay); AI1 to the 0-10 V output; GND shared; the VFD's 10 V wire unconnected |
+| Limit | JST XH 6-pin header | X and Z to the shared limit terminal, Y to the Y limit terminal, GND to GND |
+| E-stop | JST XH 2-pin header | Emergency Stop terminal and GND |
+
+## Parts
+
+All ordered 8 December 2026 except the power converter. Full list with part numbers:
+[CNC Controller Upgrade: Parts Order](https://claude.ai/artifact/JFJnKP2m1BVZTPQZoRCwgA).
+
+- **Expatria:** PicoBOB.
+- **DigiKey:** JST headers (XH 4-, 6- and 2-pin, VH 4-pin), pre-crimped XH jumpers and
+  XHP-4 housings, with spares. No crimp tool needed.
+- **Amazon:** DAOKI breakout board ×2, USB-C to USB-C cables (laptop to PicoBOB),
+  micro-USB cables (PicoBOB to breakout 5 V), XH pigtails (backup), ring terminals,
+  adhesive standoffs, heat shrink, perfboard. 22 AWG wire on hand.
+- **Still open:** a DC-DC converter (36-72 V in, 24 V out, 0.5 A or more) only if the
+  motor supply is 36 or 48 V. Nothing if it is 24 V.
+
+## Before swap day
+
+- [ ] Read the motor supply's label (volts, amps, a spare V+/V- screw pair); order the
+      converter if needed
+- [ ] Confirm plug types by measurement: 4-pin XH about 12.4 mm wide, 6-pin XH about
+      17.4 mm, 4-pin VH about 15.8 mm
+- [ ] Find a flat spot near the old card for the new boards
+- [ ] Note which header the green/yellow E-stop pair uses and whether the E-stop also
+      cuts motor power; read the sixth label on the LIMIT header
+- [ ] Limit switches: 2-wire mechanical (works directly) or 3-wire powered (needs a
+      12-24 V feed)?
+- [ ] VFD manual: FWD is a contact closure to GND, AI1 is 0-10 V (both assumed)
+- [ ] On the breakout board when it arrives: two screw terminals labelled 0-10 V
+- [ ] Back up `C:\Mach3` (settings and plugin DLL); photograph and label every cable;
+      tape a revert checklist inside the lid
+
+## Bring-up order
+
+1. Flash the XYZA grblHAL build onto the PicoBOB.
+2. Build and continuity-test the adapters on the bench.
+3. Swap, power on with motors disabled if possible, and run plan 01's
+   `python -m machine diag`: connection, firmware, settings, inputs, E-stop.
+4. Set steps per unit, travel limits, homing and spindle range; then the motion and
+   spindle checks, one axis at a time.
+
+## Sources
+
+- [CNC Controller Upgrade: Parts Order](https://claude.ai/artifact/JFJnKP2m1BVZTPQZoRCwgA)
+  (board comparison, photos of each connector, adapter wiring)
+- [PicoBOB repository](https://github.com/Expatria-Technologies/PicoBOB) (breakout board
+  pinout, power, relay jumper, Web Builder link)
+- The draft "CNC Controller Upgrade Plan" (8 December 2026, written for the Flexi-HAL)
+  and machine photos IMG_4173-4183, in the project's files
