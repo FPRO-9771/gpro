@@ -33,6 +33,7 @@ This project has comprehensive documentation. Reading it first will save time an
 | Safety/lead-in/feed issue | `docs/architecture/README-GCODE-SAFETY.md` |
 | API, route, or op issue | `docs/architecture/README-OPS.md`, `docs/architecture/README-SERVER.md` |
 | MCP / AI access | `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
+| Machine control, the CNC screen, the shop-laptop agent | `plans/machine-control/README.md` and its sub-plans |
 | Frontend/template issue | `docs/architecture/README-UI.md` |
 | Database/model change | `docs/architecture/README-DATA.md` |
 | Deploy, production data, backups | `docs/deploy.md` |

@@ -93,7 +93,7 @@ def get_part(params, ctx):
 - **Possible extension:** a third mode, `propose`. The MCP call creates a pending
   change that shows in the editor for a person to Accept or Reject. Useful for ops we
   want AI to suggest but not apply (e.g. library edits).
-- **Machine ops** (when [machine-control.md](machine-control.md) exists) get their own
+- **Machine ops** (see [machine-control/](machine-control/README.md)) get their own
   `kind` that the allow list can never include, enforced by a test.
 
 ### Starting policy
@@ -136,7 +136,7 @@ operation ops and comments arrive with
 | `create_tool`, `update_cutting_params` | write (library) | deny (later: propose) | Shared library affects every part |
 | General/machine settings | write (settings) | deny | |
 | `import_dxf` | write | allow (when built) | |
-| Machine status | read | deny until [machine-control.md](machine-control.md) exists | |
+| Machine status | read | deny until [machine-control/](machine-control/README.md) is built | |
 | Any machine motion / job start | — | **never** | Not even registered as an MCP-capable action |
 
 ## Proposed surface (details)
