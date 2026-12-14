@@ -436,4 +436,27 @@ Any of them can be struck or changed by saying so.
 At the end of bring-up (stage F) each row is marked confirmed, changed or dropped,
 and what survives moves up into "Agreed".
 
+### Proposed: the table check (14 December 2026)
+
+**Not agreed, not built.** From the [README](README.md), "The table check". It would
+be an addition, and so a decision (rule 7).
+
+- `run_program` gains one more condition: on a machine that is homed and whose
+  position is trusted, **the whole program, placed at the current work zero, must
+  lie inside the machine's travel.** Refused otherwise, with the reason and by how
+  much, before anything moves.
+- On a machine that is not homed the condition cannot be judged, and is not applied.
+  The status could instead carry how far the program reaches from work zero, for
+  the screen to show.
+- What it needs that the contract does not have today: the program's extent per
+  axis. Either `Program` carries it (worked out by GPRO's reader, unit
+  [07](07-gcode.md)), or the machine works it out. To decide. The first keeps the
+  reader out of the rules; the second cannot be got wrong by whoever builds the
+  program.
+- `capabilities.travel` is today one number per axis. The check needs to know which
+  way from home travel runs, so it would become a lowest and a highest machine
+  position per axis.
+- It strengthens the case for the stricter policy value "a program needs the machine
+  homed", to be weighed at the end of bring-up.
+
 Still open: the policy values themselves (by design), and whether a probe is wired.

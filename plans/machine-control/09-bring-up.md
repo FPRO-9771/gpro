@@ -219,7 +219,11 @@ and the link has stayed up through a ten-minute run with motion.
 - **Set the policy values** ([contract.md](contract.md), "Policy") from how the
   machine was to use: does a program need homing first, how far an untrusted jog may
   go. These are one-line changes and touch nothing above the line.
-- Copy travel and top speeds into GPRO's machine settings.
+- Copy travel and top speeds into GPRO's machine settings. **Travel has one source:**
+  what is measured here goes into both the agent's profile and GPRO's machine
+  settings (X, Y, and Z), the same numbers ([README](README.md), "The table check").
+- Decide whether a program should need the machine homed. If homing proved
+  reliable, that policy value is what makes the table check possible for every cut.
 - Replace the "first guess" tables in [03-mapper.md](03-mapper.md) with what is true.
 - All captures committed; all tests green, the contract tests among them; the
   simulator behaves like the board for every step captured.

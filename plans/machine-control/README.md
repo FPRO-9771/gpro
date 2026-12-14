@@ -20,6 +20,7 @@ zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D p
 | 01 The contract and the fake machine | **Built.** Eight small points settled in code wait for Brian's yes ([contract.md](contract.md), "Settled in building unit 01") |
 | 02 The CNC half and the bring-up kit | **Built,** against our simulator and grblHAL's own firmware on a desk. Not yet against the board |
 | 03 The mapper | **Next.** Read "What the firmware on a desk changed" below first |
+| Waiting on Brian | The eight points in [contract.md](contract.md), "Settled in building unit 01"; whether every cut is checked first; whether to add the table check ("The table check" below) |
 | 04-08 | Not started. They need only unit 01, so any can start now |
 | The three no-code tasks ("Order", step 0) | Still to do, by Brian: the browser trial, what the E-stop cuts, and the simulator on the shop laptop (`scripts/grblhal_sim.sh build`) |
 
@@ -73,10 +74,66 @@ The first two are already in the plan; the third is proposed.
    mode resets the board, so it must be shown at bring-up that a check does not
    lose work zero.
 
-What a check **cannot** catch, because it is not about the program's text: a move
-past the edge of the table on a machine that has not been homed, a limit switch, a
-lost link, the wrong work zero. For those the answer stays the same: the air run
+4. **Proposed: does this cut, from this work zero, stay on the table?** (Brian,
+   14 December 2026.) See "The table check" below. This one grblHAL's check mode
+   does not do for us in a useful way, and only the agent can.
+
+What none of these can catch, because it is not about the program at all: a limit
+switch, a lost link, a work zero set in the wrong place on stock that is on the
+table. For those the answer stays the same: the air run
 ([10](10-proving-gcode.md)) and the E-stop.
+
+### The table check
+
+**Proposed, not agreed, nothing built.** Two different questions, often confused:
+
+| Question | Measured in | Who can answer | When |
+|----------|-------------|----------------|------|
+| Is the part bigger than the machine? | The part's own coordinates, from work zero | The GPRO site: it has the program and the table's size | When the program is written |
+| Will this run, from this work zero, stay on the table? | **Machine coordinates:** where work zero is on the table, plus each point of the program | Only the agent: it alone knows where work zero is | At the moment of the cut |
+
+- **GPRO already does the first for X and Y.** Machine settings hold `max_x` and
+  `max_y`, and `src/utils/validators.py` refuses a point outside them. That passes
+  any part that fits the table, wherever the stock is clamped: a 10 inch part is
+  fine with zero at the left edge of a 22 inch axis, and off the table with zero 15
+  inches in. Keep it as the early, cheap check, and add Z travel to it. It is not
+  the table check.
+- **The second is the one that matters,** and it is arithmetic the agent can do
+  before anything moves: the program's extent ([07](07-gcode.md), from the reader),
+  added to the work offset, against the table's travel. Refused with the reason:
+  "This cut would go 1.2 inches past the right edge of the table".
+- **It only means anything once the machine has been homed.** Machine coordinates
+  are measured from the home switches. Not homed, "machine X = 0" is wherever the
+  axis was at power-on, and the sum says nothing about where the edges are.
+
+| Machine | What can be checked before a cut |
+|---------|----------------------------------|
+| Homed, position trusted | The whole program's extent in machine coordinates against travel. Refuse, with the reason |
+| Not homed | Only the part's size against the table; and say how far the cut reaches from zero ("14 inches right, 9 back, 0.5 down") for a person to check by eye |
+
+- **This is an argument for the stricter policy** on what a program needs ("homed as
+  well", [contract.md](contract.md), "Policy"), if the limit switches prove to work
+  at bring-up. grblHAL then guards the edges itself (soft limits), but line by line
+  as the program runs, which is a failure in the middle of a cut. Checking the
+  whole program first is the improvement.
+- **Where it would be built:** the extent, in unit [07](07-gcode.md)'s reader; the
+  refusal, as part of the rule for `run_program` in `machine/rules.py`, so the
+  screen shows the reason like any other. That makes it **an addition to the
+  contract** ([contract.md](contract.md), "Proposed: the table check"), to be agreed
+  before it is built.
+- **One source for the table's size.** Bring-up measures travel
+  ([09](09-bring-up.md), stage F). GPRO's machine settings and the agent's profile
+  must carry the same numbers, not two copies that can drift.
+
+**Other checks the same reader makes cheap,** all beyond what grblHAL's parser
+looks at ([07](07-gcode.md)):
+
+- the deepest Z against the stock's thickness plus a small allowance, so a typo
+  cannot drive the tool into the table;
+- no rapid (`G0`) with Z below the surface;
+- the spindle is on for every cut, and every `S` is inside the machine's range (the
+  firmware quietly capped a speed that was too high, it did not refuse it);
+- no feed above the machine's top speed.
 
 ## Read this first: the contract
 

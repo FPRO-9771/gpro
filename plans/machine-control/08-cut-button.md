@@ -132,6 +132,11 @@ program only if the check finishes clean. A refused line is shown with its numbe
 and text, and nothing has moved. To settle before building: the wait it adds, and
 that leaving check mode does not lose work zero (bring-up).
 
+Also proposed, with it: **the table check** ([README](README.md), "The table
+check"). Before Start is offered, the screen shows whether the cut stays on the
+table from the current work zero (homed), or how far it reaches from zero (not
+homed).
+
 ## Open questions
 
 - Mentor-only for starting a cut, at least at first?

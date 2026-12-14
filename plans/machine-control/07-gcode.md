@@ -91,6 +91,22 @@ that rather than start again. It serves four things:
 3. **Comparing a run with what was expected** (below).
 4. **The time estimate** the part screen and the Cut button show.
 
+### What the reader can check before a cut (proposed 14 December 2026)
+
+From the [README](README.md), "The table check". Not agreed; listed here because
+the reader is where it would be built.
+
+- **The program's extent:** the lowest and highest X, Y, Z (and A) it reaches, in
+  the part's own coordinates. The agent adds work zero to it for the table check;
+  the screen shows it on a machine that is not homed.
+- **Depth:** the deepest Z against the stock's thickness plus a small allowance.
+- **No rapid below the surface:** no `G0` with Z under zero.
+- **Spindle:** on for every cut; every `S` within the machine's range.
+- **Feeds:** none above the machine's top speed.
+- GPRO's existing check of `max_x` and `max_y` (`src/utils/validators.py`) stays,
+  with Z travel added to machine settings. It asks whether the part is bigger than
+  the machine, not whether this run stays on the table.
+
 ### The proof on paper
 
 For every program in the proving set: the path of the Mach3 output (loops followed) and
@@ -170,6 +186,8 @@ from the fake and the simulator; used in earnest in unit 10.
 - [ ] `compare`, with the drawing; tried on runs from the fake machine and the
       simulator
 - [ ] Time estimate from the reader
+- [ ] If agreed: the program's extent and the static checks above (depth, rapids,
+      spindle, feeds); Z travel in machine settings
 - [ ] Docs: `README-GCODE.md` (the two dialects, the reader)
 
 ## Done when
