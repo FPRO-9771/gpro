@@ -37,12 +37,18 @@ class _Pending:
 class Link:
     def __init__(self, transport: Transport, on_record: Callable[[Record], None],
                  on_lost: Optional[Callable[[str], None]] = None,
-                 traffic_log: Optional[TextIO] = None, poll_seconds: float = POLL_SECONDS):
+                 traffic_log: Optional[TextIO] = None,
+                 poll_seconds: Optional[float] = POLL_SECONDS,
+                 on_traffic: Optional[Callable[[str, str], None]] = None):
+        """``poll_seconds=None``: never ask for status unprompted (the kit asks
+        itself). ``on_traffic(direction, text)`` hears every line both ways
+        ('>' out, '<' in, '!' trouble, '#' a note), status reports included."""
         self.transport = transport
         self._on_record = on_record
         self._on_lost = on_lost
         self._log = traffic_log
         self._poll_seconds = poll_seconds
+        self._on_traffic = on_traffic
         self._send_lock = threading.Lock()      # one line in flight
         self._write_lock = threading.Lock()     # bytes are not interleaved
         self._pending: Optional[_Pending] = None
@@ -59,8 +65,10 @@ class Link:
         self.transport.open()
         self.connected = True
         self._stopping.clear()
-        self._threads = [threading.Thread(target=self._read_loop, name='machine-reader', daemon=True),
-                         threading.Thread(target=self._poll_loop, name='machine-poll', daemon=True)]
+        self._threads = [threading.Thread(target=self._read_loop, name='machine-reader', daemon=True)]
+        if self._poll_seconds:
+            self._threads.append(
+                threading.Thread(target=self._poll_loop, name='machine-poll', daemon=True))
         for thread in self._threads:
             thread.start()
 
@@ -99,12 +107,23 @@ class Link:
                 raise pending.failure
             return pending.replies
 
+    def write(self, line: str) -> None:
+        """Send one line without waiting for its reply. For the kit, which watches
+        the traffic itself; anything that needs the answer uses ``send``."""
+        if not self.connected:
+            raise NotConnectedError()
+        self._write(line.encode('ascii', 'replace') + b'\n', shown=line)
+
     def realtime(self, byte: bytes) -> None:
         """Send a real-time byte now, ahead of any line."""
         if not self.connected:
             raise NotConnectedError()
-        shown = None if byte == protocol.STATUS_QUERY else f'<0x{byte[0]:02X}>'
-        self._write(byte, shown=shown)
+        printable = 0x20 < byte[0] < 0x7F
+        self._write(byte, shown=byte.decode('ascii') if printable else f'<0x{byte[0]:02X}>')
+
+    def note(self, text: str) -> None:
+        """Put a remark in the traffic log: "pressing X limit now"."""
+        self._trace('#', text)
 
     def reset(self, timeout: float = 3.0) -> None:
         """Soft reset, then wait for the welcome line."""
@@ -113,15 +132,14 @@ class Link:
         if not self._welcome.wait(timeout):
             raise NoReplyError('No welcome line after a reset. Is this a grblHAL controller?')
 
-    def _write(self, data: bytes, shown: Optional[str]) -> None:
+    def _write(self, data: bytes, shown: str) -> None:
         try:
             with self._write_lock:
                 self.transport.write(data)
         except TransportError as e:
             self._lost(e.message)
             raise
-        if shown is not None:
-            self._trace('>', shown)
+        self._trace('>', shown)
 
     # --- Receiving ---
 
@@ -145,12 +163,7 @@ class Link:
                     self._received(text, record)
 
     def _received(self, text: str, record: Record) -> None:
-        if isinstance(record, StatusReport):
-            if text != self._last_status:       # log a status only when it changes
-                self._last_status = text
-                self._trace('<', text)
-        else:
-            self._trace('<', text)
+        self._trace('<', text)
 
         try:
             self._on_record(record)
@@ -206,8 +219,20 @@ class Link:
                 pending.done.set()
 
     def _trace(self, direction: str, text: str) -> None:
+        if self._on_traffic is not None:
+            try:
+                self._on_traffic(direction, text)
+            except Exception:                   # a listener must never kill the reader
+                pass
         if self._log is None:
             return
+        # In the file, a status request and an unchanged status report are left out
+        if direction == '>' and text == '?':
+            return
+        if direction == '<' and text.startswith('<'):
+            if text == self._last_status:
+                return
+            self._last_status = text
         try:
             self._log.write(f"{datetime.now().strftime('%H:%M:%S.%f')[:-3]} {direction} {text}\n")
             self._log.flush()

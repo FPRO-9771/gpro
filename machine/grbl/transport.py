@@ -1,16 +1,18 @@
 """Bytes to and from the board, and finding which port it is on.
 
 A transport knows nothing about what the bytes mean. ``SerialTransport`` is the
-real USB port; ``machine.sim.SimTransport`` is a simulated board behind the same
-interface.
+real USB port; ``TcpTransport`` reaches grblHAL's own simulator (the real firmware
+built to run on a computer) on a network port; ``machine.grbl.sim.SimTransport``
+is our simulated board. All three look the same to the link.
 """
 from dataclasses import dataclass
+import socket
 from typing import List, Optional, Protocol
 
 from machine.grbl.errors import TransportError
 
 # The PicoBOB is an RP2040, whose USB serial normally reports Raspberry Pi's
-# vendor id. To verify on the real board (plans/machine-control/hardware.md).
+# vendor id. To verify on the real board (plans/machine-control/09-bring-up.md).
 LIKELY_VENDOR_IDS = (0x2E8A,)
 BAUD_RATE = 115200  # ignored by USB serial, but pyserial wants one
 
@@ -61,7 +63,7 @@ def find_board() -> PortInfo:
     if not candidates:
         raise TransportError(
             'No controller found on USB. Is the control box on and the cable in? '
-            "Run 'python -m machine ports' to see every port, and use --port to pick one.")
+            "Run 'python -m machine.grbl ports' to see every port, and use --port to pick one.")
     if len(candidates) > 1:
         devices = ', '.join(port.device for port in candidates)
         raise TransportError(f'More than one possible controller ({devices}). Pick one with --port.')
@@ -111,3 +113,53 @@ class SerialTransport:
             return first + self._serial.read(self._serial.in_waiting)
         except (serial.SerialException, OSError, TypeError) as e:
             raise TransportError(f'Lost the connection on {self.name}: {e}') from e
+
+
+TCP_PREFIX = 'tcp://'
+
+
+class TcpTransport:
+    """A network port, e.g. ``tcp://localhost:23230``: grblHAL's own simulator
+    started with ``-p``. Never the real machine."""
+
+    def __init__(self, address: str):
+        self.name = address
+        host, _, port = address[len(TCP_PREFIX):].rpartition(':')
+        self._host, self._port = host or 'localhost', port
+        self._socket: Optional[socket.socket] = None
+
+    def open(self) -> None:
+        try:
+            self._socket = socket.create_connection((self._host, int(self._port)), timeout=3)
+        except (OSError, ValueError) as e:
+            raise TransportError(f'Could not open {self.name}: {e}') from e
+
+    def close(self) -> None:
+        if self._socket is not None:
+            try:
+                self._socket.close()
+            except OSError:
+                pass
+            self._socket = None
+
+    def write(self, data: bytes) -> None:
+        if self._socket is None:
+            raise TransportError(f'{self.name} is not open')
+        try:
+            self._socket.sendall(data)
+        except OSError as e:
+            raise TransportError(f'Lost the connection on {self.name}: {e}') from e
+
+    def read(self, timeout: float) -> bytes:
+        if self._socket is None:
+            raise TransportError(f'{self.name} is not open')
+        try:
+            self._socket.settimeout(timeout)
+            data = self._socket.recv(4096)
+        except socket.timeout:
+            return b''
+        except OSError as e:
+            raise TransportError(f'Lost the connection on {self.name}: {e}') from e
+        if not data:
+            raise TransportError(f'Lost the connection on {self.name}: closed by the other end')
+        return data

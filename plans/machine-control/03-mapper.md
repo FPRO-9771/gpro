@@ -13,6 +13,22 @@
 | After verification at the machine | **Changes, and is expected to.** Most of bring-up's fixes land here, many of them in the profile |
 | Needed by | The real machine. Nothing above the contract imports it; it is plugged in at start-up |
 
+## Before starting: what the firmware on a desk changed
+
+Unit 02 ran grblHAL's own firmware ([02](02-cnc-half.md), "Found on the firmware on
+a desk"). Several first guesses in the tables below are now known to be wrong or
+incomplete. The list, and what this unit does about each, is in the
+[README](README.md), "What the firmware on a desk changed". In short:
+
+- `stop` is the stop byte (`0x19`), not hold, wait, reset.
+- Every program line is sent with its line number as `N`, so `Ln:` can be trusted.
+- After a refused line, an empty line must be sent before anything else is accepted.
+- `pause` sends a hold only when the board says it is running.
+- Finished means the last line answered **and** idle; a dwell also reports idle.
+- Any reset during motion clears `position_trusted`, whether or not it alarmed.
+- The simulator's rig (`SimRig`) is only proven here, when the contract tests run on
+  it. Expect to fix `sim.py` as well as the mapper.
+
 ## Goal
 
 A `Machine` ([contract.md](contract.md)) for a grblHAL board. From above it is

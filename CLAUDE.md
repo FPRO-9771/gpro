@@ -17,6 +17,7 @@ This project has comprehensive documentation. Reading it first will save time an
 - `docs/architecture/README-OPS.md` - Ops: the single set of actions behind the UI, API and MCP
 - `docs/architecture/README-UI.md` - Templates, JavaScript, styling
 - `docs/architecture/README-DATA.md` - Database models, schemas, relationships
+- `docs/architecture/README-MACHINE.md` - Machine control: the contract, the rules, the fake machine, the command line (`machine/`)
 
 **Deployment:**
 - `docs/deploy.md` - Google Cloud Run: deploying, the database in its bucket, backups, rebuilding
@@ -33,7 +34,7 @@ This project has comprehensive documentation. Reading it first will save time an
 | Safety/lead-in/feed issue | `docs/architecture/README-GCODE-SAFETY.md` |
 | API, route, or op issue | `docs/architecture/README-OPS.md`, `docs/architecture/README-SERVER.md` |
 | MCP / AI access | `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
-| Machine control, the CNC screen, the shop-laptop agent | `plans/machine-control/README.md` and its sub-plans |
+| Machine control, the CNC screen, the shop-laptop agent | `docs/architecture/README-MACHINE.md`, `plans/machine-control/README.md` and its sub-plans |
 | Frontend/template issue | `docs/architecture/README-UI.md` |
 | Database/model change | `docs/architecture/README-DATA.md` |
 | Deploy, production data, backups | `docs/deploy.md` |

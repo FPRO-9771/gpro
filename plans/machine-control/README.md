@@ -1,8 +1,10 @@
 # Plan: Machine Control
 
 **Status:** Designed 13 December 2026; reworked the same day around the contract
-below; reviewed 14 December 2026 (see "Review, 14 December 2026"). Nothing is built yet beyond an untested first draft of part of unit 02
-(`machine/grbl/`; see [02](02-cnc-half.md), "What is already there"). Parts are
+below; reviewed 14 December 2026 (see "Review, 14 December 2026"). Unit 01 is built (14 December 2026: the contract, the rules, the fake machine, the
+contract tests, the command line), and unit 02 (the CNC half and the bring-up kit;
+grblHAL's own firmware runs on a desk, and what it showed is in
+[02](02-cnc-half.md), "Found on the firmware on a desk"). Nothing has met the board. Parts are
 arriving; the swap is about a week away. · **Priority:** 5
 
 ## Goal
@@ -10,6 +12,71 @@ arriving; the swap is about a week away. · **Priority:** 5
 GPRO talks to the CNC directly. First as a **bring-up tool** for the day the new
 controller is wired in, then as the lasting **CNC screen**: manual control (jog, home,
 zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D printer.
+
+## Where we are (14 December 2026)
+
+| Unit | State |
+|------|-------|
+| 01 The contract and the fake machine | **Built.** Eight small points settled in code wait for Brian's yes ([contract.md](contract.md), "Settled in building unit 01") |
+| 02 The CNC half and the bring-up kit | **Built,** against our simulator and grblHAL's own firmware on a desk. Not yet against the board |
+| 03 The mapper | **Next.** Read "What the firmware on a desk changed" below first |
+| 04-08 | Not started. They need only unit 01, so any can start now |
+| The three no-code tasks ("Order", step 0) | Still to do, by Brian: the browser trial, what the E-stop cuts, and the simulator on the shop laptop (`scripts/grblhal_sim.sh build`) |
+
+- **Where the work lives:** branch `machine-control-plans`, in its own worktree
+  (`../generate-g-code-machine-control`), apart from everyday work on the site. It
+  is not merged to `main` until it has been proven on the machine.
+- **Tests:** `pytest tests/machine` (230). Two older tests in
+  `tests/services/test_settings_service.py` fail for reasons that have nothing to
+  do with this work.
+- **To see it run:** `python -m machine --fake shell` (the fake machine, through the
+  contract); `scripts/grblhal_sim.sh run`, then
+  `python -m machine.grbl console --port tcp://localhost:23230` (grblHAL's firmware).
+- How the code is built: `docs/architecture/README-MACHINE.md`.
+
+### What the firmware on a desk changed
+
+Running grblHAL's own firmware showed things the documentation did not
+([02](02-cnc-half.md), "Found on the firmware on a desk"). Each has to be accounted
+for somewhere. **None of this is built yet;** it is the list to work from.
+
+| Finding | Accounted for in | How |
+|---------|------------------|-----|
+| One bad line refuses every line after it; moves already taken in still run | **Before the run:** see "Catching a bad program before it runs". **During it:** [03](03-mapper.md), "Sending a program": stop, then send the empty line that clears the error | |
+| 100 moves are taken in ahead of the tool | [03](03-mapper.md): the line reached comes from `Ln:`, never from the line sent. [08](08-cut-button.md): progress and time remaining use the line reached | |
+| `Ln:` only for lines sent with an `N` number | [03](03-mapper.md): every program line is sent with its own line number as `N`. [07](07-gcode.md): the engine's grblHAL output must not use `N` words of its own | |
+| A feed hold is ignored during a jog, and holds an idle board | [03](03-mapper.md): `pause` sends a hold only when the board says it is running; the rules already refuse it otherwise | |
+| The stop byte stops gently with no alarm | [03](03-mapper.md): `stop` is the stop byte, not hold-then-reset. Simpler than the plan's first guess | |
+| A reset mid-move sometimes alarms, sometimes not | [03](03-mapper.md): any reset during motion clears `position_trusted`, alarm or no alarm | |
+| The board says `Idle` during a dwell | [03](03-mapper.md): a program is finished when its last line has been answered **and** the board is idle, never on idle alone | |
+| Leaving check mode resets the board | [03](03-mapper.md): after a check, confirm work zero and the homed flag survived; bring-up measures it on the board | |
+| The spindle maximum quietly caps `S` | [09](09-bring-up.md): read `$30` in the settings check; the profile's spindle range comes from it | |
+| Switches, the E-stop and homing could not be tried | [09](09-bring-up.md), stages B to D: the capture's input and homing steps. `sim.py` is a guess there until then | |
+
+### Catching a bad program before it runs
+
+Asked by Brian, 14 December 2026: if one bad line refuses everything after it, with
+the tool already in the stock, should something catch it before the program runs?
+**Yes, and there are three places to catch it, each cheaper than a ruined part.**
+The first two are already in the plan; the third is proposed.
+
+1. **When the program is written** ([07](07-gcode.md)): the accepted-codes check
+   refuses any code not on the list the board is known to take, and the proving set
+   is run through `grblHAL_validator`, the firmware's own parser, on a desk.
+2. **By the machine, moving nothing:** the contract's `check_program`. The board
+   reads every line in check mode and reports the first it refuses, with its line
+   number. On the firmware on a desk it caught a malformed line, an arc that does
+   not close, and a cut with no feed.
+3. **Proposed: the Cut button always checks first** ([08](08-cut-button.md)). Start
+   means: check the whole program on the machine, and only if it passes, run it. A
+   check takes seconds. To settle: it adds a wait to every cut, and leaving check
+   mode resets the board, so it must be shown at bring-up that a check does not
+   lose work zero.
+
+What a check **cannot** catch, because it is not about the program's text: a move
+past the edge of the table on a machine that has not been homed, a limit switch, a
+lost link, the wrong work zero. For those the answer stays the same: the air run
+([10](10-proving-gcode.md)) and the E-stop.
 
 ## Read this first: the contract
 

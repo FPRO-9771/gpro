@@ -4,8 +4,9 @@
 actions that return when accepted, `homed` and `position_trusted` as separate flags,
 and judgment calls kept as policy. The review of 14 December 2026 added provisional
 amendments, not yet agreed and not yet tested (listed under "Agreed, and still
-open"). It becomes `machine/contract.py` in unit
-[01](01-contract.md), and this page stays as its description · Part of
+open"). It is built as `machine/contract.py` (unit
+[01](01-contract.md), 14 December 2026), and this page stays as its description.
+What writing the code settled is listed under "Settled in building unit 01" · Part of
 [machine-control](README.md)
 
 **Every unit's plan points here. Read this before building any of them.**
@@ -210,7 +211,13 @@ starting values:
   policy; it only shows what `status.actions` says. So these can be tried one way,
   found annoying, and changed in one line.
 - The status carries one more flag for the first row: `work_zero_set`, cleared
-  whenever `position_trusted` becomes false.
+  whenever the position is lost (an alarm from a switch or the E-stop, a dropped
+  link). On a machine that is never homed the position is never trusted, and the
+  flags still hold until one of those happens.
+- **How "homed again after an alarm" works when it is on:** `unlock` is refused with
+  "Home the machine to clear the alarm", and `home`, which is allowed in an alarm,
+  is the way out. (On a machine that cannot home, `unlock` stays allowed.)
+- **A jog that asks for more speed than is allowed is slowed, not refused.**
 - To weigh when choosing: grblHAL is believed to enforce the edges of the table only
   after homing. Without homing, nothing stops a program driving to the end of travel
   but the limit switches. To confirm at bring-up.
@@ -288,20 +295,25 @@ they allow (no Home button on a machine that cannot home).
 | `spindle_range` | Lowest and highest RPM |
 | `careful_speed` | The fastest jog allowed before the position is trusted |
 | `top_speed` per axis | Inches a minute, for time estimates |
+| `held_jog_step` | The longest single jog to ask for while a button is held. It is the policy's value, shown here because the GPRO half needs it and may not read the policy |
 
 ## The board passage
 
 Some things belong to this board and no other, and a person still needs to reach them
 from the screen. They pass through the contract in one clearly marked place,
-`status.board` and two actions, **as text the GPRO half never interprets**:
+`status.board` and four methods, **as text the GPRO half never interprets**:
 
-- **Settings:** a list of entries, each an id, a name, a unit, a value, and whether it
-  differs from the saved known-good set. Actions: read them; save the current set as
-  known-good.
+- **Identity:** `status.board` says what the board calls itself, and whether the
+  machine is real, simulated or fake. Nothing else is in the status, so that a
+  snapshot sent five times a second stays small.
+- **Settings:** `read_settings()` returns a list of entries, each an id, a name, a
+  unit, a value, and whether it differs from the saved known-good set.
+  `save_settings()` saves the current set as known-good. Both allowed in `ready` or
+  `alarm`.
 - **Console:** `send_raw(line)` returns the lines of text that came back. Allowed in
   `ready` or `alarm`. For a mentor, behind a warning.
-- **Identity and log:** what the board calls itself; the recent traffic, as text, for
-  "Copy diagnostics".
+- **Log:** `board_log()` returns the recent traffic, as text, for "Copy
+  diagnostics". Always allowed.
 
 Rule: the GPRO half may display these and pass them on. It may never branch on what
 they say.
@@ -340,8 +352,10 @@ simulator. Examples:
   refused until released.
 - Link dropped while running a program: `disconnected`, problem `link_lost`; link
   back: not `running`, position not trusted.
-- A program with a bad line 3: lines 1 and 2 run, then `program_error` naming line 3;
-  the spindle, which line 1 started, is off.
+- A program with a bad line 3: `program_error` naming line 3, outcome failed, the
+  spindle off and nothing moving. (Lines 1 and 2 may or may not have been carried
+  out: the machine takes line 3 in, and refuses it, while it is still on an earlier
+  one.)
 - Homing: the status goes quiet, stays `moving`, and is not `disconnected`; pause is
   refused with a reason; stop works.
 - Pause while jogging is refused with a reason; `jog_cancel` ends it `ready`.
@@ -373,6 +387,22 @@ Agreed 13 December 2026:
 - Judgment calls are policy, with starting values, to be settled in practice at the
   end of bring-up.
 
+### Settled in building unit 01 (14 December 2026)
+
+Small points this page left open, decided while writing the code and written into
+the text above. Each is for Brian to confirm or change.
+
+| Point | What the code does |
+|-------|--------------------|
+| What `status.board` holds | Identity and real/simulated/fake only. Settings and the log are asked for (`read_settings`, `board_log`), not carried in every snapshot |
+| How the GPRO half learns the held-jog step | A capability, `held_jog_step`, filled from the policy |
+| "Home again after an alarm", when on | `unlock` is refused; `home` clears the alarm |
+| A jog asked for too fast | Slowed to what is allowed, not refused |
+| `homed` after an alarm | Stays as it was; only `position_trusted` and `work_zero_set` are cleared. After the link comes back, `homed` is false |
+| A problem's line | `problem.line` and `problem.line_text`, for `program_error` and a program line that would leave the table |
+| `set_override` | 10 to 200 percent |
+| Which states allow `pause` | A check can be paused as a run can |
+
 ### Provisional, from the review of 14 December 2026
 
 **Proposed, not agreed, and not tested.** Each is written into the text above so
@@ -387,9 +417,9 @@ changed, and that is expected, not a failure of the contract.
 
 | Amendment | Rests on | Confirmed by |
 |-----------|----------|--------------|
-| `pause` is not allowed while jogging or homing | A hold cancels a jog and is ignored during homing | The hold-during-jog and hold-during-homing steps |
-| The status may go quiet during homing | No status request is answered until homing ends | Status requests sent during homing |
-| The line reached is the line being carried out, and may be marked approximate; finished means the motion has ended | `ok` means queued, not done | The many-short-moves step, with line numbers on |
+| `pause` is not allowed while jogging or homing | A hold cancels a jog and is ignored during homing | The hold-during-jog and hold-during-homing steps. **On the firmware on a desk (14 December 2026) a hold during a jog was ignored, not a cancel:** the rule stands either way. Homing could not be tried there |
+| The status may go quiet during homing | No status request is answered until homing ends | Status requests sent during homing. Not yet seen anywhere |
+| The line reached is the line being carried out, and may be marked approximate; finished means the motion has ended | `ok` means queued, not done | The many-short-moves step, with line numbers on. **Seen on the firmware on a desk:** it took lines in 100 ahead of the tool, and reported the line being carried out for lines sent with a number |
 
 **Design choices.** No test of the board settles these; they are proposals for how
 GPRO should treat any machine, to be judged by using it, as the policy values are.

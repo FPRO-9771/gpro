@@ -14,6 +14,7 @@ STATUS_QUERY = b'?'
 FEED_HOLD = b'!'
 CYCLE_START = b'~'
 SOFT_RESET = b'\x18'
+STOP = b'\x19'          # grblHAL's own: stop, without the restart a reset does
 JOG_CANCEL = b'\x85'
 
 FEED_OVERRIDE = {'reset': b'\x90', '+10': b'\x91', '-10': b'\x92', '+1': b'\x93', '-1': b'\x94'}
@@ -82,6 +83,8 @@ class StatusReport:
     pins: Optional[str] = None
     overrides: Optional[Tuple[int, ...]] = None
     homed: Optional[bool] = None
+    line: Optional[int] = None                    # Ln: the line being carried out
+    buffer: Optional[Tuple[int, ...]] = None      # Bf: planner blocks and bytes free
     extra: Dict[str, str] = field(default_factory=dict)
 
 
@@ -171,7 +174,32 @@ def _parse_status_field(key: str, value: str) -> Optional[Dict[str, object]]:
     if key == 'H':
         flag = _to_int(value.split(',')[0])
         return {'homed': bool(flag)} if flag is not None else None
+    if key == 'Ln':
+        number = _to_int(value)
+        return {'line': number} if number is not None else None
+    if key == 'Bf':
+        numbers = _to_floats(value)
+        return {'buffer': tuple(int(n) for n in numbers)} if numbers else None
     return None
+
+
+def describe(record: Record) -> str:
+    """How the parser read a line, in a few words. For the console and ``replay``."""
+    if isinstance(record, Unknown):
+        return '?? NOT UNDERSTOOD'
+    if isinstance(record, StatusReport):
+        known = [f'{name}={value}' for name, value in (
+            ('sub', record.substate), ('pins', record.pins), ('homed', record.homed),
+            ('line', record.line)) if value is not None]
+        kept = [f'{key} kept as text' for key in record.extra]
+        return f"status {record.state} " + ' '.join(known + kept)
+    if isinstance(record, Feedback):
+        return f'feedback {record.tag}'
+    if isinstance(record, Setting):
+        return f'setting {record.id}'
+    if isinstance(record, (Error, Alarm)):
+        return f'{type(record).__name__.lower()} {record.code}'
+    return type(record).__name__.lower()
 
 
 def parse_setting_info(value: str) -> Optional[SettingInfo]:

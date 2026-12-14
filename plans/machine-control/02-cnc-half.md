@@ -1,7 +1,8 @@
 # Plan 02: The CNC Half and the Bring-Up Kit
 
-**Status:** Started: an untested first draft of five files is in `machine/grbl/` (see
-"What is already there"). Everything else is to do · Part of
+**Status:** Built 14 December 2026, against our simulator and against grblHAL's own
+firmware on a desk (see "Found on the firmware on a desk"). Not yet run against the
+board. How it is built: `docs/architecture/README-MACHINE.md` · Part of
 [machine-control](README.md)
 
 ## Where this sits
@@ -33,7 +34,36 @@ All take `--sim` and `--port`. Note the command: `python -m machine.grbl` is the
 below the contract. `python -m machine` ([01](01-contract.md)) goes through the
 contract.
 
-## What is already there
+## Found on the firmware on a desk (14 December 2026)
+
+The whole capture was run against grblHAL's own simulator (core 20261212, four
+axes). It is in `tests/machine/captures/grblhal-simulator.json`: 32 steps, 3,287
+lines from the firmware, every one read by the parser. `sim.py` was corrected to
+match. **This is the firmware's core, not the PicoBOB's build of it,** so each row
+is still to be seen on the board.
+
+| Seen | What it means |
+|------|---------------|
+| **After a G-code line is refused, every G-code line after it is refused with the same error,** until an empty line or a `$` command is sent | A program stops taking lines at its first bad one by itself. The mapper ([03](03-mapper.md)) must send an empty line before anything else will be accepted. Moves taken in before the bad line are still carried out |
+| **The firmware takes in 100 moves ahead of the tool,** then holds back its `ok` until there is room | The line sent ran up to 100 lines ahead of the line reached |
+| `Ln:` in the status report is the line being carried out, **only for lines sent with an `N` number** | The mapper sends every program line with its `N` |
+| A feed hold during a jog was **ignored** (the documentation says it cancels the jog) | Either way `pause` is not for jogs. `jog_cancel` took about 0.6 s to stop |
+| A feed hold on an **idle** board puts it in `Hold`, until a resume or a reset | A stray pause must not be sent when nothing is moving |
+| A hold reports `Hold:1` while slowing and `Hold:0` once stopped; resume answers `[MSG:]` | Paused means `Hold:0` |
+| The stop byte `0x19` slows to a stop in about 0.6 s, says `[MSG:Stop]`, and leaves the board idle with its position and no alarm | It is the gentle stop the contract's `stop` wants. A reset is not needed |
+| A reset during a move gave `ALARM:3` one time and no alarm another; during a jog, none. The position was kept each time | The mapper treats any reset during motion as position lost |
+| `G4 P1` took one second. During a dwell the board reports `Idle`, and reads nothing else until it is over | "Idle" alone does not mean a program has finished |
+| Leaving check mode (`$C`) resets the board | As documented |
+| An arc ending 0.025 mm off its circle is error 33 | As documented |
+| With `$376=1` a 10 degree A move under `G20` moved 10 degrees | As documented |
+| Homing off: `$H` and `$HX` answer error 5 | |
+| Closing and reopening the (network) port during a jog did not stop or reset it | To be tried on USB, where it may differ |
+| Its spindle maximum (`$30`) was 1000, and `S6000` was quietly held to it | The settings check at bring-up must read `$30` |
+| Its switches and E-stop cannot be driven from outside, and it cannot home | Everything about inputs and homing in `sim.py` is still a guess, marked GUESS |
+
+## What was there before
+
+*(Kept for the record: the state before this unit was built.)*
 
 `machine/grbl/` holds a first draft written on 13 December 2026, **before the contract
 was designed and before any board was available.** Treat it as a head start to be
@@ -209,17 +239,25 @@ recorded verbatim under the step's name, with timings, in one **capture file** (
 
 - [x] First draft of `protocol`, `transport`, `link`, `sim`, `errors` in `machine/grbl/`
       (untested)
-- [ ] Review that draft against this plan and the contract; tests for all of it
-- [ ] Check the guesses against grblHAL's source and wiki; correct the simulator
-      (begun 14 December 2026: the table under "Background")
-- [ ] Build grblHAL's own simulator; a TCP form of the transport; run the capture
-      against it; fix the parser and `sim.py` to match; commit that capture
-- [ ] Tests for the protocol, the simulator and the link (including a dropped
+- [x] Review that draft against this plan and the contract; tests for all of it
+- [x] Check the guesses against grblHAL's source and wiki; correct the simulator
+      (the table under "Background", then the firmware itself)
+- [x] Build grblHAL's own simulator (`scripts/grblhal_sim.sh`); a TCP form of the
+      transport; run the capture against it; fix the parser and `sim.py` to match;
+      that capture is in `tests/machine/captures/`
+- [x] Tests for the protocol, the simulator and the link (including a dropped
       connection)
-- [ ] The simulator implements the rig from unit 01
-- [ ] `capture.py`: steps, capture file, replay; the test that replays every capture
-- [ ] `python -m machine.grbl`: `ports`, `console`, `capture`, `replay`
-- [ ] `README-MACHINE.md`: the CNC half, the kit, how a capture becomes a test
+- [x] The simulator implements the rig from unit 01 (`SimRig`). How well it matches
+      the fake machine's rig is only proven when the contract tests run on it, in
+      unit 03
+- [x] `capture.py`: steps, capture file, replay; the test that replays every capture
+- [x] `python -m machine.grbl`: `ports`, `console`, `capture`, `replay`
+- [x] `README-MACHINE.md`: the CNC half, the kit, how a capture becomes a test
+- [ ] Not done: the three capture steps that cannot be scripted safely (a homing that
+      fails, a move past a soft limit, a move onto a switch) are **by hand**: the
+      kit shows what to do and records what is typed. And the kit cannot yet tell
+      that the agent has the port (there is no agent until unit 04); it gives the
+      hint whenever a port will not open
 
 ## Done when
 

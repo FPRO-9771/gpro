@@ -29,6 +29,7 @@ Thumbs.db
 output/
 *.gcode
 *.nc
+*.run.jsonl
 
 # Mach3 G-code output directories
 C:\\Mach3\\GCode\\FPRO/
@@ -51,3 +52,7 @@ instance/
 # Test run leftovers
 .coverage
 C:\\Mach3\\GCode/
+
+# Machine control: the bring-up kit
+.grblhal-sim/
+traffic-*.log

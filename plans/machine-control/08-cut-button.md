@@ -124,6 +124,14 @@ resumed, stopped, and failed part way, and the screen and the site's status foll
 each. Then, on the simulator underneath (the joining test), the same with no change
 to this unit.
 
+## Proposed: every cut is checked first
+
+From the [README](README.md), "Catching a bad program before it runs" (14 December
+2026, not yet agreed). Start does `check_program`, shows "Checking…", and runs the
+program only if the check finishes clean. A refused line is shown with its number
+and text, and nothing has moved. To settle before building: the wait it adds, and
+that leaving check mode does not lose work zero (bring-up).
+
 ## Open questions
 
 - Mentor-only for starting a cut, at least at first?

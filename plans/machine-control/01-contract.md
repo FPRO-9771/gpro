@@ -1,7 +1,9 @@
 # Plan 01: The Contract and the Fake Machine
 
-**Status:** Not started. The shape in [contract.md](contract.md) is agreed · Part
-of [machine-control](README.md)
+**Status:** Built 14 December 2026, against the fake machine; 148 tests. What the
+code settled that the plan had left open is in [contract.md](contract.md), "Settled
+in building unit 01", for Brian to confirm. How it is built:
+`docs/architecture/README-MACHINE.md` · Part of [machine-control](README.md)
 
 ## Where this sits
 
@@ -127,7 +129,14 @@ python -m machine check job.nc
 python -m machine run job.nc [--air]     # --air: asks the questions for an air run first
 python -m machine settings [--save]      # the board passage
 python -m machine raw '<line>'           # the board passage
+python -m machine shell                  # several commands on one machine
 ```
+
+- **`shell` was added in building.** Each command line is a new process, and the
+  flags a program needs (`work_zero_set`) start false in every one, so `zero` then
+  `run` as two commands could never work. The shell takes the same commands one
+  after another on one machine, and with a pretend machine the rig's as well
+  (`press e-stop`, `drop`, `fail home`, `fail-line 5`).
 
 - `--fake` uses the fake machine (all this unit has). Unit 03 adds the real one and
   `--sim`, and nothing else about these commands changes: they only ever call the
@@ -146,17 +155,19 @@ python -m machine raw '<line>'           # the board passage
 ## Tasks
 
 - [x] [contract.md](contract.md) agreed with Brian (13 December 2026)
-- [ ] `machine/contract.py`
-- [ ] `machine/rules.py`, with a test for every row of the actions table
-- [ ] `machine/rig.py`, `machine/fake.py`
-- [ ] Contract tests, with the machine as a fixture
-- [ ] Import test
-- [ ] `machine/cli.py` and `python -m machine`, with `--fake`; the run file
+- [x] `machine/contract.py`
+- [x] `machine/rules.py`, with a test for every row of the actions table
+- [x] `machine/rig.py`, `machine/fake.py`
+- [x] Contract tests, with the machine as a fixture
+- [x] Import test
+- [x] `machine/cli.py` and `python -m machine`, with `--fake`; the run file
 
 A natural place to divide this unit in two: the contract, rules and tests first; the
 fake machine's rig and the command line second.
-- [ ] `docs/architecture/README-MACHINE.md` started: the contract and the layers; add it
+- [x] `docs/architecture/README-MACHINE.md` started: the contract and the layers; add it
       to `CLAUDE.md`
+- [ ] The "agent is already running and has the port" notice: left for units 03 and
+      04, when there is a port and an agent to notice
 
 ## Done when
 
