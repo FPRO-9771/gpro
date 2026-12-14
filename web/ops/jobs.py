@@ -182,7 +182,7 @@ def update_job(params: UpdateJobInput, ctx: OpContext):
     name='save_part_jobs',
     description='Save every job of a part in one step: its run order, settings '
                 'and operations. Either all jobs are saved or none are. Does '
-                'not add or remove jobs; use create_job and delete_job.',
+                'not add or remove jobs: create_job adds one.',
     kind=OpKind.WRITE,
     input=SavePartJobsInput,
     output=JobList,

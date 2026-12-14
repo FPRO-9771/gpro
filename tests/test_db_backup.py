@@ -7,7 +7,7 @@ from flask import g
 from app import create_app
 from web import db_backup
 from web.extensions import db as _db
-from web.models import MachineSettings
+from web.models import MachineSettings, User
 
 
 @pytest.fixture(autouse=True)
@@ -62,6 +62,13 @@ def test_unmounted_storage_stops_startup(tmp_path):
         db_backup.save(local, saved)
 
 
+def _signed_in_client(app):
+    client = app.test_client()
+    with client.session_transaction() as session:
+        session['user_id'] = 1
+    return client
+
+
 @pytest.fixture
 def saved_app(tmp_path):
     storage = tmp_path / 'bucket'
@@ -72,13 +79,13 @@ def saved_app(tmp_path):
         SECRET_KEY = 'test'
         SQLALCHEMY_DATABASE_URI = f"sqlite:///{tmp_path / 'live.db'}"
         SQLALCHEMY_TRACK_MODIFICATIONS = False
-        APP_PASSWORD = None
         DB_SAVE_PATH = str(storage / 'gpro.db')
 
     app = create_app(SavedConfig)
     with app.app_context():
         _db.create_all()
         _db.session.add(MachineSettings(id=1, name='OMIO'))
+        _db.session.add(User(id=1, name='Someone', email='someone@example.com'))
         _db.session.commit()
         g.pop('db_changed', None)    # set-up shares this app context with the requests below
         yield app, storage / 'gpro.db'
@@ -88,7 +95,7 @@ def saved_app(tmp_path):
 
 def test_request_that_writes_is_saved_before_it_returns(saved_app):
     app, saved = saved_app
-    client = app.test_client()
+    client = _signed_in_client(app)
     assert not saved.exists()                                # set-up ran outside a request
 
     client.get('/api/ops')
@@ -106,7 +113,7 @@ def test_request_that_writes_is_saved_before_it_returns(saved_app):
 
 def test_failed_save_does_not_fail_the_request(saved_app, monkeypatch):
     app, saved = saved_app
-    client = app.test_client()
+    client = _signed_in_client(app)
 
     def broken(local, saved):
         raise OSError('bucket unavailable')

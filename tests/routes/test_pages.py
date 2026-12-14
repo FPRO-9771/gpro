@@ -53,18 +53,6 @@ class TestMainRoutes:
         assert 'Test Part' in client.get('/?season=999').get_data(as_text=True)
         assert 'Test Part' in client.get('/?season=last').get_data(as_text=True)
 
-    def test_login_page(self, client):
-        """Test login page loads."""
-        response = client.get('/login')
-        assert response.status_code == 200
-        assert b'password' in response.data.lower()
-
-    def test_logout(self, client):
-        """Test logout redirects to login."""
-        response = client.get('/logout', follow_redirects=False)
-        assert response.status_code == 302
-        assert '/login' in response.headers['Location']
-
 
 class TestPartRoutes:
     """Tests for parts blueprint routes."""
@@ -370,40 +358,3 @@ class TestSettingsRoutes:
         with app.app_context():
             tool = Tool.query.get(tool_id)
             assert tool is None
-
-
-class TestAuthenticationRequired:
-    """Tests for authentication when APP_PASSWORD is set."""
-
-    def test_protected_routes_with_password(self, app):
-        """Test that routes require auth when password is configured."""
-        # Create app with password
-        app.config['APP_PASSWORD'] = 'test-password'
-
-        with app.test_client() as client:
-            # Index should redirect to login
-            response = client.get('/', follow_redirects=False)
-            assert response.status_code == 302
-            assert '/login' in response.headers['Location']
-
-    def test_login_with_correct_password(self, app):
-        """Test login with correct password."""
-        app.config['APP_PASSWORD'] = 'test-password'
-
-        with app.test_client() as client:
-            response = client.post('/login', data={
-                'password': 'test-password'
-            }, follow_redirects=False)
-            assert response.status_code == 302
-            assert '/login' not in response.headers['Location']
-
-    def test_login_with_wrong_password(self, app):
-        """Test login with incorrect password stays on login page."""
-        app.config['APP_PASSWORD'] = 'test-password'
-
-        with app.test_client() as client:
-            response = client.post('/login', data={
-                'password': 'wrong-password'
-            })
-            assert response.status_code == 200
-            assert b'password' in response.data.lower()

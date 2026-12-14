@@ -115,8 +115,8 @@ real database server (Cloud SQL).
 
 - 1 CPU, 512 MiB memory, second-generation execution environment, startup CPU
   boost, at most 1 instance
-- Open to the public (`--no-invoker-iam-check`); the app's own optional
-  password is the only login
+- Open to the public (`--no-invoker-iam-check`); the app's own sign-in is
+  the only gate (see "Sign-in" below)
 - Runs as the project's default compute service account
   (`941125348169-compute@developer.gserviceaccount.com`), which has
   `roles/storage.objectUser` on the bucket
@@ -130,13 +130,70 @@ Environment variables on the service:
 | `SECRET_KEY` | Random; signs login sessions |
 | `DATABASE_URL` | `sqlite:////tmp/gpro.db` |
 | `DB_SAVE_PATH` | `/mnt/gprodb/gpro.db` |
-| `APP_PASSWORD` | Not set, so the site has no login. Set it to require a password |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Secret: the FPRO sites' shared OAuth client for Google sign-in |
 
 Change one with (this restarts the site):
 
 ```bash
 gcloud run services update gpro --region us-central1 --update-env-vars NAME=value $G
 ```
+
+## Sign-in
+
+Everyone signs in, as a user a mentor has added under Settings > Users: with their
+Google account (any domain), or with a username and password the mentor sets. How it
+works is in `docs/architecture/README-SERVER.md`.
+
+**Google's side.** The FPRO sites share one OAuth client, named "FPRO", in the Google
+Cloud console for project `fpro-web` (Google Auth Platform > Clients; sign in as
+`admin@fpro.team`). ScoutPro uses the same one (its `docs/mcp.md`). It is of type "Web
+application". People signing in see the app name "FPRO Robotics" (Branding). Each site
+adds its own redirect addresses to the client's list; GPRO's are:
+
+- `https://cnc.fpro.team/login/google/callback`
+- `http://localhost:5001/login/google/callback` (development; macOS keeps port 5000
+  for AirPlay, so run `flask run --debug --port 5001`)
+- `http://localhost:5002/login/google/callback` (a second copy running beside the
+  first, e.g. from a worktree)
+
+Google only sends someone back to an address on that list, so a new site or port
+means adding one. Changing the client's secret means updating it on every site.
+
+**Who Google lets through.** The app is published ("In production" under Google Auth
+Platform > Audience, since 2026-12-14), user type External, so anyone with a Google
+account can reach the sign-in and GPRO's own user list decides who gets in. Publishing
+needed a home page and a privacy policy on the Branding page: `https://fpro.team` and
+`https://fpro.team/privacy` (the page is in the `fpro-website` repo and covers every
+FPRO site; keep it true when a site starts storing something new). No logo is set,
+because uploading one sends the app to Google for review. Sign-in asks only for name
+and email, which needs no review. If the status is ever put back to "Testing", only
+the listed test users can sign in.
+
+Its id and secret go in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (`.env` in
+development). Without them the Google button is not shown and only usernames and
+passwords work.
+
+**Mentors** are users with the mentor box ticked, and the Users page is the only
+place that changes. No setting names them. There is always at least one, because a
+mentor can't remove themselves or stop being a mentor themselves.
+
+**The first mentor of a new database** is added to the database file before it goes
+to the bucket ("Rebuild from nothing", step 2), from the command line:
+
+```bash
+export DATABASE_URL=sqlite:////absolute/path/gpro.db
+flask db upgrade
+flask add-user "Your Name" --email you@example.com --mentor
+```
+
+The same command is the way back in if the only mentor can no longer sign in: run it
+on a downloaded copy of the database, then put the copy in place as a restore
+("Restore").
+
+- A forgotten password is set again by a mentor on the Users page. The site sends no
+  email.
+- Changing `SECRET_KEY` signs everyone out.
+- Wrong-password lockouts are kept in memory and are forgotten on a restart.
 
 ## Database tasks
 
@@ -212,7 +269,9 @@ gcloud storage buckets add-iam-policy-binding gs://fpro-web-gpro-db \
   --member serviceAccount:941125348169-compute@developer.gserviceaccount.com \
   --role roles/storage.objectUser $G
 
-# 2. The database (skip to start empty; then run seed_data.py locally first)
+# 2. The database. It must hold at least one mentor, or nobody can sign in
+#    (see "Sign-in"). To start empty, make one locally first: flask db upgrade,
+#    python seed_data.py, flask add-user ... --mentor
 gcloud storage cp /path/to/gpro.db gs://fpro-web-gpro-db/gpro.db $G
 
 # 3. The service
@@ -221,7 +280,7 @@ gcloud run deploy gpro --source . --region us-central1 $G \
   --execution-environment gen2 --cpu-boost \
   --add-volume name=gprodb,type=cloud-storage,bucket=fpro-web-gpro-db \
   --add-volume-mount volume=gprodb,mount-path=/mnt/gprodb \
-  --set-env-vars FLASK_ENV=production,SECRET_KEY=$(python3 -c "import secrets;print(secrets.token_hex(32))"),DATABASE_URL=sqlite:////tmp/gpro.db,DB_SAVE_PATH=/mnt/gprodb/gpro.db
+  --set-env-vars FLASK_ENV=production,SECRET_KEY=$(python3 -c "import secrets;print(secrets.token_hex(32))"),DATABASE_URL=sqlite:////tmp/gpro.db,DB_SAVE_PATH=/mnt/gprodb/gpro.db,GOOGLE_CLIENT_ID=<id>,GOOGLE_CLIENT_SECRET=<secret>
 
 # 4. The domain
 gcloud beta run domain-mappings create --service gpro --domain cnc.fpro.team \

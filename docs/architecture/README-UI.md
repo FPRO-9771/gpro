@@ -16,7 +16,10 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 ```
 ├── templates/
 │   ├── base.html               # Master template
-│   ├── login.html              # Authentication
+│   ├── bare.html               # Shell for screens outside the app (logo and one card): login, connecting an AI app
+│   ├── login.html              # Sign in with Google, or a username and password (extends bare.html)
+│   ├── oauth/                  # Connecting an AI app to /mcp: the Allow page, and "can't connect" (extend bare.html)
+│   ├── account.html            # Who you are signed in as; change your own password; how to add GPRO to Claude
 │   ├── index.html              # Parts home: one season's parts, grouped by category
 │   ├── partials/               # Reusable components
 │   │   ├── modal_footer.html   # Modal buttons
@@ -286,6 +289,10 @@ A form that should ask before it is submitted needs no script, only attributes:
 Do not add page-level alert markup or call `alert()` or `confirm()`; use `Notify`. The
 login page is standalone (it does not extend `base.html`) and shows its error inline in
 the login card.
+
+**Who is signed in.** Every template has `current_user` (`name`, `email`, `username`,
+`is_mentor`, `has_password`). The header shows the name with Account and Logout under
+it; the Users link and card show only to mentors (`settings/users.html`).
 
 **Download links.** A link with a `data-download` attribute downloads in place through
 `API.download`, so a failure is an error notification with the server's reason instead

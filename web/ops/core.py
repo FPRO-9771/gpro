@@ -76,8 +76,10 @@ class FileOutput(OpOutput):
 @dataclass(frozen=True)
 class OpContext:
     """Per-call context handed to every handler."""
-    source: str                  # SOURCE_WEB or SOURCE_MCP
-    actor: Optional[str] = None  # attribution label, e.g. "Claude (laptop 3)"
+    source: str                    # SOURCE_WEB or SOURCE_MCP
+    actor: Optional[str] = None    # attribution label, e.g. "Claude (laptop 3)"
+    user_id: Optional[int] = None  # the signed-in user, if there is one
+    mentor: bool = False           # whether that user is a mentor
 
 
 # --- Errors ---
@@ -148,6 +150,7 @@ class Op:
     input_model: Type[OpInput]
     output_model: Type[OpOutput]
     handler: Callable[[Any, OpContext], Any]
+    mentor_only: bool = False  # only a mentor may run it (managing users)
 
     def tool_definition(self) -> Dict[str, Any]:
         """This op in MCP tool-definition shape."""
@@ -160,6 +163,7 @@ class Op:
                 'kind': self.kind.value,
                 'readOnlyHint': self.kind is OpKind.READ,
                 'destructiveHint': self.kind is OpKind.DESTRUCTIVE,
+                'mentorOnly': self.mentor_only,
             },
         }
 
@@ -168,8 +172,10 @@ _REGISTRY: Dict[str, Op] = {}
 
 
 def op(*, name: str, description: str, kind: OpKind,
-       input: Type[OpInput], output: Type[OpOutput]):
+       input: Type[OpInput], output: Type[OpOutput], mentor_only: bool = False):
     """Register a handler as an op. The only way to add one.
+
+    ``mentor_only`` ops are refused unless the caller is a signed-in mentor.
 
     Raises ValueError at import time if the definition doesn't meet the
     standard, so a malformed op can never be exposed.
@@ -182,6 +188,7 @@ def op(*, name: str, description: str, kind: OpKind,
             input_model=input,
             output_model=output,
             handler=handler,
+            mentor_only=mentor_only,
         )
         _check_standards(definition)
         _REGISTRY[name] = definition
@@ -258,14 +265,16 @@ def tool_definitions(source: str) -> List[Dict[str, Any]]:
 def run_op(name: str, raw_input: Optional[Dict[str, Any]], ctx: OpContext) -> OpOutput:
     """Run an op. The only way to execute one.
 
-    Steps, in order: look up, check the allow list, validate input, call the
-    handler, shape the output. Raises OpError subclasses for expected failures,
+    Steps, in order: look up, check the allow list, check for a mentor if the
+    op needs one, validate input, call the handler, shape the output. Raises OpError subclasses for expected failures,
     including the ones a service reports (``web/services/errors.py``).
     """
     definition = get_op(name)
 
     if not is_allowed(name, ctx.source):
         raise OpDenied(f"Op '{name}' is not available via {ctx.source}")
+    if definition.mentor_only and not ctx.mentor:
+        raise OpDenied('Only a mentor can do that')
 
     try:
         params = definition.input_model.model_validate(raw_input or {})

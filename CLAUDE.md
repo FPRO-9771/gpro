@@ -15,6 +15,7 @@ This project has comprehensive documentation. Reading it first will save time an
 - `docs/architecture/README-GCODE-SAFETY.md` - Safety features (trace and ramp lead-ins, corner slowdown, validation)
 - `docs/architecture/README-SERVER.md` - Flask routes, services, API design
 - `docs/architecture/README-OPS.md` - Ops: the single set of actions behind the UI, API and MCP
+- `docs/architecture/README-MCP.md` - MCP: the `/mcp` endpoint for Claude, its sign-in, what AI can do
 - `docs/architecture/README-UI.md` - Templates, JavaScript, styling
 - `docs/architecture/README-DATA.md` - Database models, schemas, relationships
 - `docs/architecture/README-MACHINE.md` - Machine control: the contract, the rules, the fake machine, the mapper, the CNC half, the command line (`machine/`)
@@ -33,7 +34,8 @@ This project has comprehensive documentation. Reading it first will save time an
 | G-code generation bug | `docs/architecture/README-GCODE.md` |
 | Safety/lead-in/feed issue | `docs/architecture/README-GCODE-SAFETY.md` |
 | API, route, or op issue | `docs/architecture/README-OPS.md`, `docs/architecture/README-SERVER.md` |
-| MCP / AI access | `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
+| Sign-in, users, mentors | `docs/architecture/README-SERVER.md` ("Signing in"), `docs/deploy.md` ("Sign-in") |
+| MCP / AI access | `docs/architecture/README-MCP.md`, `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Machine control, the CNC screen, the shop-laptop agent | `docs/architecture/README-MACHINE.md`, `plans/machine-control/README.md` and its sub-plans |
 | Frontend/template issue | `docs/architecture/README-UI.md` |
 | Database/model change | `docs/architecture/README-DATA.md` |
@@ -69,7 +71,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `mcp_allowlist.py` - Which ops AI may use (default deny)
    - `web_adapter.py` - `run_web_op`, `flash_op`, `form_data` for routes
    - `operations.py` - The shape of a job's operations (type, shared settings, points)
-   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py` - The ops
+   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `users.py` - The ops
 
 3. **Check for existing patterns** in services:
    - `web/services/part_service.py` - Part CRUD, duplicate, version bump (`touch`)
@@ -77,6 +79,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `web/services/operation_service.py` - Operation ids, ordering, conversion to the engine's input
    - `web/services/errors.py` - `NotFoundError`, `InvalidError`, `ConflictError`; raise these, the op funnel reports them
    - `web/services/settings_service.py` - Settings, materials, tools, seasons, categories
+   - `web/services/user_service.py` - Who may sign in, passwords; `web/auth.py` - `current_user()`, `login_required`, `mentor_required`
    - `web/services/gcode_service.py` - G-code orchestration, validation (`validate_issues`), part preview
    - `web/services/preview_service.py` - SVG drawing of one or more jobs, with ids on every shape
    - `web/services/proving_service.py` - The proving set: jobs that use every kind of cut, made as a part
@@ -124,6 +127,7 @@ src/                    # G-code generation core
 web/                    # Flask application
 ├── models.py           # SQLAlchemy models
 ├── ops/                # Every action, declared once; MCP allow list
+├── mcp/                # /mcp endpoint for Claude: protocol, OAuth sign-in
 ├── routes/             # Blueprints (main, parts, settings, api)
 └── services/           # Business logic layer
 ```
@@ -180,7 +184,7 @@ Do not add per-feature API routes. Every action is an op.
    typed input and output models, every input field described
 4. Call it with `API.op(...)` from JS or `run_web_op` / `flash_op` from a page route
 5. Only if AI should be able to use it: add its name to `web/ops/mcp_allowlist.py`
-6. Add tests in `tests/ops/` (fixtures `sample_part`, `sample_job`, `add_part`, `add_job`; operation builders in `tests/factories.py`)
+6. Add tests in `tests/ops/` (fixtures `sample_part`, `sample_job`, `add_part`, `add_job`, `add_user`; operation builders in `tests/factories.py`). The `client` fixture is signed in as a mentor; `anon_client` is signed out
 
 ### Adding a New Template
 

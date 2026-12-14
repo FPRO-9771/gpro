@@ -6,7 +6,7 @@ This document describes the Flask backend architecture of GPRO, covering applica
 
 GPRO uses Flask with the application factory pattern. The backend handles:
 
-- Session-based authentication (optional)
+- Sign-in for every user: Google, or a username and password
 - Part, job and settings CRUD operations
 - G-code generation orchestration
 - RESTful API for AJAX operations
@@ -16,7 +16,7 @@ GPRO uses Flask with the application factory pattern. The backend handles:
 - **Flask 3.0+**: Web framework
 - **Flask-SQLAlchemy**: ORM
 - **Flask-Migrate**: Database migrations (Alembic)
-- **Flask-CORS**: Cross-origin support for API
+- **requests**: Calls to Google for sign-in
 - **Gunicorn**: WSGI server (production)
 - **SQLite** (in production, kept in a Cloud Storage bucket: see `docs/deploy.md`)
 
@@ -33,15 +33,18 @@ GPRO uses Flask with the application factory pattern. The backend handles:
 └── web/
     ├── __init__.py
     ├── extensions.py   # SQLAlchemy & Migrate instances
-    ├── auth.py         # Authentication decorator
+    ├── auth.py         # Signing in: current user, login_required, mentor_required
+    ├── cli.py          # flask add-user
     ├── models.py       # SQLAlchemy models
     ├── ops/            # Every action, declared once (see README-OPS.md)
     │   ├── core.py     # op() / run_op() funnel
     │   ├── mcp_allowlist.py  # What AI may do
     │   ├── operations.py     # The shape of a job's operations
-    │   └── ...         # parts, jobs, gcode, library, settings ops
+    │   └── ...         # parts, jobs, gcode, library, settings, users ops
+    ├── mcp/            # /mcp for Claude: protocol and OAuth sign-in (see README-MCP.md)
     ├── routes/         # Flask blueprints (thin callers of ops)
-    │   ├── main.py     # Home, login, logout
+    │   ├── main.py     # Home
+    │   ├── auth.py     # Login (password and Google), logout, own account
     │   ├── parts.py    # Part screen and its form posts
     │   ├── settings.py # Settings management
     │   └── api.py      # /api/ops/<name> endpoint
@@ -51,6 +54,8 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     │   ├── job_service.py
     │   ├── operation_service.py # Ids, ordering, conversion to the engine's input
     │   ├── settings_service.py  # Materials, tools, settings, seasons, categories
+    │   ├── user_service.py      # Who may sign in; checking a password
+    │   ├── google_service.py    # Google sign-in: who came back
     │   ├── gcode_service.py
     │   └── preview_service.py
     └── utils/
@@ -67,15 +72,19 @@ def create_app(config_class=Config):
     # Initialize extensions
     db.init_app(app)
     migrate.init_app(app, db)
-    CORS(app, resources={r"/api/*": {"origins": "*"}})
+
+    # Cloud Run passes requests on as http; believe that they came in as https
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)
 
     # Register blueprints (inside factory to avoid circular imports)
     # URL prefixes are set here, not in the blueprint definitions
+    from web.routes.auth import auth_bp
     from web.routes.main import main_bp
     from web.routes.parts import parts_bp
     from web.routes.settings import settings_bp
     from web.routes.api import api_bp
 
+    app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
     app.register_blueprint(parts_bp, url_prefix='/parts')
     app.register_blueprint(settings_bp, url_prefix='/settings')
@@ -99,8 +108,9 @@ Environment-based configuration:
 | `SECRET_KEY` | Flask session signing | `'dev-key-change-in-production'` |
 | `DATABASE_URL` | Database connection | `'sqlite:///gcode.db'` |
 | `DB_SAVE_PATH` | Where a SQLite database is kept between restarts (`web/db_backup.py`) | `None` (off) |
-| `APP_PASSWORD` | Optional simple auth | `None` (no auth) |
-| `SESSION_TIMEOUT_MINUTES` | Session expiry | `480` (8 hours) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in's OAuth client (`docs/deploy.md`) | `None` (only passwords work) |
+
+Someone stays signed in for 30 days from their last visit (`PERMANENT_SESSION_LIFETIME`).
 
 ```python
 class Config:
@@ -114,8 +124,9 @@ class Config:
             database_url = database_url.replace(scheme, 'postgresql+psycopg2://', 1)
     SQLALCHEMY_DATABASE_URI = database_url
 
-    APP_PASSWORD = os.environ.get('APP_PASSWORD')
-    SESSION_TIMEOUT_MINUTES = int(os.environ.get('SESSION_TIMEOUT_MINUTES', 480))
+    GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID')
+    GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET')
+    PERMANENT_SESSION_LIFETIME = timedelta(days=30)
 ```
 
 ## Extensions (`web/extensions.py`)
@@ -130,50 +141,43 @@ db = SQLAlchemy()
 migrate = Migrate()
 ```
 
-## Authentication (`web/auth.py`)
+## Signing in (`web/auth.py`)
 
-Simple password-based authentication (optional):
+Every page and API call needs a signed-in user. Users are rows of the `users` table
+(`README-DATA.md`), added by a mentor; nobody signs themselves up.
 
-```python
-def is_authenticated() -> bool:
-    """Check if user is authenticated and session not expired."""
-    if not current_app.config.get('APP_PASSWORD'):
-        return True  # No password configured = open access
+| Way in | How |
+|--------|-----|
+| Google | `/login/google` sends the person to Google, which sends them back to `/login/google/callback`. Their verified address must be a user's `email`. Any domain. |
+| Username and password | The form on `/login`. For people without a Google account. A mentor sets the password and sets a new one if it is forgotten; the site sends no email. |
 
-    if not session.get('authenticated'):
-        return False
-
-    # Check timeout
-    last_activity = session.get('last_activity')
-    timeout = current_app.config.get('SESSION_TIMEOUT_MINUTES', 480)
-    if datetime.utcnow() - last_activity > timedelta(minutes=timeout):
-        session.clear()
-        return False
-
-    session['last_activity'] = datetime.utcnow()
-    return True
-
-def login_required(f):
-    """Decorator for protected routes."""
-    @wraps(f)
-    def decorated(*args, **kwargs):
-        if not is_authenticated():
-            return redirect(url_for('main.login'))
-        return f(*args, **kwargs)
-    return decorated
-
-def authenticate(password: str) -> bool:
-    """Attempt authentication."""
-    if password == current_app.config.get('APP_PASSWORD'):
-        session['authenticated'] = True
-        session['last_activity'] = datetime.utcnow()
-        return True
-    return False
-
-def logout():
-    """Clear session."""
-    session.clear()
-```
+- **The session cookie holds only the user's id**, signed with `SECRET_KEY`, and lasts
+  30 days from the last visit (`PERMANENT_SESSION_LIFETIME`). `current_user()` looks the
+  user up on every request, so a removed user is out at once.
+- **`@login_required`** is on every route but the sign-in ones (a test in
+  `tests/routes/test_auth.py` walks the URL map to check). A signed-out page request is
+  sent to `/login?next=<the page>`; a signed-out API call gets `401` with code
+  `signed_out` in JSON, so the editor can say so instead of failing on a login page.
+- **`@mentor_required`** is on the Users pages. The real gate is in the op funnel:
+  user ops are `mentor_only` (`README-OPS.md`), which also covers `/api/ops`.
+- **`safe_next()`** only follows a `next` address that is a path on this site.
+- **Google** (`web/services/google_service.py`) is asked only "who is this?". A random
+  `state` kept in the session ties the answer to the browser that asked, and works once.
+  Google always shows its account chooser, because shop computers are shared.
+- **Who is a mentor is `users.is_mentor`**, changed on the Users page and nowhere else.
+  No setting names mentors. There is always at least one, because a mentor can't
+  remove themselves or stop being a mentor themselves.
+- **The first user of a database** is added from the command line (`web/cli.py`), with a
+  Google address or a username and password:
+  `flask add-user "Your Name" --email you@example.com --mentor`. Everyone after that is
+  added on the Users page.
+- **Passwords** are stored hashed (Werkzeug), at least 8 characters. Five wrong ones in
+  a row lock that username for five minutes; the count is in memory, which is enough
+  for one process (`docs/deploy.md`).
+- **Routes do not import services**, so the sign-in routes (`web/routes/auth.py`) call
+  functions in `web/auth.py`, which returns a message when something went wrong.
+- **Tests** are signed in as a mentor by the `client` fixture; `anon_client` is signed
+  out (`tests/conftest.py`).
 
 ## Routes
 
@@ -191,21 +195,6 @@ def index():
     parts = run_web_op('list_parts', {'season_id': season_id}).parts if season_id else []
     # ... render index.html with the parts grouped by category;
     # remember a season chosen with ?season= in a cookie
-
-@main_bp.route('/login', methods=['GET', 'POST'])
-def login():
-    """Authentication page."""
-    if request.method == 'POST':
-        if authenticate(request.form.get('password', '')):
-            return redirect(url_for('main.index'))
-        flash('Invalid password', 'error')
-    return render_template('login.html')
-
-@main_bp.route('/logout')
-def logout():
-    """Clear session and redirect to login."""
-    auth.logout()
-    return redirect(url_for('main.login'))
 ```
 
 ### Page Routes (`web/routes/parts.py`, `web/routes/settings.py`)
@@ -254,9 +243,10 @@ bad ones is the op input model's job, so a bad value becomes a flashed error.
 
 | Blueprint | Pages | Form posts |
 |-----------|-------|------------|
-| `main` | `/` (parts of one season), `/login`, `/logout` | |
+| `main` | `/` (parts of one season) | |
+| `auth` | `/login`, `/login/google`, `/login/google/callback`, `/logout`, `/account` | `login` (username and password), `account/password` |
 | `parts` | `/parts/<id>` | `create`, `<id>/update`, `<id>/duplicate`, `<id>/delete`; `<id>/jobs/create`. Everything else about jobs is done by the part screen's editor through `/api/ops` |
-| `settings` | `materials`, `materials/compare`, `materials/<id>/edit`, `machine`, `general`, `tools`, `seasons` | create/update/delete for materials and tools, `machine/save`, `general/save`, `seasons/create`, `seasons/<id>/current`, `categories/<id>/rename` |
+| `settings` | `materials`, `materials/compare`, `materials/<id>/edit`, `machine`, `general`, `tools`, `seasons`, `users` (mentors only) | create/update/delete for materials and tools, `machine/save`, `general/save`, `seasons/create`, `seasons/<id>/current`, `categories/<id>/rename`, `users/create`, `users/<id>/mentor`, `users/<id>/password`, `users/<id>/delete` |
 
 There is no page for editing a job's operations yet; that is the part screen in
 `plans/ux-redo/06-part-screen.md`.

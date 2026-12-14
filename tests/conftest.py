@@ -6,9 +6,10 @@ from sqlalchemy.orm import object_session
 from app import create_app
 from web.extensions import db
 from web.models import (
-    Category, GeneralSettings, Job, MachineSettings, Material, Part, Season, Tool
+    Category, GeneralSettings, Job, MachineSettings, Material, Part, Season, Tool, User
 )
 from tests import factories as f
+from web.services import user_service
 
 
 class TestConfig:
@@ -18,7 +19,6 @@ class TestConfig:
     SQLALCHEMY_DATABASE_URI = 'sqlite:///:memory:'
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     WTF_CSRF_ENABLED = False
-    APP_PASSWORD = None  # Disable auth for tests
 
 
 @pytest.fixture
@@ -28,14 +28,46 @@ def app():
 
     with app.app_context():
         db.create_all()
+        user_service._failures.clear()
         yield app
         db.session.remove()
         db.drop_all()
 
 
+def sign_in(client, user):
+    """Make ``client`` signed in as ``user``, as web/auth.py's sign_in would."""
+    with client.session_transaction() as session:
+        session['user_id'] = user.id
+
+
 @pytest.fixture
-def client(app):
-    """Create a test client."""
+def add_user(app):
+    """Add a user: add_user('Sam', email='sam@example.com')."""
+    def add(name, **fields):
+        user = User(name=name, **fields)
+        db.session.add(user)
+        db.session.commit()
+        return user
+    return add
+
+
+@pytest.fixture
+def mentor(add_user):
+    """The mentor that ``client`` is signed in as."""
+    return add_user('Test Mentor', email='mentor@example.com', is_mentor=True)
+
+
+@pytest.fixture
+def client(app, mentor):
+    """A test client signed in as a mentor."""
+    client = app.test_client()
+    sign_in(client, mentor)
+    return client
+
+
+@pytest.fixture
+def anon_client(app):
+    """A test client that is not signed in."""
     return app.test_client()
 
 

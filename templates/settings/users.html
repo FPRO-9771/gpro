@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+
+{% block title %}Users - GPRO{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1><i class="bi bi-people"></i> Users</h1>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <p class="text-muted">Only the people listed here can sign in. Removing someone signs them out at once.</p>
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Name</th>
+                    <th>Signs in with</th>
+                    <th>Role</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for user in users %}
+                {% set is_me = user.id == current_user.id %}
+                <tr>
+                    <td>{{ user.name }}{% if is_me %} <span class="text-muted">(you)</span>{% endif %}</td>
+                    <td>
+                        {% if user.email %}<div><i class="bi bi-google"></i> {{ user.email }}</div>{% endif %}
+                        {% if user.username %}
+                        <form action="{{ url_for('settings.set_user_password', user_id=user.id) }}" method="POST" class="d-flex gap-2 align-items-center">
+                            <span class="text-nowrap"><i class="bi bi-key"></i> {{ user.username }}</span>
+                            <input type="text" class="form-control form-control-sm" name="password" required minlength="8" autocomplete="off" placeholder="New password" aria-label="New password for {{ user.name }}">
+                            <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Set Password</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if user.is_mentor %}<span class="badge bg-primary">Mentor</span>{% else %}<span class="text-muted">Team member</span>{% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                        {% if not is_me %}
+                        <form action="{{ url_for('settings.set_user_mentor', user_id=user.id) }}" method="POST" class="d-inline">
+                            <input type="hidden" name="is_mentor" value="{{ 'no' if user.is_mentor else 'yes' }}">
+                            <button type="submit" class="btn btn-sm btn-outline-primary">{{ 'Remove Mentor' if user.is_mentor else 'Make Mentor' }}</button>
+                        </form>
+                        <form action="{{ url_for('settings.delete_user', user_id=user.id) }}" method="POST" class="d-inline"
+                              data-confirm="Remove {{ user.name }}? They will no longer be able to sign in." data-confirm-text="Remove">
+                            <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Remove {{ user.name }}"><i class="bi bi-trash"></i></button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-google"></i> Add Someone With a Google Account</h5>
+            </div>
+            <div class="card-body">
+                <form action="{{ url_for('settings.create_user') }}" method="POST">
+                    <div class="mb-3">
+                        <label for="google_name" class="form-label">Name</label>
+                        <input type="text" class="form-control" id="google_name" name="name" required maxlength="100">
+                    </div>
+                    <div class="mb-3">
+                        <label for="google_email" class="form-label">Google address</label>
+                        <input type="email" class="form-control" id="google_email" name="email" required maxlength="255">
+                        <div class="form-text">The address they sign in to Google with. Any domain.</div>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input type="checkbox" class="form-check-input" id="google_mentor" name="is_mentor">
+                        <label class="form-check-label" for="google_mentor">Mentor (can manage users)</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Add User</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-key"></i> Add Someone With a Username and Password</h5>
+            </div>
+            <div class="card-body">
+                <form action="{{ url_for('settings.create_user') }}" method="POST">
+                    <div class="mb-3">
+                        <label for="password_name" class="form-label">Name</label>
+                        <input type="text" class="form-control" id="password_name" name="name" required maxlength="100">
+                    </div>
+                    <div class="mb-3">
+                        <label for="password_username" class="form-label">Username</label>
+                        <input type="text" class="form-control" id="password_username" name="username" required maxlength="80" autocomplete="off" autocapitalize="none">
+                    </div>
+                    <div class="mb-3">
+                        <label for="password_password" class="form-label">Password</label>
+                        <input type="text" class="form-control" id="password_password" name="password" required minlength="8" autocomplete="off">
+                        <div class="form-text">At least 8 characters. Tell them what it is; they can change it under Account.</div>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input type="checkbox" class="form-check-input" id="password_mentor" name="is_mentor">
+                        <label class="form-check-label" for="password_mentor">Mentor (can manage users)</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Add User</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

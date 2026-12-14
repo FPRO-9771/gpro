@@ -7,12 +7,20 @@ from typing import Any, Dict, Iterable, Optional
 
 from flask import flash, request
 
+from web.auth import current_user
 from web.ops.core import SOURCE_WEB, OpContext, OpError, OpOutput, run_op
 
 
 def run_web_op(name: str, data: Optional[Dict[str, Any]] = None) -> OpOutput:
     """Run an op on behalf of the web UI. Raises OpError on failure."""
-    return run_op(name, data, OpContext(source=SOURCE_WEB))
+    user = current_user()
+    ctx = OpContext(
+        source=SOURCE_WEB,
+        actor=user.name if user else None,
+        user_id=user.id if user else None,
+        mentor=bool(user and user.is_mentor),
+    )
+    return run_op(name, data, ctx)
 
 
 def flash_op(name: str, data: Optional[Dict[str, Any]],

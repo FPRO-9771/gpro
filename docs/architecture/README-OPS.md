@@ -2,12 +2,12 @@
 
 An **op** is one thing GPRO can do: list materials, save a part's jobs, generate G-code.
 Every op is declared exactly once, in `web/ops/`, in the same shape. The web pages, the
-JSON API and (soon) the MCP server are all thin callers of the same ops.
+JSON API and the MCP server (`README-MCP.md`) are all thin callers of the same ops.
 
 ```
  HTML form posts ─┐
  /api/ops/<name> ─┼─▶ run_op(name, input, ctx) ─▶ handler ─▶ web/services/ ─▶ DB / G-code engine
- MCP (planned)  ──┘        │
+ POST /mcp      ──┘        │
                            └─ allow list · input validation · error reporting · output shaping
 ```
 
@@ -23,7 +23,8 @@ web/ops/
 ├── jobs.py          # get/create/update/move/reorder/delete job, save_part_jobs
 ├── gcode.py         # preview, validate, cutting params, generate, download (job and part)
 ├── library.py       # materials, tools and the cutting parameter table
-└── settings.py      # machine and general settings
+├── settings.py      # machine and general settings
+└── users.py         # who may sign in (mentors only), and changing your own password
 ```
 
 ## The shape of an op
@@ -63,7 +64,8 @@ exposed because the app won't start.
 **`run_op(name, raw_input, ctx)` is the only way to execute an op.** In order:
 
 1. Look up the op (`OpNotFound` if unknown).
-2. Check the allow list for `ctx.source` (`OpDenied`).
+2. Check the allow list for `ctx.source` (`OpDenied`), and that the caller is a mentor
+   if the op is `mentor_only` (`OpDenied`).
 3. Validate the input against the input model (`OpInvalid`, with per-field details).
 4. Call the handler. A `ServiceError` it raises becomes the matching op error.
 5. Shape the result into the output model.
@@ -71,7 +73,7 @@ exposed because the app won't start.
 | Error | Code | HTTP | Meaning |
 |-------|------|------|---------|
 | `OpInvalid` | `invalid_input` | 400 | Bad input, a broken rule (service `InvalidError`), or the record isn't in a state the op needs |
-| `OpDenied` | `denied` | 403 | This caller may not run this op |
+| `OpDenied` | `denied` | 403 | This caller may not run this op: not on the MCP allow list, or mentors only |
 | `OpNotFound` | `not_found` | 404 | Unknown op, or a record it refers to doesn't exist (service `NotFoundError`) |
 | `OpConflict` | `conflict` | 409 | Blocked by other data, e.g. material in use (service `ConflictError`) |
 | `OpError` | `failed` | 400 | The G-code engine refused; message is the engine's |
@@ -88,7 +90,30 @@ exposed because the app won't start.
 - The source is set by the transport adapter, never by the caller.
 
 `tool_definitions(SOURCE_MCP)` plus `run_op(name, args, OpContext(source=SOURCE_MCP))` is
-everything an MCP server needs; see `plans/mcp-access.md`.
+everything the MCP server uses (`web/mcp/protocol.py`, `README-MCP.md`).
+
+## Who is calling
+
+`OpContext` carries the caller: `source`, and for a signed-in user `user_id`, `actor`
+(their name) and `mentor`. `run_web_op` fills these from the session (`web/auth.py`), so
+a handler never reads the session itself.
+
+An op registered with `mentor_only=True` is refused unless `ctx.mentor` is true. The
+user ops are the only ones so far:
+
+| Op | Kind | What |
+|----|------|------|
+| `list_users` | read, mentors | Everyone who may sign in, by name |
+| `create_user` | write, mentors | A Google address (`email`), or a `username` and `password` |
+| `update_user` | write, mentors | Name, or whether they are a mentor. Not your own mentor flag |
+| `set_user_password` | write, mentors | A new password for a username: how a forgotten one is dealt with |
+| `delete_user` | destructive, mentors | Signed out at once. Not yourself |
+| `change_password` | write | Your own, given the current one (`ctx.user_id`) |
+
+`list_users`, `create_user` and `update_user` are on the MCP allow list, so a mentor
+can keep the list from their AI; nobody else's AI is offered them. The destructive and
+password ops are not, and tests hold both lines. A user's password is never in an output. Signing in is not an op: it is how a caller comes to
+have a user at all (`README-SERVER.md`).
 
 ## Callers
 
@@ -252,7 +277,7 @@ def test_archive_part_not_found(self, app):
 
 - `tests/ops/test_core.py`: the registration standards, the funnel, and policy (MCP tool
   list equals the allow list, every allow-list name is a real op, new ops default to
-  deny, no destructive op is allowed over MCP).
+  deny, no destructive or password op is allowed over MCP).
 - `tests/ops/test_ops.py`: each op's behaviour.
 - `tests/factories.py`: builders for operations (`f.drill(f.single(1, 1))`); the
   `sample_part`, `sample_job`, `add_part` and `add_job` fixtures are in `tests/conftest.py`.

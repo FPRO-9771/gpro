@@ -1,4 +1,6 @@
 import os
+from datetime import timedelta
+
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -24,9 +26,15 @@ class Config:
     # disk (see web/db_backup.py). Unset in dev.
     DB_SAVE_PATH = os.environ.get('DB_SAVE_PATH')
 
-    # Authentication
-    APP_PASSWORD = os.environ.get('APP_PASSWORD')  # None means no auth required
-    SESSION_TIMEOUT_MINUTES = int(os.environ.get('SESSION_TIMEOUT_MINUTES', 480))  # 8 hours
+    # Sign-in (web/auth.py). Everyone signs in, as a user a mentor has added
+    # (the first one with `flask add-user`).
+    # Google sign-in needs an OAuth client (docs/deploy.md); without these two
+    # only usernames and passwords work.
+    GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID')
+    GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET')
+
+    # How long someone stays signed in without visiting
+    PERMANENT_SESSION_LIFETIME = timedelta(days=30)
 
     # Session security
     SESSION_COOKIE_SECURE = os.environ.get('FLASK_ENV') == 'production'

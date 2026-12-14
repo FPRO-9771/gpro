@@ -2,7 +2,7 @@
 from flask import Blueprint, render_template, request, redirect, url_for, flash
 
 from src.constants import CUTTING_PARAMS, TOOL_TYPE_INFO
-from web.auth import login_required
+from web.auth import login_required, mentor_required
 from web.ops import OpNotFound
 from web.ops.web_adapter import flash_op, form_data, run_web_op
 
@@ -239,3 +239,47 @@ def delete_tool(tool_id):
     """Delete a tool."""
     flash_op('delete_tool', {'tool_id': tool_id}, 'Tool deleted')
     return redirect(url_for('settings.tools'))
+
+
+# --- Users (mentors only) ---
+
+@settings_bp.route('/users')
+@mentor_required
+def users():
+    """Everyone who may sign in."""
+    return render_template('settings/users.html', users=run_web_op('list_users').users)
+
+
+@settings_bp.route('/users/create', methods=['POST'])
+@mentor_required
+def create_user():
+    """Add a user."""
+    data = form_data(['name', 'email', 'username', 'password'], checkboxes=['is_mentor'])
+    flash_op('create_user', data, 'User added')
+    return redirect(url_for('settings.users'))
+
+
+@settings_bp.route('/users/<int:user_id>/mentor', methods=['POST'])
+@mentor_required
+def set_user_mentor(user_id):
+    """Make a user a mentor, or stop them being one."""
+    data = {'user_id': user_id, 'is_mentor': request.form.get('is_mentor') == 'yes'}
+    flash_op('update_user', data, 'User updated')
+    return redirect(url_for('settings.users'))
+
+
+@settings_bp.route('/users/<int:user_id>/password', methods=['POST'])
+@mentor_required
+def set_user_password(user_id):
+    """Give a user a new password."""
+    data = {'user_id': user_id, **form_data(['password'])}
+    flash_op('set_user_password', data, 'Password set')
+    return redirect(url_for('settings.users'))
+
+
+@settings_bp.route('/users/<int:user_id>/delete', methods=['POST'])
+@mentor_required
+def delete_user(user_id):
+    """Remove a user."""
+    flash_op('delete_user', {'user_id': user_id}, 'User removed')
+    return redirect(url_for('settings.users'))

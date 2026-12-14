@@ -76,6 +76,7 @@ Comprehensive documentation is available in the `docs/` directory:
 - [G-Code Generation](docs/architecture/README-GCODE.md) - Core algorithms and pipeline
 - [Server Architecture](docs/architecture/README-SERVER.md) - Flask backend structure
 - [Ops Architecture](docs/architecture/README-OPS.md) - The single set of actions behind the UI, API and MCP
+- [MCP](docs/architecture/README-MCP.md) - GPRO in Claude: the `/mcp` endpoint, sign-in, what AI can do
 - [UI Architecture](docs/architecture/README-UI.md) - Frontend templates and JavaScript
 - [Data Layer](docs/architecture/README-DATA.md) - Database models and schemas
 
@@ -136,8 +137,12 @@ pytest tests/src/test_gcode_generator.py
 |----------|-------------|---------|
 | `SECRET_KEY` | Flask session key | `dev-key-change-in-production` |
 | `DATABASE_URL` | Database connection | `sqlite:///gcode.db` |
-| `APP_PASSWORD` | Optional login password | None (no auth) |
-| `SESSION_TIMEOUT_MINUTES` | Session expiry | 480 (8 hours) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in (`docs/deploy.md`) | None (only usernames and passwords work) |
+
+Everyone signs in. For the first user of a new database, with a Google address or a
+username and password:
+`flask add-user "Your Name" --email you@example.com --mentor`
+`flask add-user "Your Name" --username you --password <8+ characters> --mentor`
 
 ## Contributing
 
