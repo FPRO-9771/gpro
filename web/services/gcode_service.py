@@ -16,8 +16,8 @@ from src.gcode_generator import (
 from src.pattern_expander import expand_all_operations
 from src.tube_void_checker import filter_operations_for_tube
 from src.constants import (
-    CUTTING_PARAMS, JOB_TYPE_DRILL, MATERIAL_FORM_TUBE, TOOL_TYPE_DRILL, TOOL_TYPE_INFO,
-    dialect_for_controller
+    CUTTING_PARAMS, DIALECT_GRBLHAL, JOB_TYPE_DRILL, MATERIAL_FORM_TUBE, TOOL_TYPE_DRILL,
+    TOOL_TYPE_INFO, dialect_for_controller
 )
 from src.utils.multipass import get_material_depth, get_stored_material_depth
 from src.utils.gcode_format import sanitize_project_name
@@ -355,8 +355,9 @@ class GCodeService:
     def program_issues(job: Job, operations: Optional[List[Dict]] = None) -> List[str]:
         """
         What is wrong with the program a job would be written as: it is
-        generated, read back, and checked against program_limits. These are
-        faults a controller would not refuse: it would carry them out.
+        generated, read back, and checked against program_limits (faults a
+        controller would not refuse: it would carry them out). For grblHAL,
+        also what the board would refuse part-way through: the reader's issues.
 
         Call only for a job that is otherwise valid.
 
@@ -374,7 +375,19 @@ class GCodeService:
         except ValueError:
             return []  # No cutting parameters: validation says so elsewhere
         path = read_program(result.main_gcode, result.dialect, result.subroutines)
-        return [issue.message for issue in check_limits(path, GCodeService.program_limits(job))]
+        messages = []
+        if result.dialect == DIALECT_GRBLHAL:
+            # What the board itself would refuse, part-way through the cut: a code
+            # it does not take, an arc that does not end on its circle. (Mach3
+            # has been cutting such arcs; for it they stay a warning.)
+            seen = set()
+            for issue in path.issues:
+                if issue.message not in seen:
+                    seen.add(issue.message)
+                    messages.append(issue.message)
+        messages += [issue.message
+                     for issue in check_limits(path, GCodeService.program_limits(job))]
+        return messages
 
     @staticmethod
     def get_validation_warnings(job: Job, operations: Optional[List[Dict]] = None) -> List[str]:

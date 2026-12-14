@@ -156,7 +156,8 @@ class TestIssues:
 
     def test_an_arc_must_end_on_its_circle(self):
         # A radius of 1; the end is 0.01 off it: more than 0.1% and 0.005 mm
-        assert 'off its circle' in str(read('G00 X1 Y0', 'G03 X0 Y1.01 I-1 J0 F30').issues[0])
+        assert 'ends 0.0100 inches off its circle' in str(
+            read('G00 X1 Y0', 'G03 X0 Y1.01 I-1 J0 F30').issues[0])
 
     def test_an_arc_out_by_no_more_than_rounding_passes(self):
         assert read('G00 X1 Y0', 'G03 X0 Y1.0001 I-1 J0 F30').issues == []

@@ -299,7 +299,8 @@ class _Reader:
             off = abs(math.hypot(end[0] - centre[0], end[1] - centre[1]) - move.radius)
             if off > ARC_END_FREE and (off > ARC_END_LIMIT or off > ARC_END_SHARE * move.radius):
                 self.issue(line, text,
-                           f"The arc ends {off:.4f} inches off its circle; grblHAL would refuse it")
+                           f"An arc ends {off:.4f} inches off its circle (its centre is not the "
+                           f"same distance from both its ends); grblHAL would refuse it")
         self.path.moves.append(move)
         self.position = end
 

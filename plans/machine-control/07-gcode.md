@@ -58,6 +58,31 @@ waits in seconds, same spindle speed. Repeated under six shop settings (as
 installed; shop Ramp; shop Plunge; no slower first pass; that with Ramp; no
 slowing for corners or arcs): 120 comparisons, no difference.
 
+**On every real job** (14 December 2026): the proof was run on a copy of the live
+database, all 219 jobs of 217 parts (107 drill operations, 63 circles, 154 paths,
+one hexagon), with the rapid clearance at 0 and at 0.05.
+
+| Result | Jobs |
+|--------|------|
+| Both dialects trace the same path, and the reader finds nothing wrong | 194 |
+| Same path, but **an arc that grblHAL would refuse** (error 33), part-way through the cut | 25 |
+| The two dialects differ | 0 |
+| Refused by the new checks with the placeholders as they are | 0 |
+
+- **The 25 are wrong as they were entered,** not as the engine wrote them: the
+  arc's centre is not the same distance from both its ends. Eight are out by
+  0.001 to 0.005 inch (coordinates typed to three places); seventeen by 0.012 to
+  0.32 inch, which is a mistake in the drawing. Mach3 has been cutting them; what
+  it does with such an arc is not known.
+- **Done about it:** with the controller set to grblHAL, validation refuses such a
+  job by name, with how far out the arc is, so it is found at the part screen and
+  not in the middle of a cut. With Mach3 it stays the warning it was.
+- **To decide:** whether the engine should put right an arc that is out by a few
+  thousandths (move its centre to where it closes), in both dialects, and refuse
+  only the ones that are really wrong. Eight of the 25 would then pass.
+- The longest grblHAL program is 6,015 lines (a plate of drilled holes); twelve
+  are over 500. The longest job is about an hour.
+
 **On a pretend machine** (`python -m machine run`, then `compare`):
 
 | Machine | Result |
@@ -285,9 +310,11 @@ from the fake and the simulator; used in earnest in unit 10.
       simulated board and grblHAL's own simulator
 - [x] Time estimate and extent from the reader (`ProgramPath.seconds`, `.extent`)
 - [x] Docs: `README-GCODE.md`, `README-MACHINE.md`, `README-SETTINGS.md`
-- [ ] **One real part from last season** in the set. It needs the live site's data:
-      choose a part there, and run the proof on it (a small command or op that
-      proves any job is the cheapest way)
+- [x] **Real parts from last season:** the proof run over every job in a copy of
+      the live database (see "On every real job")
+- [ ] Decide what to do about an arc that is a few thousandths out (see "On every
+      real job"); the 25 parts that have one need their arcs put right before they
+      can be cut on the new board
 - [ ] The accepted-codes check wired in where programs are sent: the agent, in
       unit [04](04-gpro-half.md) or [08](08-cut-button.md). The reader's time and
       extent on the part screen (`run` on the command line now says them)

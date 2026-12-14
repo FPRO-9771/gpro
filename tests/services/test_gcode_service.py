@@ -547,3 +547,17 @@ class TestProgramLimits:
         self.settings(max_feed=9.0)
         with pytest.raises(ValueError, match='top speed'):
             GCodeService.generate(job)
+
+    def test_an_arc_that_does_not_close_is_refused_for_grblhal_and_not_for_mach3(
+            self, job, add_job, sample_end_mill):
+        """As 25 real jobs had it: the centre is not the same distance from both ends.
+        Mach3 has been cutting them; grblHAL stops part-way through with an error."""
+        bent = add_job(job.part, 'Bent', 'cut', sample_end_mill, [f.line(
+            f.straight(1.0, 1.0), f.straight(3.0, 1.0), f.arc(4.0, 2.0, 3.0, 2.06))])
+        assert GCodeService.validate(bent) == []
+
+        self.settings(controller_type='grblhal')
+        errors = GCodeService.validate(bent)
+        assert len(errors) == 1
+        assert 'An arc ends 0.0582 inches off its circle' in errors[0]
+        assert GCodeService.validate(job) == []
