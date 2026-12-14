@@ -105,7 +105,7 @@ one hexagon), with the rapid clearance at 0 and at 0.05.
 |---------|--------|
 | The fake machine (`--fake`) | All twenty programs run and `compare` passes each |
 | Our simulated board, through the mapper (`--sim`) | All twenty run and pass |
-| grblHAL's own firmware (`scripts/grblhal_sim.sh run`) | **Under way when this was written:** the first four (drilled holes; the circle with Trace, Ramp and Plunge) were checked by the firmware with no line refused, run, and pass `compare`. The rest to be added here |
+| grblHAL's own firmware (`scripts/grblhal_sim.sh run`) | **All twenty** were read by the firmware in check mode with no line refused, then run, and `compare` passes each. The first fourteen ran with the simulator's settings as shipped (its top speed of 500 mm a minute capped the feeds). The last six ran after the checks before a cut were built, which refused them until the simulator's top speed and spindle maximum were raised; the two tube drilling programs ran with the drill's speed changed from 3000 to 6000 RPM, the lowest the agent's profile allows |
 
 - The firmware's simulator moves no faster than 500 mm a minute on an axis as it
   is set up (its default), so its rapids are slow and a feed of 36 inches a
