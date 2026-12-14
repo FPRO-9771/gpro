@@ -12,6 +12,8 @@ The G-code generation system converts user-defined operations (drill holes, circ
 - Tool radius compensation
 - M98 subroutine generation for Mach3
 - Tube void detection and filtering
+- Two dialects of the same program: Mach3 and grblHAL (see "Dialects")
+- Reading a program back to the path it traces (see "Reading G-Code Back")
 
 ## Module Structure
 
@@ -30,6 +32,7 @@ src/
     ├── arc_utils.py          # Arc direction & I/J offsets
     ├── gcode_format.py       # G-code command formatting
     ├── subroutine_generator.py  # M98 subroutine files
+    ├── gcode_reader.py       # A program read back: its moves, issues, time, extent
     ├── lead_in.py            # Ramped lead-in geometry calculations
     ├── trace.py              # Trace lead-in: down along the cut's own line
     ├── validators.py         # Coordinate validation
@@ -38,6 +41,87 @@ src/
     ├── svg_arc.py            # SVG arc parameter conversion
     └── corner_detection.py   # Corner analysis for feed reduction
 ```
+
+## Dialects
+
+One engine writes every program. A **dialect** is only how the program is written
+down for a controller. The moves, feeds, speeds, depths and lead-ins are the same in
+each, and `tests/src/test_proving_set.py` proves it for every kind of cut.
+
+| | Mach3 (`DIALECT_MACH3`) | grblHAL (`DIALECT_GRBLHAL`) |
+|---|---|---|
+| Files | `main.nc` plus numbered subroutine files | One program |
+| A repeat (passes of a cut, holes in a row) | `M98 (-path\1000.nc) L30`: the file, 30 times | The file's lines written out 30 times |
+| A cut's hold time | `G04 P500` (milliseconds) | `G04 P0.500` (seconds) |
+| The spindle's warm-up | `G04 P2` (seconds) | The same |
+
+- **Which is written** follows the machine's controller: `MachineSettings.controller_type`
+  through `dialect_for_controller` (`src/constants.py`). Mach3, Mach4 and LinuxCNC
+  get Mach3's; grblHAL and GRBL get grblHAL's. `GCodeService.generate(job, dialect=...)`
+  asks for one by name.
+- **The loops are there for Mach3 alone.** They were a way round the 500-line limit
+  of the shop's Mach3. They mean nothing else, so writing them out loses nothing,
+  and grblHAL has no files to call: a program is sent to it a line at a time.
+- **The grblHAL program is the Mach3 program with its loops written out,** not a
+  different way of making the cut. So it is planned as loops whatever "Supports
+  Subroutines" says (`WebGCodeGenerator.loops`), and the one place the two part is
+  `WebGCodeGenerator._repeat`: an `M98` call, or the subroutine's lines `count` times.
+  - The engine's older inline mode (Mach3 with subroutines off) is **not** the same
+    path for a row of drilled holes: it lifts to the safety height after each peck,
+    where the subroutine lifts to the surface. It is kept as it was, for Mach3.
+- **The two kinds of dwell are named apart:** `generate_warmup_dwell` and
+  `generate_hold_dwell(seconds, dialect)` write them, `dwell_seconds` reads them
+  back. In a Mach3 program the wait straight after `M03` is the warm-up, in seconds;
+  every other is a hold, in milliseconds.
+- **A grblHAL program has no `N` words** (the agent numbers the lines it sends), no
+  comments, and only the codes in `gcode_reader.ACCEPTED_CODES`.
+- `GenerationResult.dialect` and the `generate_gcode` op's output name the dialect.
+  A download says it in `config.txt`.
+
+## Reading G-Code Back (`src/utils/gcode_reader.py`)
+
+The reverse of the engine: it follows a program and gives back what it does. Pure.
+
+```python
+read_program(gcode, dialect, subroutines=None, start=(0, 0, 0)) → ProgramPath
+    # Follows absolute and relative moves, arcs, dwells and, for Mach3,
+    # M98 calls with their L count
+
+ProgramPath.moves        # List[Move], in order
+ProgramPath.issues       # List[ProgramIssue]: what must not go to a machine
+ProgramPath.seconds(rapid_rate)   # Time, with no allowance for speeding up and slowing
+ProgramPath.extent()     # ((min x, y, z), (max x, y, z))
+ProgramPath.end          # Where the tool finishes
+
+Move(kind, start, end, line, feed, centre, clockwise, dwell, spindle)
+    # kind: RAPID, FEED, ARC or DWELL. line: the line of the main program
+    # .length, .sweep, .seconds(rapid_rate), .point_at(share), .points(chord_error)
+
+compare_paths(expected, other) → List[str]
+    # A sentence for each difference; empty when two programs trace the same path
+```
+
+- **Issues** are the check made before a program is sent: a code or word the
+  dialect's controller is not known to take (`ACCEPTED_CODES`, `ACCEPTED_LETTERS`),
+  text that cannot be read, a cut with no feed, and an arc that does not end on its
+  circle by grblHAL's own rule (off by more than 0.005 mm and by more than 0.1% of
+  the radius, or by more than 0.5 mm).
+- **An arc with no X or Y word is a full circle.** That is how a circle's flat lap
+  is written, and how grblHAL's firmware cut it on a desk.
+- It reads X, Y and Z only. The engine writes no other axis: a tube job is an
+  ordinary program for one face.
+- Used by: the proof on paper (`tests/src/test_proving_set.py`), and
+  `machine/compare.py`, which holds a recorded run against the path expected
+  (`README-MACHINE.md`).
+
+### The proving set (`web/services/proving_service.py`)
+
+Twenty small jobs that between them use everything the engine can write: drilled
+rows and grids; circles, hexagons and open paths with each lead-in; a closed path
+with arcs; sharp corners; inside and outside compensation; rows of the same cut; a
+pocket; a hold; both faces of a tube. `ProvingService.jobs(material)` describes
+them and the `create_proving_part` op makes them as an ordinary part, so what is
+proved is the real pipeline.
 
 ## Data Models (`src/models.py`)
 
@@ -371,6 +455,9 @@ For semicircles (180° arcs), the cross product equals zero and the algorithm ca
 ```python
 format_coordinate(value, precision=4) → str
 generate_header(spindle_speed, warmup_seconds, safety_height) → List[str]
+generate_warmup_dwell(seconds) → str      # G04 P2: seconds in every dialect
+generate_hold_dwell(seconds, dialect) → str  # G04 P500 for Mach3, G04 P0.500 for grblHAL
+dwell_seconds(p_value, dialect, is_warmup) → float  # Either, read back
 generate_footer(safety_height) → List[str]
 generate_rapid_move(x, y, z) → str        # G00 X... Y... Z...
 generate_linear_move(x, y, z, feed) → str # G01 X... Y... F...
@@ -389,6 +476,7 @@ get_next_subroutine_number(operation_type, existing) → int
     # Drill: 1000-1099, Circle: 1100-1199, Hex: 1200-1299, Line: 1300-1399
 
 generate_subroutine_file(commands) → str  # Content with M99 + %
+subroutine_body(content) → List[str]      # The reverse: what grblHAL gets written out
 
 build_subroutine_path(base_path, project_name, subroutine_number) → str
 
@@ -514,6 +602,7 @@ class GenerationSettings:
     hexagon_lead_in_type: str = 'trace'  # 'none', 'ramp' or 'trace'
     line_lead_in_type: str = 'trace'     # 'none', 'ramp' or 'trace'
     ramp_angle: float = 3.0              # Ramp entry angle; steepest slope of a trace
+    dialect: str = 'mach3'               # 'mach3' or 'grblhal': see "Dialects"
 ```
 
 ### ToolParams
@@ -579,9 +668,10 @@ line_cut = {
 @dataclass
 class GenerationResult:
     main_gcode: str                  # Contents of main.nc
-    subroutines: Dict[int, str]      # {1000: "...", 1100: "...", ...}
+    subroutines: Dict[int, str]      # {1000: "...", 1100: "...", ...}; empty for grblHAL
     project_name: str                # Sanitized name
     warnings: List[str]              # Non-fatal issues
+    dialect: str                     # The dialect it is written in
 ```
 
 ## Generation Pipeline
@@ -592,8 +682,8 @@ class GenerationResult:
 4. **Generate** G-code for each operation type:
    - Calculate multi-pass depths: to a cut's own `depth` if it has one (a counterbore or
      pocket, `_cut_depth`), else through the material plus the cut-through buffer
-   - Create subroutine files (if supported)
-   - Generate M98 calls or inline G-code
+   - Create subroutine files and M98 calls (Mach3), or write each repeat out in
+     full (grblHAL): `_repeat`
 5. **Assemble** main.nc + subroutine files
 6. **Package** as ZIP for download
 
@@ -618,7 +708,7 @@ M98 (-C:\Mach3\GCode\ProjectName\1000.nc) L31
 
 ## Key Design Decisions
 
-1. **No Comments**: G-code output omits comments because parentheses break M98 parsing in Mach3.
+1. **No Comments**: G-code output omits comments because parentheses break M98 parsing in Mach3. The grblHAL dialect has none either.
 
 2. **Inches Throughout**: UI and G-code use inches (G20). Tool sizes stored with unit for conversion.
 
@@ -626,7 +716,7 @@ M98 (-C:\Mach3\GCode\ProjectName\1000.nc) L31
 
 4. **Automatic Arc Direction**: Uses cross product to determine CW (G02) vs CCW (G03). For semicircles where cross product is zero, use `arc_direction` field to override.
 
-5. **Subroutine Architecture**: Enables efficient looping for repeated operations (linear patterns).
+5. **Subroutine Architecture**: Loops keep a Mach3 program under the 500-line limit of the shop's Mach3. That is their only purpose; the grblHAL dialect writes them out (see "Dialects").
 
 6. **Static Utility Functions**: All utilities are stateless for testability.
 

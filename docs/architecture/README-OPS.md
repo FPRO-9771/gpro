@@ -124,6 +124,7 @@ done by the op's input model, not by the route.
 | `list_parts` | read | allow | One season's parts (the current one by default), by category then name, without jobs |
 | `get_part` | read | allow | A part with its jobs in run order and their operations |
 | `create_part`, `update_part`, `duplicate_part` | write | allow | `category` is a **name**: matched ignoring case, created if new. `duplicate_part` can copy into another season |
+| `create_proving_part` | write | deny | A "Proving" part in the current season for a material, a drill and an end mill: the proving set (`README-GCODE.md`), for testing a machine or controller |
 | `delete_part` | destructive | deny | Deletes its jobs too |
 | `get_job` | read | allow | |
 | `create_job` | write | allow | Empty with a `job_type`, or a copy (`copy_from_job_id`) of a job in the same part. Goes last |
@@ -133,7 +134,7 @@ done by the op's input model, not by the route.
 | `delete_job` | destructive | deny | |
 | `preview_job`, `validate_job` | read | allow | Both take optional unsaved `operations` |
 | `preview_part`, `validate_part` | read | allow | Every job of a part: one drawing, one check per job. Both take optional unsaved `jobs`, in the shape `save_part_jobs` takes, and save nothing. `validate_part` also returns `issues`: each error and warning with the `operation_id` and `point_id` it is about |
-| `generate_gcode`, `download_gcode` | output | deny | One job |
+| `generate_gcode`, `download_gcode` | output | deny | One job, in the dialect of the machine's controller. `generate_gcode` returns `dialect` |
 | `download_part` | output | deny | Every job, one ZIP, a folder per job numbered in run order |
 
 - **Operations have one schema.** `web/ops/operations.py` defines an operation (type,

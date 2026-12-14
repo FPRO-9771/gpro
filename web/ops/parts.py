@@ -8,7 +8,9 @@ from web.ops.core import (
     NoInput, OpContext, OpInput, OpKind, OpNotFound, OpOutput, op, require
 )
 from web.ops.jobs import Job
+from web.ops.operations import OPERATION_LIST, dump_operations
 from web.services.part_service import PartService
+from web.services.proving_service import ProvingService
 from web.services.settings_service import SettingsService
 
 
@@ -113,6 +115,15 @@ class UpdatePartInput(OpInput):
     working_length: Optional[float] = Field(
         default=None, gt=0,
         description='Tube stock only: length of the piece in inches, or null to clear.')
+
+
+class CreateProvingPartInput(OpInput):
+    material_id: str = Field(
+        description='Material id from list_materials: the scrap the proving cuts are made in. '
+                    'Sheet gets every kind of cut; tube gets a few on each face.')
+    drill_tool_id: int = Field(description='Tool id from list_tools: the drill for the drill jobs.')
+    end_mill_tool_id: int = Field(
+        description='Tool id from list_tools: the end mill for the cut jobs.')
 
 
 class DuplicatePartInput(OpInput):
@@ -225,6 +236,26 @@ def get_part(params: PartRef, ctx: OpContext):
 )
 def create_part(params: CreatePartInput, ctx: OpContext):
     return PartService.create(params.model_dump())
+
+
+@op(
+    name='create_proving_part',
+    description='Create a "Proving" part in the current season: small jobs that '
+                'between them use every kind of cut and lead-in GPRO can write, '
+                'for testing a machine or a controller. Each fits a small piece '
+                'of scrap.',
+    kind=OpKind.WRITE,
+    input=CreateProvingPartInput,
+    output=Part,
+)
+def create_proving_part(params: CreateProvingPartInput, ctx: OpContext):
+    material = require(SettingsService.get_material(params.material_id), 'Material')
+    jobs = [
+        {**job, 'operations': dump_operations(OPERATION_LIST.validate_python(job['operations']))}
+        for job in ProvingService.jobs(material)
+    ]
+    return ProvingService.create(
+        material.id, params.drill_tool_id, params.end_mill_tool_id, jobs)
 
 
 @op(

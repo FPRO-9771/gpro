@@ -47,7 +47,7 @@ class JobService:
             job_type = data.get('job_type')
             if not job_type:
                 raise InvalidError('Give a job_type, or a copy_from_job_id to copy a job')
-            JobService._check_tool(job_type, data.get('tool_id'))
+            JobService.check_tool(job_type, data.get('tool_id'))
             job = Job(
                 name=data.get('name') or _DEFAULT_NAMES[job_type],
                 job_type=job_type,
@@ -192,7 +192,7 @@ class JobService:
             if field in data
         }
         if 'tool_id' in changes:
-            JobService._check_tool(job.job_type, changes['tool_id'])
+            JobService.check_tool(job.job_type, changes['tool_id'])
         if 'operations' in data:
             changes['operations'] = OperationService.normalize(data['operations'], job.job_type)
         return changes
@@ -203,7 +203,7 @@ class JobService:
             setattr(job, field, value)
 
     @staticmethod
-    def _check_tool(job_type: str, tool_id: Optional[int]) -> None:
+    def check_tool(job_type: str, tool_id: Optional[int]) -> None:
         """A drill job takes a drill; a cut job takes an end mill."""
         if tool_id is None:
             return

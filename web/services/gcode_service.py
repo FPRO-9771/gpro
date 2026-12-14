@@ -16,7 +16,8 @@ from src.gcode_generator import (
 from src.pattern_expander import expand_all_operations
 from src.tube_void_checker import filter_operations_for_tube
 from src.constants import (
-    CUTTING_PARAMS, JOB_TYPE_DRILL, MATERIAL_FORM_TUBE, TOOL_TYPE_DRILL, TOOL_TYPE_INFO
+    CUTTING_PARAMS, JOB_TYPE_DRILL, MATERIAL_FORM_TUBE, TOOL_TYPE_DRILL, TOOL_TYPE_INFO,
+    dialect_for_controller
 )
 from src.utils.multipass import get_material_depth, get_stored_material_depth
 from src.utils.gcode_format import sanitize_project_name
@@ -577,9 +578,13 @@ class GCodeService:
         return lead_in
 
     @staticmethod
-    def build_generation_settings() -> GenerationSettings:
+    def build_generation_settings(dialect: Optional[str] = None) -> GenerationSettings:
         """
         Build GenerationSettings from machine and general settings.
+
+        Args:
+            dialect: The G-code dialect to write. Defaults to the one the
+                machine's controller takes (Settings > Machine)
 
         Returns GenerationSettings configured from database settings.
         """
@@ -604,7 +609,8 @@ class GCodeService:
             corner_slowdown_enabled=general.corner_slowdown_enabled if general.corner_slowdown_enabled is not None else True,
             corner_feed_factor=general.corner_feed_factor or 0.5,
             arc_slowdown_enabled=general.arc_slowdown_enabled if general.arc_slowdown_enabled is not None else True,
-            arc_feed_factor=general.arc_feed_factor or 0.8
+            arc_feed_factor=general.arc_feed_factor or 0.8,
+            dialect=dialect or dialect_for_controller(machine.controller_type)
         )
 
     @staticmethod
@@ -688,7 +694,8 @@ class GCodeService:
         drill_params: Optional[ToolParams] = None,
         output_name_suffix: str = '',
         skip_validation: bool = False,
-        numbered: bool = False
+        numbered: bool = False,
+        dialect: Optional[str] = None
     ) -> GenerationResult:
         """
         Generate G-code for a job with custom tool parameters.
@@ -704,6 +711,7 @@ class GCodeService:
             output_name_suffix: Suffix to append to the output name (e.g., '_very_safe')
             skip_validation: Skip job validation (useful for parameter testing)
             numbered: Number the output folder by run order (see output_name)
+            dialect: The G-code dialect to write (see build_generation_settings)
 
         Returns GenerationResult with main_gcode, subroutines dict, and warnings.
         """
@@ -727,7 +735,7 @@ class GCodeService:
         )
 
         # Build generation settings
-        gen_settings = GCodeService.build_generation_settings()
+        gen_settings = GCodeService.build_generation_settings(dialect)
 
         # Use provided params or build from material/tool
         if cut_params is None and not is_drill:
@@ -768,14 +776,20 @@ class GCodeService:
         return result
 
     @staticmethod
-    def generate(job: Job, numbered: bool = False) -> GenerationResult:
+    def generate(job: Job, numbered: bool = False, dialect: Optional[str] = None) -> GenerationResult:
         """
         Generate G-code for a job.
 
-        Returns GenerationResult with main_gcode, subroutines dict, and warnings.
+        Args:
+            numbered: Number the output folder by run order (see output_name)
+            dialect: The G-code dialect to write. Defaults to the one the
+                machine's controller takes
+
+        Returns GenerationResult with main_gcode, subroutines dict, warnings
+        and the dialect it is written in.
         """
         # Use the parameterized version with default behavior
-        result = GCodeService.generate_with_params(job, numbered=numbered)
+        result = GCodeService.generate_with_params(job, numbered=numbered, dialect=dialect)
 
         # Add validation warnings to result
         validation_warnings = GCodeService.get_validation_warnings(job)
@@ -819,6 +833,7 @@ class GCodeService:
             'main_file': main_path,
             'subroutines': subroutine_paths,
             'folder_name': result.project_name,
+            'dialect': result.dialect,
             'warnings': result.warnings
         }
 
@@ -867,6 +882,7 @@ class GCodeService:
                 'max_y': machine.max_y,
                 'units': machine.units,
                 'controller_type': machine.controller_type,
+                'dialect': dialect_for_controller(machine.controller_type),
                 'supports_subroutines': machine.supports_subroutines,
                 'supports_canned_cycles': machine.supports_canned_cycles,
                 'gcode_base_path': machine.gcode_base_path
@@ -948,5 +964,6 @@ class GCodeService:
                 for num, content in result.subroutines.items()
             },
             'folder_name': result.project_name,
+            'dialect': result.dialect,
             'warnings': result.warnings
         }

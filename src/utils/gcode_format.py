@@ -6,6 +6,8 @@ All output is pure G-code for Mach3 compatibility.
 import re
 from typing import List, Optional
 
+from ..constants import DIALECT_GRBLHAL, DIALECT_MACH3
+
 
 def format_coordinate(value: float, precision: int = 4) -> str:
     """
@@ -42,8 +44,60 @@ def generate_header(
         "G00 X0 Y0 Z0",
         f"G00 Z{format_coordinate(safety_height)}",
         f"M03 S{spindle_speed}",
-        f"G04 P{warmup_seconds}",
+        generate_warmup_dwell(warmup_seconds),
     ]
+
+
+def generate_warmup_dwell(seconds: float) -> str:
+    """
+    The wait for the spindle to reach speed, straight after it starts.
+
+    Written in seconds in every dialect, as it always has been.
+
+    Args:
+        seconds: How long to wait
+
+    Returns:
+        G04 command string
+    """
+    return f"G04 P{seconds}"
+
+
+def generate_hold_dwell(seconds: float, dialect: str = DIALECT_MACH3) -> str:
+    """
+    A cut's hold time: a wait before the tool goes down.
+
+    Mach3 is given milliseconds, grblHAL seconds (it reads every G04 P in
+    seconds).
+
+    Args:
+        seconds: How long to wait
+        dialect: The dialect the program is written in
+
+    Returns:
+        G04 command string
+    """
+    if dialect == DIALECT_GRBLHAL:
+        return f"G04 P{format_coordinate(seconds, 3)}"
+    return f"G04 P{int(seconds * 1000)}"
+
+
+def dwell_seconds(p_value: float, dialect: str, is_warmup: bool) -> float:
+    """
+    How long a G04 is meant to last, in seconds: the reverse of
+    generate_warmup_dwell and generate_hold_dwell.
+
+    Args:
+        p_value: The P word of the G04
+        dialect: The dialect the program is written in
+        is_warmup: True for the wait straight after the spindle starts
+
+    Returns:
+        Seconds
+    """
+    if dialect == DIALECT_GRBLHAL or is_warmup:
+        return p_value
+    return p_value / 1000
 
 
 def generate_footer(safety_height: float) -> List[str]:

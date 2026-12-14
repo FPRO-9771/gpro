@@ -54,6 +54,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `arc_utils.py` - Arc direction and I/J calculations
    - `gcode_format.py` - G-code command formatting
    - `subroutine_generator.py` - M98 subroutine generation
+   - `gcode_reader.py` - A program read back: moves, issues before sending, time, extent, `compare_paths`
    - `validators.py` - Coordinate and stepdown validation
    - `file_manager.py` - File output handling
    - `lead_in.py` - Ramp lead-in points, approach angle conversion
@@ -77,6 +78,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `web/services/settings_service.py` - Settings, materials, tools, seasons, categories
    - `web/services/gcode_service.py` - G-code orchestration, validation (`validate_issues`), part preview
    - `web/services/preview_service.py` - SVG drawing of one or more jobs, with ids on every shape
+   - `web/services/proving_service.py` - The proving set: jobs that use every kind of cut, made as a part
 
 4. **Check for existing UI components** in templates:
    - `templates/partials/modal_footer.html` - Modal buttons
@@ -193,7 +195,8 @@ Do not add per-feature API routes. Every action is an op.
 2. Understand the generation pipeline
 3. Use existing formatting utilities in `src/utils/gcode_format.py`
 4. **Remember: No comments in G-code** (breaks Mach3 M98 parsing)
-5. Add tests in `tests/src/`
+5. **Two dialects, one path** (Mach3 and grblHAL: "Dialects" in `README-GCODE.md`). A change must leave `tests/src/test_proving_set.py` passing: both dialects trace the same path
+6. Add tests in `tests/src/`
 
 ## Critical Conventions
 

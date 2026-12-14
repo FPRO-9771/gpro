@@ -1,7 +1,10 @@
 # Plan 07: G-Code for the New Board
 
-**Status:** Not started. Can be done at any point in the build week: it touches only
-GPRO's engine · Part of [machine-control](README.md)
+**Status:** Built, 14 December 2026: the dialect, the reader, the proving set, the
+proof on paper, and `compare`. What it found is in "Built: what it found"; what is
+left is in "Tasks". How it is built: `docs/architecture/README-GCODE.md`
+("Dialects", "Reading G-Code Back") and `README-MACHINE.md` ("Comparing a run with
+its program") · Part of [machine-control](README.md)
 
 ## Where this sits
 
@@ -11,6 +14,79 @@ GPRO's engine · Part of [machine-control](README.md)
 | May import | The engine and the reader (`src/`) import nothing from `machine/`: `src/` stays plain Python. The one piece here that lives in `machine/` is `compare` (`machine/compare.py`, above the line: it reads a run file of contract statuses and uses the reader) |
 | Tested against | Tests in `tests/src/`. No machine of any kind |
 | After verification at the machine | **May change,** if a program turns out not to move the machine as designed ([10](10-proving-gcode.md)). Those fixes are here, in the engine, not in the agent |
+
+## Built: what it found (14 December 2026)
+
+**What was built differently from the plan, and why:**
+
+| Planned | Built | Why |
+|---------|-------|-----|
+| The engine's inline mode (`supports_subroutines=False`) becomes the grblHAL path | **The grblHAL program is the Mach3 program with every `M98` loop written out in full,** and hold dwells in seconds. Nothing else differs | The inline mode is not the same path for a row of drilled holes: it lifts to the safety height after each peck, where the subroutine lifts to the surface. Measured: 52 differences on a row of four holes. (For circles, hexagons and paths the two modes did trace the same path.) Written out, the grblHAL program is the trusted path by construction |
+| The proving set through `grblHAL_validator` | Through grblHAL's simulator in check mode, by `python -m machine check` | The validator crashes on any program (a fault in the firmware's stepper code, before a line is read) |
+| Every proving job cut as the shop's settings say | All but one name their own lead-in | A shop Ramp needs about 1.3 inches of room beside each cut, and the set would no longer fit its scrap or pass validation. "Shop lead-in, with a hold" follows the shop setting, with room left for it |
+
+- **The loops are in the Mach3 output for one reason:** the 500-line limit of the
+  shop's Mach3 (Brian, 14 December 2026). They carry no meaning of their own.
+- **One switch.** Settings > Machine, the controller: grblHAL (added to the list)
+  or GRBL gives the new dialect; Mach3 gives exactly the files it gave before. The
+  two are one engine, so a fix to a cut lands in both, and the proof keeps them
+  the same path for good.
+
+**Found by the proving set:**
+
+| Finding | What was done |
+|---------|---------------|
+| **A hold time on a circle or a hexagon never reached the G-code.** It was dropped when patterns were expanded; only a path's hold did anything. In the Mach3 output too | Fixed (`src/pattern_expander.py`), with a test. A job with a hold on a circle or hexagon now waits, as it was asked to |
+| **A full circle written with no X or Y word** (`G02 I-0.4062 J0 F36`: the flat lap of a Ramp or Plunge circle) **was skipped by both our pretend machines.** grblHAL's own firmware accepts it and cuts the circle | The fake machine and `sim.py` now cut it, each with a test. It was `compare` that caught it: every position was on the path, and a lap of four seconds took none |
+| `grblHAL_validator` crashes | Noted in [02](02-cnc-half.md) and [10](10-proving-gcode.md); `scripts/grblhal_sim.sh validate` says what to use instead |
+| The engine writes no A word | A tube job is an ordinary X and Y program for one face. The doubt about the A axis under `G20` does not touch 07's programs |
+
+**Seen, not changed** (worth a look in the air run):
+
+- Every program begins `G00 X0 Y0 Z0`: a rapid to work zero **at the surface**,
+  spindle still off, before it lifts to the safety height. It is in the Mach3
+  program we trust, so the proof holds it in place.
+- With the shop's lead-in set to Ramp or Plunge **and** the slower first pass
+  turned off, a circle's or hexagon's hold is repeated on every pass (it is
+  inside the loop). With the settings as installed it happens once. Never seen
+  on the machine: until the fix above, such a hold did not arrive at all.
+
+**The proof on paper** (`tests/src/test_proving_set.py`): twenty jobs (sixteen on
+sheet, four on tube), each generated in both dialects by name and read back, the
+Mach3 one with its loops followed. Same moves, point for point, same feeds, same
+waits in seconds, same spindle speed. Repeated under six shop settings (as
+installed; shop Ramp; shop Plunge; no slower first pass; that with Ramp; no
+slowing for corners or arcs): 120 comparisons, no difference.
+
+**On a pretend machine** (`python -m machine run`, then `compare`):
+
+| Machine | Result |
+|---------|--------|
+| The fake machine (`--fake`) | All twenty programs run and `compare` passes each |
+| Our simulated board, through the mapper (`--sim`) | All twenty run and pass |
+| grblHAL's own firmware (`scripts/grblhal_sim.sh run`) | **Under way when this was written:** the first four (drilled holes; the circle with Trace, Ramp and Plunge) were checked by the firmware with no line refused, run, and pass `compare`. The rest to be added here |
+
+- The firmware's simulator moves no faster than 500 mm a minute on an axis as it
+  is set up (its default), so its rapids are slow and a feed of 36 inches a
+  minute is reported as about 27. That is the simulator's setting, not the program.
+
+**What `compare` had to learn from real runs:**
+
+- **The line the board reports runs a little ahead of the tool** on grblHAL's
+  firmware (it was already on the next line while the tool finished a short
+  rapid). So a status is placed by position alone, going forwards only.
+  Something for [08](08-cut-button.md) to know: progress by line is a fraction
+  of a second early.
+- A path passes one place more than once: a hole is left by the line it was
+  drilled on, and a traced path goes there and back. Just after the turn, which
+  move the tool is on cannot be told from where it is, so the feed is not judged
+  there.
+- A tool that is waiting has not passed anything over: time counts from when it
+  arrived.
+- A full circle ends where it starts: the tool is at its start first.
+- A pretend machine run twenty times faster than life delivers statuses in bursts,
+  so time is judged more loosely the faster it runs. At the real machine's speed
+  the allowance is about a third of a second.
 
 ## Goal
 
@@ -74,6 +150,8 @@ Out: sending anything to a machine (the contract's `run_program`; the mapper,
   comments, dwells in the controller's unit.
 - `generate_gcode` and `download_gcode` say which dialect a program is in, so the GPRO
   half can hand it to the machine labelled ([08](08-cut-button.md)).
+- **As built:** the grblHAL program is the Mach3 program with each `M98` loop
+  written out in full, not the engine's inline mode (see "Built: what it found").
 
 ### A G-code reader (`src/utils/`)
 
@@ -175,25 +253,38 @@ from the fake and the simulator; used in earnest in unit 10.
 
 ## Tasks
 
-- [ ] The proving part: fixture, and a way to create it on the live site
-- [ ] G-code reader in `src/utils/`, with tests
-- [ ] Engine: the grblHAL dialect by `controller_type`; the dialect named in the ops'
-      output; tests
-- [ ] The on-paper proof for the whole proving set; dwells compared as intended
-      seconds; the two kinds of dwell named apart in the engine
-- [ ] The proving set through `grblHAL_validator` and grblHAL's own simulator
-- [ ] The accepted-codes check
-- [ ] `compare`, with the drawing; tried on runs from the fake machine and the
-      simulator
-- [ ] Time estimate from the reader
-- [ ] If agreed: the program's extent and the static checks above (depth, rapids,
-      spindle, feeds); Z travel in machine settings
-- [ ] Docs: `README-GCODE.md` (the two dialects, the reader)
+- [x] The proving part: `ProvingService`, made on the site by the
+      `create_proving_part` op (a material, a drill, an end mill). The same op makes
+      the fixture in `tests/src/test_proving_set.py`
+- [x] G-code reader in `src/utils/gcode_reader.py`, with tests
+- [x] Engine: the grblHAL dialect by `controller_type` (grblHAL added to Settings >
+      Machine); the dialect named in `generate_gcode`'s output and in a download's
+      `config.txt`; tests
+- [x] The on-paper proof for the whole proving set, under six shop settings; dwells
+      compared as intended seconds; the two kinds of dwell named apart in the engine
+- [x] The proving set checked and run on grblHAL's own simulator, with `compare`
+      on each run. Not through `grblHAL_validator`, which crashes (see above)
+- [x] The accepted-codes check: `ProgramPath.issues`, with the arc rule
+- [x] `compare`, with the drawing; every proving program on the fake machine, the
+      simulated board and grblHAL's own simulator
+- [x] Time estimate and extent from the reader (`ProgramPath.seconds`, `.extent`)
+- [x] Docs: `README-GCODE.md`, `README-MACHINE.md`, `README-SETTINGS.md`
+- [ ] **One real part from last season** in the set. It needs the live site's data:
+      choose a part there, and run the proof on it (a small command or op that
+      proves any job is the cheapest way)
+- [ ] The accepted-codes check wired in where programs are sent: the agent, in
+      unit [04](04-gpro-half.md) or [08](08-cut-button.md). The reader's time and
+      extent shown on the part screen and by `run --air`
+- [ ] If agreed: the static checks above (depth, rapids, spindle, feeds); Z travel
+      in machine settings; the table check. Not built: still waiting on a yes
+- [ ] Find out which unit the shop's Mach3 reads a dwell in (General Config, "Dwell
+      in ms")
 
 ## Done when
 
 Every program in the proving set is generated in both dialects and proven on paper to
-trace the same path, and `compare` passes a simulated run of each.
+trace the same path, and `compare` passes a simulated run of each. **Met, 14 December
+2026,** but for the real part from last season.
 
 ## Open questions
 

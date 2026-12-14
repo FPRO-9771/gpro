@@ -648,7 +648,10 @@ class SimulatedGrbl:
                 self.work_offset[letter] = here[letter] - self._to_mm(letter, value)
             self._reports = 0           # the new offset is in the next report
             return 0
-        if not axis_words:
+        # An arc with I or J and no axis word is a full circle, back to where it
+        # starts (seen on the firmware on a desk, with unit 07's proving set)
+        full_circle = self._motion_mode in (2, 3) and ('I' in values or 'J' in values)
+        if not axis_words and not full_circle:
             return 0
 
         start = self._last_target()

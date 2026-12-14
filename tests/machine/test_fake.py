@@ -73,6 +73,19 @@ def test_a_full_circle_comes_back(fake):
     assert status.position['x'] == pytest.approx(0) and status.position['y'] == pytest.approx(0)
 
 
+def test_an_arc_with_no_axis_word_is_a_full_circle(fake):
+    """As GPRO writes the flat lap of a circle, and as grblHAL's firmware cut it."""
+    fake.run_program(program('G20 G90\nG0 X1 Y0\nG2 I-0.5 J0 F60'))
+    lowest = 0.0
+    while fake.status().state == State.RUNNING:
+        fake.advance(0.05)
+        lowest = min(lowest, fake.status().position['x'])
+    status = fake.status()
+    assert lowest == pytest.approx(0.0, abs=0.01), 'it went round to the far side'
+    assert status.program.outcome == ProgramOutcome.FINISHED
+    assert status.position['x'] == pytest.approx(1) and status.position['y'] == pytest.approx(0)
+
+
 def test_an_arc_whose_end_is_off_its_circle_is_refused(fake):
     status = run(fake, 'G20 G90\nG2 X2 Y0.1 I1 J0 F60')
     assert status.problem.kind == ProblemKind.PROGRAM_ERROR and status.problem.line == 2

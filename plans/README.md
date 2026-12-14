@@ -101,6 +101,11 @@ removed; see "Done so far" and "Engine: what is left".
 
 Carried over from the engine plan when it was removed. None of it is being worked on.
 
+- **Fixed on the `machine-control-plans` branch (14 December 2026), found by the
+  proving set:** a hold time on a circle or a hexagon was dropped before it reached
+  the engine (`src/pattern_expander.py`), so only a path's hold ever did anything.
+  It reaches `main` when that branch does.
+
 - **Ramp on an interior circle or hexagon still crosses material that is kept.** The
   ramp starts outside the shape whichever side is kept, one ramp length away (1.29" at
   a 0.0675" pass and 3 degrees). Ramp was kept as it is by decision (8 December 2026);

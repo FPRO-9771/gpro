@@ -126,7 +126,10 @@ class CuttingParams(OpOutput):
 
 
 class GeneratedGCode(OpOutput):
+    """``dialect`` names the controller the program is written for: 'mach3'
+    (main program plus M98 subroutine files) or 'grblhal' (one program)."""
     folder_name: str
+    dialect: str
     main_gcode: str
     subroutines: Dict[str, str]
     warnings: List[str]
@@ -242,8 +245,9 @@ def get_cutting_params(params: CuttingParamsInput, ctx: OpContext):
 
 @op(
     name='generate_gcode',
-    description='Generate the G-code for a job and return it as text: the '
-                'main program plus its subroutine files. Does not run anything.',
+    description='Generate the G-code for a job and return it as text, in the '
+                "dialect of the machine's controller: the main program, plus its "
+                'subroutine files where the controller has them. Does not run anything.',
     kind=OpKind.OUTPUT,
     input=JobRef,
     output=GeneratedGCode,
@@ -257,7 +261,8 @@ def generate_gcode(params: JobRef, ctx: OpContext):
 @op(
     name='download_gcode',
     description='Generate the G-code for one job and return it as a ZIP of '
-                'the files to copy to the machine.',
+                'the files to copy to the machine. config.txt in the ZIP names '
+                'the dialect it is written in.',
     kind=OpKind.OUTPUT,
     input=JobRef,
     output=FileOutput,

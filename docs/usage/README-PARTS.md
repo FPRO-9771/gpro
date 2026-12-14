@@ -246,6 +246,9 @@ Base_Plate.zip
     └── ...
 ```
 
+With the machine's controller set to grblHAL (Settings > Machine), a job is one
+program: `main.tap` with no subroutine files beside it. The cut is the same.
+
 ### Using the G-Code
 
 1. Extract the ZIP into the controller's G-code folder (for Mach3,

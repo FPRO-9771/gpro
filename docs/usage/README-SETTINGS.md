@@ -209,10 +209,20 @@ Configure your CNC machine's capabilities and limits.
 |------|-------------|
 | mach3 | Mach3 CNC controller |
 | mach4 | Mach4 CNC controller |
+| grblhal | grblHAL controllers (the PicoBOB) |
 | grbl | GRBL-based controllers |
 | linuxcnc | LinuxCNC |
 
-Different controllers may have different subroutine syntax. Currently, only Mach3 M98 syntax is fully implemented.
+The controller decides how G-code is written down. The cut itself is the same
+either way: the same moves, feeds, speeds, depths and lead-ins.
+
+| Controller | What a job downloads as |
+|------------|-------------------------|
+| mach3, mach4, linuxcnc | A main program plus numbered subroutine files, called with Mach3's M98 |
+| grblhal, grbl | One program with every repeat written out in full, and no subroutine files. "Supports Subroutines" makes no difference |
+
+Changing the setting changes what is written from then on. Set it back to Mach3 and
+the files are exactly as they were.
 
 ### G-Code Base Path
 

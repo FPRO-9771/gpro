@@ -5,9 +5,10 @@ and connects GPRO to the CNC. The plans it is built from are in
 `plans/machine-control/`; **[contract.md](../../plans/machine-control/contract.md) is
 the description of the contract and must be read first.**
 
-**State of the build:** units 01 to 03 are done: the contract, the rules, the fake
-machine, the contract tests and the command line (01); the CNC half and the
-bring-up kit (02); the mapper (03). Everything below the contract is tested against
+**State of the build:** units 01 to 03 and 07 are done: the contract, the rules,
+the fake machine, the contract tests and the command line (01); the CNC half and
+the bring-up kit (02); the mapper (03); `compare` (07, whose other half is GPRO's
+engine: `README-GCODE.md`, "Dialects"). Everything below the contract is tested against
 our simulated board and has been run against grblHAL's own firmware on a desk.
 **Nothing here has met the real board.**
 
@@ -26,7 +27,8 @@ our simulated board and has been run against grblHAL's own firmware on a desk.
 | `machine/rules.py` | What is allowed, written once: `judge`, `require`, `availability`, `Policy` | the contract |
 | `machine/rig.py` | The control surface for making a pretend machine misbehave | the standard library |
 | `machine/fake.py` | The fake machine: the contract in plain Python | the contract, the rules, the rig, `src/utils/units.py` |
-| `machine/cli.py` | The command line. It is handed a `Machine` | the contract, the rig |
+| `machine/cli.py` | The command line. It is handed a `Machine` | the contract, the rig, `machine/compare.py` |
+| `machine/compare.py` | A recorded run held against its program: see "Comparing a run with its program" | GPRO's G-code reader (`src/utils/gcode_reader.py`). No machine of any kind |
 | `machine/__main__.py` | Chooses which machine the command line gets. The one place that may know every kind | anything in `machine/` |
 | `machine/mapper/` | The contract for a grblHAL board: see "The mapper" | the contract, the rules, the rig, `machine/grbl/`, `src/utils/units.py` |
 | `machine/grbl/` | The port and grblHAL's text protocol: see "The CNC half" | the rig, `src/utils/units.py`. Not the contract |
@@ -92,7 +94,7 @@ and tested against it.
   guards the edge of the table, and a long jog runs onto a switch and alarms. Homed
   and trusted, a move past the edge is refused (`off_table`).
 - **It reads enough G-code to move as a program says:** `G0`-`G3` (arcs by `I` and
-  `J`), `G4 P` in seconds, `G20`/`G21`, `G90`/`G91`, `G53`, `F`, `S`, `M3`/`M5`,
+  `J`; an arc with no axis word is a full circle), `G4 P` in seconds, `G20`/`G21`, `G90`/`G91`, `G53`, `F`, `S`, `M3`/`M5`,
   `M2`/`M30`. Words it does not know are passed over. It is a stand-in for a
   controller, not a check of the program: that is unit 07's reader.
 - Its travel, speeds and settings are made-up numbers of about the right size.
@@ -131,6 +133,7 @@ python -m machine --fake check job.nc
 python -m machine --fake run job.nc [--air] [--out file]
 python -m machine --fake settings [--save] | raw '<line>' | log
 python -m machine --fake shell
+python -m machine compare job.run.jsonl job.nc [--svg file] [--tolerance 0.002]
 ```
 
 `--fake` is the fake machine. `--sim` is the mapper on our simulated board. With
@@ -148,10 +151,53 @@ writes everything said either way to `traffic-<time>.log`.
 - `--speed 10` runs a pretend machine ten times faster.
 - `run --air` asks first: no tool, work zero well above the table.
 - **`run` writes a run file** (`<program>.run.jsonl`): the first line describes the
-  run and holds a whole status; each line after is `{"t": seconds, "status": {...}}`
-  for every status the machine reported. Unit 07's `compare` reads it.
+  run (with `speed`, for a pretend machine run faster than life) and holds a whole
+  status; each line after is `{"t": seconds, "status": {...}}` for every status
+  the machine reported. `compare` reads it.
+- **`compare` needs no machine:** it reads a run file and the program.
 - Which machine is built is decided in `machine/__main__.py`; `cli.py` is handed a
   `Machine` and knows no kind of it.
+
+## Comparing a run with its program (`machine/compare.py`)
+
+```bash
+python -m machine --sim shell          # zero x y z, then: run job.nc
+python -m machine compare job.run.jsonl job.nc
+```
+
+The program is read with GPRO's G-code reader (`README-GCODE.md`, "Reading G-Code
+Back") from where the machine stood, which gives the path expected. Each status in
+the run file is then found on that path, going forwards only.
+
+| Check | A fault when |
+|-------|--------------|
+| On the path | A recorded position is more than the tolerance (0.002 inch) from the path, in X, Y and Z together. So a pass at the wrong depth is off the path |
+| In order, none passed over | A stretch between two statuses took less time than its feeds and waits allow. A lap that was skipped, or a wait cut short, shows here |
+| Depth | The tool went deeper than the program ever does |
+| Feeds | A feed reported inside a cutting move is above the feed programmed (times the override). Not judged where the path comes straight back over the same place |
+| The end | It did not finish, ended somewhere else, left the spindle on, or reported a problem on the way |
+| The program | The reader found an issue in it (a code not accepted, an arc that does not close) |
+
+- It exits 0 only with no faults, prints notes (how many statuses, the longest
+  stretch between two, the highest feed seen for each feed programmed, the deepest
+  Z), and **draws both as an SVG:** the program in grey, what was recorded in blue,
+  anything off the path in red; and below, depth along the path.
+- **Position alone places a status,** going forwards only. The line the machine
+  reports is not used: on grblHAL's firmware it runs a little ahead of the tool.
+- **A path passes one place more than once** (a hole is left by the line it was
+  drilled on; a path is traced there and back). Just after the turn, which of the
+  two moves the tool is on cannot be told from where it is, so the feed is not
+  judged there.
+- **What it cannot see.** Positions arrive a few times a second. "On the path" is
+  the strong check. What the tool did between two statuses is known only by how
+  long it took; the notes give the longest such stretch. A run slowed by a feed
+  override is not judged on time.
+- A pretend machine run faster than life is judged more loosely on time (the
+  recording computer's own delays are multiplied by the speed).
+- Tested on made-up runs with one thing wrong each, and on real runs from the fake
+  machine and the simulated board (`tests/machine/test_compare.py`). All twenty
+  proving programs were run on both and on grblHAL's own firmware
+  (`plans/machine-control/07-gcode.md`, "Built: what it found").
 
 ## The CNC half (`machine/grbl/`)
 

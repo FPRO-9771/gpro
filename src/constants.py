@@ -72,3 +72,24 @@ LINE_TYPE_STRAIGHT = 'straight'
 LINE_TYPE_ARC = 'arc'
 
 VALID_LINE_TYPES = [LINE_TYPE_START, LINE_TYPE_STRAIGHT, LINE_TYPE_ARC]
+
+# G-code dialects: how one program is written down for a controller. The moves
+# are the same in each (see docs/architecture/README-GCODE.md, "Dialects").
+DIALECT_MACH3 = 'mach3'      # main.nc and numbered subroutine files, called with M98
+DIALECT_GRBLHAL = 'grblhal'  # one program, every loop written out
+
+VALID_DIALECTS = [DIALECT_MACH3, DIALECT_GRBLHAL]
+
+# Machine controllers (MachineSettings.controller_type) and the dialect each takes
+CONTROLLERS = {
+    'mach3': {'label': 'Mach3', 'dialect': DIALECT_MACH3},
+    'mach4': {'label': 'Mach4', 'dialect': DIALECT_MACH3},
+    'grblhal': {'label': 'grblHAL', 'dialect': DIALECT_GRBLHAL},
+    'grbl': {'label': 'GRBL', 'dialect': DIALECT_GRBLHAL},
+    'linuxcnc': {'label': 'LinuxCNC', 'dialect': DIALECT_MACH3},
+}
+
+
+def dialect_for_controller(controller_type) -> str:
+    """The dialect written for a controller. One not listed gets Mach3's."""
+    return CONTROLLERS.get(controller_type or '', {}).get('dialect', DIALECT_MACH3)

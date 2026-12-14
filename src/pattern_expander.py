@@ -123,6 +123,7 @@ def expand_circular_operations(operations: List[Dict[str, Any]]) -> List[Dict[st
 
         # Extract settings that should be preserved when expanding
         lead_in_settings = {
+            'hold_time': op.get('hold_time', 0),
             'depth': op.get('depth'),
             'lead_in_mode': op.get('lead_in_mode', 'auto'),
             'lead_in_type': op.get('lead_in_type', 'trace'),
@@ -172,6 +173,7 @@ def expand_hexagonal_operations(operations: List[Dict[str, Any]]) -> List[Dict[s
 
         # Extract settings that should be preserved when expanding
         lead_in_settings = {
+            'hold_time': op.get('hold_time', 0),
             'depth': op.get('depth'),
             'lead_in_mode': op.get('lead_in_mode', 'auto'),
             'lead_in_type': op.get('lead_in_type', 'trace'),

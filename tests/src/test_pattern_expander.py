@@ -256,3 +256,22 @@ class TestExpandAllOperations:
         }
         result = expand_all_operations(operations)
         assert result['line_cuts'] == [line_cut]
+
+
+class TestHoldTime:
+    """A cut's hold time reaches the engine for every kind of cut."""
+
+    def test_circles_and_hexagons_keep_their_hold_time(self):
+        from src.pattern_expander import expand_circular_operations, expand_hexagonal_operations
+        circles = expand_circular_operations([
+            {'type': 'single', 'center_x': 1, 'center_y': 1, 'diameter': 1, 'hold_time': 0.5},
+            {'type': 'pattern_linear', 'start_center_x': 1, 'start_center_y': 3, 'diameter': 1,
+             'axis': 'x', 'spacing': 2, 'count': 2, 'hold_time': 1.5},
+            {'type': 'single', 'center_x': 5, 'center_y': 1, 'diameter': 1},
+        ])
+        hexagons = expand_hexagonal_operations([
+            {'type': 'single', 'center_x': 1, 'center_y': 1, 'flat_to_flat': 1, 'hold_time': 0.5},
+        ])
+
+        assert [circle['hold_time'] for circle in circles] == [0.5, 1.5, 1.5, 0]
+        assert [hexagon['hold_time'] for hexagon in hexagons] == [0.5]

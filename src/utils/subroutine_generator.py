@@ -2,8 +2,10 @@
 import math
 from typing import List, Tuple, Optional
 
+from ..constants import DIALECT_MACH3
 from .gcode_format import (
     format_coordinate,
+    generate_hold_dwell,
     generate_rapid_move,
     generate_linear_move,
     generate_subroutine_end
@@ -54,6 +56,23 @@ def generate_subroutine_file(commands: List[str]) -> str:
     """
     lines = commands + generate_subroutine_end()
     return '\n'.join(lines)
+
+
+def subroutine_body(content: str) -> List[str]:
+    """
+    The commands of a subroutine file, without its M99 and % ending: the
+    reverse of generate_subroutine_file. What a dialect with no subroutines
+    writes out in place of each call.
+
+    Args:
+        content: A complete subroutine file
+
+    Returns:
+        List of G-code command strings
+    """
+    lines = content.split('\n')
+    ending = generate_subroutine_end()
+    return lines[:-len(ending)] if lines[-len(ending):] == ending else lines
 
 
 def generate_cut_preamble(pass_depth: float, plunge_rate: float) -> List[str]:
@@ -247,7 +266,8 @@ def generate_circle_pass_subroutine(
     lead_in_type: str = 'ramp',
     approach_angle: float = 90,
     hold_time: float = 0,
-    arc_feed_factor: float = 1.0
+    arc_feed_factor: float = 1.0,
+    dialect: str = DIALECT_MACH3
 ) -> str:
     """
     Generate a single-pass circle cut subroutine for a ramp or plunge entry.
@@ -270,6 +290,7 @@ def generate_circle_pass_subroutine(
                        Default 90° matches original 3 o'clock position
         hold_time: Dwell time in seconds at start of each pass (0 = no dwell)
         arc_feed_factor: Multiplier for arc moves (default 1.0, use 0.8 for 80%)
+        dialect: The dialect the program is written in (the unit of the dwell)
 
     Returns:
         Complete subroutine file content
@@ -284,10 +305,9 @@ def generate_circle_pass_subroutine(
         # Traditional vertical plunge
         lines.extend(generate_cut_preamble(pass_depth, plunge_rate))
 
-    # Add dwell right after G91, before plunge - value in milliseconds for Mach3
+    # Add dwell right after G91, before plunge
     if hold_time > 0:
-        hold_time_ms = int(hold_time * 1000)
-        lines.insert(1, f"G04 P{hold_time_ms}")
+        lines.insert(1, generate_hold_dwell(hold_time, dialect))
 
     # Full circle, starting from the current position (at approach angle)
     lines.append(generate_circle_lap(cut_radius, feed_rate * arc_feed_factor, approach_angle))
@@ -315,7 +335,8 @@ def generate_hexagon_pass_subroutine(
     plunge_rate: float,
     feed_rate: float,
     lead_in_point: Optional[Tuple[float, float]] = None,
-    hold_time: float = 0
+    hold_time: float = 0,
+    dialect: str = DIALECT_MACH3
 ) -> str:
     """
     Generate a single-pass hexagon cut subroutine for a ramp or plunge entry.
@@ -331,6 +352,7 @@ def generate_hexagon_pass_subroutine(
         feed_rate: Base cutting feed rate (in/min)
         lead_in_point: (x, y) lead-in point for ramped entry; None plunges
         hold_time: Dwell time in seconds at start of each pass (0 = no dwell)
+        dialect: The dialect the program is written in (the unit of the dwell)
 
     Returns:
         Complete subroutine file content
@@ -349,10 +371,9 @@ def generate_hexagon_pass_subroutine(
     else:
         lines.extend(generate_cut_preamble(pass_depth, plunge_rate))
 
-    # Add dwell right after G91, before plunge - value in milliseconds for Mach3
+    # Add dwell right after G91, before plunge
     if hold_time > 0:
-        hold_time_ms = int(hold_time * 1000)
-        lines.insert(1, f"G04 P{hold_time_ms}")
+        lines.insert(1, generate_hold_dwell(hold_time, dialect))
 
     # Cut to each vertex (starting from second, as we start at first)
     for i in range(1, len(vertices)):

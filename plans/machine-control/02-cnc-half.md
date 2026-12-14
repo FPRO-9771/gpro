@@ -149,7 +149,11 @@ guesses.
   switches.
 - It runs in roughly real time and can write its step pulses to a file.
 - It also builds **`grblHAL_validator <file>`,** which says whether grblHAL parses a
-  program with no errors ([10](10-proving-gcode.md), level 2).
+  program with no errors ([10](10-proving-gcode.md), level 2). **As built here it
+  crashes on any program** (found in unit 07, 14 December 2026: a fault inside the
+  firmware's stepper code, before a line is read). The same check is made by the
+  simulator itself in check mode: `python -m machine --port tcp://localhost:23230
+  check job.nc`.
 - Its README calls it experimental. Not stated there: a four-axis build, the
   E-stop, whether settings are kept. Find out by building it.
 

@@ -125,6 +125,19 @@ def test_an_arc_off_its_circle_is_error_33(board):
     assert (x, y) == pytest.approx((5.0, 5.0), abs=0.1), 'clockwise goes over the top'
 
 
+def test_an_arc_with_no_axis_word_is_a_full_circle_as_the_firmware_did(board):
+    """Seen on grblHAL's own simulator with unit 07's proving set."""
+    board.send('G21 G90')
+    board.send('G0 X10 Y0')
+    board.after(60)
+    assert board.send('G2 I-5 J0 F600') == ['ok']
+    board.after(1.571)           # half way round a circle of radius 5
+    x, y = board.status().machine_position[:2]
+    assert (x, y) == pytest.approx((0.0, 0.0), abs=0.1), 'it is on the far side'
+    board.after(60)
+    assert board.status().machine_position[:2] == pytest.approx((10.0, 0.0))
+
+
 def test_a_rotary_axis_is_not_scaled_in_inch_mode(board):
     board.send('G20 G91')
     board.send('G1 X1 A10 F100')

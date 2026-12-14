@@ -663,6 +663,52 @@ class TestGCodeOps:
         result = run('generate_gcode', {'job_id': sample_job.id})
         assert 'G90' in result.main_gcode
         assert result.folder_name == 'Test_Part_Drill'
+        assert result.dialect == 'mach3'
+
+    def test_generate_gcode_is_in_the_dialect_of_the_machines_controller(
+            self, app, sample_job, machine_settings, general_settings):
+        run('update_job', {
+            'job_id': sample_job.id, 'operations': [f.drill(f.linear(1.0, 3.0, 'x+', 0.5, 4))]})
+        assert 'M98' in run('generate_gcode', {'job_id': sample_job.id}).main_gcode
+
+        run('update_machine_settings', {'controller_type': 'grblhal'})
+        result = run('generate_gcode', {'job_id': sample_job.id})
+
+        assert result.dialect == 'grblhal'
+        assert result.subroutines == {}
+        assert 'M98' not in result.main_gcode
+
+    def test_create_proving_part(self, app, season, sample_material, sample_tool, sample_end_mill,
+                                 machine_settings, general_settings):
+        part = run('create_proving_part', {
+            'material_id': sample_material.id, 'drill_tool_id': sample_tool.id,
+            'end_mill_tool_id': sample_end_mill.id})
+
+        assert part.name == 'Proving: Test Aluminum 1/8"'
+        assert part.category.name == 'Proving'
+        assert len(part.jobs) == 16
+        assert {job.job_type: job.tool_id for job in part.jobs} == {
+            'drill': sample_tool.id, 'cut': sample_end_mill.id}
+        validation = run('validate_part', {'part_id': part.id})
+        assert validation.valid, [job.errors for job in validation.jobs if job.errors]
+
+    def test_create_proving_part_on_tube_cuts_both_faces(
+            self, app, season, sample_tube_material, sample_tool, sample_end_mill):
+        part = run('create_proving_part', {
+            'material_id': sample_tube_material.id, 'drill_tool_id': sample_tool.id,
+            'end_mill_tool_id': sample_end_mill.id})
+
+        assert [(job.tube_orientation, job.job_type) for job in part.jobs] == [
+            ('wide', 'drill'), ('wide', 'cut'), ('narrow', 'drill'), ('narrow', 'cut')]
+        assert part.working_length == 6.0
+
+    def test_create_proving_part_needs_tools_of_the_right_kind(
+            self, app, season, sample_material, sample_tool):
+        with pytest.raises(OpInvalid, match='needs an end mill'):
+            run('create_proving_part', {
+                'material_id': sample_material.id, 'drill_tool_id': sample_tool.id,
+                'end_mill_tool_id': sample_tool.id})
+        assert Part.query.count() == 0
 
     def test_generate_gcode_needs_material_and_tool(self, app, season, sample_tool):
         part = run('create_part', {'name': 'No Material', 'category': 'Intake'})

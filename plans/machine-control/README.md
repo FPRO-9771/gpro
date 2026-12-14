@@ -2,11 +2,12 @@
 
 **Status:** Designed 13 December 2026; reworked the same day around the contract
 below; reviewed 14 December 2026 (see "Review, 14 December 2026"). Units 01 to 03
-are built (14 December 2026): the contract, the rules, the fake machine, the
+and 07 are built (14 December 2026): the contract, the rules, the fake machine, the
 contract tests and the command line (01); the CNC half and the bring-up kit (02;
 grblHAL's own firmware runs on a desk, and what it showed is in
-[02](02-cnc-half.md), "Found on the firmware on a desk"); the mapper (03). **What
-bring-up cannot start without is now built.** Nothing has met the board. Parts are
+[02](02-cnc-half.md), "Found on the firmware on a desk"); the mapper (03); G-code
+for the new board, proven on paper (07). **What bring-up and proving the G-code
+cannot start without is now built.** Nothing has met the board. Parts are
 arriving; the swap is about a week away. · **Priority:** 5
 
 ## Goal
@@ -24,14 +25,15 @@ zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D p
 | 03 The mapper | **Built.** Passes every contract test on our simulator; driven by hand against grblHAL's own firmware. Not yet against the board ([03](03-mapper.md), "Built: what it found") |
 | Waiting on Brian | The eight points in [contract.md](contract.md), "Settled in building unit 01"; whether every cut is checked first; whether to add the table check ("The table check" below) |
 | To settle at the machine | Every guess the mapper made has one small step to run against the board ([09](09-bring-up.md), "One step for each guess"). Three questions wait for what those show: `spindle_off` while a program runs, the careful speed on the rotary axis, a board that goes quiet ([03](03-mapper.md), "To settle at the machine") |
-| 04-08 | Not started. They need only unit 01, so any can start now. **Next: 07** (bring-up's other half: proving the G-code cannot start without it), then 04 |
+| 07 G-code for the new board | **Built.** GPRO writes a grblHAL program for any job; all twenty proving programs are proven on paper to trace the Mach3 path, and each has been run on the fake machine, our simulated board and grblHAL's own firmware with `compare` passing ([07](07-gcode.md), "Built: what it found"). One real part from last season is still to be added |
+| 04, 05, 06, 08 | Not started. They need only unit 01, so any can start now. **Next: 04** |
 | The three no-code tasks ("Order", step 0) | Still to do, by Brian: the browser trial, what the E-stop cuts, and the simulator on the shop laptop (`scripts/grblhal_sim.sh build`) |
 
 - **Where the work lives:** branch `machine-control-plans`, in its own worktree
   (`../generate-g-code-machine-control`), apart from everyday work on the site. It
   is not merged to `main` until it has been proven on the machine.
-- **Tests:** `pytest tests/machine` (422, about 40 seconds: the mapper's run on
-  real time). Two older tests in
+- **Tests:** `pytest tests/machine` (440, about 40 seconds: the mapper's run on
+  real time); the proof on paper is `pytest tests/src/test_proving_set.py`. Two older tests in
   `tests/services/test_settings_service.py` fail for reasons that have nothing to
   do with this work.
 - **To see it run:** `python -m machine --fake shell` (the fake machine, through the
@@ -39,7 +41,8 @@ zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D p
   every layer below the contract); `scripts/grblhal_sim.sh run`, then
   `python -m machine --port tcp://localhost:23230 shell` (the same, on grblHAL's
   own firmware) or `python -m machine.grbl console --port tcp://localhost:23230`
-  (the raw console).
+  (the raw console). In a shell: `zero x y z`, then `run job.nc`; afterwards
+  `python -m machine compare job.run.jsonl job.nc`.
 - How the code is built: `docs/architecture/README-MACHINE.md`.
 
 ### What the firmware on a desk changed
@@ -71,8 +74,9 @@ the tool already in the stock, should something catch it before the program runs
 The first two are already in the plan; the third is proposed.
 
 1. **When the program is written** ([07](07-gcode.md)): the accepted-codes check
-   refuses any code not on the list the board is known to take, and the proving set
-   is run through `grblHAL_validator`, the firmware's own parser, on a desk.
+   (built: the reader's `issues`) names any code not on the list the board is
+   known to take, and the proving set has been checked by the firmware's own parser
+   on a desk (in check mode on grblHAL's simulator; `grblHAL_validator` crashes).
 2. **By the machine, moving nothing:** the contract's `check_program`. The board
    reads every line in check mode and reports the first it refuses, with its line
    number. On the firmware on a desk it caught a malformed line, an arc that does

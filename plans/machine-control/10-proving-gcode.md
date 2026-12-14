@@ -22,7 +22,11 @@ the right path, the right depth, the right speed.
 
 - By now the machine homes, jogs and spins correctly (09), and every program in the
   proving set has been shown on paper to trace the same path as its Mach3 version
-  (07). What is not yet known is whether the *controller* reads those programs the way
+  (07).
+- **Getting the programs:** on the site, set the controller to grblHAL (Settings >
+  Machine), make the proving part (the `create_proving_part` op, with the material
+  and tools of the scrap to be cut), and download the part: one ZIP, a folder per
+  job in run order, each with its one program. What is not yet known is whether the *controller* reads those programs the way
   the paper proof assumed.
 - **What the machine can tell us:** it reports where it has commanded the tool to be,
   several times a second, and `run` records that. It is the controller's own count of
@@ -51,10 +55,13 @@ contract's `program_error`, with the line.
 - If the board is right to refuse it: fix the engine (07), and take that code off the
   accepted list.
 - This level can be done on the bare board during bring-up's stage A, before the swap.
-- **And before the board arrives:** `grblHAL_validator <file>`, from grblHAL's own
-  simulator ([02](02-cnc-half.md), "The real grblHAL, on a desk"), puts a program
-  through the firmware's real parser on a desk. It does not stand in for the board
-  (its build options may differ), but a line refused there will be refused here.
+- **And before the board arrives:** grblHAL's own simulator
+  ([02](02-cnc-half.md), "The real grblHAL, on a desk") puts a program through the
+  firmware's real parser on a desk: `python -m machine --port tcp://localhost:23230
+  check job.nc`. **Done for the whole set in unit 07** ([07](07-gcode.md), "Built:
+  what it found"). It does not stand in for the board (its build options may
+  differ), but a line refused there will be refused here. (`grblHAL_validator`,
+  planned for this, crashes.)
 
 ### Level 3: air run, recorded and compared
 

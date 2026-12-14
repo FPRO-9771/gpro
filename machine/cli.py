@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
+from machine import compare
 from machine.contract import (
     CONTRACT_VERSION, Machine, MachineError, MachineStatus, OverrideKind, Program,
     ProgramOutcome, State,
@@ -54,6 +55,7 @@ def build_parser(machines: List[str]) -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest='command', required=True)
     _add_commands(commands)
     commands.add_parser('shell', help='Several commands on one machine, one after another.')
+    compare.add_command(commands)
     return parser
 
 
@@ -165,8 +167,10 @@ def _yes(value: bool) -> str:
 class Session:
 
     def __init__(self, machine: Machine, parser: argparse.ArgumentParser,
-                 say: Callable[[str], None] = print, ask: Callable[[str], str] = input):
+                 say: Callable[[str], None] = print, ask: Callable[[str], str] = input,
+                 speed: float = 1.0):
         self.machine = machine
+        self.speed = speed  # How many times faster than life a pretend machine runs
         self.parser = parser
         self.say = say
         self.ask = ask
@@ -271,7 +275,8 @@ class Session:
             self.say('Not run')
             return 1
         out = Path(args.out) if args.out else Path(f'{Path(args.file).stem}.run.jsonl')
-        with RunFile(out, self.machine, program, air=args.air):
+        with RunFile(out, self.machine, program, air=args.air,
+                     speed=self.speed):
             self.machine.run_program(program)
             code = self.follow()
         status = self.machine.status()
@@ -318,13 +323,16 @@ class Session:
 class RunFile:
     """Every status while a program runs, with the time, one JSON object a line.
 
-    The first line describes the run and carries a whole status; each line after is
+    The first line describes the run (with ``speed``: how many times faster than
+    life a pretend machine ran) and carries a whole status; each line after is
     ``{"t": seconds since the start, "status": {...}}``. Unit 07's ``compare``
     reads it.
     """
 
-    def __init__(self, path: Path, machine: Machine, program: Program, air: bool = False):
+    def __init__(self, path: Path, machine: Machine, program: Program, air: bool = False,
+                 speed: float = 1.0):
         self._path = path
+        self._speed = speed
         self._machine = machine
         self._program = program
         self._air = air
@@ -341,6 +349,7 @@ class RunFile:
             'dialect': self._program.dialect,
             'lines': len(self._program.gcode.splitlines()),
             'air': self._air,
+            'speed': self._speed,
             'contract_version': CONTRACT_VERSION,
             'before': status.model_dump(mode='json'),
         }})
@@ -441,6 +450,8 @@ def main(argv: Optional[List[str]], machines: Dict[str, MachineFactory],
     what builds it; "real" is the one used when no flag is given."""
     parser = build_parser(sorted(machines))
     args = parser.parse_args(argv)
+    if args.command == 'compare':
+        return compare.command(args, say)  # Reads two files: no machine
     name = args.machine or 'real'
     if name not in machines:
         flags = ', '.join(f'--{other}' for other in sorted(machines))
@@ -451,6 +462,6 @@ def main(argv: Optional[List[str]], machines: Dict[str, MachineFactory],
         # The shell reads commands with a parser that has no machine flags.
         commands = argparse.ArgumentParser(prog='', add_help=False)
         _add_commands(commands.add_subparsers(dest='command', required=True))
-        return Session(machine, commands, say, ask).run(args)
+        return Session(machine, commands, say, ask, speed=args.speed).run(args)
     finally:
         machine.close()

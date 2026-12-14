@@ -45,7 +45,14 @@ run)
     ;;
 validate)
     [ -x "$BUILD/grblHAL_validator" ] || { echo "Not built yet: scripts/grblhal_sim.sh build"; exit 1; }
-    "$BUILD/grblHAL_validator" "$2"
+    # As built on macOS (December 2026) the validator crashes before it reads a
+    # line. The simulator's own check mode does the same job.
+    "$BUILD/grblHAL_validator" "$2" || {
+        echo "grblHAL_validator failed or crashed. Use the simulator's check mode instead:"
+        echo "  scripts/grblhal_sim.sh run"
+        echo "  python -m machine --port tcp://localhost:23230 check $2"
+        exit 1
+    }
     ;;
 *)
     sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'

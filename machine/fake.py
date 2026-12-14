@@ -735,7 +735,10 @@ class FakeMachine(Machine, Rig):
         if dwell:
             step.duration = words.get('P', [0.0])[-1]  # seconds
             return step
-        if not any(axis in words for axis in 'XYZA'):
+        # An arc with I or J and no axis word is a full circle, back to where it
+        # starts (as grblHAL's own firmware cut it on a desk)
+        full_circle = run.motion in (2, 3) and ('I' in words or 'J' in words)
+        if not any(axis in words for axis in 'XYZA') and not full_circle:
             return step
 
         start = run.planned

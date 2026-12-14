@@ -11,6 +11,7 @@ import math
 from typing import Dict, List, Tuple, Optional
 from dataclasses import dataclass
 
+from .constants import DIALECT_GRBLHAL, DIALECT_MACH3
 from .hexagon_generator import calculate_compensated_vertices
 from .pattern_expander import expand_linear_pattern
 from .utils.multipass import calculate_num_passes, calculate_pass_depths
@@ -19,6 +20,7 @@ from .utils.gcode_format import (
     format_coordinate,
     generate_header,
     generate_footer,
+    generate_hold_dwell,
     generate_rapid_move,
     generate_linear_move,
     generate_subroutine_call,
@@ -31,7 +33,8 @@ from .utils.subroutine_generator import (
     generate_peck_drill_subroutine,
     generate_circle_pass_subroutine,
     generate_hexagon_pass_subroutine,
-    generate_subroutine_file
+    generate_subroutine_file,
+    subroutine_body
 )
 from .utils.validators import validate_arc_geometry
 from .utils.lead_in import (
@@ -79,6 +82,9 @@ class GenerationSettings:
     corner_feed_factor: float = 0.5  # Reduce feed to 50% at sharp corners
     arc_slowdown_enabled: bool = True
     arc_feed_factor: float = 0.8  # Reduce feed to 80% on arcs
+    # How the program is written down. The moves are the same in each: grblHAL
+    # has no subroutine files, so each loop is written out in full
+    dialect: str = DIALECT_MACH3
 
 
 @dataclass
@@ -99,6 +105,7 @@ class GenerationResult:
     subroutines: Dict[int, str]  # number -> content
     project_name: str
     warnings: List[str]
+    dialect: str = DIALECT_MACH3
 
 
 @dataclass
@@ -164,6 +171,9 @@ class WebGCodeGenerator:
         self._shared_subroutine_paths: Dict[Tuple, str] = {}
         self.used_subroutine_numbers: List[int] = []
         self.warnings: List[str] = []
+        # The grblHAL program is the Mach3 program with its loops written
+        # out, so it is planned as loops whatever the machine setting says
+        self.loops = settings.supports_subroutines or settings.dialect == DIALECT_GRBLHAL
         # Default lead-in distance (will be recalculated in generate() based on pass_depth)
         self.lead_in_distance = 0.25
         # Safety coordinator for feed rate adjustments
@@ -244,11 +254,10 @@ class WebGCodeGenerator:
             lines.extend(pass_lines(0))
             done = 1
         calls = (num_passes - done) // period
-        if calls and self.settings.supports_subroutines:
+        if calls and self.loops:
             repeated = [line for pass_num in range(done, done + period) for line in pass_lines(pass_num)]
-            sub_path = self._shared_subroutine(
-                operation_type, tuple(repeated), generate_subroutine_file(repeated))
-            lines.append(generate_subroutine_call(sub_path, calls))
+            lines.extend(self._repeat(
+                operation_type, tuple(repeated), generate_subroutine_file(repeated), calls))
             done += calls * period
         for pass_num in range(done, num_passes):
             lines.extend(pass_lines(pass_num))
@@ -326,7 +335,7 @@ class WebGCodeGenerator:
             generate_rapid_move(z=0),
         ]
         if hold_time > 0:
-            lines.append(f"G04 P{int(hold_time * 1000)}")
+            lines.append(generate_hold_dwell(hold_time, self.settings.dialect))
         lines.extend(self._generate_passes(path_pass, num_passes, operation_type))
         lines.append(generate_rapid_move(z=self.settings.safety_height))
         return lines
@@ -621,7 +630,7 @@ class WebGCodeGenerator:
 
         # Check if we should use subroutines
         use_subroutines = (
-            self.settings.supports_subroutines and
+            self.loops and
             operations and
             len(drill_points) > 1
         )
@@ -694,11 +703,10 @@ class WebGCodeGenerator:
             content = generate_peck_drill_subroutine(
                 pecks, params.plunge_rate, self.settings.travel_height, axis, spacing
             )
-            sub_path = self._shared_subroutine('drill', (content,), content)
             lines.append(generate_rapid_move(
                 x=holes[0][0], y=holes[0][1], z=self.settings.travel_height
             ))
-            lines.append(generate_subroutine_call(sub_path, len(holes) - 1))
+            lines.extend(self._repeat('drill', (content,), content, len(holes) - 1))
         lines.extend(self._drill_hole(*holes[-1], params, pecks))
         return lines
 
@@ -778,7 +786,7 @@ class WebGCodeGenerator:
         config = self._circle_to_path_config(circle, params)
         if config.lead_in.lead_in_type == 'trace':
             return self._generate_trace_cut(config, params, circle.get('hold_time', 0), 'circular')
-        if circle.get('lead_in_mode') == 'manual' or not self.settings.supports_subroutines:
+        if circle.get('lead_in_mode') == 'manual' or not self.loops:
             return self._generate_path_cut(config, params, circle.get('hold_time', 0), 'circular')
         return self._generate_circle_with_subroutine(circle, params)
 
@@ -807,6 +815,24 @@ class WebGCodeGenerator:
                 self.settings.gcode_base_path, self.project_name, sub_num
             )
         return self._shared_subroutine_paths[key]
+
+    def _repeat(self, operation_type: str, key: Tuple, content: str, count: int) -> List[str]:
+        """
+        The lines that run a subroutine `count` times. For Mach3, one M98
+        call of a subroutine file (see _shared_subroutine). For grblHAL,
+        which has no files to call, the subroutine's commands written out
+        `count` times: the same moves.
+
+        Args:
+            operation_type: 'drill', 'circular', 'hexagonal' or 'line'
+            key: What the subroutine cuts
+            content: The subroutine file
+            count: How many times it runs
+        """
+        if self.settings.dialect == DIALECT_GRBLHAL:
+            return subroutine_body(content) * count
+        return [generate_subroutine_call(
+            self._shared_subroutine(operation_type, key, content), count)]
 
     @staticmethod
     def _trace_segments(config: CutPathConfig) -> List[TraceSegment]:
@@ -883,7 +909,7 @@ class WebGCodeGenerator:
             generate_rapid_move(z=0),
         ]
         if hold_time > 0:
-            lines.append(f"G04 P{int(hold_time * 1000)}")
+            lines.append(generate_hold_dwell(hold_time, self.settings.dialect))
 
         lines.extend(self._generate_passes(trace_pass, num_passes, operation_type, period))
 
@@ -931,17 +957,15 @@ class WebGCodeGenerator:
         arc_factor = self.settings.arc_feed_factor if self.settings.arc_slowdown_enabled else 1.0
 
         # Subroutine always uses full feed (first pass handled inline if needed)
-        sub_path = self._shared_subroutine(
-            'circular',
-            ('pass', diameter, compensation, hold_time, actual_pass_depth),
-            generate_circle_pass_subroutine(
-                cut_radius, actual_pass_depth, params.plunge_rate, params.feed_rate,
-                lead_in_distance=self.lead_in_distance if use_ramp else None,
-                lead_in_type=lead_in_type,
-                approach_angle=90,
-                hold_time=hold_time if not use_first_pass_reduction else 0,  # Dwell in inline first pass
-                arc_feed_factor=arc_factor
-            )
+        sub_key = ('pass', diameter, compensation, hold_time, actual_pass_depth)
+        sub_content = generate_circle_pass_subroutine(
+            cut_radius, actual_pass_depth, params.plunge_rate, params.feed_rate,
+            lead_in_distance=self.lead_in_distance if use_ramp else None,
+            lead_in_type=lead_in_type,
+            approach_angle=90,
+            hold_time=hold_time if not use_first_pass_reduction else 0,  # Dwell in inline first pass
+            arc_feed_factor=arc_factor,
+            dialect=self.settings.dialect
         )
 
         if use_ramp:
@@ -962,9 +986,9 @@ class WebGCodeGenerator:
                 params, actual_pass_depth, cut_radius, lead_in_type, hold_time=hold_time
             ))
             if num_passes > 1:
-                lines.append(generate_subroutine_call(sub_path, num_passes - 1))
+                lines.extend(self._repeat('circular', sub_key, sub_content, num_passes - 1))
         else:
-            lines.append(generate_subroutine_call(sub_path, num_passes))
+            lines.extend(self._repeat('circular', sub_key, sub_content, num_passes))
 
         lines.append(generate_rapid_move(z=self.settings.safety_height))
         return lines
@@ -1008,8 +1032,7 @@ class WebGCodeGenerator:
 
         # Add dwell if specified (before plunge)
         if hold_time > 0:
-            hold_time_ms = int(hold_time * 1000)
-            lines.append(f"G04 P{hold_time_ms}")
+            lines.append(generate_hold_dwell(hold_time, self.settings.dialect))
 
         if use_ramp:
             # Ramp lead-in: start at lead-in point, ramp to profile start
@@ -1086,7 +1109,7 @@ class WebGCodeGenerator:
             if config.lead_in.lead_in_type == 'trace':
                 lines.extend(self._generate_trace_cut(
                     config, params, hexagon.get('hold_time', 0), 'hexagonal'))
-            elif not self.settings.supports_subroutines:
+            elif not self.loops:
                 lines.extend(self._generate_path_cut(
                     config, params, hexagon.get('hold_time', 0), 'hexagonal'))
             else:
@@ -1106,20 +1129,15 @@ class WebGCodeGenerator:
                 # Check if first pass feed reduction is enabled
                 use_first_pass_reduction = self.settings.first_pass_feed_factor < 1.0
 
-                sub_num = get_next_subroutine_number('hexagonal', self.used_subroutine_numbers)
-                self.used_subroutine_numbers.append(sub_num)
-
                 # Subroutine always uses full feed (first pass handled inline if needed)
                 sub_content = generate_hexagon_pass_subroutine(
                     vertices, actual_pass_depth, params.plunge_rate, params.feed_rate,
                     lead_in_point=lead_in_point,
-                    hold_time=hold_time if not use_first_pass_reduction else 0  # Dwell in inline first pass
+                    hold_time=hold_time if not use_first_pass_reduction else 0,  # Dwell in inline first pass
+                    dialect=self.settings.dialect
                 )
-                self.subroutines[sub_num] = sub_content
-
-                sub_path = build_subroutine_path(
-                    self.settings.gcode_base_path, self.project_name, sub_num
-                )
+                # Never shared: the key is this hexagon's place in the program
+                sub_key = ('own', len(lines))
 
                 # Position tool at start point based on entry type
                 start_x, start_y = lead_in_point or vertices[0]
@@ -1133,10 +1151,10 @@ class WebGCodeGenerator:
                     ))
                     # Call subroutine for remaining passes (if any)
                     if num_passes > 1:
-                        lines.append(generate_subroutine_call(sub_path, num_passes - 1))
+                        lines.extend(self._repeat('hexagonal', sub_key, sub_content, num_passes - 1))
                 else:
                     # All passes via subroutine at full feed
-                    lines.append(generate_subroutine_call(sub_path, num_passes))
+                    lines.extend(self._repeat('hexagonal', sub_key, sub_content, num_passes))
 
                 lines.append(generate_rapid_move(z=self.settings.safety_height))
 
@@ -1176,8 +1194,7 @@ class WebGCodeGenerator:
 
         # Add dwell if specified (before plunge)
         if hold_time > 0:
-            hold_time_ms = int(hold_time * 1000)
-            lines.append(f"G04 P{hold_time_ms}")
+            lines.append(generate_hold_dwell(hold_time, self.settings.dialect))
 
         lines.append("G91")
         if lead_in_point is not None:
@@ -1376,5 +1393,6 @@ class WebGCodeGenerator:
             main_gcode='\n'.join(main_lines),
             subroutines=self.subroutines,
             project_name=self.project_name,
-            warnings=self.warnings
+            warnings=self.warnings,
+            dialect=self.settings.dialect
         )

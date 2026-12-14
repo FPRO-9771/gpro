@@ -22,7 +22,10 @@ class MachineSettingsFields(BaseModel):
         default=None, gt=0, description='Usable Y travel in inches.')
     units: Optional[str] = Field(default=None, description="'inches' or 'mm'.")
     controller_type: Optional[str] = Field(
-        default=None, description="Machine controller, e.g. 'mach3'.")
+        default=None,
+        description="Machine controller: 'mach3', 'mach4', 'grblhal', 'grbl' or 'linuxcnc'. "
+                    "It decides the G-code dialect written: grblHAL and GRBL get one "
+                    "program with no subroutine files; the others get Mach3's.")
     supports_subroutines: Optional[bool] = Field(
         default=None, description='Controller supports M98 subroutine calls.')
     supports_canned_cycles: Optional[bool] = Field(

@@ -116,6 +116,7 @@ def _format_machine_section(lines: list, machine: Dict) -> None:
     lines.append(f"Max X: {machine.get('max_x', 'N/A')} in")
     lines.append(f"Max Y: {machine.get('max_y', 'N/A')} in")
     lines.append(f"Controller: {machine.get('controller_type', 'N/A')}")
+    lines.append(f"G-code Dialect: {machine.get('dialect', 'N/A')}")
     lines.append(f"Supports Subroutines: {machine.get('supports_subroutines', 'N/A')}")
     lines.append(f"Supports Canned Cycles: {machine.get('supports_canned_cycles', 'N/A')}")
     lines.append(f"G-code Base Path: {machine.get('gcode_base_path', 'N/A')}")

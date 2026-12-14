@@ -254,7 +254,8 @@ class MachineSettings(db.Model):
 
     # Controller type
     controller_type = db.Column(db.String(20), default='mach3')
-    # Options: 'mach3', 'mach4', 'grbl', 'linuxcnc'
+    # Options: 'mach3', 'mach4', 'grblhal', 'grbl', 'linuxcnc'. It decides the
+    # G-code dialect written: src/constants.py, CONTROLLERS
 
     # Capabilities
     supports_subroutines = db.Column(db.Boolean, default=True)
