@@ -94,6 +94,12 @@ class TestMultipass:
         assert calculate_num_passes(0.1, 0.05) == 2
         assert calculate_num_passes(0.125, 0.025) == 5
 
+    def test_calculate_num_passes_exact_despite_floating_point(self):
+        """0.25" sheet plus a 0.02" cut-through at 0.045" a pass is 6 passes:
+        0.27 / 0.045 is 6.000000000000001 in floating point."""
+        assert calculate_num_passes(0.27, 0.045) == 6
+        assert calculate_num_passes(0.3, 0.1) == 3
+
     def test_calculate_num_passes_ceil(self):
         """Test ceiling behavior for uneven division."""
         assert calculate_num_passes(0.1, 0.03) == 4  # ceil(0.1/0.03) = 4

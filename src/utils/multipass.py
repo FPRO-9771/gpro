@@ -39,7 +39,9 @@ def calculate_num_passes(total_depth: float, pass_depth: float) -> int:
     """
     if pass_depth <= 0:
         return 1
-    return max(1, math.ceil(total_depth / pass_depth))
+    # A depth that divides evenly can come out a hair over in floating point
+    # (0.27 / 0.045 is 6.000000000000001), which must not add a pass
+    return max(1, math.ceil(total_depth / pass_depth - 1e-9))
 
 
 def calculate_pass_depths(total_depth: float, pass_depth: float) -> List[float]:
