@@ -23,6 +23,7 @@ v1 still has a bit-breaking bug.
 | [foundation.md](foundation.md) | Part versioning, change log, live change events, comments (accounts deferred) | Next on the app track | 2 |
 | [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | **Op registry done** (`web/ops/`); server and auth still to do; Part and Job ops arrive with ux-redo | 3 |
 | [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF into a Part's jobs | After the part screen | 4 |
+| [check-messages.md](check-messages.md) | The checks before a cut point at the operation and point they are about, in the part screen's words; then explore catching a fault as it is typed | **Proposed** 14 December 2026. On the `machine-control-plans` branch | With machine control |
 | [machine-control/](machine-control/README.md) | GPRO talks to the CNC through a small program on the shop laptop. Built around a contract ([contract.md](machine-control/contract.md)) between the code that knows GPRO and the code that knows the controller: everything is built first against a fake machine and a simulated board, then verified at the machine, with the fixes kept below the contract | **Designed** 13 December 2026; parts ordered (PicoBOB, grblHAL). Unit 01 (the bridge) being built against a simulator | 5 |
 
 The engine track (lead-ins that cut through material being kept) is done and its plan
