@@ -16,8 +16,10 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 ```
 ├── templates/
 │   ├── base.html               # Master template
-│   ├── login.html              # Sign in with Google, or a username and password
-│   ├── account.html            # Who you are signed in as; change your own password
+│   ├── bare.html               # Shell for screens outside the app (logo and one card): login, connecting an AI app
+│   ├── login.html              # Sign in with Google, or a username and password (extends bare.html)
+│   ├── oauth/                  # Connecting an AI app to /mcp: the Allow page, and "can't connect" (extend bare.html)
+│   ├── account.html            # Who you are signed in as; change your own password; how to add GPRO to Claude
 │   ├── index.html              # Parts home: one season's parts, grouped by category
 │   ├── partials/               # Reusable components
 │   │   ├── modal_footer.html   # Modal buttons
@@ -39,7 +41,8 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
     ├── css/
     │   └── styles.css          # Custom styles
     ├── fonts/
-    │   └── gpro-brand.ttf      # Logo font
+    │   ├── SDGlitch.woff2      # Logo font (SD Glitch), same files as the FPRO website
+    │   └── SDGlitch.ttf        # Fallback for browsers without woff2
     └── js/
         ├── notify.js           # Notifications (toasts), used by every page
         ├── api.js              # API utilities
@@ -426,13 +429,16 @@ CSS variables override Bootstrap:
 
 /* Brand font for logo */
 @font-face {
-    font-family: 'GPRO-Brand';
-    src: url('../fonts/gpro-brand.ttf') format('truetype');
+    font-family: 'SD Glitch';
+    src: url('../fonts/SDGlitch.woff2') format('woff2'),
+         url('../fonts/SDGlitch.ttf') format('truetype');
+    font-weight: 400;
+    font-display: swap;
 }
 
-.brand-text {
-    font-family: 'GPRO-Brand', sans-serif;
-    font-size: 1.5rem;
+.brand-logo {
+    font-family: 'SD Glitch', 'Arial Black', Impact, sans-serif;
+    font-weight: 400;   /* the font has one weight; never ask for bold */
 }
 
 /* System font stack */

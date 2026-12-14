@@ -15,6 +15,9 @@
     <!-- Bootstrap Icons -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
 
+    <!-- Brand font, fetched early so the logo does not flash in a fallback -->
+    <link rel="preload" href="{{ url_for('static', filename='fonts/SDGlitch.woff2') }}" as="font" type="font/woff2" crossorigin>
+
     <!-- Custom styles -->
     <link href="{{ url_for('static', filename='css/styles.css') }}" rel="stylesheet">
 
