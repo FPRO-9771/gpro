@@ -350,8 +350,9 @@ def protocol_error():
     return TransportError
 
 
-# --- Added for the mapper (unit 03). From grbl's documentation: none of this was
-# --- seen on the firmware on a desk, so all of it is a guess until bring-up.
+# --- Added for the mapper (unit 03). The spindle waiting and the feed override are
+# --- as the firmware on a desk did them (the capture's ``spindle_waits_for_moves``
+# --- and ``feed_override`` steps); the pulled cable is a guess until bring-up.
 
 def test_a_spindle_command_waits_for_the_moves_before_it(board):
     board.send('G21 G91')

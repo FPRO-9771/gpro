@@ -22,7 +22,8 @@ zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D p
 | 01 The contract and the fake machine | **Built.** Eight small points settled in code wait for Brian's yes ([contract.md](contract.md), "Settled in building unit 01") |
 | 02 The CNC half and the bring-up kit | **Built,** against our simulator and grblHAL's own firmware on a desk. Not yet against the board |
 | 03 The mapper | **Built.** Passes every contract test on our simulator; driven by hand against grblHAL's own firmware. Not yet against the board ([03](03-mapper.md), "Built: what it found") |
-| Waiting on Brian | The eight points in [contract.md](contract.md), "Settled in building unit 01"; three more from the mapper ([03](03-mapper.md), "For Brian"): `spindle_off` while a program runs, the careful speed on the rotary axis, a board that goes quiet; whether every cut is checked first; whether to add the table check ("The table check" below) |
+| Waiting on Brian | The eight points in [contract.md](contract.md), "Settled in building unit 01"; whether every cut is checked first; whether to add the table check ("The table check" below) |
+| To settle at the machine | Every guess the mapper made has one small step to run against the board ([09](09-bring-up.md), "One step for each guess"). Three questions wait for what those show: `spindle_off` while a program runs, the careful speed on the rotary axis, a board that goes quiet ([03](03-mapper.md), "To settle at the machine") |
 | 04-08 | Not started. They need only unit 01, so any can start now. **Next: 07** (bring-up's other half: proving the G-code cannot start without it), then 04 |
 | The three no-code tasks ("Order", step 0) | Still to do, by Brian: the browser trial, what the E-stop cuts, and the simulator on the shop laptop (`scripts/grblhal_sim.sh build`) |
 

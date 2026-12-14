@@ -61,6 +61,19 @@ is still to be seen on the board.
 | Its spindle maximum (`$30`) was 1000, and `S6000` was quietly held to it | The settings check at bring-up must read `$30` |
 | Its switches and E-stop cannot be driven from outside, and it cannot home | Everything about inputs and homing in `sim.py` is still a guess, marked GUESS |
 
+Added later the same day, from the steps written for the mapper's guesses
+([09](09-bring-up.md), "One step for each guess"):
+
+| Seen | What it means |
+|------|---------------|
+| `M5` sent during a move was answered only when the move ended, and the spindle stayed on until then | A program's spindle commands are in step with its moves. `sim.py` does the same |
+| Feed override at 50 percent halved a cutting move's speed at once; a rapid ran at full speed | As documented. `sim.py` does the same |
+| The stop byte turned the spindle off, moving or not | `stop` needs nothing more; the mapper's `M5` afterwards is a second belt |
+| While held, the spindle stop byte (`0x9E`) turned the spindle off; on resume the board said `[MSG:Restoring spindle]` and turned it on before moving | The board can stop the spindle safely during a pause. Not used yet: see [03](03-mapper.md), "To settle at the machine" |
+| A feed hold during a dwell put the board in `Hold:0`, and the dwell waited | A pause during a dwell could be a real hold. The mapper only holds back the next line there |
+| Asked ten times a second for a minute, it answered 581 times; the longest gap was 0.19 s | No sign of a board going quiet. This is a network port, not USB |
+| Closing and opening the port did not reset it. The first report after opening had no work offset; the third did | The mapper does not depend on the first report |
+
 ## What was there before
 
 *(Kept for the record: the state before this unit was built.)*

@@ -42,18 +42,18 @@ this section and `README-MACHINE.md` are right.
 | Its spindle maximum (`$30`) is 1000, below our spindle's lowest speed | The range shown is held inside the board's maximum, never upside down. At bring-up `$30` must be set, or no speed can be asked for |
 | Its build names no board (`[BOARD:...]`) | The identity is what it does say |
 
-**Added to our simulated board for this unit,** from grbl's documentation, not
-yet seen on any firmware, so each is one more thing for bring-up to confirm:
+**Added to our simulated board for this unit:**
 
 - a spindle command (`M3`, `M5`, `M30`) waits for the moves before it, and its
-  `ok` comes only then;
+  `ok` comes only then. **Then seen on grblHAL's firmware;**
 - the feed override stretches the cutting moves still to do, and rapids are left
-  alone;
+  alone. **Then seen on grblHAL's firmware;**
 - a pulled cable switches the board off (it is powered through that cable):
-  motion ends at once and it comes back as if just switched on.
+  motion ends at once and it comes back as if just switched on. Still a guess.
 
 **Guesses in the mapper that bring-up must settle** (each is marked GUESS in the
-code or the profile):
+code or the profile; the step that settles each is in [09](09-bring-up.md), "One
+step for each guess"):
 
 | Guess | Where |
 |-------|-------|
@@ -66,32 +66,20 @@ code or the profile):
 | The spindle runs from 6,000 to 24,000 RPM | `profile.py` |
 | Homing each axis singly is `$HZ`, `$HX`, `$HY`, and Z, X, Y is the right order | `profile.py` |
 
-### For Brian: three points this unit could not settle below the line
+### To settle at the machine
 
-Each touches the contract or its rules, so none was changed. The mapper does the
-cautious thing meanwhile.
+Nothing here is decided now. Each guess above, and each question the mapper
+raised, has **one small step to run against the real board**, listed in
+[09](09-bring-up.md), "One step for each guess", with what to change if the board
+says otherwise. Three of them touch the contract or its rules rather than the
+mapper, so they are decided at the end of bring-up (stage F) with what the steps
+showed in hand:
 
-1. **`spindle_off` while a program is running.** The rules allow it "always,
-   unless disconnected". A grblHAL board cannot turn the spindle off in the
-   middle of a move without stopping the move, and a spindle that stops while
-   the tool is still travelling breaks the tool. **The mapper treats it as
-   `stop`** whenever anything is moving. The fake machine instead turns the
-   spindle off and carries on, so the two differ here.
-   - Proposed: the rule becomes "ready or alarm; otherwise use Stop", and the
-     fake is changed to match.
-2. **The careful speed is applied to the rotary axis as if degrees were inches.**
-   `rules.jog_speed` holds every jog to 30 a minute before the position is
-   trusted. For A that is 30 degrees a minute: a quarter turn takes three
-   minutes. On a machine that is never homed, that is always.
-   - Proposed: the careful speed applies to linear axes only.
-3. **Nothing notices a board that has simply gone quiet.** A pulled cable is
-   noticed at once (the port fails). A board that stays connected and stops
-   answering is not: the status keeps its last values and `as_of` grows old. The
-   plan's table mentions a "no reply" timer; none was built, because a false
-   alarm from one (homing is silent for a minute) seemed worse than its absence
-   before the board has been seen.
-   - Proposed: decide at bring-up, once it is known how the real board goes
-     quiet, if it ever does.
+| Question | What the mapper does meanwhile | What will inform it |
+|----------|--------------------------------|---------------------|
+| **`spindle_off` while a program runs.** The rules allow it; a spindle that stops while the tool is still travelling breaks the tool | Treats it as `stop` whenever anything is moving. (The fake turns the spindle off and carries on, so the two differ here) | `spindle_off_while_held`: on grblHAL's firmware the spindle can be turned off during a pause and is restored before the move carries on. If the board does the same, a pause that also stops the spindle becomes possible |
+| **The careful speed on the rotary axis.** `rules.jog_speed` holds every jog to 30 a minute before the position is trusted; for A that is 30 degrees a minute, a quarter turn in three minutes | Follows the rule | Jogging A through the contract at stage D: how it is to use |
+| **A board that goes quiet.** A pulled cable is noticed at once; a board that stays connected and stops answering is not, and no timer was built | The status keeps its last values and `as_of` grows old | `status_for_a_minute`, run idle, then with the motors on, then with the spindle running. On grblHAL's firmware the longest gap was 0.19 s |
 
 ## Before starting: what the firmware on a desk changed
 
@@ -228,4 +216,4 @@ Every contract test passes against `GrblMachine` on the simulator, and
 ## Open questions
 
 - The careful speed for jogs before the position is trusted: 30 inches a minute?
-- The three points under "For Brian" above.
+- The three questions under "To settle at the machine" above, at the end of bring-up.

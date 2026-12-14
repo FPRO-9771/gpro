@@ -96,6 +96,58 @@ Every stage is the same loop, and the plan is to go round it many times:
 
 A stage is finished when its exit test passes, not when its steps have been tried.
 
+## One step for each guess
+
+The code below the contract was written before the board was driven, so it holds
+guesses. **Each has one small, separate step that asks the board that one thing,**
+so that a surprise points at one place in the code. Run with the kit, and recorded:
+
+```bash
+python -m machine.grbl capture --list                 # every step, and which are done
+python -m machine.grbl capture --only spindle_waits_for_moves
+python -m machine.mapper replay <capture> --step spindle_waits_for_moves
+```
+
+"Desk" is what grblHAL's own firmware did (14 December 2026). It is the firmware's
+core, not the PicoBOB's build, so every row is still run on the board.
+
+| The guess | Step | Stage | Desk | If the board differs, change |
+|-----------|------|-------|------|------------------------------|
+| One bad line refuses every line after it, until an empty line | `wrong_line`, `program_bad_line` | A | Seen | `machine.py`, `_clear_error` |
+| The line reached is `Ln:`, for lines sent with `N` | `line_numbers`, `program_many_short_moves` | A | Seen | `run.py`; `status.py`, `_line_reached`; `$10` |
+| Leaving check mode restarts the board and keeps work zero | `check_mode` | A | Restart seen. Zero: to check | `machine.py`, `leave_check` |
+| A dwell reports `Idle` and holds back its `ok` | `dwell` | A | Seen | `run.py`: when a program is finished |
+| A hold during a dwell | `hold_during_dwell` | A | Held, and the dwell waited | `machine.py`, `pause`: it could send a hold there too |
+| The board does not go quiet | `status_for_a_minute`: idle (A), motors on (D), spindle running (E) | A, D, E | Longest gap 0.19 s | Whether to build a "no reply" timer, and how long |
+| Opening the port does not reset the board; the first reports give `WCO:` and `H:` | `status_after_opening` | A; again homed (D) | No reset; `WCO:` in the third report; `H:` not shown (homing off) | `status.py`: when the board's "homed" is believed |
+| Each pin letter is the input the profile says | `input_x_limit`, `input_z_limit`, `input_y_limit`, `input_estop`, `input_probe` | A (jumper), B (switches) | Could not be tried | `profile.py`, `inputs` |
+| The E-stop is alarm 10 with pin `E`; `$X` unlocks once it is released, or after a reset | `input_estop` | A, B | Could not be tried | `profile.py`, `alarms`; `machine.py`, `unlock` |
+| A limit with hard limits on is alarm 1, position lost | `hard_limit_alarm`, `onto_limit_switch` | A, D | Could not be tried | `profile.py`, `alarms` |
+| A hold is ignored during a jog; jog cancel ends it | `hold_during_jog`, `jog_cancel` | A, D | Seen | The `pause` rule stands either way |
+| The stop byte slows to a stop, keeps the position, no alarm | `stop_byte_during_move` | A, D | Seen | `machine.py`, `stop` |
+| A reset while moving loses the position, alarm or not | `reset_during_move` | A, D | Seen (alarm 3 once, none once) | `status.py`, `_restarted` |
+| Feed override slows cutting moves, not rapids | `feed_override` | A, D | Seen | `run.py`, `override_bytes` |
+| Homing one axis is `$HX`; the board is silent meanwhile; its `ok` comes at the end | `home_x`, `home_z`, `home_y`, `home_all` | D | Could not be tried | `machine.py`, `_home`; `profile.py`, `homing_order` |
+| After homing Z, machine Z reads minus the pull-off: that is the top, for `raise_z` | `home_z` (its last report) | D | Could not be tried | `machine.py`, `raise_z` |
+| A reset is what stops a homing; the stop byte may not | `homing_hold_and_reset`, `stop_byte_during_homing` | D | Could not be tried | `machine.py`, `stop` |
+| Homing that fails is alarm 9; one that is reset, alarm 6 | `homing_fails`, `homing_hold_and_reset` | D | Could not be tried | `profile.py`, `alarms` |
+| A jog past travel is error 15; a program line past it, alarm 2, position kept | `soft_limit` | D | Could not be tried | `profile.py`, `errors`, `alarms` |
+| With the agent stopped and the cable in, the machine carries on | `close_port_during_move` | D | Carried on (a network port) | The `link_lost` sentence; [00](00-hardware.md) |
+| A pulled cable switches the board off: motion ends, position lost | By hand | D, E | Cannot be tried | `sim.py`, `power_off`; the `link_lost` sentence |
+| `A:S` in the report means the spindle is on; `S` is held to `$30` | `spindle` | E | Seen | `status.py`, the spindle; `$30` |
+| A spindle command waits for the moves before it | `spindle_waits_for_moves` | E | Seen | `sim.py`; nothing in the mapper depends on it |
+| The stop byte turns the spindle off | `stop_byte_with_spindle`, `stop_byte_move_and_spindle` | E | Seen, both | `machine.py`, `come_to_rest` (its `M5` is the fallback) |
+| The spindle can be stopped during a pause and comes back on resume | `spindle_off_while_held` | E | Seen: `[MSG:Restoring spindle]`, on before the move | The `spindle_off` question ([03](03-mapper.md), "To settle at the machine") |
+| In an alarm the board has stopped the spindle, and takes no `M5` | `spindle_in_alarm` | E | Could not be tried | `machine.py`, `spindle_off` |
+
+**Not a question for the board,** so not a capture step: how slow the careful
+speed feels on the A axis. Try `python -m machine jog a 90` at stage D, before
+homing.
+
+**A step that surprises** is handled by the loop below: save the capture, replay
+it away from the machine, fix the one place named in its row, make `sim.py`
+match, and put the capture in `tests/machine/captures/` so it stays a test.
+
 ## Stages
 
 ### A. The bare board, on the bench (before the swap)
@@ -113,6 +165,7 @@ here than it seems.
 - With nothing attached, the motion steps too: jog, jog cancel, feed hold, reset
   during a move, soft limits, homing against a jumper wire, and the program steps.
 - Settings: write one, read it back, power-cycle, read it again (does it keep them?).
+- Every row marked stage A in "One step for each guess" above.
 - The steps added on 14 December 2026: line numbers in the status report (`$10`);
   how far the lines taken in run ahead of the line carried out; silence during
   homing; closing the port mid-move with the cable left in; `$376` and an A move

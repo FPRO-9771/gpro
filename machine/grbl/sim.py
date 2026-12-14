@@ -9,9 +9,10 @@ the fake machine.
 December 2026 it was corrected against grblHAL's own firmware running on a desk
 (``tests/machine/captures/grblhal-simulator.json``): the sticky error, check mode,
 the status report's fields, feed hold, the stop byte, reset, line numbers and the
-planner's 100 blocks are as that firmware does them. Added for the mapper (unit
-03), from grbl's documentation and not yet seen on any firmware: a spindle command
-waits for the moves before it, the feed override, and a pulled cable. What that firmware could not
+planner's 100 blocks are as that firmware does them. So are two things added for
+the mapper (unit 03) and then seen on that firmware: a spindle command waits for
+the moves before it, and the feed override slows cutting moves and leaves rapids
+alone. A pulled cable is still a guess. What that firmware could not
 show is still a guess, marked GUESS below: everything about switches, the E-stop
 and homing. Where the real PicoBOB differs, bring-up changes this file to match.
 """
@@ -373,8 +374,8 @@ class SimulatedGrbl:
 
     def _override(self, byte: bytes) -> None:
         """A feed or spindle override byte. The feed override stretches or
-        shortens the cutting moves still to do; rapids are left alone. From
-        grbl's documentation: the firmware on a desk was not asked."""
+        shortens the cutting moves still to do; rapids are left alone. As the
+        firmware on a desk did it (the capture's ``feed_override`` step)."""
         steps = {'reset': None, '+10': 10, '-10': -10, '+1': 1, '-1': -1}
         for table, feed in ((protocol.FEED_OVERRIDE, True), (protocol.SPINDLE_OVERRIDE, False)):
             for name, value in table.items():
@@ -624,8 +625,8 @@ class SimulatedGrbl:
                 spindle = 0.0
             if spindle is not None:
                 if (self._motion or self._queue) and not axis_words and 4 not in g_codes:
-                    # As grbl does: a spindle command waits for the moves before
-                    # it, and its ok comes only then. Nothing else is read meanwhile.
+                    # As the firmware on a desk did it: a spindle command waits
+                    # for the moves before it, and its ok comes only then.
                     wait = self._move('dwell', self._last_target(), 0.0, reply='ok',
                                       seconds=0.0, line=number)
                     wait.spindle = spindle
