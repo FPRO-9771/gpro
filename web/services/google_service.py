@@ -1,7 +1,7 @@
 """Google sign-in: sends someone to Google and learns who came back.
 
 Only answers "which Google account is this?". Whether that account may come
-in is UserService.for_google.
+in is the list of users (web/auth.py).
 """
 from typing import Dict, Optional
 from urllib.parse import urlencode

@@ -10,7 +10,7 @@ from functools import wraps
 from typing import Optional
 from urllib.parse import urlsplit
 
-from flask import current_app, flash, has_request_context, redirect, request, session, url_for
+from flask import flash, has_request_context, redirect, request, session, url_for
 
 from web.models import User
 from web.services.errors import ServiceError
@@ -128,8 +128,7 @@ def finish_google_sign_in(state: Optional[str], code: Optional[str]):
     profile = GoogleService.profile(code, _google_callback_url())
     if profile is None:
         return None, "Google didn't confirm who you are. Try again"
-    user = UserService.for_google(
-        profile['email'], profile['name'], current_app.config.get('MENTOR_EMAILS', ()))
+    user = UserService.find_by_email(profile['email'])
     if user is None:
         return None, f"{profile['email']} is not on GPRO's list. Ask a mentor to add you"
     sign_in(user)

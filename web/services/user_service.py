@@ -1,6 +1,6 @@
 """Users: who may sign in, and checking a password."""
 import time
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -154,27 +154,6 @@ class UserService:
         wrong += 1
         _failures[username] = (0, now + LOCK_SECONDS) if wrong >= MAX_FAILURES else (wrong, 0.0)
         return None
-
-    @staticmethod
-    def for_google(email: Optional[str], name: Optional[str],
-                   mentor_emails: Iterable[str] = ()) -> Optional[User]:
-        """The user a Google account signs in as, or None if it isn't on the list.
-
-        An address in ``mentor_emails`` (the MENTOR_EMAILS setting) always gets
-        in as a mentor, and is added on first sign-in: that is how the first
-        mentor arrives, and why mentors can't lock everyone out.
-        """
-        email = _clean(email)
-        if not email:
-            return None
-        user = UserService.find_by_email(email)
-        if email in mentor_emails:
-            if user is None:
-                return UserService.create(name or email, email=email, is_mentor=True)
-            if not user.is_mentor:
-                user.is_mentor = True
-                db.session.commit()
-        return user
 
     @staticmethod
     def _hash(password: str) -> str:

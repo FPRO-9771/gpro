@@ -26,16 +26,12 @@ class Config:
     # disk (see web/db_backup.py). Unset in dev.
     DB_SAVE_PATH = os.environ.get('DB_SAVE_PATH')
 
-    # Sign-in (web/auth.py). Everyone signs in, as a user a mentor has added.
+    # Sign-in (web/auth.py). Everyone signs in, as a user a mentor has added
+    # (the first one with `flask add-user`).
     # Google sign-in needs an OAuth client (docs/deploy.md); without these two
     # only usernames and passwords work.
     GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID')
     GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET')
-
-    # Google addresses, comma-separated, that always get in as mentors and are
-    # added as users the first time they sign in. How the first mentor arrives.
-    MENTOR_EMAILS = frozenset(filter(None, (
-        e.strip().lower() for e in os.environ.get('MENTOR_EMAILS', '').split(','))))
 
     # How long someone stays signed in without visiting
     PERMANENT_SESSION_LIFETIME = timedelta(days=30)

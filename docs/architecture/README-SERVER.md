@@ -108,7 +108,6 @@ Environment-based configuration:
 | `DATABASE_URL` | Database connection | `'sqlite:///gcode.db'` |
 | `DB_SAVE_PATH` | Where a SQLite database is kept between restarts (`web/db_backup.py`) | `None` (off) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in's OAuth client (`docs/deploy.md`) | `None` (only passwords work) |
-| `MENTOR_EMAILS` | Google addresses, comma-separated, that always get in as mentors | none |
 
 Someone stays signed in for 30 days from their last visit (`PERMANENT_SESSION_LIFETIME`).
 
@@ -126,7 +125,6 @@ class Config:
 
     GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID')
     GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET')
-    MENTOR_EMAILS = frozenset(...)   # from the comma-separated MENTOR_EMAILS
     PERMANENT_SESSION_LIFETIME = timedelta(days=30)
 ```
 
@@ -165,15 +163,18 @@ Every page and API call needs a signed-in user. Users are rows of the `users` ta
 - **Google** (`web/services/google_service.py`) is asked only "who is this?". A random
   `state` kept in the session ties the answer to the browser that asked, and works once.
   Google always shows its account chooser, because shop computers are shared.
-- **`MENTOR_EMAILS`** addresses always get in as mentors and are added on first sign-in
-  (`UserService.for_google`). That is how the first mentor arrives.
+- **Who is a mentor is `users.is_mentor`**, changed on the Users page and nowhere else.
+  No setting names mentors. There is always at least one, because a mentor can't
+  remove themselves or stop being a mentor themselves.
+- **The first user of a database** is added from the command line (`web/cli.py`), with a
+  Google address or a username and password:
+  `flask add-user "Your Name" --email you@example.com --mentor`. Everyone after that is
+  added on the Users page.
 - **Passwords** are stored hashed (Werkzeug), at least 8 characters. Five wrong ones in
   a row lock that username for five minutes; the count is in memory, which is enough
   for one process (`docs/deploy.md`).
 - **Routes do not import services**, so the sign-in routes (`web/routes/auth.py`) call
   functions in `web/auth.py`, which returns a message when something went wrong.
-- **In development**, add the first user from the command line (`web/cli.py`):
-  `flask add-user "Your Name" --username you --password <8+ characters> --mentor`.
 - **Tests** are signed in as a mentor by the `client` fixture; `anon_client` is signed
   out (`tests/conftest.py`).
 

@@ -140,8 +140,7 @@ class TestPasswordSignIn:
 def google(app, monkeypatch):
     """Google sign-in switched on, with Google itself replaced: set
     ``google['profile']`` to whoever "signs in"."""
-    app.config.update(GOOGLE_CLIENT_ID='client-id', GOOGLE_CLIENT_SECRET='client-secret',
-                      MENTOR_EMAILS=frozenset({'lead@example.com'}))
+    app.config.update(GOOGLE_CLIENT_ID='client-id', GOOGLE_CLIENT_SECRET='client-secret')
     answer = {'profile': None, 'calls': []}
 
     def profile(code, callback_url):
@@ -199,22 +198,13 @@ class TestGoogleSignIn:
         assert User.query.count() == 0
         assert anon_client.get('/').status_code == 302
 
-    def test_a_mentor_address_from_settings_is_added_as_a_mentor(self, anon_client, google):
-        google['profile'] = {'email': 'lead@example.com', 'name': 'Lead Mentor'}
+    def test_a_mentor_signs_in_as_a_mentor(self, anon_client, google, mentor):
+        google['profile'] = {'email': mentor.email, 'name': 'Whatever Google Says'}
 
         finish_google(anon_client, start_google(anon_client))
 
-        user = User.query.one()
-        assert (user.name, user.email, user.is_mentor) == ('Lead Mentor', 'lead@example.com', True)
         assert anon_client.get('/settings/users').status_code == 200
-
-    def test_a_mentor_address_from_settings_is_made_a_mentor_again(self, anon_client, google, add_user):
-        user = add_user('Lead', email='lead@example.com', is_mentor=False)
-        google['profile'] = {'email': 'lead@example.com', 'name': 'Lead Mentor'}
-
-        finish_google(anon_client, start_google(anon_client))
-
-        assert user.is_mentor is True and user.name == 'Lead'
+        assert mentor.name == 'Test Mentor'
 
     def test_an_answer_nobody_asked_for_is_refused(self, anon_client, google, add_user):
         add_user('Sam', email='sam@school.example')

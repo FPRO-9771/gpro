@@ -131,7 +131,6 @@ Environment variables on the service:
 | `DATABASE_URL` | `sqlite:////tmp/gpro.db` |
 | `DB_SAVE_PATH` | `/mnt/gprodb/gpro.db` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Secret: the FPRO sites' shared OAuth client for Google sign-in |
-| `MENTOR_EMAILS` | Google addresses, comma-separated, that always get in as mentors |
 
 Change one with (this restarts the site):
 
@@ -174,18 +173,22 @@ Its id and secret go in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (`.env` in
 development). Without them the Google button is not shown and only usernames and
 passwords work.
 
-**The first mentor.** Put your Google address in `MENTOR_EMAILS`. Any address there is
-let in as a mentor and added as a user the first time it signs in, so it also gets
-you back in if every mentor is removed by mistake. Mentors add everyone else on the
-Users page.
+**Mentors** are users with the mentor box ticked, and the Users page is the only
+place that changes. No setting names them. There is always at least one, because a
+mentor can't remove themselves or stop being a mentor themselves.
+
+**The first mentor of a new database** is added to the database file before it goes
+to the bucket ("Rebuild from nothing", step 2), from the command line:
 
 ```bash
-gcloud run services update gpro --region us-central1 $G \
-  --update-env-vars GOOGLE_CLIENT_ID=<id>,GOOGLE_CLIENT_SECRET=<secret>,MENTOR_EMAILS=<address>
+export DATABASE_URL=sqlite:////absolute/path/gpro.db
+flask db upgrade
+flask add-user "Your Name" --email you@example.com --mentor
 ```
 
-**Before the first deploy with sign-in**, set those three variables: without them
-nobody can get in, because the live database has no users and no passwords.
+The same command is the way back in if the only mentor can no longer sign in: run it
+on a downloaded copy of the database, then put the copy in place as a restore
+("Restore").
 
 - A forgotten password is set again by a mentor on the Users page. The site sends no
   email.
@@ -266,7 +269,9 @@ gcloud storage buckets add-iam-policy-binding gs://fpro-web-gpro-db \
   --member serviceAccount:941125348169-compute@developer.gserviceaccount.com \
   --role roles/storage.objectUser $G
 
-# 2. The database (skip to start empty; then run seed_data.py locally first)
+# 2. The database. It must hold at least one mentor, or nobody can sign in
+#    (see "Sign-in"). To start empty, make one locally first: flask db upgrade,
+#    python seed_data.py, flask add-user ... --mentor
 gcloud storage cp /path/to/gpro.db gs://fpro-web-gpro-db/gpro.db $G
 
 # 3. The service
@@ -275,7 +280,7 @@ gcloud run deploy gpro --source . --region us-central1 $G \
   --execution-environment gen2 --cpu-boost \
   --add-volume name=gprodb,type=cloud-storage,bucket=fpro-web-gpro-db \
   --add-volume-mount volume=gprodb,mount-path=/mnt/gprodb \
-  --set-env-vars FLASK_ENV=production,SECRET_KEY=$(python3 -c "import secrets;print(secrets.token_hex(32))"),DATABASE_URL=sqlite:////tmp/gpro.db,DB_SAVE_PATH=/mnt/gprodb/gpro.db
+  --set-env-vars FLASK_ENV=production,SECRET_KEY=$(python3 -c "import secrets;print(secrets.token_hex(32))"),DATABASE_URL=sqlite:////tmp/gpro.db,DB_SAVE_PATH=/mnt/gprodb/gpro.db,GOOGLE_CLIENT_ID=<id>,GOOGLE_CLIENT_SECRET=<secret>
 
 # 4. The domain
 gcloud beta run domain-mappings create --service gpro --domain cnc.fpro.team \

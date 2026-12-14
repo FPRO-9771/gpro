@@ -137,9 +137,10 @@ pytest tests/src/test_gcode_generator.py
 | `SECRET_KEY` | Flask session key | `dev-key-change-in-production` |
 | `DATABASE_URL` | Database connection | `sqlite:///gcode.db` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in (`docs/deploy.md`) | None (only usernames and passwords work) |
-| `MENTOR_EMAILS` | Google addresses, comma-separated, that always get in as mentors | None |
 
-Everyone signs in. For the first user of a new database:
+Everyone signs in. For the first user of a new database, with a Google address or a
+username and password:
+`flask add-user "Your Name" --email you@example.com --mentor`
 `flask add-user "Your Name" --username you --password <8+ characters> --mentor`
 
 ## Contributing
