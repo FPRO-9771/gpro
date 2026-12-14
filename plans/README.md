@@ -23,7 +23,7 @@ v1 still has a bit-breaking bug.
 | [foundation.md](foundation.md) | Part versioning, change log, live change events, comments (accounts deferred) | Next on the app track | 2 |
 | [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | **Op registry done** (`web/ops/`); server and auth still to do; Part and Job ops arrive with ux-redo | 3 |
 | [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF into a Part's jobs | After the part screen | 4 |
-| [machine-control/](machine-control/README.md) | GPRO talks to the CNC through a small agent on the shop laptop: bring-up diagnostics, a CNC screen for manual control, live status on every computer, later one-click cutting | **Designed** 13 December 2026; parts ordered (PicoBOB, grblHAL). 01 can start before the board arrives | 5 |
+| [machine-control/](machine-control/README.md) | GPRO talks to the CNC through a small program on the shop laptop. Built around a contract ([contract.md](machine-control/contract.md)) between the code that knows GPRO and the code that knows the controller: everything is built first against a fake machine and a simulated board, then verified at the machine, with the fixes kept below the contract | **Designed** 13 December 2026; parts ordered (PicoBOB, grblHAL). Unit 01 (the bridge) being built against a simulator | 5 |
 
 The engine track (lead-ins that cut through material being kept) is done and its plan
 removed; see "Done so far" and "Engine: what is left".
@@ -44,8 +44,9 @@ removed; see "Done so far" and "Engine: what is left".
      any time after step 1.
   5. **UX: inline tool panel, shapes & fillets.** Build on the part screen.
   6. **DXF import.** Produces a Part with jobs in the same schema.
-  7. **Machine control** ([machine-control/](machine-control/README.md)). 01 (the core
-     and simulator) can start now; it is what we bring to the first power-on.
+  7. **Machine control** ([machine-control/](machine-control/README.md)). Eight build
+     units in the week before the machine can be reached, then bring-up and proving
+     the G-code, done by Brian at the machine before students use any of it.
 
 ## Done so far
 

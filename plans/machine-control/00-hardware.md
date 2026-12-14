@@ -53,8 +53,8 @@ Control laptop ──USB-C──▶ PicoBOB (RP2040, grblHAL)
 
 | Fact | Consequence |
 |------|-------------|
-| Ships as XYYZ (two Y motors) | Flash an **XYZA** build from the grblHAL Web Builder (RP2040, PicoBOB) before first use. Plan 01's diagnostics fail any other build |
-| Only 5 inputs on the breakout board | **X and Z limit switches share one input.** Home one axis at a time; diagnostics must expect one press to light both |
+| Ships as XYYZ (two Y motors) | Flash an **XYZA** build from the grblHAL Web Builder (RP2040, PicoBOB) before first use. Bring-up's first check fails any other build |
+| Only 5 inputs on the breakout board | **X and Z limit switches share one input.** Home one axis at a time; bring-up must expect one press to light both |
 | No SD card | No subroutines or loops on the board: GPRO must send every move written out in full (no M98) |
 | Single-ended 5 V step signals, common anode | Same kind of signal the old card sends. If motors stutter, flip step pulse polarity (`$2`) |
 | HALT/E-stop input only tells grblHAL to stop | The hardware E-stop must keep doing whatever it does today. On-screen Stop is never the safety system |
@@ -118,10 +118,49 @@ All ordered 8 December 2026 except the power converter. Full list with part numb
 
 1. Flash the XYZA grblHAL build onto the PicoBOB.
 2. Build and continuity-test the adapters on the bench.
-3. Swap, power on with motors disabled if possible, and run plan 01's
-   `python -m machine diag`: connection, firmware, settings, inputs, E-stop.
-4. Set steps per unit, travel limits, homing and spindle range; then the motion and
-   spindle checks, one axis at a time.
+3. With the bare PicoBOB on USB, before the swap: stage A of
+   [09-bring-up.md](09-bring-up.md). Most of what the software needs to learn about
+   the board can be learned here.
+4. Swap, power on with the motor supply off, and carry on through
+   [09-bring-up.md](09-bring-up.md): inputs and E-stop first, then settings, then
+   motion and spindle one axis at a time.
+
+## To write down during the swap
+
+The software plans read their facts from here. Fill these in at the bench.
+
+- [ ] **Mach3's settings for each axis,** before unplugging anything: steps per unit,
+      top speed, acceleration, direction, homing direction; and the spindle's maximum
+      RPM. These become grblHAL's `$100`-`$132` and `$30`.
+- [ ] **Wiring table as built:** for every signal, the breakout board terminal, the
+      DB25 pin and the grblHAL input or output it becomes.
+- [ ] **E-stop:** what the button physically cuts (motor power, the VFD, both, or only
+      a signal). See "Before anything moves".
+- [ ] **Firmware:** the Web Builder options chosen, the `.uf2` file kept somewhere
+      safe, and the `$I` output of the flashed board pasted here.
+- [ ] **USB identity** the board reports (`python -m machine.grbl ports`).
+- [ ] **Limit switches:** normally open or closed, and whether the inputs need
+      inverting (`$5`).
+- [ ] **VFD parameters** changed, if any.
+
+## Before anything moves
+
+The E-stop input only tells grblHAL to stop. Before the first motion or spindle test
+([09-bring-up.md](09-bring-up.md), stage C), confirm at the machine:
+
+- Pressing the E-stop stops the motors and the spindle **with the USB cable unplugged
+  and the laptop closed.** If it does not, it is not yet a safety system, and that has
+  to be fixed in the wiring, not in software.
+- Releasing it does not restart anything by itself.
+
+The drivers have no enable wire, so the motors are live whenever the motor supply is
+on. "Motors disabled" in the bring-up order means the motor supply switched off.
+
+## What was found
+
+Dated notes from the bench and from bring-up: what differed from these plans, what the
+board sends that the code did not expect, settings changed and why. The capture
+files from [09-bring-up.md](09-bring-up.md) are the raw record; this is the summary.
 
 ## Sources
 

@@ -1,96 +1,176 @@
 # Plan: Machine Control
 
-**Status:** Designed 13 December 2026; nothing built yet · **Priority:** 5 (unblocked:
-the new controller parts are ordered)
+**Status:** Designed 13 December 2026; reworked the same day around the contract
+below. Nothing is built yet beyond some untested first files for unit 02. Parts are
+arriving; the swap is about a week away. · **Priority:** 5
 
 ## Goal
 
-GPRO talks to the CNC directly. First as a **bring-up and diagnostics tool** for the
-day the new controller is wired in, then as the lasting **CNC screen**: manual control
-(jog, home, zero, spindle) and, later, cutting a part's jobs with one Cut button, like a
-3D printer.
+GPRO talks to the CNC directly. First as a **bring-up tool** for the day the new
+controller is wired in, then as the lasting **CNC screen**: manual control (jog, home,
+zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D printer.
 
-Nothing built for bring-up is thrown away: the diagnostics screen and the job screen
-are the same screen, on the same machine-control core.
+## Read this first: the contract
+
+**[contract.md](contract.md) is the centre of this plan.** It describes the machine in
+GPRO's words, and it is the line between the code that knows GPRO and the code that
+knows the controller board. Every unit below is on one side of it or the other, and
+says which. Read it before building anything here.
+
+```
+   GPRO site · CNC screen
+        │
+   GPRO half      machine/server/      unit 04     knows GPRO; knows nothing of grblHAL
+   ═════╪═════    THE CONTRACT         unit 01     machine/contract.py, machine/fake.py
+   mapper         machine/mapper/      unit 03     translates
+   CNC half       machine/grbl/        unit 02     knows grblHAL; knows nothing of GPRO
+        │
+     PicoBOB
+```
+
+## How this is planned
+
+Nobody here has driven this board. We do not know for certain what it sends when a
+limit switch closes, how it reports an E-stop, or whether every program GPRO writes
+will run on it. And the machine cannot be reached for about a week. So:
+
+- **All the code is built first,** in that week: above the contract against a fake
+  machine, below it against a simulated board.
+- **Then the machine is verified** by Brian alone, from the command line, and what
+  that finds is fixed. Expect it to be harder than it looks: several sessions, and
+  real changes to the code.
+- **Those fixes land below the contract.** That is the whole point of it. The GPRO
+  half, the site and the screen were built against the contract, not the board, so
+  they should not need to change. Where a finding cannot be handled below the line,
+  the contract changes, and that is a decision made on purpose
+  ([contract.md](contract.md), rule 7).
+- **What the board actually says is captured to files,** so the fixing can be done
+  away from the machine, and every surprise becomes a test.
+- **Students come in last,** when units 09 and 10 are done.
+
+## The units
+
+Numbered in the order they are done. Each is about one working session (01 and 04
+are nearer two, and say where they divide), and each plan opens with **where it sits**: which side of the contract, what it may import,
+what it is tested against, and whether verification is expected to change it.
+
+### Build: this week, no machine
+
+| Unit | Plan | What | Side of the contract | Tested against | Changes after verification? |
+|------|------|------|----------------------|----------------|-----------------------------|
+| 01 | [01-contract.md](01-contract.md) | **The contract and the fake machine.** `contract.py`, the rules for what is allowed, the fake, the contract tests, a command line | It is the line | Itself | Only by decision |
+| 02 | [02-cnc-half.md](02-cnc-half.md) | **The CNC half and the bring-up kit.** Serial port, grblHAL protocol, simulator; a raw console and a guided capture of everything the board says | Below | The simulator | **Yes, expected** |
+| 03 | [03-mapper.md](03-mapper.md) | **The mapper.** The contract implemented for a grblHAL board, with this machine's profile and the code that sends a program | Below (implements it) | The contract tests, on the simulator | **Yes, expected** |
+| 04 | [04-gpro-half.md](04-gpro-half.md) | **The GPRO half.** The local API on the shop laptop, status reports to the site, install | Above | The fake machine | No |
+| 05 | [05-gpro-site.md](05-gpro-site.md) | **The GPRO site.** Status on every page, a read-only CNC page, cut history, the set-up how-to | Above (sees only reports) | Made-up reports | No |
+| 06 | [06-cnc-screen.md](06-cnc-screen.md) | **The CNC screen, manual.** Position, jog, home, zero, spindle, inputs | Above | The fake machine | Feel only |
+| 07 | [07-gcode.md](07-gcode.md) | **G-code for the new board.** The engine's grblHAL output, a G-code reader, the proof on paper that it traces the same path as the Mach3 output, the proving set | Beside it: GPRO's engine | Tests in `tests/src/` | Yes, in the engine |
+| 08 | [08-cut-button.md](08-cut-button.md) | **The Cut button.** Job mode on the screen | Above | The fake machine | No |
+
+One more test joins the two sides before the machine is ever involved: the whole
+agent, GPRO half on top of the mapper on top of the simulator, driven through its
+local API (in unit 04's tasks, once 03 exists).
+
+### Verify: at the machine, Brian
+
+| Unit | Plan | What |
+|------|------|------|
+| 00 | [00-hardware.md](00-hardware.md) | **The swap.** New controller in the box, no wire cut |
+| 09 | [09-bring-up.md](09-bring-up.md) | **Bring-up.** The kit from 02 against the real board: bare on the bench, then in the machine. Find out what it really does; fix below the contract; tune until it homes, jogs and spins correctly. Ends with the screen driving the real machine for the first time |
+| 10 | [10-proving-gcode.md](10-proving-gcode.md) | **Proving the G-code.** Every kind of cut from 07: checked by the board without moving, cut in air with its path recorded and compared, then cut in scrap. Ends with a cut from the Cut button |
+
+### Order
+
+0. **Before anything: the one-hour browser trial** ([04](04-gpro-half.md), "First: the
+   trial"). It needs none of the code, and it decides where the CNC page lives, so
+   it is better known now than after three units are built.
+1. **01 first.** Everything stands on it. (The contract's shape was agreed on 13
+   December 2026.)
+2. 02, then 03. (04-08 do not need them: they need only 01.)
+3. 04, 05, 06, 08 in that order; 07 any time, since it touches only GPRO's engine.
+4. If the PicoBOB arrives during the week: flash it and run stage A of 09 with the
+   bare board on a USB cable. It should answer with nothing wired to it.
+5. The swap, 09, then 10.
+
+**If the week runs short,** this is a lot for one week. What bring-up cannot start
+without is 01, 02 and 03; what proving the G-code cannot start without is 07. Those
+four come first. 04, 05, 06 and 08 are for students, who come last anyway, and can be
+finished while bring-up is under way: the contract is what lets that happen without
+the two getting in each other's way.
+
+**Nothing students can see is switched on by a deploy.** The site has one setting for
+machine control: off, status only, or on ([05](05-gpro-site.md)). It stays off until
+Brian turns it.
 
 ## Background
 
-### The hardware
-
 - **Machine:** OMIO X8-2200L, 4 axes (XYZ plus the A rotary chuck), Jingrui VFD
-  spindle, front-panel E-stop.
-- **Old controller:** the OMIO USB card, which only Mach3 can drive (closed plugin
-  DLL, undocumented protocol). It stays in the box, unplugged, so the swap can be
-  undone.
-- **New controller:** an Expatria **PicoBOB** (RP2040) running **grblHAL**, plugged by
-  DB25 into a generic DAOKI Mach3-style breakout board. The breakout drives the
-  existing stepper drivers and gives 0-10 V spindle speed to the VFD.
-  - Ships as a different axis layout: it needs an **XYZA firmware build**.
-  - The X and Z limit switches **share one input**.
-  - No SD card. Connects to the computer by USB (a USB-C cable is ordered).
-- **Open:** the motor supply voltage (pending a power converter).
+  spindle, front-panel E-stop. Until now driven by Mach3 through OMIO's own USB card.
+- **New controller:** an Expatria PicoBOB (RP2040) running grblHAL, on a DAOKI breakout
+  board. Everything about it is in [00-hardware.md](00-hardware.md).
+- grblHAL does all the timing-critical work (acceleration, arcs, step pulses, soft
+  limits, homing). GPRO only sends plain-text G-code lines and reads the replies.
+- GPRO runs on Google Cloud Run (`docs/deploy.md`); the machine is on a USB cable in the
+  shop. A cloud server can't reach a USB device, so something must run on the shop
+  laptop.
 
-grblHAL does all the timing-critical work (acceleration, arcs, step pulses, soft
-limits, homing). GPRO only sends plain-text G-code lines and reads the replies. That
-split is what makes this safe for students to build.
+## Decisions
 
-### What changed from the earlier version of this plan
+Made 13 December 2026 with Brian. Those marked **(open)** are still being decided.
 
-The earlier plan (and the December 2026 upgrade write-up) assumed Heroku, a Flexi-HAL
-board and the browser's Web Serial API. GPRO now runs on Google Cloud Run
-(`docs/deploy.md`), the board is a PicoBOB, and the decision below replaces Web
-Serial.
-
-## Decisions (13 December 2026, with Brian)
-
-1. **A Python machine agent on the shop computer owns the USB port.** Not Web Serial.
-   - The machine code is Python, tested with pytest, in GPRO's own conventions.
-   - A cut keeps running if the browser tab closes, crashes or the laptop's screen
-     sleeps.
-   - It works from a command line on power-on day, before any screen exists.
-   - The shop laptop is likely an older Mac stuck on **macOS Monterey 12.7**. Chrome
-     stopped updating there (Chrome 150 was the last), so Web Serial would have run in
-     an unpatched browser. The agent needs only Python.
-2. **The agent's code lives in this repo** (a top-level `machine/` package) and is
-   **served by the live site**: every deploy publishes it, the install line downloads
-   it, and the agent updates itself from the site once a day.
-3. **On the shop laptop, GPRO is opened through the agent** at
-   `http://localhost:8765`. The agent passes normal pages through to cnc.fpro.team and
-   serves the CNC screen itself. One address means no browser rule (mixed content,
-   Local Network Access, Safari's blocking of `localhost` from secure pages) can get in
-   the way. Firefox or any current browser works.
-4. **One install line per system**, pasted into Terminal (Mac) or PowerShell
-   (Windows), with a how-to page on cnc.fpro.team for students who have never opened
-   either. Mac, Windows and Linux are all supported; only setup differs.
+1. **A Python program on the shop computer owns the USB port.** Not the browser's Web
+   Serial.
+   - The machine code is Python, tested with pytest.
+   - A cut keeps running if the browser tab closes or the screen sleeps.
+   - It works from a command line, before any screen exists.
+   - The shop laptop is likely an older Mac on macOS Monterey 12.7, where Chrome no
+     longer updates.
+2. **The agent is its own package and depends on nothing in GPRO's web side.**
+   `machine/` imports no `web/` and no Flask. It has its own errors. The GPRO half
+   (04) is where it meets GPRO's op shapes.
+3. **The site's own pages call the agent directly (agreed 13 December 2026).**
+   - Students use cnc.fpro.team on the shop laptop like on any other computer. One
+     address. The CNC screen is an ordinary GPRO page; its script calls the agent's
+     local API at `http://localhost:8765`. **The agent serves no pages,** only that
+     API, and answers only to cnc.fpro.team.
+   - Browsers allow this through a permission, like the camera's: the first time, the
+     browser asks whether cnc.fpro.team may connect to apps on this device (Chrome
+     from version 142, Firefox from 151). Only the shop laptop ever needs it, and we
+     choose its browser: **Chrome or Firefox. Safari is not supported there.** Prefer
+     whichever still gets updates on that Mac (on macOS Monterey that is likely
+     Firefox).
+   - **To be proven first:** a one-hour trial on the shop laptop's own browser is the
+     first task of unit 04. If it fails, the fallback is the agent serving the CNC
+     screen itself at `localhost:8765`, with links to and from the site.
+   - Motion never goes through the cloud. A command from the page reaches the agent in
+     about a millisecond and does not depend on the network.
+   - **Working with no internet is a version 2 goal, not a promise of version 1.** The
+     page comes from the site, so it needs the site to load. A cut in progress keeps
+     running regardless, because the agent runs it, not the browser.
+   - Earlier ideas, set aside: the agent passing the whole site through at one local
+     address; the agent serving a self-contained screen.
+4. **macOS first, but nothing may assume it (agreed 13 December 2026).** Only the
+   macOS version is built now. Everything that differs by operating system sits
+   behind one small interface ([04](04-gpro-half.md), "Operating systems"), and a
+   test keeps it there, so that moving to Windows or Linux later is one new file and
+   one install script, not a search through the code.
 5. **Only the shop laptop controls the machine.** Every other computer sees live
-   status (state, job, progress, time remaining) read-only. The cloud site has no way
-   to send a command to the machine, by design. No remote Pause or Stop.
+   status read-only. The cloud site has no way to send a command to the machine, by
+   design. No remote Pause or Stop.
 6. **Live status is kept in server memory, not the database.** The database only gets
-   one row per cut (history).
+   one row per cut.
 7. **One CNC screen, two ways in:** the CNC menu item (manual) and a Cut button on a
-   part's job (job loaded). Same components in both, and read-only on other computers.
+   part's job (job loaded). The same components, read-only on other computers.
 8. **The red E-stop at the machine is the safety system.** On-screen Stop is a
-   convenience.
-9. **AI never moves the machine.** Machine ops never go on the MCP allow list
-   (`plans/mcp-access.md` already says so); reading status may, later.
-
-## The sub-plans
-
-| Order | Sub-plan | What | Needs hardware |
-|-------|----------|------|----------------|
-| 0 | [00-hardware.md](00-hardware.md) | Background: the no-cut controller swap, the parts, wiring, and the hardware facts the code must respect | It is the hardware |
-| 1 | [01-core.md](01-core.md) | The `machine/` package: transport, protocol, link, machine state, services, simulator; command line with diagnostics | Only to finish (power-on day) |
-| 2 | [02-agent-and-setup.md](02-agent-and-setup.md) | The agent process: local API, pass-through to cnc.fpro.team, status reports, install scripts, auto-start, self-update, how-to page | No |
-| 3 | [03-cnc-screen.md](03-cnc-screen.md) | The UI: CNC menu item, manual screen, job screen, read-only view, cut history, time estimates | No (simulator) |
-| Later | (not yet written) | Job streaming and the Cut button working end to end; grblHAL-ready G-code output (no M98 subroutines) | Yes |
-
-01 is written to be done first and alone. 02 and 03 can overlap once 01's state model
-and command service exist.
-
-### What to bring to power-on day
-
-01 complete: `python -m machine status`, `python -m machine diag` and
-`python -m machine console` against the real board. The screens are not needed.
+   convenience. **Nothing moves under GPRO's control until it is known what the E-stop
+   cuts** ([00-hardware.md](00-hardware.md), "Before anything moves").
+9. **AI never moves the machine.** Machine actions never go on the MCP allow list
+   (`plans/mcp-access.md`); reading status may, later.
+10. **No automatic updates of machine code (agreed).** The agent says when a newer
+    version exists; a person updates it by running the install line again, with the
+    machine idle.
+11. **A contract between the two halves of the agent** ([contract.md](contract.md)),
+    so that what is learned at the machine changes only the code below it.
 
 ## Related material
 
@@ -98,18 +178,15 @@ and command service exist.
   https://claude.ai/artifact/CR52dQ4DURUKXBkmz8bApS
 - Clickable mockup of every screen: https://claude.ai/artifact/YBZKcfAd2zYtTqrHEcVPe6
 
+Both were drawn before the revisions above.
+
 ## Open questions
 
-- **Shop laptop:** which Mac model? Does it have USB-C, or only USB-A (the ordered cable
-  is USB-C)?
-- **Known-good grblHAL settings:** saved from the board into GPRO once tuned (leaning
-  this way), or a file in the repo?
-- **Travel limits:** grblHAL's `$130`-`$132` or GPRO's `MachineSettings.max_x/max_y` as
-  the source of truth? Leaning grblHAL, with GPRO reading them when connected.
-- **Homing with X and Z on one input:** home Z alone first, then X?
-- **E-stop wiring:** which PicoBOB input it reaches through the DAOKI board, and does it
-  also cut motor power?
-- **Who may use the CNC screen:** anyone logged in, or mentors only at first? Console
-  and Settings at least may need a mentor.
-- **A phone or tablet pendant someday?** It would change the layout and mean the agent
-  listens beyond `localhost`. Not in scope now.
+Each unit lists its own.
+
+- **Shop laptop:** which Mac model? USB-C, or only USB-A (the ordered cables are USB-C
+  to USB-C)?
+- **Who may use the CNC screen:** anyone logged in, or mentors only at first? There are
+  no accounts yet (`plans/foundation.md`), so "mentor" would mean a second password.
+- **A phone or tablet pendant someday?** It would mean the agent listens beyond
+  `localhost`. Not in scope.
