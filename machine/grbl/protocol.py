@@ -1,0 +1,248 @@
+"""grblHAL's text protocol: lines parsed into typed records, and command builders.
+
+Pure functions, no I/O. Written before the board was available, from grblHAL's
+documented protocol: a line this module does not understand becomes ``Unknown``
+and an unknown status field is kept in ``StatusReport.extra``. Nothing here
+raises on input from the board.
+"""
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple, Union
+
+# --- Real-time bytes: acted on at once, not queued, and never answered with ok ---
+
+STATUS_QUERY = b'?'
+FEED_HOLD = b'!'
+CYCLE_START = b'~'
+SOFT_RESET = b'\x18'
+JOG_CANCEL = b'\x85'
+
+FEED_OVERRIDE = {'reset': b'\x90', '+10': b'\x91', '-10': b'\x92', '+1': b'\x93', '-1': b'\x94'}
+SPINDLE_OVERRIDE = {'reset': b'\x99', '+10': b'\x9a', '-10': b'\x9b', '+1': b'\x9c', '-1': b'\x9d'}
+
+# Axes that turn. grblHAL reports these in degrees whatever the unit setting.
+ROTARY_AXES = ('A', 'B', 'C')
+
+# Settings the bridge reads by number.
+SETTING_REPORT_INCHES = 13
+SETTING_SOFT_LIMITS = 20
+SETTING_HARD_LIMITS = 21
+SETTING_HOMING = 22
+SETTING_MAX_SPINDLE = 30
+
+
+# --- Records ---
+
+@dataclass(frozen=True)
+class Ok:
+    """The line before was accepted."""
+
+
+@dataclass(frozen=True)
+class Error:
+    """The line before was refused: ``error:N``."""
+    code: int
+
+
+@dataclass(frozen=True)
+class Alarm:
+    """``ALARM:N``: the machine has locked itself."""
+    code: int
+
+
+@dataclass(frozen=True)
+class Welcome:
+    """The line sent after a reset, e.g. ``GrblHAL 1.1f ['$' or '$HELP' for help]``."""
+    text: str
+
+
+@dataclass(frozen=True)
+class Setting:
+    """One line of ``$$``: ``$100=250.000``."""
+    id: int
+    value: str
+
+
+@dataclass(frozen=True)
+class Feedback:
+    """A bracketed line, ``[TAG:value]``: build info, offsets, modal state, messages."""
+    tag: str
+    value: str
+
+
+@dataclass(frozen=True)
+class StatusReport:
+    """The answer to ``?``. A field the report left out is None."""
+    state: str
+    substate: Optional[int] = None
+    machine_position: Optional[Tuple[float, ...]] = None
+    work_position: Optional[Tuple[float, ...]] = None
+    work_offset: Optional[Tuple[float, ...]] = None
+    feed: Optional[float] = None
+    spindle_speed: Optional[float] = None
+    pins: Optional[str] = None
+    overrides: Optional[Tuple[int, ...]] = None
+    homed: Optional[bool] = None
+    extra: Dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Unknown:
+    """A line the parser has no rule for. Kept so it can be shown and logged."""
+    text: str
+
+
+Record = Union[Ok, Error, Alarm, Welcome, Setting, Feedback, StatusReport, Unknown]
+
+
+@dataclass(frozen=True)
+class SettingInfo:
+    """What a setting is, from ``$ES``."""
+    id: int
+    name: str
+    unit: str = ''
+    group: str = ''
+
+
+# --- Parsing ---
+
+def parse_line(line: str) -> Optional[Record]:
+    """Parse one line from the board. None for an empty line."""
+    text = line.strip()
+    if not text:
+        return None
+    if text == 'ok':
+        return Ok()
+    if text.startswith('error:'):
+        code = _to_int(text[6:])
+        return Error(code) if code is not None else Unknown(text)
+    if text.startswith('ALARM:'):
+        code = _to_int(text[6:])
+        return Alarm(code) if code is not None else Unknown(text)
+    if text.startswith('<') and text.endswith('>'):
+        return _parse_status(text[1:-1])
+    if text.startswith('[') and text.endswith(']'):
+        tag, _, value = text[1:-1].partition(':')
+        return Feedback(tag.strip(), value)
+    if text.startswith('$') and '=' in text:
+        number, _, value = text[1:].partition('=')
+        setting_id = _to_int(number)
+        return Setting(setting_id, value.strip()) if setting_id is not None else Unknown(text)
+    if text.lower().startswith('grbl'):
+        return Welcome(text)
+    return Unknown(text)
+
+
+def _parse_status(inner: str) -> Record:
+    parts = inner.split('|')
+    state, _, sub = parts[0].partition(':')
+    if not state:
+        return Unknown(f'<{inner}>')
+    values: Dict[str, object] = {'state': state, 'substate': _to_int(sub)}
+    extra: Dict[str, str] = {}
+    for part in parts[1:]:
+        key, _, value = part.partition(':')
+        parsed = _parse_status_field(key, value)
+        if parsed is None:
+            extra[key] = value
+        else:
+            values.update(parsed)
+    return StatusReport(extra=extra, **values)
+
+
+def _parse_status_field(key: str, value: str) -> Optional[Dict[str, object]]:
+    """One ``Key:value`` field as StatusReport values, or None to keep it raw."""
+    if key in ('MPos', 'WPos', 'WCO'):
+        numbers = _to_floats(value)
+        name = {'MPos': 'machine_position', 'WPos': 'work_position', 'WCO': 'work_offset'}[key]
+        return {name: numbers} if numbers else None
+    if key in ('FS', 'F'):
+        numbers = _to_floats(value)
+        if not numbers:
+            return None
+        parsed: Dict[str, object] = {'feed': numbers[0]}
+        if len(numbers) > 1:
+            parsed['spindle_speed'] = numbers[1]
+        return parsed
+    if key == 'Pn':
+        return {'pins': value}
+    if key == 'Ov':
+        numbers = _to_floats(value)
+        return {'overrides': tuple(int(n) for n in numbers)} if numbers else None
+    if key == 'H':
+        flag = _to_int(value.split(',')[0])
+        return {'homed': bool(flag)} if flag is not None else None
+    return None
+
+
+def parse_setting_info(value: str) -> Optional[SettingInfo]:
+    """The value of a ``[SETTING:id|group|name|unit|…]`` line from ``$ES``."""
+    parts = value.split('|')
+    setting_id = _to_int(parts[0])
+    if setting_id is None or len(parts) < 3:
+        return None
+    return SettingInfo(id=setting_id, group=parts[1], name=parts[2],
+                       unit=parts[3] if len(parts) > 3 else '')
+
+
+def parse_code_text(value: str) -> Optional[Tuple[int, str]]:
+    """The value of an ``[ALARMCODE:n||text]`` or ``[ERRORCODE:n||text]`` line."""
+    parts = value.split('|')
+    code = _to_int(parts[0])
+    if code is None:
+        return None
+    texts = [part for part in parts[1:] if part.strip()]
+    return code, (texts[-1].strip() if texts else '')
+
+
+def parse_axes(value: str) -> Optional[List[str]]:
+    """The value of ``[AXS:4:XYZA]`` as axis letters."""
+    letters = value.rpartition(':')[2].strip()
+    return list(letters) if letters.isalpha() else None
+
+
+def _to_int(text: str) -> Optional[int]:
+    try:
+        return int(text.strip())
+    except ValueError:
+        return None
+
+
+def _to_floats(text: str) -> Tuple[float, ...]:
+    try:
+        return tuple(float(part) for part in text.split(','))
+    except ValueError:
+        return ()
+
+
+# --- Command builders ---
+
+def format_number(value: float) -> str:
+    """A number as G-code writes it: up to 4 decimals, no trailing zeros."""
+    text = f'{value:.4f}'.rstrip('0').rstrip('.')
+    return '0' if text in ('', '-0') else text
+
+
+def jog(axis: str, distance: float, feed: float) -> str:
+    """A relative jog. Distance in millimetres (degrees for a rotary axis), feed per minute."""
+    return f'$J=G91 G21 {axis.upper()}{format_number(distance)} F{format_number(feed)}'
+
+
+def set_work_zero(axes: List[str]) -> str:
+    """Make the current position zero on these axes, in the active work coordinates."""
+    return 'G10 L20 P0 ' + ' '.join(f'{axis.upper()}0' for axis in axes)
+
+
+def spindle_on(rpm: float) -> str:
+    return f'M3 S{format_number(rpm)}'
+
+
+SPINDLE_OFF = 'M5'
+UNLOCK = '$X'
+HOME = '$H'
+BUILD_INFO = '$I'
+SETTINGS = '$$'
+SETTING_DETAILS = '$ES'
+ALARM_CODES = '$EA'
+ERROR_CODES = '$EE'
+OFFSETS = '$#'
+MODAL_STATE = '$G'

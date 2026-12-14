@@ -1,7 +1,8 @@
 # Plan: Machine Control
 
 **Status:** Designed 13 December 2026; reworked the same day around the contract
-below. Nothing is built yet beyond some untested first files for unit 02. Parts are
+below. Nothing is built yet beyond an untested first draft of part of unit 02
+(`machine/grbl/`; see [02](02-cnc-half.md), "What is already there"). Parts are
 arriving; the swap is about a week away. · **Priority:** 5
 
 ## Goal

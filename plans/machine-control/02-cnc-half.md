@@ -1,7 +1,7 @@
 # Plan 02: The CNC Half and the Bring-Up Kit
 
-**Status:** First files written 13 December 2026 (`errors`, `protocol`, `transport`,
-`sim`, `link`), not yet run or tested, and to be moved into `machine/grbl/` · Part of
+**Status:** Started: an untested first draft of five files is in `machine/grbl/` (see
+"What is already there"). Everything else is to do · Part of
 [machine-control](README.md)
 
 ## Where this sits
@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | Side of the contract | **Below.** It does not know the contract exists |
-| May import | `pyserial`, the standard library, `machine/rig.py` (for the simulator's switches). Not `machine.contract`, not `machine.mapper`, not `web` |
+| May import | `pyserial`, the standard library, `src/utils/units.py`, `machine/rig.py` (for the simulator's switches). Not `machine.contract`, not `machine.mapper`, not `web` |
 | Tested against | The simulator, and later captures from the real board |
 | After verification at the machine | **Changes, and is expected to.** This and the mapper are where bring-up's fixes go |
 | Needed by | The mapper ([03](03-mapper.md)) and bring-up ([09](09-bring-up.md)). Nothing above the contract |
@@ -32,6 +32,29 @@ python -m machine.grbl replay <capture>    # what our code makes of a capture, w
 All take `--sim` and `--port`. Note the command: `python -m machine.grbl` is the kit,
 below the contract. `python -m machine` ([01](01-contract.md)) goes through the
 contract.
+
+## What is already there
+
+`machine/grbl/` holds a first draft written on 13 December 2026, **before the contract
+was designed and before any board was available.** Treat it as a head start to be
+checked, not as finished work.
+
+| File | What it is | State |
+|------|------------|-------|
+| `protocol.py` | Parses the board's lines into records; builds commands | Draft. Formats are from memory of grblHAL's documentation, not checked against its source |
+| `transport.py` | The serial port through `pyserial`; finding the board by USB identity | Draft. Never opened a real port. The USB vendor id is a guess |
+| `link.py` | Reader thread, send a line and wait for its reply, real-time bytes, status poll, traffic log | Draft |
+| `sim.py` | The simulated grblHAL | Draft, and the largest guess of all. Does not yet implement the rig |
+| `errors.py` | Port, link and board errors | Draft |
+
+- **No tests exist for any of it.** The only check made was a by-hand run on the day:
+  through the link to the simulator, a reset, `$I`, one jog and one refused line all
+  behaved. That shows the pieces fit together, and nothing about real grblHAL.
+- Not yet written: `capture.py`, the kit's commands (`__main__.py`), the tests.
+- It imports `src/utils/units.py` for inches and millimetres, and nothing from the
+  contract or from `web/`.
+- If a file turns out to be more hindrance than help when the unit is built, replace
+  it. Nothing else depends on these yet.
 
 ## Background
 
@@ -124,7 +147,9 @@ recorded verbatim under the step's name, with timings, in one **capture file** (
 
 ## Tasks
 
-- [ ] Move the files already written into `machine/grbl/`
+- [x] First draft of `protocol`, `transport`, `link`, `sim`, `errors` in `machine/grbl/`
+      (untested)
+- [ ] Review that draft against this plan and the contract; tests for all of it
 - [ ] Check the guesses against grblHAL's source and wiki; correct the simulator
 - [ ] Tests for the protocol, the simulator and the link (including a dropped
       connection)
