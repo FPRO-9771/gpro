@@ -47,6 +47,10 @@ class TestSignedOut:
 
     def test_every_route_but_signing_in_needs_a_user(self, app, anon_client):
         open_to_all = {'auth.login', 'auth.google', 'auth.google_callback', 'auth.logout', 'static'}
+        # How an AI app signs someone in (tests/mcp): /oauth/authorize sends a
+        # signed-out person to the login page, and /mcp itself answers 401
+        open_to_all |= {'oauth.protected_resource', 'oauth.authorization_server', 'oauth.register',
+                        'oauth.authorize', 'oauth.decide', 'oauth.token'}
         for rule in app.url_map.iter_rules():
             if rule.endpoint in open_to_all:
                 continue

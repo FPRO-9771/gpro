@@ -17,6 +17,16 @@ MCP_ALLOWED_OPS = frozenset({
     'get_machine_settings',
     'get_general_settings',
 
+    # The shared library: materials, tools and their cutting parameters.
+    # Allowed since 2026-12-14: AI may do here what anyone can do on the
+    # Settings pages, except delete
+    'create_material',
+    'update_material',
+    'create_tool',
+    'update_tool',
+    'get_cutting_params_table',
+    'update_cutting_params',
+
     # Seasons and categories: lookups for filing parts
     'list_seasons',
     'list_categories',
@@ -38,14 +48,20 @@ MCP_ALLOWED_OPS = frozenset({
     'preview_part',
     'validate_part',
 
+    # The list of users, for a connection signed in as a mentor: these ops are
+    # mentor_only, so the funnel refuses them to anyone else
+    'list_users',
+    'create_user',
+    'update_user',
+
     # Deliberately not listed:
     #   delete_part, delete_job             destructive
     #   generate_gcode, download_gcode,
     #   download_part                       undecided, see plans/mcp-access.md
     #   create_season, set_current_season,
     #   rename_category                     shop-wide, affect every part
-    #   create/update/delete material/tool  shared library affects every part
-    #   update_cutting_params               shared library affects every part
-    #   get_cutting_params_table            undecided; get_cutting_params covers one pair
+    #   delete_material, delete_tool        destructive
     #   update_machine/general_settings     shop-wide settings
+    #   delete_user                         destructive
+    #   set_user_password, change_password  a password typed into a chat stays in its history
 })

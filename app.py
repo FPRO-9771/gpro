@@ -28,12 +28,16 @@ def create_app(config_class=Config):
     from web.routes.parts import parts_bp
     from web.routes.settings import settings_bp
     from web.routes.api import api_bp
+    from web.routes.oauth import oauth_bp
+    from web.routes.mcp import mcp_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
     app.register_blueprint(parts_bp, url_prefix='/parts')
     app.register_blueprint(settings_bp, url_prefix='/settings')
     app.register_blueprint(api_bp, url_prefix='/api')
+    app.register_blueprint(oauth_bp)   # signing an AI app in to /mcp
+    app.register_blueprint(mcp_bp)     # Claude's way in: the ops on the MCP allow list
 
     # Every template can show who is signed in
     from web.auth import current_user

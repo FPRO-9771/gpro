@@ -41,6 +41,7 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     │   ├── mcp_allowlist.py  # What AI may do
     │   ├── operations.py     # The shape of a job's operations
     │   └── ...         # parts, jobs, gcode, library, settings, users ops
+    ├── mcp/            # /mcp for Claude: protocol and OAuth sign-in (see README-MCP.md)
     ├── routes/         # Flask blueprints (thin callers of ops)
     │   ├── main.py     # Home
     │   ├── auth.py     # Login (password and Google), logout, own account

@@ -53,5 +53,26 @@
         </div>
     </div>
     {% endif %}
+
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header">
+                <h5 class="mb-0"><i class="bi bi-stars"></i> Use GPRO from Claude</h5>
+            </div>
+            <div class="card-body">
+                <p>Add GPRO to Claude and ask it to make, change and check parts for you, or
+                    to look up and update materials, tools and cutting parameters. What it does is saved as you.</p>
+                <a href="{{ claude_url }}" target="_blank" rel="noopener" class="btn btn-primary mb-3">
+                    <i class="bi bi-box-arrow-up-right"></i> Add GPRO to Claude
+                </a>
+                <p class="form-text mb-1">Button not working? In Claude open <strong>Customize</strong>,
+                    then <strong>Connectors</strong>, then <strong>Add custom connector</strong>, and
+                    paste this address:</p>
+                <p><code>{{ mcp_url }}</code></p>
+                <p class="form-text mb-1">In Claude Code, run this and then <code>/mcp</code> to sign in:</p>
+                <p class="mb-0"><code>claude mcp add --transport http gpro {{ mcp_url }}</code></p>
+            </div>
+        </div>
+    </div>
 </div>
 {% endblock %}

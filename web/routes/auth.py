@@ -1,8 +1,14 @@
 """Sign-in routes: login (password and Google), logout, and a user's own password."""
+from urllib.parse import urlencode
+
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 
 from web import auth
 from web.ops.web_adapter import flash_op, form_data
+from web.routes.oauth import public_url
+
+# Opens Claude's "Add custom connector" box with the name and address filled in
+CLAUDE_ADD_CONNECTOR_URL = 'https://claude.ai/customize/connectors'
 
 auth_bp = Blueprint('auth', __name__)
 
@@ -56,8 +62,12 @@ def logout():
 @auth_bp.route('/account')
 @auth.login_required
 def account():
-    """The signed-in user's own account."""
-    return render_template('account.html')
+    """The signed-in user's own account, and how to add GPRO to Claude."""
+    mcp_url = public_url('/mcp')
+    return render_template(
+        'account.html', mcp_url=mcp_url,
+        claude_url=CLAUDE_ADD_CONNECTOR_URL + '?' + urlencode({
+            'modal': 'add-custom-connector', 'connectorName': 'GPRO', 'connectorUrl': mcp_url}))
 
 
 @auth_bp.route('/account/password', methods=['POST'])

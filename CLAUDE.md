@@ -15,6 +15,7 @@ This project has comprehensive documentation. Reading it first will save time an
 - `docs/architecture/README-GCODE-SAFETY.md` - Safety features (trace and ramp lead-ins, corner slowdown, validation)
 - `docs/architecture/README-SERVER.md` - Flask routes, services, API design
 - `docs/architecture/README-OPS.md` - Ops: the single set of actions behind the UI, API and MCP
+- `docs/architecture/README-MCP.md` - MCP: the `/mcp` endpoint for Claude, its sign-in, what AI can do
 - `docs/architecture/README-UI.md` - Templates, JavaScript, styling
 - `docs/architecture/README-DATA.md` - Database models, schemas, relationships
 
@@ -33,7 +34,7 @@ This project has comprehensive documentation. Reading it first will save time an
 | Safety/lead-in/feed issue | `docs/architecture/README-GCODE-SAFETY.md` |
 | API, route, or op issue | `docs/architecture/README-OPS.md`, `docs/architecture/README-SERVER.md` |
 | Sign-in, users, mentors | `docs/architecture/README-SERVER.md` ("Signing in"), `docs/deploy.md` ("Sign-in") |
-| MCP / AI access | `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
+| MCP / AI access | `docs/architecture/README-MCP.md`, `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Machine control, the CNC screen, the shop-laptop agent | `plans/machine-control/README.md` and its sub-plans |
 | Frontend/template issue | `docs/architecture/README-UI.md` |
 | Database/model change | `docs/architecture/README-DATA.md` |
@@ -122,6 +123,7 @@ src/                    # G-code generation core
 web/                    # Flask application
 ├── models.py           # SQLAlchemy models
 ├── ops/                # Every action, declared once; MCP allow list
+├── mcp/                # /mcp endpoint for Claude: protocol, OAuth sign-in
 ├── routes/             # Blueprints (main, parts, settings, api)
 └── services/           # Business logic layer
 ```

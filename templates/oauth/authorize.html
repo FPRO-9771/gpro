@@ -1,0 +1,18 @@
+{% extends "bare.html" %}
+
+{% block title %}Connect to GPRO{% endblock %}
+
+{% block card %}
+            <h5 class="mb-3">Connect {{ client_name or 'an AI app' }} to GPRO?</h5>
+            <p>It will be able to create, change and check parts, and add to or change the
+                shared materials, tools and cutting parameters, as <strong>{{ current_user.name }}</strong>.</p>
+            <p class="text-muted small">It can't delete anything, make G-code or run the machine.</p>
+            <form method="POST" action="{{ url_for('oauth.decide') }}">
+                <input type="hidden" name="request" value="{{ held_request }}">
+                <button type="submit" name="decision" value="allow" class="btn btn-primary w-100 mb-2">Allow</button>
+                <button type="submit" name="decision" value="cancel" class="btn btn-outline-secondary w-100">Cancel</button>
+            </form>
+            <p class="text-muted small mt-3 mb-0">
+                Not {{ current_user.name }}? <a href="{{ url_for('auth.logout') }}">Sign out</a>, then connect again.
+            </p>
+{% endblock %}

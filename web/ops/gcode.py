@@ -211,7 +211,10 @@ def preview_part(params: PreviewPartInput, ctx: OpContext):
 @op(
     name='validate_part',
     description='Check every job of a part before generating G-code, as '
-                'validate_job does for one job.',
+                'validate_job does for one job. Each job comes back with its '
+                'errors and warnings as text, and again as issues: one entry '
+                'per error or warning with its severity and the operation and '
+                'point it is about.',
     kind=OpKind.READ,
     input=ValidatePartInput,
     output=PartValidation,

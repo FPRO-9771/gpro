@@ -175,9 +175,13 @@ class TestRegisteredOps:
         destructive = {o.name for o in all_ops() if o.kind is OpKind.DESTRUCTIVE}
         assert not destructive & set(MCP_ALLOWED_OPS)
 
-    def test_no_mentor_only_op_is_allowed_over_mcp(self):
+    def test_mentor_only_ops_allowed_over_mcp_are_these(self):
+        """A mentor's AI may keep the list of users, but sets no passwords."""
         mentor_only = {o.name for o in all_ops() if o.mentor_only}
-        assert mentor_only and not mentor_only & set(MCP_ALLOWED_OPS)
+        assert mentor_only & set(MCP_ALLOWED_OPS) == {'list_users', 'create_user', 'update_user'}
+
+    def test_no_password_op_is_allowed_over_mcp(self):
+        assert not {'set_user_password', 'change_password'} & set(MCP_ALLOWED_OPS)
 
     def test_every_op_exports_a_tool_definition(self):
         definitions = tool_definitions(SOURCE_WEB)

@@ -76,6 +76,7 @@ Comprehensive documentation is available in the `docs/` directory:
 - [G-Code Generation](docs/architecture/README-GCODE.md) - Core algorithms and pipeline
 - [Server Architecture](docs/architecture/README-SERVER.md) - Flask backend structure
 - [Ops Architecture](docs/architecture/README-OPS.md) - The single set of actions behind the UI, API and MCP
+- [MCP](docs/architecture/README-MCP.md) - GPRO in Claude: the `/mcp` endpoint, sign-in, what AI can do
 - [UI Architecture](docs/architecture/README-UI.md) - Frontend templates and JavaScript
 - [Data Layer](docs/architecture/README-DATA.md) - Database models and schemas
 

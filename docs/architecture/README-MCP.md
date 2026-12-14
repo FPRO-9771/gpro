@@ -1,0 +1,103 @@
+# MCP: GPRO in Claude
+
+Anyone who can sign in to GPRO can add it to Claude (or another AI app that speaks the
+Model Context Protocol) as a connector, and ask it to make, change and check parts, or
+to look up and change materials, tools and cutting parameters. The connector address is `https://cnc.fpro.team/mcp`.
+
+The instructions for people are the card on the **Account** page: a button that opens
+Claude's "Add custom connector" box with the name and address filled in, the address to
+paste, and the command for Claude Code
+(`claude mcp add --transport http gpro https://cnc.fpro.team/mcp`).
+
+It is built the way ScoutPro's is (that project's `docs/mcp.md`): a plain Flask route,
+no MCP library and no second server.
+
+## Files
+
+```
+web/mcp/
+├── protocol.py   # The JSON-RPC messages a tools-only server answers; tools come from the op registry
+└── oauth.py      # GPRO as a small OAuth server: clients, codes and tokens, all signed values
+web/routes/
+├── mcp.py        # POST /mcp
+└── oauth.py      # /.well-known/..., /oauth/register, /oauth/authorize, /oauth/token
+templates/oauth/  # The "Allow" page and the "can't connect" page
+tests/mcp/        # Sign-in, protocol, tool list and calls
+```
+
+## What Claude can do
+
+Exactly the ops named in `web/ops/mcp_allowlist.py` (`README-OPS.md`, "The MCP allow
+list"). No tool is written by hand:
+
+- **The tool list** is `tool_definitions(SOURCE_MCP)`: each op's name, description and
+  input schema. Mentors-only ops are left out for anyone who isn't a mentor.
+- **A call** is `run_op(name, arguments, ctx)` with `source=SOURCE_MCP` and the
+  signed-in user's `user_id`, `mentor` and `actor` ("Claude for Sam"). So it gets the
+  same validation and errors as the site.
+- **An op that isn't offered** (off the allow list, or unknown) is refused as an unknown
+  tool. `run_op` would refuse it too.
+- **What the caller got wrong** (bad input, a missing part, a broken rule) comes back as
+  a tool result marked `isError`, in words Claude can read and correct.
+- **Answers** are the op's output as compact JSON text.
+- **To give AI a new ability**, add the op's name to the allow list. To take one away,
+  remove it. Nothing here changes.
+
+`INSTRUCTIONS` in `protocol.py` is what Claude is told about GPRO when it connects:
+parts and jobs, inches, the origin, compensation, to validate and preview its own
+work, and to treat the shared library with care (change only what was asked, report old
+and new values, never guess a speed or feed). A test keeps it from naming a tool that isn't offered.
+
+A user may make 120 calls a minute (`CALLS_PER_MINUTE`), so a runaway loop can't flood
+a part. The count is in memory, which is right for one process.
+
+`/mcp` is an ordinary Flask request in the one process, so a write through it is saved
+to the bucket like any other (`web/db_backup.py`).
+
+### Not built yet
+
+- **A picture of the part.** Claude gets the drawing as SVG text (`preview_part`).
+  Turning it into a PNG needs a library that draws SVG; none is installed, and Cairo
+  needs a system package the source build doesn't have. Choosing one is open
+  (`plans/mcp-access.md`).
+- **G-code.** `generate_gcode` and the downloads are off the allow list until that is
+  decided. An op that returns a file would be refused over MCP in any case.
+- Version checks, undo, comments and live updates in an open editor arrive with
+  `plans/foundation.md`.
+
+## How signing in works
+
+MCP has no credentials of its own. GPRO is a small OAuth server
+(`web/mcp/oauth.py`, `web/routes/oauth.py`) in front of its ordinary sign-in
+(`web/auth.py`, `README-SERVER.md`):
+
+1. Claude calls `/mcp`, gets a 401, and reads `/.well-known/oauth-protected-resource`
+   and `/.well-known/oauth-authorization-server`.
+2. Claude registers itself at `/oauth/register` and opens `/oauth/authorize` in the
+   person's browser.
+3. If they aren't signed in to GPRO, they go to `/login` (Google, or a username and
+   password) and come back.
+4. A page asks whether the app may use GPRO as them. **Allow** sends Claude a code,
+   which it swaps at `/oauth/token` for an access token (1 hour) and a refresh token
+   (30 days).
+
+- **Nothing is stored.** Client ids, codes and tokens are values signed with
+  `SECRET_KEY`, each kind under its own salt. Changing `SECRET_KEY` disconnects
+  everyone.
+- **Every call looks the user up again**, so a removed user's AI is out at once, and
+  a mentor who stops being one loses the mentor tools on the next call.
+- **Only `claude.ai`, `claude.com`, `chatgpt.com` and programs on the person's own
+  computer** (Claude Code) can be sent a code.
+- **The Allow page is the consent.** Someone already signed in to GPRO who is sent an
+  authorize link gets nothing handed over until they press Allow, and the session
+  cookie is not sent with a form posted from another site.
+- The code goes back with `iss` (RFC 9207), which ChatGPT needs. ChatGPT is untried.
+- There is nothing to set up: no new environment variable, and Google's list of
+  redirect addresses is unchanged, because the Google step is the site's own.
+
+## Tests
+
+`tests/mcp/test_mcp.py`: the sign-in from registration to refresh, the protocol
+messages, the tool list being the allow list (less mentor ops for a student), every
+op off the allow list being refused, and the call limit. Policy on the allow list
+itself is in `tests/ops/test_core.py`.

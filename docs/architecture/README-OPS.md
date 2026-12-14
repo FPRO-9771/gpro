@@ -2,12 +2,12 @@
 
 An **op** is one thing GPRO can do: list materials, save a part's jobs, generate G-code.
 Every op is declared exactly once, in `web/ops/`, in the same shape. The web pages, the
-JSON API and (soon) the MCP server are all thin callers of the same ops.
+JSON API and the MCP server (`README-MCP.md`) are all thin callers of the same ops.
 
 ```
  HTML form posts ─┐
  /api/ops/<name> ─┼─▶ run_op(name, input, ctx) ─▶ handler ─▶ web/services/ ─▶ DB / G-code engine
- MCP (planned)  ──┘        │
+ POST /mcp      ──┘        │
                            └─ allow list · input validation · error reporting · output shaping
 ```
 
@@ -90,7 +90,7 @@ exposed because the app won't start.
 - The source is set by the transport adapter, never by the caller.
 
 `tool_definitions(SOURCE_MCP)` plus `run_op(name, args, OpContext(source=SOURCE_MCP))` is
-everything an MCP server needs; see `plans/mcp-access.md`.
+everything the MCP server uses (`web/mcp/protocol.py`, `README-MCP.md`).
 
 ## Who is calling
 
@@ -110,8 +110,9 @@ user ops are the only ones so far:
 | `delete_user` | destructive, mentors | Signed out at once. Not yourself |
 | `change_password` | write | Your own, given the current one (`ctx.user_id`) |
 
-None is on the MCP allow list, and a test keeps `mentor_only` ops off it. A user's
-password is never in an output. Signing in is not an op: it is how a caller comes to
+`list_users`, `create_user` and `update_user` are on the MCP allow list, so a mentor
+can keep the list from their AI; nobody else's AI is offered them. The destructive and
+password ops are not, and tests hold both lines. A user's password is never in an output. Signing in is not an op: it is how a caller comes to
 have a user at all (`README-SERVER.md`).
 
 ## Callers
@@ -275,7 +276,7 @@ def test_archive_part_not_found(self, app):
 
 - `tests/ops/test_core.py`: the registration standards, the funnel, and policy (MCP tool
   list equals the allow list, every allow-list name is a real op, new ops default to
-  deny, no destructive op is allowed over MCP).
+  deny, no destructive or password op is allowed over MCP).
 - `tests/ops/test_ops.py`: each op's behaviour.
 - `tests/factories.py`: builders for operations (`f.drill(f.single(1, 1))`); the
   `sample_part`, `sample_job`, `add_part` and `add_job` fixtures are in `tests/conftest.py`.
