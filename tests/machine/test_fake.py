@@ -3,7 +3,7 @@ import time
 
 import pytest
 
-from machine.contract import ProblemKind, ProgramOutcome, State
+from machine.contract import ProblemKind, ProgramOutcome, RefusedError, State
 from machine.fake import LINES_AHEAD, FakeMachine, ManualClock, RealClock
 from machine.rig import Situation
 from tests.machine.helpers import program
@@ -23,7 +23,7 @@ def run(fake: FakeMachine, gcode: str, seconds: float = 120):
 def test_it_takes_lines_in_ahead_of_the_tool(fake):
     """A bad line is refused while an earlier one is still being carried out."""
     bad = LINES_AHEAD - 2
-    lines = ['G1 X1 F6'] + ['G1 X2'] * 30
+    lines = ['M3 S10000 G1 X1 F6'] + ['G1 X2'] * 30
     fake.fail_program_at(bad)
     fake.run_program(program('\n'.join(lines)))
     fake.advance(0.2)
@@ -33,7 +33,7 @@ def test_it_takes_lines_in_ahead_of_the_tool(fake):
 
 
 def test_a_line_far_ahead_is_not_seen_until_the_tool_gets_near(fake):
-    lines = ['G1 X1 F60'] * 2 + ['G1 X0', 'G1 X1'] * 20
+    lines = ['M3 S10000 G1 X1 F60'] * 2 + ['G1 X0', 'G1 X1'] * 20
     fake.fail_program_at(40)
     fake.run_program(program('\n'.join(lines)))
     fake.advance(0.5)
@@ -43,18 +43,18 @@ def test_a_line_far_ahead_is_not_seen_until_the_tool_gets_near(fake):
 
 
 def test_a_straight_cut_ends_where_it_says(fake):
-    status = run(fake, 'G20 G90\nG1 X1 Y2 Z-0.5 F120')
+    status = run(fake, 'G20 G90 M3 S10000\nG1 X1 Y2 Z-0.5 F120')
     assert (status.position['x'], status.position['y'], status.position['z']) == (1, 2, -0.5)
 
 
 def test_millimetres_and_relative_moves(fake):
-    status = run(fake, 'G21 G91\nG1 X25.4 F600\nG1 X25.4')
+    status = run(fake, 'G21 G91 M3 S10000\nG1 X25.4 F600\nG1 X25.4')
     assert status.position['x'] == pytest.approx(2.0)
 
 
 def test_an_arc_goes_round_its_centre(fake):
     """A half circle from (0,0) to (2,0) about (1,0): clockwise passes y=+1."""
-    fake.run_program(program('G20 G90\nG2 X2 Y0 I1 J0 F60'))
+    fake.run_program(program('G20 G90 M3 S10000\nG2 X2 Y0 I1 J0 F60'))
     highest = 0.0
     while fake.status().state == State.RUNNING:
         fake.advance(0.05)
@@ -64,7 +64,7 @@ def test_an_arc_goes_round_its_centre(fake):
 
 
 def test_a_full_circle_comes_back(fake):
-    fake.run_program(program('G20 G90\nG3 X0 Y0 I0.5 J0 F60'))
+    fake.run_program(program('G20 G90 M3 S10000\nG3 X0 Y0 I0.5 J0 F60'))
     fake.advance(1)
     assert fake.status().position['x'] > 0.1, 'it is going round, not standing still'
     fake.advance(60)
@@ -75,7 +75,7 @@ def test_a_full_circle_comes_back(fake):
 
 def test_an_arc_with_no_axis_word_is_a_full_circle(fake):
     """As GPRO writes the flat lap of a circle, and as grblHAL's firmware cut it."""
-    fake.run_program(program('G20 G90\nG0 X1 Y0\nG2 I-0.5 J0 F60'))
+    fake.run_program(program('G20 G90 M3 S10000\nG0 X1 Y0\nG2 I-0.5 J0 F60'))
     lowest = 0.0
     while fake.status().state == State.RUNNING:
         fake.advance(0.05)
@@ -86,13 +86,26 @@ def test_an_arc_with_no_axis_word_is_a_full_circle(fake):
     assert status.position['x'] == pytest.approx(1) and status.position['y'] == pytest.approx(0)
 
 
+def check(fake: FakeMachine, gcode: str):
+    """The pretend controller reads a program, as a board does in check mode. The
+    checks before a cut are not made for a check, so what it refuses is seen."""
+    fake.check_program(program(gcode))
+    fake.advance(60)
+    return fake.status()
+
+
 def test_an_arc_whose_end_is_off_its_circle_is_refused(fake):
-    status = run(fake, 'G20 G90\nG2 X2 Y0.1 I1 J0 F60')
+    status = check(fake, 'G20 G90\nG2 X2 Y0.1 I1 J0 F60')
     assert status.problem.kind == ProblemKind.PROGRAM_ERROR and status.problem.line == 2
 
 
 def test_a_cut_with_no_feed_is_refused(fake):
-    assert run(fake, 'G1 X1').problem.kind == ProblemKind.PROGRAM_ERROR
+    assert check(fake, 'G1 X1').problem.kind == ProblemKind.PROGRAM_ERROR
+
+
+def test_a_faulty_program_never_reaches_the_pretend_controller_to_be_run(fake):
+    with pytest.raises(RefusedError, match='no feed set'):
+        fake.run_program(program('M3 S10000 G1 X1'))
 
 
 def test_a_dwell_is_in_seconds(fake):

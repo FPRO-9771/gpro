@@ -327,6 +327,15 @@ mistake.** Fill them in at the stage named, then tick the row.
 | [ ] | **The edges of the table** (`machine/mapper/status.py`, `table`; no site setting) | A guess: machine positions run from minus the travel up to 0 on each axis | D | After homing, `python -m machine status` and read the **machine** line. Then jog each axis to its far end and read it again. If home is not 0, or travel does not run negative from it, change `table` in `StatusFolder` and its test. Then try the table check: `zero x y z` an inch from the right-hand end of X, and `run` any proving program wider than an inch. It must be refused, naming the right edge and by how much, with nothing moving |
 | [ ] | **Mach3's dwell unit** (nothing to set) | | Before the swap | In Mach3: Config > General Config, "Dwell in ms". If it is ticked, every spindle warm-up has been 2 milliseconds, not 2 seconds ([07](07-gcode.md), "Background") |
 
+- **The agent makes the same checks with the board's own numbers** when a cut
+  starts (`machine/precut.py`): top speed from `$110` to `$112`, the spindle's
+  range from `$30`, `$31` and `spindle_range` in `machine/mapper/profile.py`
+  (6000 to 24000, a guess). **A board with its settings as shipped refuses
+  everything:** grblHAL's own simulator came with a top speed of 500 mm a minute
+  and a spindle maximum of 1000 RPM, and the agent refused every proving program
+  until they were raised. So set the board's speeds and spindle range (stages D
+  and E) before the first program, and put the spindle's measured lowest speed in
+  the profile as well as on the site.
 - **One source for travel.** The numbers entered on the site are the ones the board
   holds in `$130` to `$132`. If they differ, the site refuses a part the machine
   would cut, or passes one it would not.

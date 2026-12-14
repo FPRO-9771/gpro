@@ -7,9 +7,8 @@ from src.constants import DIALECT_GRBLHAL, DIALECT_MACH3, dialect_for_controller
 from src.gcode_generator import GenerationSettings, ToolParams, WebGCodeGenerator
 from src.pattern_expander import expand_all_operations
 from src.utils.gcode_format import dwell_seconds, generate_hold_dwell, generate_warmup_dwell
-from src.utils.gcode_reader import (
-    ARC, DWELL, FEED, RAPID, ProgramLimits, check_limits, compare_paths, read_program
-)
+from src.utils.gcode_reader import ARC, DWELL, FEED, RAPID, compare_paths, read_program
+from src.utils.program_checks import ProgramLimits, check_program
 from src.utils.subroutine_generator import generate_subroutine_file, subroutine_body
 
 
@@ -137,6 +136,8 @@ class TestDwells:
 
 
 class TestIssues:
+    """What the reader could not read, or a code the controller is not known to take.
+    Everything else that can be wrong with a program is in test_program_checks.py."""
 
     @pytest.mark.parametrize('line, said', [
         ('G83 X1 Y1 Z-0.5 R0.1 Q0.05 F5', 'G83 is not a code'),
@@ -144,7 +145,6 @@ class TestIssues:
         ('G01 X1 A90 F10', 'The word A'),
         ('N10 G00 X1', 'The word N'),
         ('G00 X1 (to the start)', 'cannot be read'),
-        ('G01 X1', 'no feed'),
         ('G02 X1 Y1 F10', 'no I or J'),
         ('G04', 'no P word'),
         ('X1 Y1', 'before any of G0'),
@@ -154,17 +154,8 @@ class TestIssues:
         assert issues and said in str(issues[0])
         assert issues[0].line == 2
 
-    def test_an_arc_must_end_on_its_circle(self):
-        # A radius of 1; the end is 0.01 off it: more than 0.1% and 0.005 mm
-        assert 'ends 0.0100 inches off its circle' in str(
-            read('G00 X1 Y0', 'G03 X0 Y1.01 I-1 J0 F30').issues[0])
-
-    def test_an_arc_out_by_no_more_than_rounding_passes(self):
-        assert read('G00 X1 Y0', 'G03 X0 Y1.0001 I-1 J0 F30').issues == []
-
-    def test_a_big_arc_may_be_out_by_a_thousandth_of_its_radius_and_no_more_than_half_a_millimetre(self):
-        assert read('G00 X10 Y0', 'G03 X0 Y10.009 I-10 J0 F30').issues == []
-        assert read('G00 X30 Y0', 'G03 X0 Y30.025 I-30 J0 F30').issues
+    def test_each_move_keeps_the_line_it_was_written_as(self):
+        assert [move.text for move in read('G00 X1', 'g01 x2 f10').moves] == ['G00 X1', 'G01 X2 F10']
 
 
 class TestTimeAndExtent:
@@ -182,64 +173,6 @@ class TestTimeAndExtent:
 
     def test_a_program_with_no_moves_has_no_extent(self):
         assert read('G20 G90').extent() is None
-
-
-class TestLimits:
-    """What a controller would carry out without a word: check_limits."""
-
-    GOOD = ('G20 G90', 'G00 Z0.5', 'G00 X0 Y0', 'M03 S12000', 'G00 X1 Y1 Z0.2', 'G00 Z0.05',
-            'G01 Z-0.26 F8', 'G01 X2 F40', 'G00 Z0.5', 'M05', 'M30')
-    LIMITS = ProgramLimits(deepest_z=-0.35, rapid_floor=0.05, spindle_range=(6000, 24000),
-                           max_feed=200, max_height=4)
-
-    def faults(self, *lines, limits=LIMITS):
-        return [str(issue) for issue in check_limits(read(*lines), limits)]
-
-    def changed(self, old, new, limits=LIMITS):
-        assert old in self.GOOD
-        return self.faults(*[new if line == old else line for line in self.GOOD], limits=limits)
-
-    def test_a_program_inside_every_limit_has_no_faults(self):
-        assert self.faults(*self.GOOD) == []
-
-    def test_no_limits_no_faults(self):
-        assert self.changed('G01 Z-0.26 F8', 'G01 Z-9 F900', limits=ProgramLimits()) == []
-
-    def test_too_deep(self):
-        said = self.changed('G01 Z-0.26 F8', 'G01 Z-2.6 F8')
-        assert len(said) == 1
-        assert 'Line 7' in said[0] and 'Z goes to -2.6000, deeper than' in said[0]
-        assert 'and on 1 more line' in said[0]  # The cut along the bottom
-
-    def test_a_rapid_down_to_below_the_floor(self):
-        said = self.changed('G00 Z0.05', 'G00 Z0')
-        assert said == ['Line 6 (rapid to X1.0000 Y1.0000 Z0.0000): A rapid at Z 0.0000: '
-                        'rapids must stay at or above 0.0500']
-
-    def test_a_rapid_sideways_under_the_floor(self):
-        assert 'A rapid at Z -0.2600' in self.changed('G01 X2 F40', 'G00 X2')[0]
-
-    def test_a_rapid_straight_up_out_of_a_hole_is_fine(self):
-        assert self.faults('M03 S12000', 'G00 Z0.05', 'G01 Z-0.2 F8', 'G00 Z0', 'G01 Z-0.3',
-                           'G00 Z0.5') == []
-
-    def test_a_cut_with_the_spindle_off(self):
-        said = self.changed('M03 S12000', 'G04 P1')
-        assert said == ['Line 7 (cut to X1.0000 Y1.0000 Z-0.2600): A cut with the spindle off, '
-                        'and on 1 more line']
-
-    @pytest.mark.parametrize('speed', [3000, 30000])
-    def test_a_spindle_speed_outside_the_range(self, speed):
-        said = self.changed('M03 S12000', f'M03 S{speed}')
-        assert f"Spindle speed {speed} is outside the machine's range (6000 to 24000 RPM)" in said[0]
-
-    def test_a_feed_above_the_top_speed(self):
-        assert "Feed 400 is above the machine's top speed (200 inches a minute)" in self.changed(
-            'G01 X2 F40', 'G01 X2 F400')[0]
-
-    def test_taller_than_the_machine(self):
-        said = self.changed('G00 Z0.5', 'G00 Z4.5')
-        assert "rises and falls 4.760 inches in all, more than the machine's Z travel (4)" in said[0]
 
 
 class TestComparingPaths:
@@ -320,8 +253,8 @@ class TestRapidClearance:
         path = read_program(result.main_gcode, dialect, result.subroutines)
 
         assert result.main_gcode.split('\n')[1:3] == ['G00 Z0.5000', 'G00 X0 Y0']
-        assert check_limits(path, ProgramLimits(rapid_floor=0.05)) == []
-        assert check_limits(path, ProgramLimits(rapid_floor=0.06)) != []
+        assert check_program(path, ProgramLimits(rapid_floor=0.05)) == []
+        assert check_program(path, ProgramLimits(rapid_floor=0.06)) != []
         # Each time the tool comes down to the surface: a rapid to the clearance, then
         # fed the rest at the plunge rate. Once for each of the three holes in the loop,
         # and once for each of the last hole's three pecks

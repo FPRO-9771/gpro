@@ -75,7 +75,7 @@ the tool already in the stock, should something catch it before the program runs
 The first two are already in the plan; the third is proposed.
 
 1. **When the program is written** ([07](07-gcode.md)): the accepted-codes check
-   (built: the reader's `issues`) names any code not on the list the board is
+   (built: one of the checks before a cut) names any code not on the list the board is
    known to take, and the proving set has been checked by the firmware's own parser
    on a desk (in check mode on grblHAL's simulator; `grblHAL_validator` crashes).
 2. **By the machine, moving nothing:** the contract's `check_program`. The board

@@ -126,13 +126,33 @@ def test_link_dropped_while_running_a_program(zeroed):
 
 
 def test_a_program_the_machine_refuses_part_way(zeroed):
-    zeroed.machine.run_program(program('G20 G90\nM3 S10000\nG1 X1 F30\nthis is not g-code\nM5'))
+    """A line that passes the checks before a cut, and that the board will not
+    take: the checks cannot know everything a board refuses."""
+    zeroed.rig.fail_program_at(4)
+    zeroed.machine.run_program(program('G20 G90\nM3 S10000\nG1 X1 F30\nG1 Y1\nM5'))
     status = zeroed.settle()
     assert status.state == State.READY
     assert status.problem.kind == ProblemKind.PROGRAM_ERROR
     assert status.problem.line == 4
-    assert status.problem.line_text == 'this is not g-code'
+    assert status.problem.line_text == 'G1 Y1'
     assert status.problem.raw
+
+
+def test_a_program_with_a_fault_is_refused_before_anything_moves(zeroed):
+    """The checks before a cut: the same list the site runs before a download."""
+    before = zeroed.machine.status()
+    for gcode, said in [
+        ('G20 G90\nM3 S10000\nG1 X1 F30\nthis is not g-code\nM5', 'cannot be read'),
+        ('G20 G90\nG1 X1 F30', 'A cut with the spindle off'),
+        ('G20 G90\nM3 S10000\nG1 X1', 'no feed set'),
+        ('G20 G90\nM3 S10000\nG2 X2 Y0.1 I1 J0 F60', 'off its circle'),
+        ('G20 G90\nM3 S90000\nG1 X1 F30', "outside the machine's range"),
+    ]:
+        with pytest.raises(RefusedError) as refused:
+            zeroed.machine.run_program(program(gcode))
+        assert said in refused.value.reason, gcode
+    status = zeroed.settle()
+    assert status.position == before.position and status.program == before.program
 
 
 def test_a_machine_found_already_moving_is_reported_and_can_be_stopped(make_bench):

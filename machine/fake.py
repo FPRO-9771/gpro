@@ -39,7 +39,7 @@ from machine.contract import (
     Program, ProgramOutcome, ProgramProgress, RawRequest, Spindle, SpindleRequest,
     State, StatusListener, WorkZeroRequest, problem,
 )
-from machine.reach import with_reach
+from machine.precut import checked
 from machine.rig import Rig, Situation
 from machine.rules import Policy
 from src.utils.units import mm_to_inches
@@ -368,7 +368,7 @@ class FakeMachine(Machine, Rig):
             self._begin(program, is_check=True)
 
     def run_program(self, program: Program) -> None:
-        program = with_reach(program, self.status())  # for the table check
+        program = checked(program, self.status())  # the checks before a cut
         with self._accepted(Action.RUN_PROGRAM, program):
             self._begin(program, is_check=False)
 

@@ -284,41 +284,11 @@ def _run_program(status, request: Optional[Program], policy):
     to_set = axes_needing_zero(status)
     if to_set:
         return f"Set work zero first: {', '.join(to_set)} still to set"
-    if request is not None and request.reach:
-        return _off_table(status, request.reach)
+    if request is not None and request.faults:
+        # The checks before a cut (machine/precut.py). The first is the reason
+        more = len(request.faults) - 1
+        return request.faults[0] + (f' (and {more} more)' if more else '')
     return None
-
-
-# What lies past each end of an axis, lowest then highest
-_EDGES = {
-    'x': ('past the left edge of the table', 'past the right edge of the table'),
-    'y': ('past the front edge of the table', 'past the back edge of the table'),
-    'z': ('below the bottom of its travel', 'above the top of its travel'),
-}
-TABLE_TOLERANCE = 0.001  # inches
-
-
-def _off_table(status: MachineStatus, reach: Dict[str, List[float]]) -> Optional[str]:
-    """The table check: the whole program, placed at the work zero the machine
-    has now, must lie inside the table. Judged only on a machine that knows
-    where it is: homed, and its position trusted. The reason names the edge
-    passed by the most."""
-    if not (status.homed and status.position_trusted):
-        return None
-    worst = (TABLE_TOLERANCE, None)
-    for axis, (below, above) in _EDGES.items():
-        edges = status.capabilities.table.get(axis)
-        if not edges or axis not in reach:
-            continue
-        # Where work zero is on the table, on this axis
-        zero = status.machine_position[axis] - status.position[axis]
-        for past, where in ((edges[0] - (zero + reach[axis][0]), below),
-                            ((zero + reach[axis][1]) - edges[1], above)):
-            if past > worst[0]:
-                worst = (past, where)
-    if worst[1] is None:
-        return None
-    return f'This cut would go {worst[0]:.2f} inches {worst[1]}. Move the stock or work zero'
 
 
 def _board(status, request, policy):

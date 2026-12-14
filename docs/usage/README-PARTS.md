@@ -219,6 +219,7 @@ the row it is about; the row is marked in red.
 | "... exceeds machine bounds" | Move the point inside the machine's travel |
 | "... negative coordinate" / "... extends past zero" | Move it, or allow negative coordinates in General Settings |
 | Arc too small for compensation | Use a larger arc or a smaller tool |
+| "An arc ends ... inches off its circle" | The arc's centre is not the same distance from both its ends: the centre, or one of the two points, is wrong. Correct it. (An arc out by 0.005" or less is put right for you) |
 | "Z goes to ..., deeper than the stock and its allowance" | The cut would go too far below the stock. Check the material's thickness, the cut-through buffer and the drill's tip compensation, or raise the depth allowance in General Settings |
 | "A rapid at Z ...: rapids must stay at or above ..." | Should not happen: GPRO writes its rapids to obey the rapid clearance. Tell a mentor |
 | "A cut with the spindle off" | Should not happen. Tell a mentor |
@@ -226,7 +227,7 @@ the row it is about; the row is marked in red.
 | "Feed ... is above the machine's top speed" | Lower the feed for this material and tool, or correct the top speed in Machine Settings |
 | "... more than the machine's Z travel" | Lower the safety height in General Settings, or correct Max Z Travel in Machine Settings |
 
-The last six are checks of the G-code itself: the job is written, read back, and held
+The last seven are checks of the G-code itself: the job is written, read back, and held
 against the stock and the machine's limits before it can be downloaded.
 
 Downloading a whole part is refused if any one of its jobs fails, and the message names

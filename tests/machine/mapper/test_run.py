@@ -67,7 +67,7 @@ def test_the_line_reached_lags_the_line_sent(machine):
 
 
 def test_a_dwell_that_reports_idle_does_not_end_the_program(machine):
-    machine.run_program(program('G20 G90\nG1 X0.2 F120\nG4 P2\nG1 X0 F120'))
+    machine.run_program(program('G20 G90 M3 S10000\nG1 X0.2 F120\nG4 P2\nG1 X0 F120'))
     seen = []
     machine.subscribe(seen.append)
     status = settle(machine)

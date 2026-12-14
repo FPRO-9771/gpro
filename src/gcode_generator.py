@@ -27,7 +27,7 @@ from .utils.gcode_format import (
     generate_surface_approach,
     sanitize_project_name
 )
-from .utils.arc_utils import calculate_arc_direction
+from .utils.arc_utils import calculate_arc_direction, close_path_arcs
 from .utils.subroutine_generator import (
     get_next_subroutine_number,
     build_subroutine_path,
@@ -1262,7 +1262,9 @@ class WebGCodeGenerator:
             if not path:
                 continue
 
-            # Validate arc geometry before compensation
+            # An arc a few thousandths out is put right; one further out is
+            # warned of here, and refused by the checks before a cut
+            path = close_path_arcs(path)
             arc_warnings = validate_arc_geometry(path)
             self.warnings.extend(arc_warnings)
 
@@ -1322,6 +1324,7 @@ class WebGCodeGenerator:
         compensation = shape.get('compensation', 'none')
         if not path:
             return None
+        path = close_path_arcs(path)
         if compensation != 'none':
             try:
                 path = compensate_line_path(path, params.tool_diameter, compensation)

@@ -1550,3 +1550,48 @@ class TestArcMoveWithZ:
         arc = generate_arc_move("G03", 0.0, 1.0, -0.5, 0.0, feed=8.0, z=-0.04)
         assert arc.startswith("G03")
         assert "Z-0.0400" in arc
+
+
+class TestClosingArcs:
+    """An arc a few thousandths out is put right: arc_utils.close_arc_center."""
+
+    @staticmethod
+    def radii(start, end, center):
+        import math
+        return math.dist(start, center), math.dist(end, center)
+
+    def test_a_true_arc_is_left_alone(self):
+        from src.utils.arc_utils import close_arc_center
+        assert close_arc_center((1, 0), (0, 1), (0, 0)) == (0, 0)
+
+    def test_a_centre_a_little_out_is_moved_to_where_both_radii_are_the_same(self):
+        from src.utils.arc_utils import close_arc_center
+        start, end = (3.0, 1.0), (4.0, 2.0)
+        center = close_arc_center(start, end, (3.0, 2.004))
+
+        first, second = self.radii(start, end, center)
+        assert first == pytest.approx(second, abs=1e-12)
+        # It moved by less than it was out
+        assert abs(center[0] - 3.0) < 0.004 and abs(center[1] - 2.004) < 0.004
+
+    def test_an_arc_further_out_than_the_tolerance_is_left_as_drawn(self):
+        from src.utils.arc_utils import close_arc_center
+        assert close_arc_center((3.0, 1.0), (4.0, 2.0), (3.0, 2.06)) == (3.0, 2.06)
+
+    def test_a_short_arc_whose_centre_would_move_far_is_left_as_drawn(self):
+        """Out by 0.004, but its ends are so near each other that only a big move closes it."""
+        from src.utils.arc_utils import close_arc_center
+        assert close_arc_center((1.0, 0.0), (1.004, 0.01), (0.0, 0.0)) == (0.0, 0.0)
+
+    def test_a_path_is_copied_with_its_arcs_put_right(self):
+        from src.utils.arc_utils import close_path_arcs
+        path = [{'x': 1.0, 'y': 1.0, 'line_type': 'start'},
+                {'x': 3.0, 'y': 1.0, 'line_type': 'straight'},
+                {'x': 4.0, 'y': 2.0, 'line_type': 'arc', 'arc_center_x': 3.0, 'arc_center_y': 2.004}]
+        closed = close_path_arcs(path)
+
+        assert path[2]['arc_center_y'] == 2.004
+        assert closed[:2] == path[:2]
+        first, second = self.radii((3.0, 1.0), (4.0, 2.0),
+                                   (closed[2]['arc_center_x'], closed[2]['arc_center_y']))
+        assert first == pytest.approx(second, abs=1e-12)

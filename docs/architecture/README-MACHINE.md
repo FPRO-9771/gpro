@@ -28,7 +28,7 @@ our simulated board and has been run against grblHAL's own firmware on a desk.
 | `machine/rig.py` | The control surface for making a pretend machine misbehave | the standard library |
 | `machine/fake.py` | The fake machine: the contract in plain Python | the contract, the rules, the rig, `src/utils/units.py` |
 | `machine/cli.py` | The command line. It is handed a `Machine` | the contract, the rig, `machine/compare.py` |
-| `machine/reach.py` | How far a program reaches, worked out with GPRO's G-code reader: for the table check and for what `run` says first | the contract, GPRO's G-code reader |
+| `machine/precut.py` | The checks before a cut, as the agent makes them: GPRO's one list (`src/utils/program_checks.py`), run with what this machine knows. Also what `run` says first | the contract, GPRO's G-code reader and checks |
 | `machine/compare.py` | A recorded run held against its program: see "Comparing a run with its program" | GPRO's G-code reader (`src/utils/gcode_reader.py`). No machine of any kind |
 | `machine/__main__.py` | Chooses which machine the command line gets. The one place that may know every kind | anything in `machine/` |
 | `machine/mapper/` | The contract for a grblHAL board: see "The mapper" | the contract, the rules, the rig, `machine/grbl/`, `src/utils/units.py` |
@@ -38,7 +38,7 @@ our simulated board and has been run against grblHAL's own firmware on a desk.
 reaches across: nothing above the line imports `machine.mapper` or `machine.grbl`,
 `machine/` imports nothing from `web/`, `web/` imports only `machine.contract` and
 `machine.report`, the CNC half does not import the contract, and the mapper
-imports nothing of the agent but the contract, the rules, the rig, `machine/reach.py`
+imports nothing of the agent but the contract, the rules, the rig, `machine/precut.py`
 and the CNC half.
 
 ## The contract (`machine/contract.py`)
@@ -57,7 +57,8 @@ and the CNC half.
 - **Errors:** `RefusedError` (a rule said no; `.reason` is the same text as in
   `status.actions`), and `NotConnectedError`, which is a `RefusedError`.
 - **`CONTRACT_VERSION`** grows when the contract grows. It is 0.2: the table check
-  added `Program.reach` and `Capabilities.table`.
+  the checks before a cut
+  added `Program.faults` and `Capabilities.table`.
 - No grblHAL words anywhere in it.
 
 ## The rules (`machine/rules.py`)
@@ -70,11 +71,19 @@ It is pure, and written in the contract's states only.
   range, the wrong dialect).
 - Every implementation calls `require(...)` before acting and `availability(...)`
   when it builds a status. So two implementations cannot disagree on what is allowed.
-- **The table check** is the last condition on `run_program`: on a machine that is
-  homed and trusts its position, the program's `reach`, added to where work zero
-  is, must lie inside `capabilities.table`. The reason names the edge and the
-  distance. Each implementation fills in the reach itself before it asks
-  (`reach.with_reach`), so a caller cannot get it wrong or leave it out.
+- **The checks before a cut** are the last condition on `run_program`. Each
+  implementation calls `precut.checked(program, status)` before it asks the
+  rules: that reads the program and runs GPRO's one list of checks
+  (`README-GCODE.md`, "Checks Before a Cut"), the same list the site runs before
+  a download, with the numbers this machine knows, and puts what it finds in
+  `Program.faults`. The rule refuses a program with a fault; the first fault is
+  the reason. So the checks are made by the machine, and a caller cannot get them
+  wrong or leave them out.
+  - **The table check is one of them.** It is made only on a machine that is homed
+    and trusts its position: `limits_of` gives the edges of the table and where
+    work zero is only then.
+  - `check_program` is not held to them: it asks the board itself to read the
+    program.
 - `jog_speed(...)` is the speed a jog is actually made at: a jog that asks for too
   much is slowed, not refused.
 - **`Policy`** holds the judgment calls, with the starting values from contract.md.

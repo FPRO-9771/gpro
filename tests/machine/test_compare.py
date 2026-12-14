@@ -159,7 +159,7 @@ def test_a_feed_above_the_programmed_feed_is_a_fault():
 def test_the_feed_is_not_judged_where_the_tool_comes_straight_back():
     """A drilled hole: down at the feed, back up the same line as a rapid. A status
     on the way up is on the way down too, as far as its position can say."""
-    drilled = '\n'.join(['G20 G90', 'G00 X1 Y1 Z0', 'G01 Z-0.25 F3.0', 'G00 Z0.5', 'M30'])
+    drilled = '\n'.join(['G20 G90 M03 S10000', 'G00 X1 Y1 Z0', 'G01 Z-0.25 F3.0', 'G00 Z0.5', 'M30'])
     run = recorded(drilled, every=0.03)
     assert any(s.line == 4 and s.feed == TOP_SPEED and -0.25 < s.position[2] < 0
                for s in run.samples)

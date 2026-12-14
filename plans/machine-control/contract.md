@@ -181,7 +181,7 @@ the same reason is already in `status.actions`.
 | `spindle_off` | Stops it | Always, unless disconnected |
 | `set_override` (feed or spindle, percent) | Speeds up or slows down a running program | `running` or `paused`; the machine has overrides |
 | `check_program` (program) | The machine reads the whole program and moves nothing | `ready`; the machine can check |
-| `run_program` (program) | Runs it | `ready`; the program is in this machine's dialect; what the policy asks for (see Policy); and, on a machine that is homed and trusts its position, **the whole program stays on the table** from the work zero it has now ("The table check", below) |
+| `run_program` (program) | Runs it | `ready`; the program is in this machine's dialect; what the policy asks for (see Policy); and **the program passes the checks before a cut**, among them, on a machine that is homed and trusts its position, that the whole of it stays on the table from the work zero it has now ("Running a program") |
 
 `pause`, `resume` and `stop` apply to a running program as they do to anything else.
 
@@ -257,16 +257,20 @@ starting values:
 ## Running a program
 
 - A **program** is G-code text plus a name and the **dialect** it was written for.
-  It also has a `reach` (per axis, the lowest and highest work position it gets
-  to), which **the machine works out for itself** when it is handed the program;
-  a caller leaves it out, and anything sent is replaced.
-- **The table check** (agreed 14 December 2026). Before a program runs, on a
-  machine that is homed and trusts its position, the program's reach is added to
-  where work zero is and held against `capabilities.table`. If any of it is off
-  the table, `run_program` is refused before anything moves, with the edge and
-  the distance: "This cut would go 1.20 inches past the right edge of the table".
-  A machine that is not homed cannot judge it (its machine positions are measured
-  from wherever it was switched on) and the check is not made.
+  It also has `faults`: what the checks before a cut found wrong with it. **The
+  machine fills these in itself** when it is asked to run the program; a caller
+  leaves them out, and anything sent is replaced.
+- **The checks before a cut** (agreed 14 December 2026). `run_program` is refused,
+  before anything moves, for a program with a fault, and the fault is the reason.
+  The checks are GPRO's one list (`src/utils/program_checks.py`), the same list
+  the site runs before a job can be downloaded: every line readable, every arc
+  closed, a feed and a turning spindle for every cut, speeds and feeds the machine
+  can do, and the table check.
+- **The table check** is one of them. On a machine that is homed and trusts its
+  position, the program's reach is added to where work zero is and held against
+  `capabilities.table`: "This cut would go 1.20 inches past the right edge of the
+  table". A machine that is not homed cannot judge it (its machine positions are
+  measured from wherever it was switched on) and that check is not made.
 - `check_program` and `run_program` return at once; `status.program` then carries the
   line reached. The state is `running` until it ends, then `ready` (finished), `alarm`
   or `ready` with a `problem` (a refused line: `program_error` with the line number
@@ -447,7 +451,7 @@ Any of them can be struck or changed by saying so.
 At the end of bring-up (stage F) each row is marked confirmed, changed or dropped,
 and what survives moves up into "Agreed".
 
-### The table check (agreed and built, 14 December 2026)
+### The checks before a cut, the table check among them (agreed and built, 14 December 2026)
 
 An addition to the contract, made on purpose (rule 7). `CONTRACT_VERSION` is 0.2.
 
@@ -459,9 +463,14 @@ An addition to the contract, made on purpose (rule 7). `CONTRACT_VERSION` is 0.2
   The command line says how far the program reaches from work zero before every
   run, for a person to check by eye; the screen should do the same
   ([08](08-cut-button.md)).
-- **The machine works out the program's reach itself** (`machine/reach.py`, with
-  GPRO's G-code reader), so it cannot be got wrong, or left out, by whoever built
-  the program. The rule stays pure: it is given the reach in the `Program`.
+- **The machine makes the checks itself** (`machine/precut.py`, with GPRO's G-code
+  reader and its one list of checks), so they cannot be got wrong, or left out,
+  by whoever built the program. The rule stays pure: it is given the faults in
+  the `Program`.
+- **The same day it grew from the table check alone to every check before a cut**
+  (`Program.faults` in place of a reach): a program the board would refuse
+  part-way through, such as an arc that does not close, is refused before it
+  starts.
 - `capabilities.table` is new: a lowest and a highest machine position per axis.
   `travel` (one number) stays as it was. The mapper's `table` is a guess until
   bring-up ([09](09-bring-up.md), "Numbers GPRO is waiting for").

@@ -50,7 +50,7 @@ from machine.mapper import board
 from machine.mapper.profile import OMIO_PICOBOB, Profile
 from machine.mapper.run import Job, ProgramRun, override_bytes
 from machine.mapper.status import ALARM, CHECK, HOLD, IDLE, RUN, STILL, StatusFolder
-from machine.reach import with_reach
+from machine.precut import checked
 from machine.rules import Policy
 from src.utils.units import inches_to_mm
 
@@ -317,7 +317,7 @@ class GrblMachine(Machine):
         self._begin_program(Action.CHECK_PROGRAM, program, is_check=True)
 
     def run_program(self, program: Program) -> None:
-        program = with_reach(program, self.status())  # for the table check
+        program = checked(program, self.status())  # the checks before a cut
         self._begin_program(Action.RUN_PROGRAM, program, is_check=False)
 
     def _begin_program(self, action: Action, program: Program, is_check: bool) -> None:

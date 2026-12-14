@@ -39,7 +39,7 @@ class MachineSettings(db.Model):
     max_x = db.Column(db.Float)
     max_y = db.Column(db.Float)
     # What a program is checked against before it is written (see
-    # src/utils/gcode_reader.py, check_limits). Null is not checked. Until they
+    # src/utils/program_checks.py). Null is not checked. Until they
     # are measured at the machine these hold placeholders: MACHINE_PLACEHOLDERS
     # in web/services/settings_service.py
     max_z = db.Column(db.Float)            # Z travel, inches

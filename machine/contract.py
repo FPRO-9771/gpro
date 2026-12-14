@@ -302,12 +302,12 @@ class Program(_Input):
     gcode: str = Field(description='The G-code text, one command a line.')
     dialect: str = Field(
         description='The dialect it was written for. A machine refuses any but its own.')
-    reach: Optional[Dict[str, List[float]]] = Field(
+    faults: Optional[List[str]] = Field(
         default=None,
-        description='Per axis, the lowest and highest work position the program '
-                    'reaches, in inches. The machine works this out for itself when it '
-                    'is given the program: a caller leaves it out, and anything sent '
-                    'is replaced.')
+        description='What the checks before a cut found wrong with it, a sentence '
+                    'each. The machine makes the checks itself when it is asked to '
+                    'run the program: a caller leaves this out, and anything sent is '
+                    'replaced. A program with a fault is not run.')
 
 
 class HomeRequest(_Input):

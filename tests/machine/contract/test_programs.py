@@ -149,7 +149,7 @@ def test_a_program_that_would_leave_the_table_is_refused_before_anything_moves(h
 
 def test_the_same_program_fits_from_a_work_zero_further_left(homed):
     """Where work zero is decides it, not the size of the cut alone."""
-    reaches = program('G20 G90\nG1 X4 F600')
+    reaches = program('G20 G90 M3 S10000\nG1 X4 F150')
     homed.machine.run_program(reaches)
     assert homed.settle().program.outcome == ProgramOutcome.FINISHED
 
@@ -157,8 +157,8 @@ def test_the_same_program_fits_from_a_work_zero_further_left(homed):
     homed.machine.set_work_zero(['x'])
     edge = homed.machine.status()
     room = edge.capabilities.table['x'][1] - edge.machine_position['x']
-    homed.machine.run_program(program(f'G20 G90\nG1 X{room - 0.5:.3f} F600'))
+    homed.machine.run_program(program(f'G20 G90 M3 S10000\nG1 X{room - 0.5:.3f} F150'))
     assert homed.settle().program.outcome == ProgramOutcome.FINISHED
     homed.machine.set_work_zero(['x'])
     with pytest.raises(RefusedError, match='0.50 inches past the right edge'):
-        homed.machine.run_program(program('G20 G90\nG1 X1 F600'))
+        homed.machine.run_program(program('G20 G90 M3 S10000\nG1 X1 F150'))

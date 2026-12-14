@@ -74,12 +74,28 @@ one hexagon), with the rapid clearance at 0 and at 0.05.
   0.001 to 0.005 inch (coordinates typed to three places); seventeen by 0.012 to
   0.32 inch, which is a mistake in the drawing. Mach3 has been cutting them; what
   it does with such an arc is not known.
-- **Done about it:** with the controller set to grblHAL, validation refuses such a
-  job by name, with how far out the arc is, so it is found at the part screen and
-  not in the middle of a cut. With Mach3 it stays the warning it was.
-- **To decide:** whether the engine should put right an arc that is out by a few
-  thousandths (move its centre to where it closes), in both dialects, and refuse
-  only the ones that are really wrong. Eight of the 25 would then pass.
+- **Done about it** (agreed 14 December 2026), in both dialects:
+  - an arc out by no more than 0.005 inch is put right by the engine. The eight
+    now pass, cut on an arc that closes;
+  - an arc further out is refused when the job is validated, by name, with how far
+    out it is. **For Mach3 too:** until now it was a warning and the job was cut.
+    Seventeen parts are refused until their arcs are corrected: the list is below;
+  - and the agent refuses any program with such an arc before it starts.
+- After the change: 202 of the 219 jobs pass every check, and 17 are refused, the
+  same 17 with either controller.
+
+  | Part | Out by (inches) |
+  |------|-----------------|
+  | Side Arm; Motor Arm | 0.31; 0.32 |
+  | Conveyer Belt Side W/ Foot | 0.175 |
+  | Hopper Ext R; Intake v2 Side; Hopper Back | 0.146; 0.133; 0.116 |
+  | Hopper Ext L; Conveyer Belt Side w/ foot v3 | 0.096; 0.077 |
+  | Shooter mk2 cut; Hopper Wall 2 - Pass-Right | 0.071; 0.069 |
+  | H Feed Official v1 - Motor; v2 - Motor | 0.063 |
+  | H Feed Official v1 - Side; v2 - Side - Bracket | 0.060 |
+  | Intake Motor Plate V3 Cut | 0.045 |
+  | H Feed Prototype v3; Intake Sides V4 | 0.018; 0.012 |
+
 - The longest grblHAL program is 6,015 lines (a plate of drilled holes); twelve
   are over 500. The longest job is about an hour.
 
@@ -196,23 +212,32 @@ that rather than start again. It serves four things:
 
 ### Checks before a cut (agreed and built, 14 December 2026)
 
-Things a controller does not look at: it would carry each of them out. The reader
-makes them cheap (`check_limits` in `src/utils/gcode_reader.py`).
+**One list, in one place:** `src/utils/program_checks.py`, `CHECKS`. It is run on
+the site when a job is validated (so before any download), and by the agent when
+a cut is about to start. Adding a check is adding a function to that list; both
+places then run it. The table is in `README-GCODE.md`, "Checks Before a Cut".
 
-| Check | Refused when | The limit comes from |
-|-------|--------------|----------------------|
-| Depth | Any move goes deeper than the stock is thick plus the **depth allowance** | The material's thickness; Settings > General |
-| Rapids | A rapid goes down to below the surface plus the **rapid clearance**, or sideways under it. Straight up out of a hole is fine | Settings > General |
-| Spindle | A cut is made with the spindle off, or at a speed outside the machine's range | Settings > Machine |
-| Feeds | A feed is above the machine's top speed | Settings > Machine |
-| Z travel | The program's whole range of Z is more than the machine's | Settings > Machine |
-| The table | From this work zero, any of the program is off the table | The agent: [contract.md](contract.md), "The table check" |
+| Check | Refused when | The number comes from |
+|-------|--------------|-----------------------|
+| Readable | A line cannot be read, or uses a code the controller is not known to take | |
+| Arcs close | An arc does not end on its own circle | |
+| Feeds set, spindle on | A cut has no feed, or the spindle is off | |
+| Spindle speed, feed | Outside the machine's range; above its top speed | Site: Settings > Machine. Agent: the board |
+| Depth | Deeper than the stock is thick plus the **depth allowance** | Site: the material; Settings > General |
+| Rapids | Down to below the surface plus the **rapid clearance**, or sideways under it | Site: Settings > General |
+| Z travel | The program's whole range of Z is more than the machine's | Site: Settings > Machine. Agent: the board |
+| On the table | From this work zero, any of the program is off the table | Agent only, once homed |
 
-- **Where they are made.** The first five on the site, as part of validating a job
+- **Where they are made.** On the site as part of validating a job
   (`GCodeService.program_issues`): the program is generated, read back and
   checked, so what is checked is exactly what would be written. A job that fails
   one cannot be generated or downloaded, and the reason is in the part screen's
-  validation list. The sixth is the agent's, at the moment of the cut.
+  validation list. In the agent by every machine's `run_program`
+  (`machine/precut.py`): refused before anything moves, with the fault as the
+  reason. A check whose number is not known in one place is made in the other.
+- **Arcs.** An arc out by up to 0.005 inch is put right by the engine, in both
+  dialects (its centre moved the least it can be). One further out is refused, in
+  both dialects: for Mach3 too, which until now only warned.
 - **The rapid clearance is obeyed, not only checked.** With a clearance set, the
   engine never writes a rapid nearer the surface than that: it rapids to the
   clearance and feeds the rest at the plunge rate, and the header lifts to the
@@ -305,19 +330,21 @@ from the fake and the simulator; used in earnest in unit 10.
       compared as intended seconds; the two kinds of dwell named apart in the engine
 - [x] The proving set checked and run on grblHAL's own simulator, with `compare`
       on each run. Not through `grblHAL_validator`, which crashes (see above)
-- [x] The accepted-codes check: `ProgramPath.issues`, with the arc rule
+- [x] The accepted-codes check and the arc rule: two of the checks before a cut
 - [x] `compare`, with the drawing; every proving program on the fake machine, the
       simulated board and grblHAL's own simulator
 - [x] Time estimate and extent from the reader (`ProgramPath.seconds`, `.extent`)
 - [x] Docs: `README-GCODE.md`, `README-MACHINE.md`, `README-SETTINGS.md`
 - [x] **Real parts from last season:** the proof run over every job in a copy of
       the live database (see "On every real job")
-- [ ] Decide what to do about an arc that is a few thousandths out (see "On every
-      real job"); the 25 parts that have one need their arcs put right before they
-      can be cut on the new board
-- [ ] The accepted-codes check wired in where programs are sent: the agent, in
-      unit [04](04-gpro-half.md) or [08](08-cut-button.md). The reader's time and
-      extent on the part screen (`run` on the command line now says them)
+- [x] An arc a few thousandths out is put right by the engine; one further out is
+      refused in both dialects
+- [ ] The 17 parts with an arc that is really wrong ("On every real job") need
+      their arcs corrected on the site before they can be cut on either controller
+- [x] The checks wired in where programs are sent: every machine's `run_program`
+      makes them (`machine/precut.py`)
+- [ ] The reader's time and extent on the part screen (`run` on the command line
+      now says them): unit [08](08-cut-button.md)
 - [x] The checks before a cut: depth, rapids (with the rapid clearance obeyed by the
       engine), spindle, feeds, Z travel in machine settings; the table check in the
       agent. Placeholders for what must be measured, listed in

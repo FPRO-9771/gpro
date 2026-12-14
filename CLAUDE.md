@@ -51,10 +51,11 @@ This project has comprehensive documentation. Reading it first will save time an
    - `units.py` - Unit conversion
    - `multipass.py` - Multi-pass depth calculations
    - `tool_compensation.py` - Tool radius offsets
-   - `arc_utils.py` - Arc direction and I/J calculations
+   - `arc_utils.py` - Arc direction and I/J calculations; putting right an arc a little out
    - `gcode_format.py` - G-code command formatting
    - `subroutine_generator.py` - M98 subroutine generation
-   - `gcode_reader.py` - A program read back: moves, issues before sending, time, extent, `compare_paths`
+   - `gcode_reader.py` - A program read back: moves, time, extent, `compare_paths`
+   - `program_checks.py` - **The one list of checks before a cut** (`CHECKS`), run by the site before a download and by the agent before a cut. A new check goes here and nowhere else
    - `validators.py` - Coordinate and stepdown validation
    - `file_manager.py` - File output handling
    - `lead_in.py` - Ramp lead-in points, approach angle conversion

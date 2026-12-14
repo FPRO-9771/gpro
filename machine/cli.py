@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from machine import compare, reach
+from machine import compare, precut
 from machine.contract import (
     CONTRACT_VERSION, Machine, MachineError, MachineStatus, OverrideKind, Program,
     ProgramOutcome, State,
@@ -271,7 +271,7 @@ class Session:
 
     def _run(self, args) -> int:
         program = self._load(args)
-        for line in reach.describe(program, self.machine.status()):
+        for line in precut.describe(program, self.machine.status()):
             self.say(line)
         if args.air and not self._air_run_confirmed():
             self.say('Not run')

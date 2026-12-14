@@ -32,7 +32,8 @@ src/
     ├── arc_utils.py          # Arc direction & I/J offsets
     ├── gcode_format.py       # G-code command formatting
     ├── subroutine_generator.py  # M98 subroutine files
-    ├── gcode_reader.py       # A program read back: its moves, issues, time, extent
+    ├── gcode_reader.py       # A program read back: its moves, time, extent
+    ├── program_checks.py     # The one list of checks before a cut
     ├── lead_in.py            # Ramped lead-in geometry calculations
     ├── trace.py              # Trace lead-in: down along the cut's own line
     ├── validators.py         # Coordinate validation
@@ -78,6 +79,53 @@ each, and `tests/src/test_proving_set.py` proves it for every kind of cut.
 - `GenerationResult.dialect` and the `generate_gcode` op's output name the dialect.
   A download says it in `config.txt`.
 
+## Checks Before a Cut (`src/utils/program_checks.py`)
+
+**One list, in one place, run in both places a program can be stopped.**
+
+```python
+CHECKS: Tuple[Check, ...]     # The list. Check(name, purpose, find)
+check_program(path, limits=ProgramLimits()) → List[ProgramIssue]   # Runs all of it
+ProgramLimits(deepest_z, rapid_floor, spindle_range, max_feed, max_height, table, work_zero)
+    # The numbers the checks hold a program to. One that is None is not known
+    # here, and its check is skipped
+```
+
+| Check | A fault when | Needs |
+|-------|--------------|-------|
+| `readable` | A line could not be read, or uses a code the controller is not known to take | |
+| `arcs close` | An arc does not end on its own circle: off by more than 0.005 mm and 0.1% of the radius, or by more than 0.5 mm (grblHAL's rule, held to for every controller) | |
+| `feeds set` | A cut has no feed | |
+| `spindle on` | A cut is made with the spindle off | |
+| `spindle speed` | A speed is outside the machine's range | `spindle_range` |
+| `feed` | A feed is above the machine's top speed | `max_feed` |
+| `depth` | A move goes deeper than the stock and its allowance | `deepest_z` |
+| `rapids` | A rapid goes down to below the rapid clearance, or sideways under it. Straight up out of a hole is fine | `rapid_floor` |
+| `z travel` | The program's range of Z is more than the machine's | `max_height` |
+| `on the table` | From this work zero, any of the program is off the table | `table`, `work_zero` |
+
+| Where it runs | When | With the numbers it knows |
+|---------------|------|---------------------------|
+| The site: `GCodeService.program_issues`, part of `validate_issues` | A job is validated: on the part screen, and before any generate or download | The stock's thickness, the shop's settings, the machine's settings (`GCodeService.program_limits`) |
+| The agent: `machine/precut.py`, called by every `Machine`'s `run_program` | A cut is about to start | The machine's own spindle range, top speed and Z travel and, once homed, where work zero is on the table (`precut.limits_of`) |
+
+- **To add a check:** write a function in `program_checks.py` and add it to
+  `CHECKS`. Nothing else changes; both places run it. If it needs a number, add a
+  field to `ProgramLimits` and fill it in `program_limits` (site), `limits_of`
+  (agent), or both. **Never add a check anywhere else.**
+- **What is checked is the program itself,** read back, not the job's settings: on
+  the site the job is generated first, so what is checked is what would be written.
+- A fault found on many lines is reported once, at the first, with how many more.
+- The checks are pure: no database, no machine.
+
+**Arcs a little out are put right before they are checked.** An arc as drawn is
+often a few thousandths out, because coordinates are typed to three places.
+`arc_utils.close_path_arcs` moves the centre of such an arc the least it can be so
+that it is the same distance from both ends, when the arc is out by no more than
+0.005 inch (`ARC_REPAIR_TOLERANCE`). It runs on every path, in both dialects, before
+compensation. An arc further out is a mistake in the drawing: it is left as drawn,
+and `arcs close` refuses the job.
+
 ## Reading G-Code Back (`src/utils/gcode_reader.py`)
 
 The reverse of the engine: it follows a program and gives back what it does. Pure.
@@ -88,7 +136,7 @@ read_program(gcode, dialect, subroutines=None, start=(0, 0, 0)) → ProgramPath
     # M98 calls with their L count
 
 ProgramPath.moves        # List[Move], in order
-ProgramPath.issues       # List[ProgramIssue]: what must not go to a machine
+ProgramPath.issues       # List[ProgramIssue]: what could not be read, codes not accepted
 ProgramPath.seconds(rapid_rate)   # Time, with no allowance for speeding up and slowing
 ProgramPath.extent()     # ((min x, y, z), (max x, y, z))
 ProgramPath.end          # Where the tool finishes
@@ -99,26 +147,13 @@ Move(kind, start, end, line, feed, centre, clockwise, dwell, spindle)
 
 compare_paths(expected, other) → List[str]
     # A sentence for each difference; empty when two programs trace the same path
-
-ProgramLimits(deepest_z, rapid_floor, spindle_range, max_feed, max_height)
-    # What a program may do. A limit that is None is not checked
-check_limits(path, limits) → List[ProgramIssue]
-    # One issue for each kind of fault, at the first line that has it
 ```
 
-- **Issues** are the check made before a program is sent: a code or word the
-  dialect's controller is not known to take (`ACCEPTED_CODES`, `ACCEPTED_LETTERS`),
-  text that cannot be read, a cut with no feed, and an arc that does not end on its
-  circle by grblHAL's own rule (off by more than 0.005 mm and by more than 0.1% of
-  the radius, or by more than 0.5 mm).
-- **`check_limits` is for what a controller would carry out without a word:** a cut
-  deeper than the stock and its allowance, a rapid that goes down to below the
-  rapid clearance or sideways under it (straight up out of a hole is fine), a cut
-  with the spindle off or at a speed outside its range, a feed above the top
-  speed, a program taller than the Z travel. `GCodeService.program_issues` runs it
-  on the program a job would be written as, when the job is validated
-  (`GCodeService.program_limits` builds the limits from the stock and the
-  settings). A job that fails cannot be generated.
+- **Issues** are what the reader itself could not make sense of: text that cannot
+  be read, and a code or word the dialect's controller is not known to take
+  (`ACCEPTED_CODES`, `ACCEPTED_LETTERS`). Everything else that can be wrong with a
+  program is a check: see "Checks Before a Cut".
+- Each `Move` keeps the line it was written as (`.text`), for messages.
 - **An arc with no X or Y word is a full circle.** That is how a circle's flat lap
   is written, and how grblHAL's firmware cut it on a desk.
 - It reads X, Y and Z only. The engine writes no other axis: a tube job is an
@@ -442,6 +477,12 @@ calculate_arc_direction(current, destination, center, direction_hint=None) → s
 
 calculate_ij_offsets(current, center) → Tuple[float, float]
     # I = center_x - current_x, J = center_y - current_y
+
+close_arc_center(start, end, center, tolerance=0.005) → Tuple[float, float]
+    # The centre moved the least it can be to be the same distance from both
+    # ends; unchanged if the arc is out by more than the tolerance
+close_path_arcs(path) → List[Dict]
+    # A copy of a line path with each arc put right where it is a little out
 ```
 
 **Arc Direction Override:**

@@ -30,9 +30,11 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
 from src.utils.gcode_reader import DWELL, RAPID, Point, ProgramPath, read_program
+from src.utils.program_checks import check_program
 
 TOLERANCE = 0.002         # inches a sample may be from the path
 FEED_MARGIN = 1.05        # a reported feed may be this much above the programmed one
+FEED_LEAD = 0.2           # seconds by which a reported feed may run ahead of the position
 # How much less time than programmed a stretch may take before it counts as
 # passed over: a share of it, plus the uncertainty in when a sample was taken
 TIME_SHARE = 0.15
@@ -224,7 +226,7 @@ def compare(run: Run, gcode: str, tolerance: float = TOLERANCE) -> Comparison:
     """
     expected = read_program(gcode, run.dialect, start=run.start)
     result = Comparison(expected=expected, run=run)
-    for issue in expected.issues:
+    for issue in check_program(expected):
         result.faults.append(f'The program itself: {issue}')
     if not expected.moves:
         result.faults.append('The program makes no moves')
@@ -281,7 +283,11 @@ def _check_path(result: Comparison, track: _Track, tolerance: float) -> None:
             if gap > widest_gap[0]:
                 widest_gap = (gap, track.moves[was[0]].line, move.line)
 
-        inside = move.length and tolerance < found[1] < move.length - tolerance
+        # The feed a board reports runs a little ahead of the position it reports
+        # (seen on grblHAL's firmware), so near the ends of a move it may be the
+        # next move's feed
+        margin = max(tolerance, sample.feed / 60 * FEED_LEAD)
+        inside = move.length and margin < found[1] < move.length - margin
         if (move.kind != RAPID and move.feed and inside
                 and not track.passes_again_soon(sample.position, found[0], tolerance)):
             seen_feeds[move.feed] = max(seen_feeds.get(move.feed, 0.0), sample.feed)

@@ -16,12 +16,13 @@ from src.gcode_generator import (
 from src.pattern_expander import expand_all_operations
 from src.tube_void_checker import filter_operations_for_tube
 from src.constants import (
-    CUTTING_PARAMS, DIALECT_GRBLHAL, JOB_TYPE_DRILL, MATERIAL_FORM_TUBE, TOOL_TYPE_DRILL,
-    TOOL_TYPE_INFO, dialect_for_controller
+    CUTTING_PARAMS, JOB_TYPE_DRILL, MATERIAL_FORM_TUBE, TOOL_TYPE_DRILL, TOOL_TYPE_INFO,
+    dialect_for_controller
 )
 from src.utils.multipass import get_material_depth, get_stored_material_depth
 from src.utils.gcode_format import sanitize_project_name
-from src.utils.gcode_reader import ProgramLimits, check_limits, read_program
+from src.utils.gcode_reader import read_program
+from src.utils.program_checks import ProgramLimits, check_program
 from src.utils.file_manager import (
     create_output_directory,
     write_main_file,
@@ -328,9 +329,10 @@ class GCodeService:
     @staticmethod
     def program_limits(job: Job) -> ProgramLimits:
         """
-        What a job's program may do, from its stock and the machine's
-        settings: how deep, where rapids may go, the spindle's range, the
-        top speed and the Z travel. A setting that is not set is not checked.
+        The numbers the checks before a cut hold a job's program to, as far
+        as the site knows them: from its stock and the settings. A setting
+        that is not set is not checked; where the stock is on the table is
+        known only to the machine.
         """
         machine = SettingsService.get_machine_settings()
         general = SettingsService.get_general_settings()
@@ -355,9 +357,9 @@ class GCodeService:
     def program_issues(job: Job, operations: Optional[List[Dict]] = None) -> List[str]:
         """
         What is wrong with the program a job would be written as: it is
-        generated, read back, and checked against program_limits (faults a
-        controller would not refuse: it would carry them out). For grblHAL,
-        also what the board would refuse part-way through: the reader's issues.
+        generated, read back, and put through every check in
+        src/utils/program_checks.py, the one list of checks before a cut. The
+        agent runs the same list when the cut starts (machine/precut.py).
 
         Call only for a job that is otherwise valid.
 
@@ -375,19 +377,8 @@ class GCodeService:
         except ValueError:
             return []  # No cutting parameters: validation says so elsewhere
         path = read_program(result.main_gcode, result.dialect, result.subroutines)
-        messages = []
-        if result.dialect == DIALECT_GRBLHAL:
-            # What the board itself would refuse, part-way through the cut: a code
-            # it does not take, an arc that does not end on its circle. (Mach3
-            # has been cutting such arcs; for it they stay a warning.)
-            seen = set()
-            for issue in path.issues:
-                if issue.message not in seen:
-                    seen.add(issue.message)
-                    messages.append(issue.message)
-        messages += [issue.message
-                     for issue in check_limits(path, GCodeService.program_limits(job))]
-        return messages
+        return [issue.message
+                for issue in check_program(path, GCodeService.program_limits(job))]
 
     @staticmethod
     def get_validation_warnings(job: Job, operations: Optional[List[Dict]] = None) -> List[str]:
