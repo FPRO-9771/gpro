@@ -181,7 +181,7 @@ the same reason is already in `status.actions`.
 | `spindle_off` | Stops it | Always, unless disconnected |
 | `set_override` (feed or spindle, percent) | Speeds up or slows down a running program | `running` or `paused`; the machine has overrides |
 | `check_program` (program) | The machine reads the whole program and moves nothing | `ready`; the machine can check |
-| `run_program` (program) | Runs it | `ready`; the program is in this machine's dialect; and what the policy asks for (see Policy) |
+| `run_program` (program) | Runs it | `ready`; the program is in this machine's dialect; what the policy asks for (see Policy); and, on a machine that is homed and trusts its position, **the whole program stays on the table** from the work zero it has now ("The table check", below) |
 
 `pause`, `resume` and `stop` apply to a running program as they do to anything else.
 
@@ -257,6 +257,16 @@ starting values:
 ## Running a program
 
 - A **program** is G-code text plus a name and the **dialect** it was written for.
+  It also has a `reach` (per axis, the lowest and highest work position it gets
+  to), which **the machine works out for itself** when it is handed the program;
+  a caller leaves it out, and anything sent is replaced.
+- **The table check** (agreed 14 December 2026). Before a program runs, on a
+  machine that is homed and trusts its position, the program's reach is added to
+  where work zero is and held against `capabilities.table`. If any of it is off
+  the table, `run_program` is refused before anything moves, with the edge and
+  the distance: "This cut would go 1.20 inches past the right edge of the table".
+  A machine that is not homed cannot judge it (its machine positions are measured
+  from wherever it was switched on) and the check is not made.
 - `check_program` and `run_program` return at once; `status.program` then carries the
   line reached. The state is `running` until it ends, then `ready` (finished), `alarm`
   or `ready` with a `problem` (a refused line: `program_error` with the line number
@@ -292,6 +302,7 @@ they allow (no Home button on a machine that cannot home).
 | `can_check_program` | |
 | `dialect` | `grblhal` |
 | `travel` per axis | Inches, when known |
+| `table` per axis | The lowest and highest machine position: the edges of the table. For the table check |
 | `spindle_range` | Lowest and highest RPM |
 | `careful_speed` | The fastest jog allowed before the position is trusted |
 | `top_speed` per axis | Inches a minute, for time estimates |
@@ -436,26 +447,24 @@ Any of them can be struck or changed by saying so.
 At the end of bring-up (stage F) each row is marked confirmed, changed or dropped,
 and what survives moves up into "Agreed".
 
-### Proposed: the table check (14 December 2026)
+### The table check (agreed and built, 14 December 2026)
 
-**Not agreed, not built.** From the [README](README.md), "The table check". It would
-be an addition, and so a decision (rule 7).
+An addition to the contract, made on purpose (rule 7). `CONTRACT_VERSION` is 0.2.
 
-- `run_program` gains one more condition: on a machine that is homed and whose
+- `run_program` has one more condition: on a machine that is homed and whose
   position is trusted, **the whole program, placed at the current work zero, must
-  lie inside the machine's travel.** Refused otherwise, with the reason and by how
-  much, before anything moves.
+  lie inside the table.** Refused otherwise, with the reason and by how much, before
+  anything moves. See "Running a program".
 - On a machine that is not homed the condition cannot be judged, and is not applied.
-  The status could instead carry how far the program reaches from work zero, for
-  the screen to show.
-- What it needs that the contract does not have today: the program's extent per
-  axis. Either `Program` carries it (worked out by GPRO's reader, unit
-  [07](07-gcode.md)), or the machine works it out. To decide. The first keeps the
-  reader out of the rules; the second cannot be got wrong by whoever builds the
-  program.
-- `capabilities.travel` is today one number per axis. The check needs to know which
-  way from home travel runs, so it would become a lowest and a highest machine
-  position per axis.
+  The command line says how far the program reaches from work zero before every
+  run, for a person to check by eye; the screen should do the same
+  ([08](08-cut-button.md)).
+- **The machine works out the program's reach itself** (`machine/reach.py`, with
+  GPRO's G-code reader), so it cannot be got wrong, or left out, by whoever built
+  the program. The rule stays pure: it is given the reach in the `Program`.
+- `capabilities.table` is new: a lowest and a highest machine position per axis.
+  `travel` (one number) stays as it was. The mapper's `table` is a guess until
+  bring-up ([09](09-bring-up.md), "Numbers GPRO is waiting for").
 - It strengthens the case for the stricter policy value "a program needs the machine
   homed", to be weighed at the end of bring-up.
 

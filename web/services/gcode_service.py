@@ -21,6 +21,7 @@ from src.constants import (
 )
 from src.utils.multipass import get_material_depth, get_stored_material_depth
 from src.utils.gcode_format import sanitize_project_name
+from src.utils.gcode_reader import ProgramLimits, check_limits, read_program
 from src.utils.file_manager import (
     create_output_directory,
     write_main_file,
@@ -317,7 +318,63 @@ class GCodeService:
                             problem(f"Line point ({p['x']:.3f}, {p['y']:.3f}) has negative coordinate",
                                     operation)
 
+        # With nothing else wrong the program can be written: check what it would do
+        if not issues:
+            for message in GCodeService.program_issues(job, operations):
+                problem(message)
+
         return issues
+
+    @staticmethod
+    def program_limits(job: Job) -> ProgramLimits:
+        """
+        What a job's program may do, from its stock and the machine's
+        settings: how deep, where rapids may go, the spindle's range, the
+        top speed and the Z travel. A setting that is not set is not checked.
+        """
+        machine = SettingsService.get_machine_settings()
+        general = SettingsService.get_general_settings()
+        material = job.part.material
+        thickness = get_stored_material_depth(material) if material else None
+
+        deepest = None
+        if thickness is not None and general.depth_allowance is not None:
+            deepest = -(thickness + general.depth_allowance)
+        spindle_range = None
+        if machine.spindle_max_rpm is not None:
+            spindle_range = (machine.spindle_min_rpm or 0.0, machine.spindle_max_rpm)
+        return ProgramLimits(
+            deepest_z=deepest,
+            rapid_floor=general.rapid_clearance or 0.0,
+            spindle_range=spindle_range,
+            max_feed=machine.max_feed,
+            max_height=machine.max_z,
+        )
+
+    @staticmethod
+    def program_issues(job: Job, operations: Optional[List[Dict]] = None) -> List[str]:
+        """
+        What is wrong with the program a job would be written as: it is
+        generated, read back, and checked against program_limits. These are
+        faults a controller would not refuse: it would carry them out.
+
+        Call only for a job that is otherwise valid.
+
+        Args:
+            operations: Operations to check instead of the saved ones (unsaved changes)
+
+        Returns list of error messages (empty if the program is within its limits).
+        """
+        general = SettingsService.get_general_settings()
+        if general.safety_height is None or general.travel_height is None:
+            return []  # The shop's heights are not set: no program can be written yet
+        try:
+            result = GCodeService.generate_with_params(
+                job, skip_validation=True, operations=operations)
+        except ValueError:
+            return []  # No cutting parameters: validation says so elsewhere
+        path = read_program(result.main_gcode, result.dialect, result.subroutines)
+        return [issue.message for issue in check_limits(path, GCodeService.program_limits(job))]
 
     @staticmethod
     def get_validation_warnings(job: Job, operations: Optional[List[Dict]] = None) -> List[str]:
@@ -610,7 +667,8 @@ class GCodeService:
             corner_feed_factor=general.corner_feed_factor or 0.5,
             arc_slowdown_enabled=general.arc_slowdown_enabled if general.arc_slowdown_enabled is not None else True,
             arc_feed_factor=general.arc_feed_factor or 0.8,
-            dialect=dialect or dialect_for_controller(machine.controller_type)
+            dialect=dialect or dialect_for_controller(machine.controller_type),
+            rapid_clearance=general.rapid_clearance or 0.0
         )
 
     @staticmethod
@@ -648,9 +706,12 @@ class GCodeService:
         )
 
     @staticmethod
-    def prepare_operations(job: Job) -> Dict:
+    def prepare_operations(job: Job, operations: Optional[List[Dict]] = None) -> Dict:
         """
         Expand and filter operations for a job.
+
+        Args:
+            operations: Operations to use instead of the saved ones (unsaved changes)
 
         Returns expanded operations dict ready for generation.
         """
@@ -659,7 +720,7 @@ class GCodeService:
         end_mill_tool = job.tool if job.job_type != JOB_TYPE_DRILL else None
 
         # Expand operations
-        expanded = expand_all_operations(GCodeService.engine_operations(job))
+        expanded = expand_all_operations(GCodeService.engine_operations(job, operations))
 
         # Filter for tube void if applicable
         if material and material.form == 'tube' and job.tube_void_skip:
@@ -695,7 +756,8 @@ class GCodeService:
         output_name_suffix: str = '',
         skip_validation: bool = False,
         numbered: bool = False,
-        dialect: Optional[str] = None
+        dialect: Optional[str] = None,
+        operations: Optional[List[Dict]] = None
     ) -> GenerationResult:
         """
         Generate G-code for a job with custom tool parameters.
@@ -712,6 +774,7 @@ class GCodeService:
             skip_validation: Skip job validation (useful for parameter testing)
             numbered: Number the output folder by run order (see output_name)
             dialect: The G-code dialect to write (see build_generation_settings)
+            operations: Operations to use instead of the saved ones (unsaved changes)
 
         Returns GenerationResult with main_gcode, subroutines dict, and warnings.
         """
@@ -756,7 +819,7 @@ class GCodeService:
             raise ValueError("No G-code parameters provided or found for tool/material")
 
         # Prepare operations
-        expanded = GCodeService.prepare_operations(job)
+        expanded = GCodeService.prepare_operations(job, operations)
 
         # Create generator with optional name suffix
         generator = WebGCodeGenerator(
@@ -770,7 +833,7 @@ class GCodeService:
             expanded_ops=expanded,
             drill_params=drill_params,
             cut_params=cut_params,
-            original_operations=GCodeService.engine_operations(job)
+            original_operations=GCodeService.engine_operations(job, operations)
         )
 
         return result
@@ -880,6 +943,10 @@ class GCodeService:
                 'name': machine.name,
                 'max_x': machine.max_x,
                 'max_y': machine.max_y,
+                'max_z': machine.max_z,
+                'max_feed': machine.max_feed,
+                'spindle_min_rpm': machine.spindle_min_rpm,
+                'spindle_max_rpm': machine.spindle_max_rpm,
                 'units': machine.units,
                 'controller_type': machine.controller_type,
                 'dialect': dialect_for_controller(machine.controller_type),
@@ -902,7 +969,9 @@ class GCodeService:
                 'arc_slowdown_enabled': general.arc_slowdown_enabled,
                 'arc_feed_factor': general.arc_feed_factor,
                 'allow_negative_coordinates': general.allow_negative_coordinates,
-                'cut_through_buffer': general.cut_through_buffer
+                'cut_through_buffer': general.cut_through_buffer,
+                'rapid_clearance': general.rapid_clearance,
+                'depth_allowance': general.depth_allowance
             },
             'operations': GCodeService.engine_operations(job)
         }

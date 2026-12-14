@@ -9,6 +9,9 @@ It is used for:
 - the check of a program before it is sent to a machine (ProgramPath.issues):
   every code is one the dialect's controller is known to take, and every arc
   ends on its circle by grblHAL's own rule;
+- the check of a program against what the stock and the machine allow
+  (check_limits): how deep it goes, where its rapids go, the spindle, the
+  feeds, how tall it is;
 - comparing a recorded run with what was expected (machine/compare.py);
 - the time a program takes and the space it covers.
 
@@ -362,3 +365,99 @@ def compare_paths(expected: ProgramPath, other: ProgramPath, tolerance: float = 
         if want.kind == ARC and want.clockwise != got.clockwise:
             differences.append(f"{where}: the arc turns the other way")
     return differences
+
+
+@dataclass(frozen=True)
+class ProgramLimits:
+    """
+    What a program may do, from the stock and the machine. Z is measured as
+    the program measures it: 0 at the surface of the stock, negative into it.
+    A limit that is None is not checked.
+    """
+    deepest_z: Optional[float] = None       # The lowest Z the tool may reach (negative)
+    rapid_floor: Optional[float] = None     # No rapid goes below this Z, or sideways under it
+    spindle_range: Optional[Tuple[float, float]] = None  # Lowest and highest RPM
+    max_feed: Optional[float] = None        # in/min
+    max_height: Optional[float] = None      # Z travel: the most the tool may rise and fall in all
+
+
+def check_limits(path: ProgramPath, limits: ProgramLimits, tolerance: float = 1e-6) -> List[ProgramIssue]:
+    """
+    Whether a program stays inside what the stock and the machine allow.
+    These are things a controller does not look at: it would carry each of
+    them out.
+
+    - Depth: no move goes below `deepest_z`.
+    - Rapids: no rapid goes down to below `rapid_floor`, or moves sideways
+      under it. A rapid straight up from below it (out of a hole) is fine.
+    - Spindle: it is turning for every cut, at a speed in `spindle_range`.
+    - Feeds: none above `max_feed`.
+    - Height: the program's whole range of Z fits in `max_height`.
+
+    Args:
+        path: The program, read (see read_program)
+        limits: What is allowed
+        tolerance: How far past a limit counts as past it
+
+    Returns:
+        One issue for each kind of fault, at the first line it is found on
+        (for depth, the deepest), saying how many more lines have it
+    """
+    found: Dict[str, List] = {}
+
+    def fault(kind: str, move: Move, message: str) -> None:
+        found.setdefault(kind, []).append((move, message))
+
+    for move in path.moves:
+        low = min(move.start[2], move.end[2])
+        if limits.deepest_z is not None and move.end[2] < limits.deepest_z - tolerance:
+            fault('depth', move,
+                  f"Z goes to {move.end[2]:.4f}, deeper than the stock and its allowance "
+                  f"({limits.deepest_z:.4f})")
+        if move.kind == RAPID and limits.rapid_floor is not None and move.length:
+            sideways = math.hypot(move.end[0] - move.start[0], move.end[1] - move.start[1])
+            straight_up = sideways <= tolerance and move.end[2] > move.start[2]
+            if low < limits.rapid_floor - tolerance and not straight_up:
+                fault('rapid', move,
+                      f"A rapid at Z {low:.4f}: rapids must stay at or above "
+                      f"{limits.rapid_floor:.4f}")
+        if move.kind in (FEED, ARC):
+            if not move.spindle:
+                fault('spindle off', move, "A cut with the spindle off")
+            elif limits.spindle_range is not None and not (
+                    limits.spindle_range[0] - tolerance <= move.spindle
+                    <= limits.spindle_range[1] + tolerance):
+                fault('spindle speed', move,
+                      f"Spindle speed {move.spindle:g} is outside the machine's range "
+                      f"({limits.spindle_range[0]:g} to {limits.spindle_range[1]:g} RPM)")
+            if limits.max_feed is not None and (move.feed or 0) > limits.max_feed + tolerance:
+                fault('feed', move,
+                      f"Feed {move.feed:g} is above the machine's top speed "
+                      f"({limits.max_feed:g} inches a minute)")
+
+    issues = []
+    for kind, faults in found.items():
+        # The first line with the fault; for depth, the line that goes deepest
+        move, message = min(faults, key=lambda fault: fault[0].end[2]) if kind == 'depth' else faults[0]
+        more = len({other.line for other, _ in faults}) - 1
+        if more > 0:
+            message += f", and on {more} more line{'s' if more > 1 else ''}"
+        issues.append(ProgramIssue(move.line, _describe(move), message))
+
+    extent = path.extent()
+    if limits.max_height is not None and extent is not None:
+        height = extent[1][2] - extent[0][2]
+        if height > limits.max_height + tolerance:
+            issues.append(ProgramIssue(
+                0, 'the whole program',
+                f"The tool rises and falls {height:.3f} inches in all, more than the "
+                f"machine's Z travel ({limits.max_height:g})"))
+    return sorted(issues, key=lambda issue: issue.line)
+
+
+def _describe(move: Move) -> str:
+    """A move in a few words, for an issue: the program's own text is not kept."""
+    if move.kind == DWELL:
+        return 'a wait'
+    name = {RAPID: 'rapid', FEED: 'cut', ARC: 'arc'}[move.kind]
+    return f"{name} to X{move.end[0]:.4f} Y{move.end[1]:.4f} Z{move.end[2]:.4f}"

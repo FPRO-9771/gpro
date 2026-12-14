@@ -99,6 +99,11 @@ Move(kind, start, end, line, feed, centre, clockwise, dwell, spindle)
 
 compare_paths(expected, other) → List[str]
     # A sentence for each difference; empty when two programs trace the same path
+
+ProgramLimits(deepest_z, rapid_floor, spindle_range, max_feed, max_height)
+    # What a program may do. A limit that is None is not checked
+check_limits(path, limits) → List[ProgramIssue]
+    # One issue for each kind of fault, at the first line that has it
 ```
 
 - **Issues** are the check made before a program is sent: a code or word the
@@ -106,6 +111,14 @@ compare_paths(expected, other) → List[str]
   text that cannot be read, a cut with no feed, and an arc that does not end on its
   circle by grblHAL's own rule (off by more than 0.005 mm and by more than 0.1% of
   the radius, or by more than 0.5 mm).
+- **`check_limits` is for what a controller would carry out without a word:** a cut
+  deeper than the stock and its allowance, a rapid that goes down to below the
+  rapid clearance or sideways under it (straight up out of a hole is fine), a cut
+  with the spindle off or at a speed outside its range, a feed above the top
+  speed, a program taller than the Z travel. `GCodeService.program_issues` runs it
+  on the program a job would be written as, when the job is validated
+  (`GCodeService.program_limits` builds the limits from the stock and the
+  settings). A job that fails cannot be generated.
 - **An arc with no X or Y word is a full circle.** That is how a circle's flat lap
   is written, and how grblHAL's firmware cut it on a desk.
 - It reads X, Y and Z only. The engine writes no other axis: a tube job is an
@@ -454,7 +467,9 @@ For semicircles (180° arcs), the cross product equals zero and the algorithm ca
 
 ```python
 format_coordinate(value, precision=4) → str
-generate_header(spindle_speed, warmup_seconds, safety_height) → List[str]
+generate_header(spindle_speed, warmup_seconds, safety_height, rapid_clearance=0) → List[str]
+generate_surface_approach(rapid_clearance, plunge_rate) → List[str]
+    # Down to the surface: one rapid, or a rapid to the clearance and a feed from there
 generate_warmup_dwell(seconds) → str      # G04 P2: seconds in every dialect
 generate_hold_dwell(seconds, dialect) → str  # G04 P500 for Mach3, G04 P0.500 for grblHAL
 dwell_seconds(p_value, dialect, is_warmup) → float  # Either, read back
@@ -603,7 +618,15 @@ class GenerationSettings:
     line_lead_in_type: str = 'trace'     # 'none', 'ramp' or 'trace'
     ramp_angle: float = 3.0              # Ramp entry angle; steepest slope of a trace
     dialect: str = 'mach3'               # 'mach3' or 'grblhal': see "Dialects"
+    rapid_clearance: float = 0.0         # How far above the surface every rapid stays
 ```
+
+**Rapid clearance.** With `rapid_clearance` above 0, no rapid ends nearer the surface
+than that. Wherever the tool comes down to the surface (`_to_surface`, and the start
+of the peck-drill subroutine) it rapids to the clearance and is fed to Z0 at the
+plunge rate, and the header lifts to the safety height before it moves over work
+zero. At 0 the program is exactly as it always was: a rapid to `Z0`, and a header
+that begins `G00 X0 Y0 Z0`.
 
 ### ToolParams
 ```python

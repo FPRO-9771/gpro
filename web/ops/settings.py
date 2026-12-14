@@ -20,6 +20,20 @@ class MachineSettingsFields(BaseModel):
         default=None, gt=0, description='Usable X travel in inches.')
     max_y: Optional[float] = Field(
         default=None, gt=0, description='Usable Y travel in inches.')
+    max_z: Optional[float] = Field(
+        default=None, gt=0,
+        description='Z travel in inches: the most a program may rise and fall in all. '
+                    'A placeholder until measured at the machine.')
+    max_feed: Optional[float] = Field(
+        default=None, gt=0,
+        description="The machine's top speed, in inches a minute. No feed may be above "
+                    'it. A placeholder until read from the controller.')
+    spindle_min_rpm: Optional[float] = Field(
+        default=None, ge=0,
+        description='Slowest the spindle runs, RPM. A placeholder until measured.')
+    spindle_max_rpm: Optional[float] = Field(
+        default=None, gt=0,
+        description='Fastest the spindle runs, RPM. A placeholder until measured.')
     units: Optional[str] = Field(default=None, description="'inches' or 'mm'.")
     controller_type: Optional[str] = Field(
         default=None,
@@ -79,6 +93,16 @@ class GeneralSettingsFields(BaseModel):
     cut_through_buffer: Optional[float] = Field(
         default=None,
         description='Extra Z depth in inches on cut jobs to ensure separation.')
+    rapid_clearance: Optional[float] = Field(
+        default=None, ge=0,
+        description='How far above the surface of the stock every rapid stays, in '
+                    'inches. The tool is fed the rest of the way down. 0 lets a rapid '
+                    'go to the surface itself.')
+    depth_allowance: Optional[float] = Field(
+        default=None, ge=0,
+        description='How far below the underside of the stock a program may go, in '
+                    'inches, before it is refused. Room for the cut-through buffer '
+                    "and a drill's tip.")
 
 
 class GeneralSettings(GeneralSettingsFields, OpOutput):

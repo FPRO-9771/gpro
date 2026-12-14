@@ -272,9 +272,11 @@ and the link has stayed up through a ten-minute run with motion.
 - **Set the policy values** ([contract.md](contract.md), "Policy") from how the
   machine was to use: does a program need homing first, how far an untrusted jog may
   go. These are one-line changes and touch nothing above the line.
-- Copy travel and top speeds into GPRO's machine settings. **Travel has one source:**
-  what is measured here goes into both the agent's profile and GPRO's machine
-  settings (X, Y, and Z), the same numbers ([README](README.md), "The table check").
+- **Every row of "Numbers GPRO is waiting for" (below) filled in and ticked:**
+  travel, top speed, the spindle's range, the depth allowance, the rapid clearance,
+  the edges of the table. **Travel has one source:** what is measured here goes
+  into both the board's settings and GPRO's machine settings (X, Y, and Z), the
+  same numbers ([README](README.md), "The table check").
 - Decide whether a program should need the machine homed. If homing proved
   reliable, that policy value is what makes the table check possible for every cut.
 - Replace the "first guess" tables in [03-mapper.md](03-mapper.md) with what is true.
@@ -306,6 +308,31 @@ The first time anything above the contract runs on the real board. Brian alone.
 **Exit:** the screen and `python -m machine status` agree at every moment, and a
 person can do a full manual session from the screen.
 
+## Numbers GPRO is waiting for
+
+Built with placeholders on 14 December 2026, so the checks could be made before the
+machine could be reached ([07](07-gcode.md), "Checks before a cut"). Each is a
+setting on the site; a job whose program goes past one is refused, with the reason,
+before it is written. **Until these are measured the checks only catch a gross
+mistake.** Fill them in at the stage named, then tick the row.
+
+| | Setting (where) | Placeholder | Stage | How to find the real value |
+|---|---------|-------------|-------|----------------------------|
+| [ ] | **Max X, Max Y travel** (Settings > Machine) | As they are today | D | Home. `python -m machine settings` lists `$130` and `$131` in millimetres: divide by 25.4. Check them against the machine: `jog x <distance>` towards the far end in small steps until the soft limit refuses the next one, and read the machine position from `status`. Enter the smaller of the two numbers. If the board's own `$130`/`$131` are wrong, fix those first (`raw '$130=...'`), then `settings --save` |
+| [ ] | **Max Z travel** (Settings > Machine) | 4.0 in | D | With **no tool in the spindle**: home, then `jog z -0.5` repeatedly towards the table until the soft limit refuses, or the spindle nose is an inch above the table, whichever comes first. The machine Z in `status` (as a positive number) is the travel. `$132` should say the same in millimetres |
+| [ ] | **Top speed** (Settings > Machine) | 200 in/min | D | `python -m machine settings`: `$110`, `$111`, `$112` are each axis's top speed in mm a minute. Divide by 25.4 and enter the lowest of X and Y. (Z is slower, but nothing GPRO writes feeds Z fast; if a plunge rate in the library is ever above Z's top speed, validation will not catch it, so look once at the library's highest plunge rate against `$112`) |
+| [ ] | **Slowest and fastest spindle speed** (Settings > Machine) | 0 and 24000 RPM | E | Fastest: `$30` on the board, and what the VFD's display shows at `spindle 24000`. Slowest: step down (`spindle 8000`, `6000`, `5000`, ...) and note the lowest speed the VFD holds steadily; `$31` should be set to it. **The library has drill speeds as low as 5000 RPM.** If the spindle's slowest is above that, every job that uses such a speed will now be refused by name: change those speeds in Settings > Materials |
+| [ ] | **Depth allowance** (Settings > General) | 0.1 in | B or D | It is how far below the underside of the stock a tool may go. Measure what is under the stock: the spoilboard's thickness, less what is already cut into it. The allowance must be less than that, and more than the cut-through buffer plus the longest drill tip in the tool library (Settings > Tools, "tip compensation"), or drill jobs will be refused |
+| [ ] | **Rapid clearance** (Settings > General) | 0 (rapids go to the surface, as today) | Before unit 10's air runs | Not measured, chosen: how far above the surface every rapid stops, the tool being fed the rest of the way. 0.05 in is a sensible value. **Setting it changes every program, in both dialects** (two more lines per cut, and the header lifts before it moves over work zero), so set it before the proving set is air-cut, and the programs proved are the programs cut |
+| [ ] | **The edges of the table** (`machine/mapper/status.py`, `table`; no site setting) | A guess: machine positions run from minus the travel up to 0 on each axis | D | After homing, `python -m machine status` and read the **machine** line. Then jog each axis to its far end and read it again. If home is not 0, or travel does not run negative from it, change `table` in `StatusFolder` and its test. Then try the table check: `zero x y z` an inch from the right-hand end of X, and `run` any proving program wider than an inch. It must be refused, naming the right edge and by how much, with nothing moving |
+| [ ] | **Mach3's dwell unit** (nothing to set) | | Before the swap | In Mach3: Config > General Config, "Dwell in ms". If it is ticked, every spindle warm-up has been 2 milliseconds, not 2 seconds ([07](07-gcode.md), "Background") |
+
+- **One source for travel.** The numbers entered on the site are the ones the board
+  holds in `$130` to `$132`. If they differ, the site refuses a part the machine
+  would cut, or passes one it would not.
+- After entering them, open the proving part on the site and check every job still
+  validates.
+
 ## Done when
 
 - A cold start to a homed, correctly positioned machine works every time, from the
@@ -328,6 +355,7 @@ Only then does [10-proving-gcode.md](10-proving-gcode.md) start.
 - [ ] Stage E: spindle
 - [ ] Stage F: known-good settings, profile final, findings and any contract changes
       written
+- [ ] Every row of "Numbers GPRO is waiting for" measured and entered
 - [ ] Stage G: the screen on the real machine
 
 ## Open questions

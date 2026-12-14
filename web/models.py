@@ -38,6 +38,14 @@ class MachineSettings(db.Model):
     name = db.Column(db.String(100))
     max_x = db.Column(db.Float)
     max_y = db.Column(db.Float)
+    # What a program is checked against before it is written (see
+    # src/utils/gcode_reader.py, check_limits). Null is not checked. Until they
+    # are measured at the machine these hold placeholders: MACHINE_PLACEHOLDERS
+    # in web/services/settings_service.py
+    max_z = db.Column(db.Float)            # Z travel, inches
+    max_feed = db.Column(db.Float)         # Top speed, inches a minute
+    spindle_min_rpm = db.Column(db.Float)  # Slowest the spindle runs
+    spindle_max_rpm = db.Column(db.Float)  # Fastest
     units = db.Column(db.String(10))  # 'inches' or 'mm'
     controller_type = db.Column(db.String(20))
     supports_subroutines = db.Column(db.Boolean)  # M98 subroutine calls
@@ -82,6 +90,14 @@ class GeneralSettings(db.Model):
 
     # Cut-through buffer - extra Z depth for cut jobs to ensure complete separation
     cut_through_buffer = db.Column(db.Float)
+
+    # How far above the surface of the stock every rapid stays; the tool is fed
+    # the rest of the way down. 0 or null: rapids go to the surface itself
+    rapid_clearance = db.Column(db.Float)
+
+    # How far below the underside of the stock a program may go before it is
+    # refused (room for the cut-through buffer and a drill's tip). Null is not checked
+    depth_allowance = db.Column(db.Float)
 
     # The season new parts go into and the home screen opens on
     current_season_id = db.Column(db.Integer, db.ForeignKey('season.id'), nullable=True)

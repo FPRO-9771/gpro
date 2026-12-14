@@ -8,7 +8,9 @@ from src.gcode_generator import WebGCodeGenerator
 from src.pattern_expander import expand_all_operations
 from tests import factories as f
 from tests.services.test_operation_service import LEGACY_CUT, LEGACY_DRILL, convert
+from web.extensions import db
 from web.services.gcode_service import GCodeService
+from web.services.settings_service import SettingsService
 from web.models import Material
 
 
@@ -483,3 +485,65 @@ class TestConvertedOperations:
         assert result.main_gcode == expected.main_gcode
         assert result.subroutines == expected.subroutines
         assert result.subroutines, 'the sample should be big enough to use subroutines'
+
+
+class TestProgramLimits:
+    """A job is refused when the program it would be written as goes past what
+    the stock or the machine allows (GCodeService.program_issues)."""
+
+    @pytest.fixture
+    def job(self, sample_cut_job, machine_settings, general_settings):
+        """A 1 inch circle in 1/8 inch sheet: 12000 RPM, 12 inches a minute."""
+        return sample_cut_job
+
+    @staticmethod
+    def settings(**changes):
+        machine = SettingsService.get_machine_settings()
+        general = SettingsService.get_general_settings()
+        for name, value in changes.items():
+            setattr(machine if hasattr(type(machine), name) else general, name, value)
+        db.session.commit()
+
+    def test_with_no_limits_set_nothing_is_checked(self, job):
+        assert GCodeService.validate(job) == []
+        assert GCodeService.program_limits(job).deepest_z is None
+
+    def test_the_placeholders_refuse_nothing_ordinary(self, job):
+        self.settings(depth_allowance=0.1, cut_through_buffer=0.01,
+                      **SettingsService.MACHINE_PLACEHOLDERS)
+        assert GCodeService.validate(job) == []
+
+    def test_deeper_than_the_stock_and_its_allowance(self, job):
+        self.settings(depth_allowance=0.1, cut_through_buffer=0.25)
+        errors = GCodeService.validate(job)
+        assert len(errors) == 1
+        assert 'Z goes to -0.3750, deeper than the stock and its allowance (-0.2250)' in errors[0]
+
+    def test_a_spindle_speed_the_machine_cannot_run_at(self, job):
+        self.settings(spindle_min_rpm=15000.0, spindle_max_rpm=24000.0)
+        assert "Spindle speed 12000 is outside the machine's range" in GCodeService.validate(job)[0]
+
+    def test_a_feed_above_the_top_speed(self, job):
+        # The circle is cut at 9.6: the feed of 12, slowed for the arc
+        self.settings(max_feed=9.0)
+        assert "Feed 9.6 is above the machine's top speed" in GCodeService.validate(job)[0]
+
+    def test_taller_than_the_z_travel(self, job):
+        self.settings(max_z=0.5)
+        assert "more than the machine's Z travel (0.5)" in GCodeService.validate(job)[0]
+
+    def test_a_rapid_clearance_is_obeyed_not_refused(self, job):
+        self.settings(rapid_clearance=0.05)
+        assert GCodeService.validate(job) == []
+        gcode = GCodeService.generate(job).main_gcode
+        assert 'G00 Z0.0500\nG01 Z0.0000 F2.0' in gcode
+        assert 'G00 Z0.0000' not in gcode and 'G00 X0 Y0 Z0' not in gcode
+
+    def test_unsaved_operations_are_checked_too(self, job):
+        self.settings(max_z=0.5)
+        assert GCodeService.validate(job, []) == ['Job has no operations']
+
+    def test_a_refused_job_is_not_generated(self, job):
+        self.settings(max_feed=9.0)
+        with pytest.raises(ValueError, match='top speed'):
+            GCodeService.generate(job)

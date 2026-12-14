@@ -39,6 +39,7 @@ from machine.contract import (
     Program, ProgramOutcome, ProgramProgress, RawRequest, Spindle, SpindleRequest,
     State, StatusListener, WorkZeroRequest, problem,
 )
+from machine.reach import with_reach
 from machine.rig import Rig, Situation
 from machine.rules import Policy
 from src.utils.units import mm_to_inches
@@ -164,6 +165,7 @@ class FakeMachine(Machine, Rig):
             has_probe=situation.has_probe, has_overrides=True, can_check_program=True,
             dialect=dialect,
             travel={'x': 22.0, 'y': 32.0, 'z': 5.5, 'a': None},
+            table={name: list(ends) for name, ends in TRAVEL.items()},
             spindle_range=list(SPINDLE_RANGE), careful_speed=CAREFUL_SPEED,
             top_speed=dict(TOP_SPEED), held_jog_step=policy.held_jog_step,
         )
@@ -366,6 +368,7 @@ class FakeMachine(Machine, Rig):
             self._begin(program, is_check=True)
 
     def run_program(self, program: Program) -> None:
+        program = with_reach(program, self.status())  # for the table check
         with self._accepted(Action.RUN_PROGRAM, program):
             self._begin(program, is_check=False)
 

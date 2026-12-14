@@ -129,7 +129,8 @@ def machine():
 def machine_save():
     """Save machine settings."""
     data = form_data(
-        ['name', 'max_x', 'max_y', 'units', 'controller_type', 'gcode_base_path'],
+        ['name', 'max_x', 'max_y', 'max_z', 'max_feed', 'spindle_min_rpm', 'spindle_max_rpm',
+         'units', 'controller_type', 'gcode_base_path'],
         checkboxes=['supports_subroutines', 'supports_canned_cycles'],
     )
     flash_op('update_machine_settings', data, 'Machine settings saved')
@@ -154,7 +155,7 @@ def save_general():
          'circle_lead_in_type', 'hexagon_lead_in_type', 'line_lead_in_type',
          'ramp_angle', 'first_pass_feed_factor',
          'max_stepdown_factor', 'corner_feed_factor', 'arc_feed_factor',
-         'cut_through_buffer'],
+         'cut_through_buffer', 'rapid_clearance', 'depth_allowance'],
         checkboxes=['corner_slowdown_enabled', 'arc_slowdown_enabled',
                     'allow_negative_coordinates'],
     )

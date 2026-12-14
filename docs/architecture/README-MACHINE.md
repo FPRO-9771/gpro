@@ -28,6 +28,7 @@ our simulated board and has been run against grblHAL's own firmware on a desk.
 | `machine/rig.py` | The control surface for making a pretend machine misbehave | the standard library |
 | `machine/fake.py` | The fake machine: the contract in plain Python | the contract, the rules, the rig, `src/utils/units.py` |
 | `machine/cli.py` | The command line. It is handed a `Machine` | the contract, the rig, `machine/compare.py` |
+| `machine/reach.py` | How far a program reaches, worked out with GPRO's G-code reader: for the table check and for what `run` says first | the contract, GPRO's G-code reader |
 | `machine/compare.py` | A recorded run held against its program: see "Comparing a run with its program" | GPRO's G-code reader (`src/utils/gcode_reader.py`). No machine of any kind |
 | `machine/__main__.py` | Chooses which machine the command line gets. The one place that may know every kind | anything in `machine/` |
 | `machine/mapper/` | The contract for a grblHAL board: see "The mapper" | the contract, the rules, the rig, `machine/grbl/`, `src/utils/units.py` |
@@ -37,7 +38,8 @@ our simulated board and has been run against grblHAL's own firmware on a desk.
 reaches across: nothing above the line imports `machine.mapper` or `machine.grbl`,
 `machine/` imports nothing from `web/`, `web/` imports only `machine.contract` and
 `machine.report`, the CNC half does not import the contract, and the mapper
-imports nothing of the agent but the contract, the rules, the rig and the CNC half.
+imports nothing of the agent but the contract, the rules, the rig, `machine/reach.py`
+and the CNC half.
 
 ## The contract (`machine/contract.py`)
 
@@ -54,7 +56,8 @@ imports nothing of the agent but the contract, the rules, the rig and the CNC ha
   inputs.
 - **Errors:** `RefusedError` (a rule said no; `.reason` is the same text as in
   `status.actions`), and `NotConnectedError`, which is a `RefusedError`.
-- **`CONTRACT_VERSION`** grows when the contract grows.
+- **`CONTRACT_VERSION`** grows when the contract grows. It is 0.2: the table check
+  added `Program.reach` and `Capabilities.table`.
 - No grblHAL words anywhere in it.
 
 ## The rules (`machine/rules.py`)
@@ -67,6 +70,11 @@ It is pure, and written in the contract's states only.
   range, the wrong dialect).
 - Every implementation calls `require(...)` before acting and `availability(...)`
   when it builds a status. So two implementations cannot disagree on what is allowed.
+- **The table check** is the last condition on `run_program`: on a machine that is
+  homed and trusts its position, the program's `reach`, added to where work zero
+  is, must lie inside `capabilities.table`. The reason names the edge and the
+  distance. Each implementation fills in the reach itself before it asks
+  (`reach.with_reach`), so a caller cannot get it wrong or leave it out.
 - `jog_speed(...)` is the speed a jog is actually made at: a jog that asks for too
   much is slowed, not refused.
 - **`Policy`** holds the judgment calls, with the starting values from contract.md.
@@ -149,7 +157,8 @@ writes everything said either way to `traffic-<time>.log`.
   rig: `press e-stop`, `release e-stop`, `drop`, `restore`, `fail home`,
   `fail-line 5`.
 - `--speed 10` runs a pretend machine ten times faster.
-- `run --air` asks first: no tool, work zero well above the table.
+- `run` first says how far the program reaches from work zero and about how long
+  it takes. `run --air` then asks: no tool, work zero well above the table.
 - **`run` writes a run file** (`<program>.run.jsonl`): the first line describes the
   run (with `speed`, for a pretend machine run faster than life) and holds a whole
   status; each line after is `{"t": seconds, "status": {...}}` for every status

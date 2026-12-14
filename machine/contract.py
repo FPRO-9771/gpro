@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 # Grows when the contract grows. The local API reports it, so a page can tell an
 # older agent from a newer one.
-CONTRACT_VERSION = '0.1'
+CONTRACT_VERSION = '0.2'
 
 
 # --- Words ---
@@ -186,6 +186,11 @@ class Capabilities(_Shape):
     travel: Dict[str, Optional[float]] = Field(
         description='Travel per axis, in inches (degrees for a rotary axis); None '
                     'where not known or unlimited.')
+    table: Dict[str, Optional[List[float]]] = Field(
+        default_factory=dict,
+        description='The edges of the table: per axis, the lowest and highest machine '
+                    'position, in inches. None or absent where not known. They mean '
+                    'something only on a machine that is homed.')
     spindle_range: List[float] = Field(description='Lowest and highest spindle RPM.')
     careful_speed: float = Field(
         description='The fastest jog allowed before the position is trusted, '
@@ -297,6 +302,12 @@ class Program(_Input):
     gcode: str = Field(description='The G-code text, one command a line.')
     dialect: str = Field(
         description='The dialect it was written for. A machine refuses any but its own.')
+    reach: Optional[Dict[str, List[float]]] = Field(
+        default=None,
+        description='Per axis, the lowest and highest work position the program '
+                    'reaches, in inches. The machine works this out for itself when it '
+                    'is given the program: a caller leaves it out, and anything sent '
+                    'is replaced.')
 
 
 class HomeRequest(_Input):

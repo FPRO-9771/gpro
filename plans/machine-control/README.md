@@ -23,7 +23,8 @@ zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D p
 | 01 The contract and the fake machine | **Built.** Eight small points settled in code wait for Brian's yes ([contract.md](contract.md), "Settled in building unit 01") |
 | 02 The CNC half and the bring-up kit | **Built,** against our simulator and grblHAL's own firmware on a desk. Not yet against the board |
 | 03 The mapper | **Built.** Passes every contract test on our simulator; driven by hand against grblHAL's own firmware. Not yet against the board ([03](03-mapper.md), "Built: what it found") |
-| Waiting on Brian | The eight points in [contract.md](contract.md), "Settled in building unit 01"; whether every cut is checked first; whether to add the table check ("The table check" below) |
+| Waiting on Brian | The eight points in [contract.md](contract.md), "Settled in building unit 01"; whether every cut is checked first |
+| Checks before a cut | **Built** (agreed 14 December 2026): depth, rapids, spindle, feeds and Z travel on the site when a job is validated; the table check in the agent. The machine's numbers are placeholders until measured ([09](09-bring-up.md), "Numbers GPRO is waiting for") |
 | To settle at the machine | Every guess the mapper made has one small step to run against the board ([09](09-bring-up.md), "One step for each guess"). Three questions wait for what those show: `spindle_off` while a program runs, the careful speed on the rotary axis, a board that goes quiet ([03](03-mapper.md), "To settle at the machine") |
 | 07 G-code for the new board | **Built.** GPRO writes a grblHAL program for any job; all twenty proving programs are proven on paper to trace the Mach3 path, and each has been run on the fake machine, our simulated board and grblHAL's own firmware with `compare` passing ([07](07-gcode.md), "Built: what it found"). One real part from last season is still to be added |
 | 04, 05, 06, 08 | Not started. They need only unit 01, so any can start now. **Next: 04** |
@@ -87,9 +88,9 @@ The first two are already in the plan; the third is proposed.
    mode resets the board, so it must be shown at bring-up that a check does not
    lose work zero.
 
-4. **Proposed: does this cut, from this work zero, stay on the table?** (Brian,
-   14 December 2026.) See "The table check" below. This one grblHAL's check mode
-   does not do for us in a useful way, and only the agent can.
+4. **Does this cut, from this work zero, stay on the table?** (Brian,
+   14 December 2026; **built**.) See "The table check" below. This one grblHAL's
+   check mode does not do for us in a useful way, and only the agent can.
 
 What none of these can catch, because it is not about the program at all: a limit
 switch, a lost link, a work zero set in the wrong place on stock that is on the
@@ -98,55 +99,52 @@ table. For those the answer stays the same: the air run
 
 ### The table check
 
-**Proposed, not agreed, nothing built.** Two different questions, often confused:
+**Agreed and built, 14 December 2026.** Two different questions, often confused:
 
-| Question | Measured in | Who can answer | When |
-|----------|-------------|----------------|------|
-| Is the part bigger than the machine? | The part's own coordinates, from work zero | The GPRO site: it has the program and the table's size | When the program is written |
+| Question | Measured in | Who answers | When |
+|----------|-------------|-------------|------|
+| Is the part bigger than the machine? | The part's own coordinates, from work zero | The GPRO site: it has the program and the table's size | When a job is validated |
 | Will this run, from this work zero, stay on the table? | **Machine coordinates:** where work zero is on the table, plus each point of the program | Only the agent: it alone knows where work zero is | At the moment of the cut |
 
-- **GPRO already does the first for X and Y.** Machine settings hold `max_x` and
-  `max_y`, and `src/utils/validators.py` refuses a point outside them. That passes
-  any part that fits the table, wherever the stock is clamped: a 10 inch part is
-  fine with zero at the left edge of a 22 inch axis, and off the table with zero 15
-  inches in. Keep it as the early, cheap check, and add Z travel to it. It is not
-  the table check.
-- **The second is the one that matters,** and it is arithmetic the agent can do
-  before anything moves: the program's extent ([07](07-gcode.md), from the reader),
-  added to the work offset, against the table's travel. Refused with the reason:
-  "This cut would go 1.2 inches past the right edge of the table".
+- **The site answers the first.** Machine settings hold `max_x`, `max_y` and now
+  `max_z`, and validation refuses a job outside them. That passes any part that
+  fits the table, wherever the stock is clamped: a 10 inch part is fine with zero
+  at the left edge of a 22 inch axis, and off the table with zero 15 inches in.
+- **The agent answers the second,** before anything moves: the program's reach,
+  added to where work zero is, against the edges of the table. Refused with the
+  reason: "This cut would go 1.20 inches past the right edge of the table". It is
+  part of the rule for `run_program` ([contract.md](contract.md), "The table
+  check"), so the screen shows the reason like any other.
 - **It only means anything once the machine has been homed.** Machine coordinates
   are measured from the home switches. Not homed, "machine X = 0" is wherever the
   axis was at power-on, and the sum says nothing about where the edges are.
 
-| Machine | What can be checked before a cut |
-|---------|----------------------------------|
-| Homed, position trusted | The whole program's extent in machine coordinates against travel. Refuse, with the reason |
-| Not homed | Only the part's size against the table; and say how far the cut reaches from zero ("14 inches right, 9 back, 0.5 down") for a person to check by eye |
+| Machine | What is checked before a cut |
+|---------|------------------------------|
+| Homed, position trusted | The whole program's reach in machine coordinates against the table. Refused, with the edge and the distance |
+| Not homed | Only the part's size against the table (on the site). The command line says how far the cut reaches from zero ("X 0 to 14, Y 0 to 9, Z -0.26 to 0.5") for a person to check by eye |
 
 - **This is an argument for the stricter policy** on what a program needs ("homed as
   well", [contract.md](contract.md), "Policy"), if the limit switches prove to work
   at bring-up. grblHAL then guards the edges itself (soft limits), but line by line
   as the program runs, which is a failure in the middle of a cut. Checking the
   whole program first is the improvement.
-- **Where it would be built:** the extent, in unit [07](07-gcode.md)'s reader; the
-  refusal, as part of the rule for `run_program` in `machine/rules.py`, so the
-  screen shows the reason like any other. That makes it **an addition to the
-  contract** ([contract.md](contract.md), "Proposed: the table check"), to be agreed
-  before it is built.
 - **One source for the table's size.** Bring-up measures travel
-  ([09](09-bring-up.md), stage F). GPRO's machine settings and the agent's profile
-  must carry the same numbers, not two copies that can drift.
+  ([09](09-bring-up.md), "Numbers GPRO is waiting for"). GPRO's machine settings and
+  the board's own settings must carry the same numbers, not two copies that drift.
 
-**Other checks the same reader makes cheap,** all beyond what grblHAL's parser
-looks at ([07](07-gcode.md)):
+**The other checks the reader makes** ([07](07-gcode.md), "Checks before a cut"),
+all beyond what grblHAL's parser looks at, and all made on the site when a job is
+validated:
 
-- the deepest Z against the stock's thickness plus a small allowance, so a typo
-  cannot drive the tool into the table;
-- no rapid (`G0`) with Z below the surface;
+- the deepest Z against the stock's thickness plus an allowance, so a typo cannot
+  drive the tool into the table;
+- no rapid below the surface plus a clearance (a setting), except straight up out
+  of a hole; with a clearance set, the engine feeds the last part of the way down;
 - the spindle is on for every cut, and every `S` is inside the machine's range (the
   firmware quietly capped a speed that was too high, it did not refuse it);
-- no feed above the machine's top speed.
+- no feed above the machine's top speed;
+- the program's whole range of Z inside the machine's Z travel.
 
 ## Read this first: the contract
 

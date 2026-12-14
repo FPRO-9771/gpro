@@ -107,6 +107,7 @@ def seed_machine_settings():
         name='OMIO CNC',
         max_x=15.0,
         max_y=15.0,
+        **SettingsService.MACHINE_PLACEHOLDERS,
         units='inches',
         controller_type='mach3',
         supports_subroutines=True,
@@ -144,7 +145,9 @@ def seed_general_settings():
         arc_feed_factor=0.8,
         # Bounds
         allow_negative_coordinates=False,
-        cut_through_buffer=0.01
+        cut_through_buffer=0.01,
+        rapid_clearance=0.0,
+        depth_allowance=0.1
     )
     db.session.add(settings)
     db.session.commit()

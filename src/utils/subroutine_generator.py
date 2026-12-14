@@ -8,7 +8,8 @@ from .gcode_format import (
     generate_hold_dwell,
     generate_rapid_move,
     generate_linear_move,
-    generate_subroutine_end
+    generate_subroutine_end,
+    generate_surface_approach
 )
 from .lead_in import _user_angle_to_math_angle
 from .trace import generate_circle_lap
@@ -207,7 +208,8 @@ def generate_peck_drill_subroutine(
     plunge_rate: float,
     travel_height: float,
     axis: str,
-    spacing: float
+    spacing: float,
+    rapid_clearance: float = 0.0
 ) -> str:
     """
     Generate a peck drill subroutine.
@@ -221,12 +223,13 @@ def generate_peck_drill_subroutine(
         travel_height: Z height for rapid moves
         axis: Axis for pattern movement ('x' or 'y')
         spacing: Distance to next hole position
+        rapid_clearance: How far above the surface every rapid stays
 
     Returns:
         Complete subroutine file content
     """
     lines = [
-        "G00 Z0",
+        *generate_surface_approach(rapid_clearance, plunge_rate, surface="G00 Z0"),
         "G91",  # Relative mode
     ]
 

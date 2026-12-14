@@ -249,6 +249,13 @@ class MachineSettings(db.Model):
     max_x = db.Column(db.Float, default=15.0)  # inches
     max_y = db.Column(db.Float, default=15.0)  # inches
 
+    # Limits a job's program is checked against (null: not checked).
+    # Placeholders until measured: SettingsService.MACHINE_PLACEHOLDERS
+    max_z = db.Column(db.Float)            # Z travel, inches
+    max_feed = db.Column(db.Float)         # Top speed, inches a minute
+    spindle_min_rpm = db.Column(db.Float)
+    spindle_max_rpm = db.Column(db.Float)
+
     # Units
     units = db.Column(db.String(10), default='inches')  # 'inches' or 'mm'
 

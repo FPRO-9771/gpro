@@ -8,7 +8,7 @@ from src.gcode_generator import GenerationSettings, ToolParams, WebGCodeGenerato
 from src.pattern_expander import expand_all_operations
 from src.utils.gcode_format import dwell_seconds, generate_hold_dwell, generate_warmup_dwell
 from src.utils.gcode_reader import (
-    ARC, DWELL, FEED, RAPID, compare_paths, read_program
+    ARC, DWELL, FEED, RAPID, ProgramLimits, check_limits, compare_paths, read_program
 )
 from src.utils.subroutine_generator import generate_subroutine_file, subroutine_body
 
@@ -183,6 +183,64 @@ class TestTimeAndExtent:
         assert read('G20 G90').extent() is None
 
 
+class TestLimits:
+    """What a controller would carry out without a word: check_limits."""
+
+    GOOD = ('G20 G90', 'G00 Z0.5', 'G00 X0 Y0', 'M03 S12000', 'G00 X1 Y1 Z0.2', 'G00 Z0.05',
+            'G01 Z-0.26 F8', 'G01 X2 F40', 'G00 Z0.5', 'M05', 'M30')
+    LIMITS = ProgramLimits(deepest_z=-0.35, rapid_floor=0.05, spindle_range=(6000, 24000),
+                           max_feed=200, max_height=4)
+
+    def faults(self, *lines, limits=LIMITS):
+        return [str(issue) for issue in check_limits(read(*lines), limits)]
+
+    def changed(self, old, new, limits=LIMITS):
+        assert old in self.GOOD
+        return self.faults(*[new if line == old else line for line in self.GOOD], limits=limits)
+
+    def test_a_program_inside_every_limit_has_no_faults(self):
+        assert self.faults(*self.GOOD) == []
+
+    def test_no_limits_no_faults(self):
+        assert self.changed('G01 Z-0.26 F8', 'G01 Z-9 F900', limits=ProgramLimits()) == []
+
+    def test_too_deep(self):
+        said = self.changed('G01 Z-0.26 F8', 'G01 Z-2.6 F8')
+        assert len(said) == 1
+        assert 'Line 7' in said[0] and 'Z goes to -2.6000, deeper than' in said[0]
+        assert 'and on 1 more line' in said[0]  # The cut along the bottom
+
+    def test_a_rapid_down_to_below_the_floor(self):
+        said = self.changed('G00 Z0.05', 'G00 Z0')
+        assert said == ['Line 6 (rapid to X1.0000 Y1.0000 Z0.0000): A rapid at Z 0.0000: '
+                        'rapids must stay at or above 0.0500']
+
+    def test_a_rapid_sideways_under_the_floor(self):
+        assert 'A rapid at Z -0.2600' in self.changed('G01 X2 F40', 'G00 X2')[0]
+
+    def test_a_rapid_straight_up_out_of_a_hole_is_fine(self):
+        assert self.faults('M03 S12000', 'G00 Z0.05', 'G01 Z-0.2 F8', 'G00 Z0', 'G01 Z-0.3',
+                           'G00 Z0.5') == []
+
+    def test_a_cut_with_the_spindle_off(self):
+        said = self.changed('M03 S12000', 'G04 P1')
+        assert said == ['Line 7 (cut to X1.0000 Y1.0000 Z-0.2600): A cut with the spindle off, '
+                        'and on 1 more line']
+
+    @pytest.mark.parametrize('speed', [3000, 30000])
+    def test_a_spindle_speed_outside_the_range(self, speed):
+        said = self.changed('M03 S12000', f'M03 S{speed}')
+        assert f"Spindle speed {speed} is outside the machine's range (6000 to 24000 RPM)" in said[0]
+
+    def test_a_feed_above_the_top_speed(self):
+        assert "Feed 400 is above the machine's top speed (200 inches a minute)" in self.changed(
+            'G01 X2 F40', 'G01 X2 F400')[0]
+
+    def test_taller_than_the_machine(self):
+        said = self.changed('G00 Z0.5', 'G00 Z4.5')
+        assert "rises and falls 4.760 inches in all, more than the machine's Z travel (4)" in said[0]
+
+
 class TestComparingPaths:
 
     def test_each_difference_is_a_sentence(self):
@@ -211,11 +269,11 @@ class TestDialects:
         assert dialect_for_controller('something new') == DIALECT_MACH3
 
     @staticmethod
-    def generate(dialect, supports_subroutines=True):
+    def generate(dialect, supports_subroutines=True, **more):
         settings = GenerationSettings(
             safety_height=0.5, travel_height=0.2, spindle_warmup_seconds=2,
             supports_subroutines=supports_subroutines, supports_canned_cycles=True,
-            gcode_base_path='C:\\Mach3\\GCode', max_x=25.0, max_y=32.0, dialect=dialect)
+            gcode_base_path='C:\\Mach3\\GCode', max_x=25.0, max_y=32.0, dialect=dialect, **more)
         operations = {'drill_holes': [
             {'type': 'pattern_linear', 'start_x': 1, 'start_y': 1, 'axis': 'x', 'spacing': 0.5,
              'count': 4}]}
@@ -243,3 +301,42 @@ class TestDialects:
     def test_the_result_names_its_dialect(self):
         assert self.generate(DIALECT_MACH3).dialect == DIALECT_MACH3
         assert self.generate(DIALECT_GRBLHAL).dialect == DIALECT_GRBLHAL
+
+
+class TestRapidClearance:
+    """Rapids kept above the surface: GenerationSettings.rapid_clearance."""
+
+    generate = staticmethod(TestDialects.generate)
+
+    def test_with_none_the_program_is_as_it_always_was(self):
+        assert (self.generate(DIALECT_MACH3, rapid_clearance=0.0).main_gcode
+                == self.generate(DIALECT_MACH3).main_gcode)
+        assert self.generate(DIALECT_MACH3).main_gcode.split('\n')[1] == 'G00 X0 Y0 Z0'
+
+    @pytest.mark.parametrize('dialect', [DIALECT_MACH3, DIALECT_GRBLHAL])
+    def test_no_rapid_goes_nearer_the_surface_and_the_tool_is_fed_the_rest(self, dialect):
+        result = self.generate(dialect, rapid_clearance=0.05)
+        path = read_program(result.main_gcode, dialect, result.subroutines)
+
+        assert result.main_gcode.split('\n')[1:3] == ['G00 Z0.5000', 'G00 X0 Y0']
+        assert check_limits(path, ProgramLimits(rapid_floor=0.05)) == []
+        assert check_limits(path, ProgramLimits(rapid_floor=0.06)) != []
+        # Each time the tool comes down to the surface: a rapid to the clearance, then
+        # fed the rest at the plunge rate. Once for each of the three holes in the loop,
+        # and once for each of the last hole's three pecks
+        fed = [move for move in path.moves
+               if move.kind == FEED and move.start[2] == 0.05 and move.end[2] == 0]
+        assert len(fed) == 6 and {move.feed for move in fed} == {3.0}
+
+    def test_both_dialects_still_trace_the_same_path(self):
+        mach3 = self.generate(DIALECT_MACH3, rapid_clearance=0.05)
+        grblhal = self.generate(DIALECT_GRBLHAL, rapid_clearance=0.05)
+        assert compare_paths(
+            read_program(mach3.main_gcode, DIALECT_MACH3, mach3.subroutines),
+            read_program(grblhal.main_gcode, DIALECT_GRBLHAL)) == []
+
+    def test_the_holes_are_as_deep_with_a_clearance_as_without(self):
+        def deepest(result):
+            return read_program(result.main_gcode, DIALECT_GRBLHAL).extent()[0][2]
+        assert deepest(self.generate(DIALECT_GRBLHAL, rapid_clearance=0.05)) == pytest.approx(
+            deepest(self.generate(DIALECT_GRBLHAL)))

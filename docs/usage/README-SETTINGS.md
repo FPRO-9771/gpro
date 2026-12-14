@@ -197,11 +197,23 @@ Configure your CNC machine's capabilities and limits.
 | Machine Name | Identifier for your machine | OMIO CNC |
 | Max X Travel | Maximum X-axis movement | 12.0" |
 | Max Y Travel | Maximum Y-axis movement | 8.0" |
+| Max Z Travel | The most the tool may rise and fall in one job | 4.0" (placeholder) |
+| Top Speed | No feed may be above it | 200 in/min (placeholder) |
+| Slowest / Fastest Spindle Speed | The range the spindle runs at | 0 / 24000 RPM (placeholder) |
 | Units | Working units | inches |
 | Controller Type | CNC controller software | mach3 |
 | Supports Subroutines | M98 support | Yes |
 | Supports Canned Cycles | G81/G83 support | Yes |
 | G-Code Base Path | Output directory | C:\Mach3\GCode |
+
+### Limits
+
+Max Z Travel, Top Speed and the spindle's range are what a job's G-code is checked
+against before it can be downloaded: a job that would go past one is refused, with
+the reason, in the part screen's validation list. They start as placeholders, wide
+enough to catch only a gross mistake, and are measured when the controller is set up
+(`plans/machine-control/09-bring-up.md`, "Numbers GPRO is waiting for"). A limit left
+empty is not checked.
 
 ### Controller Types
 
@@ -254,9 +266,23 @@ Configure G-code generation defaults.
 |---------|-------------|---------|
 | Safety Height | Z height for safe moves | 0.5" |
 | Travel Height | Z height during rapids | 0.2" |
+| Cut-Through Buffer | Extra depth below the stock on cut jobs | 0.01" |
+| Rapid Clearance | How far above the surface every rapid stays; the tool is fed the rest of the way down | 0 (rapids go to the surface) |
+| Depth Allowance | How far below the underside of the stock a job may go before it is refused | 0.1" |
 | Spindle Warmup | Dwell after spindle start | 3 seconds |
 | Lead-In Type | Entry method for profile cuts, per cut type | Trace |
 | Ramp Angle | Entry angle of a ramp; steepest slope of a trace | 3° |
+
+### Rapid Clearance and Depth Allowance
+
+- **Rapid Clearance.** At 0, the tool rapids down to the surface of the stock (Z0)
+  before each cut, as it always has. Set to, say, 0.05", it rapids to 0.05" above
+  the surface and is fed the rest of the way, so a work zero set a little low cannot
+  drive a rapid into the stock. It changes every program: two more lines per cut,
+  and the program lifts to the safety height before it moves over work zero.
+- **Depth Allowance.** A job that would cut deeper than the stock's thickness plus
+  this is refused. It must be more than the cut-through buffer and the longest drill
+  tip, and less than what is under the stock (the spoilboard).
 
 ### Height Definitions
 

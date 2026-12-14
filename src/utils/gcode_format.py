@@ -26,25 +26,63 @@ def format_coordinate(value: float, precision: int = 4) -> str:
 def generate_header(
     spindle_speed: int,
     warmup_seconds: int,
-    safety_height: float
+    safety_height: float,
+    rapid_clearance: float = 0.0
 ) -> List[str]:
     """
     Generate standard G-code header lines.
+
+    With no rapid clearance the tool goes to work zero at the surface, then
+    lifts (as it always has). With one, no rapid may end that near the
+    surface, so it lifts first and then goes over work zero.
 
     Args:
         spindle_speed: Spindle RPM
         warmup_seconds: Dwell time after spindle start
         safety_height: Z height for safe positioning
+        rapid_clearance: How far above the surface every rapid stays
 
     Returns:
         List of G-code header lines (no comments)
     """
+    if rapid_clearance > 0:
+        to_start = [f"G00 Z{format_coordinate(safety_height)}", "G00 X0 Y0"]
+    else:
+        to_start = ["G00 X0 Y0 Z0", f"G00 Z{format_coordinate(safety_height)}"]
     return [
         "G20 G90",
-        "G00 X0 Y0 Z0",
-        f"G00 Z{format_coordinate(safety_height)}",
+        *to_start,
         f"M03 S{spindle_speed}",
         generate_warmup_dwell(warmup_seconds),
+    ]
+
+
+def generate_surface_approach(
+    rapid_clearance: float,
+    plunge_rate: float,
+    surface: str = "G00 Z0.0000"
+) -> List[str]:
+    """
+    Bring the tool down to the surface of the stock (Z0), from above it.
+
+    With no rapid clearance it is one rapid to the surface. With one, the
+    rapid stops that far above the surface and the tool is fed the rest of
+    the way, so a work zero set a little low cannot drive a rapid into the
+    stock.
+
+    Args:
+        rapid_clearance: How far above the surface every rapid stays
+        plunge_rate: Feed for the last part of the way down (in/min)
+        surface: The rapid to the surface, as written with no clearance
+
+    Returns:
+        List of G-code command strings
+    """
+    if rapid_clearance <= 0:
+        return [surface]
+    return [
+        generate_rapid_move(z=rapid_clearance),
+        generate_linear_move(z=0, feed=plunge_rate),
     ]
 
 

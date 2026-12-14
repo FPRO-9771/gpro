@@ -163,6 +163,64 @@ def test_run_program_needs_work_zero_on_every_linear_axis_and_the_right_dialect(
                             program('G0 X1', dialect='mach3'))
 
 
+# --- The table check ---
+
+def on_the_table(reach, at=None, homed=True):
+    """The reason a program with this reach is refused, on a machine whose work
+    zero is at machine X5 Y5 Z-1 (or `at`), with a table X 0-22, Y 0-32, Z -5.5-0."""
+    zero = at or {'x': 5.0, 'y': 5.0, 'z': -1.0}
+    status = make_status(
+        **ZEROED, **(TRUSTED if homed else {}),
+        position={'x': 0.0, 'y': 0.0, 'z': 0.0, 'a': 0.0},
+        machine_position={**zero, 'a': 0.0})
+    asked = program('G0 X1').model_copy(update={'reach': reach})
+    return judge(status, Action.RUN_PROGRAM, asked)
+
+
+FITS = {'x': [0.0, 10.0], 'y': [0.0, 9.0], 'z': [-0.5, 0.5]}
+
+
+def test_a_program_that_stays_on_the_table_may_run():
+    assert on_the_table(FITS) is None
+    assert on_the_table({'x': [-5.0, 17.0], 'y': [-5.0, 27.0], 'z': [-4.5, 1.0]}) is None
+
+
+@pytest.mark.parametrize('axis, reach, said', [
+    ('x', [0.0, 18.2], '1.20 inches past the right edge of the table'),
+    ('x', [-6.0, 1.0], '1.00 inches past the left edge of the table'),
+    ('y', [0.0, 30.0], '3.00 inches past the back edge of the table'),
+    ('y', [-5.5, 1.0], '0.50 inches past the front edge of the table'),
+    ('z', [-5.0, 0.5], '0.50 inches below the bottom of its travel'),
+    ('z', [-0.5, 1.25], '0.25 inches above the top of its travel'),
+])
+def test_a_program_that_would_leave_the_table_is_refused_with_the_edge_and_how_far(axis, reach, said):
+    assert on_the_table({**FITS, axis: reach}) == f'This cut would go {said}. Move the stock or work zero'
+
+
+def test_the_edge_passed_by_the_most_is_the_one_named():
+    assert 'past the back edge' in on_the_table({**FITS, 'x': [0.0, 18.0], 'y': [0.0, 30.0]})
+
+
+def test_the_same_reach_fits_or_not_by_where_work_zero_is():
+    assert on_the_table(FITS, at={'x': 15.0, 'y': 5.0, 'z': -1.0}) is not None
+    assert on_the_table(FITS, at={'x': 12.0, 'y': 5.0, 'z': -1.0}) is None
+
+
+def test_a_machine_that_has_not_been_homed_cannot_judge_the_table():
+    """Its machine positions are measured from wherever it was switched on."""
+    assert on_the_table({**FITS, 'x': [0.0, 99.0]}, homed=False) is None
+
+
+def test_an_axis_whose_edges_are_not_known_is_not_judged():
+    status = make_status(**ZEROED, **TRUSTED, capabilities={'table': {'x': None}})
+    asked = program('G0 X1').model_copy(update={'reach': {'x': [0.0, 99.0], 'y': [0.0, 99.0]}})
+    assert judge(status, Action.RUN_PROGRAM, asked) is None
+
+
+def test_with_no_program_in_hand_the_table_is_not_judged():
+    assert judge(make_status(**ZEROED, **TRUSTED), Action.RUN_PROGRAM) is None
+
+
 # --- Policy: each value, both ways ---
 
 def test_policy_what_a_program_needs():

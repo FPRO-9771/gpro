@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 BELOW = ('machine.mapper', 'machine.grbl')
 # Built against the contract alone: none of it may know what is below the line.
 ABOVE = ['machine/contract.py', 'machine/rules.py', 'machine/rig.py', 'machine/fake.py',
-         'machine/cli.py', 'machine/report.py', 'machine/compare.py', 'machine/server']
+         'machine/cli.py', 'machine/report.py', 'machine/compare.py', 'machine/reach.py',
+         'machine/server']
 # All that the site may import from the agent.
 SITE_MAY_IMPORT = ('machine.contract', 'machine.report')
 
@@ -82,8 +83,9 @@ def test_the_cnc_half_does_not_know_the_contract_exists():
 
 
 def test_the_mapper_knows_the_contract_and_the_cnc_half_and_nothing_else_of_the_agent():
-    allowed = ('machine.contract', 'machine.rules', 'machine.rig', 'machine.grbl',
-               'machine.mapper')
+    # machine.reach: how far a program reaches, for the table check
+    allowed = ('machine.contract', 'machine.rules', 'machine.rig', 'machine.reach',
+               'machine.grbl', 'machine.mapper')
     assert offenders(
         files('machine/mapper'),
         lambda name: within(name, ['machine']) and name != 'machine'

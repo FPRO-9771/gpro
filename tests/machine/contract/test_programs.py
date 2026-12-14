@@ -4,7 +4,7 @@ See ``plans/machine-control/contract.md``, "Running a program".
 """
 import pytest
 
-from machine.contract import Activity, ProblemKind, ProgramOutcome, State
+from machine.contract import Activity, ProblemKind, ProgramOutcome, RefusedError, State
 from tests.machine.helpers import LONG, SQUARE, program
 
 
@@ -128,12 +128,37 @@ def test_a_feed_override_slows_a_program(make_bench):
     assert seconds_to_finish(50) > seconds_to_finish(100) * 1.5
 
 
-def test_a_program_that_would_leave_the_table_is_not_carried_out(homed):
-    travel = homed.machine.status().capabilities.travel['x']
-    homed.machine.run_program(program(f'G20 G90\nM3 S10000\nG1 X{travel + 5} F60\nM5'))
+def test_a_program_that_would_leave_the_table_is_refused_before_anything_moves(homed):
+    """The table check: the whole program, placed at this work zero, is held
+    against the edges of the table. It is the last line that goes too far."""
+    before = homed.machine.status()
+    travel = before.capabilities.travel['x']
+    too_far = program(f'G20 G90\nM3 S10000\nG1 X1 F60\nG1 Y1\nG1 X{travel + 5}\nM5')
+
+    with pytest.raises(RefusedError) as refused:
+        homed.machine.run_program(too_far)
+
+    assert 'past the right edge of the table' in refused.value.reason
+    assert 'This cut would go' in refused.value.reason
     status = homed.settle()
-    assert status.state in (State.READY, State.ALARM)
-    assert status.problem.kind == ProblemKind.OFF_TABLE
-    assert status.program.outcome == ProgramOutcome.FAILED
+    assert status.state == State.READY
+    assert status.position == before.position
     assert not status.spindle.on
-    assert status.position['x'] < travel
+    assert status.program == before.program
+
+
+def test_the_same_program_fits_from_a_work_zero_further_left(homed):
+    """Where work zero is decides it, not the size of the cut alone."""
+    reaches = program('G20 G90\nG1 X4 F600')
+    homed.machine.run_program(reaches)
+    assert homed.settle().program.outcome == ProgramOutcome.FINISHED
+
+    # Now with work zero 4 inches further right, where the tool has ended up
+    homed.machine.set_work_zero(['x'])
+    edge = homed.machine.status()
+    room = edge.capabilities.table['x'][1] - edge.machine_position['x']
+    homed.machine.run_program(program(f'G20 G90\nG1 X{room - 0.5:.3f} F600'))
+    assert homed.settle().program.outcome == ProgramOutcome.FINISHED
+    homed.machine.set_work_zero(['x'])
+    with pytest.raises(RefusedError, match='0.50 inches past the right edge'):
+        homed.machine.run_program(program('G20 G90\nG1 X1 F600'))

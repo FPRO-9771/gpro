@@ -24,6 +24,7 @@ from .utils.gcode_format import (
     generate_rapid_move,
     generate_linear_move,
     generate_subroutine_call,
+    generate_surface_approach,
     sanitize_project_name
 )
 from .utils.arc_utils import calculate_arc_direction
@@ -85,6 +86,9 @@ class GenerationSettings:
     # How the program is written down. The moves are the same in each: grblHAL
     # has no subroutine files, so each loop is written out in full
     dialect: str = DIALECT_MACH3
+    # How far above the surface every rapid stays; the tool is fed the rest of
+    # the way down. 0 rapids to the surface itself
+    rapid_clearance: float = 0.0
 
 
 @dataclass
@@ -332,7 +336,7 @@ class WebGCodeGenerator:
 
         lines = [
             generate_rapid_move(x=entry_x, y=entry_y, z=self.settings.travel_height),
-            generate_rapid_move(z=0),
+            *self._to_surface(params),
         ]
         if hold_time > 0:
             lines.append(generate_hold_dwell(hold_time, self.settings.dialect))
@@ -658,13 +662,13 @@ class WebGCodeGenerator:
         """One hole, pecked, in the main program. The tool ends above it at the safety height."""
         lines = [
             generate_rapid_move(x=x, y=y, z=self.settings.travel_height),
-            generate_rapid_move(z=0),
+            *self._to_surface(params),
         ]
         for peck_depth in pecks:
             lines.append(generate_linear_move(z=-peck_depth, feed=params.plunge_rate))
             lines.append(generate_rapid_move(z=self.settings.safety_height))
             if peck_depth < pecks[-1]:  # Not the last peck
-                lines.append(generate_rapid_move(z=0))
+                lines.extend(self._to_surface(params))
         return lines
 
     def _generate_drill_inline(
@@ -701,7 +705,8 @@ class WebGCodeGenerator:
         if len(holes) > 1:
             # Rows with the same spacing and direction share one subroutine
             content = generate_peck_drill_subroutine(
-                pecks, params.plunge_rate, self.settings.travel_height, axis, spacing
+                pecks, params.plunge_rate, self.settings.travel_height, axis, spacing,
+                rapid_clearance=self.settings.rapid_clearance
             )
             lines.append(generate_rapid_move(
                 x=holes[0][0], y=holes[0][1], z=self.settings.travel_height
@@ -816,6 +821,10 @@ class WebGCodeGenerator:
             )
         return self._shared_subroutine_paths[key]
 
+    def _to_surface(self, params: ToolParams) -> List[str]:
+        """The tool down to the surface of the stock, as near as a rapid may go and fed from there."""
+        return generate_surface_approach(self.settings.rapid_clearance, params.plunge_rate)
+
     def _repeat(self, operation_type: str, key: Tuple, content: str, count: int) -> List[str]:
         """
         The lines that run a subroutine `count` times. For Mach3, one M98
@@ -906,7 +915,7 @@ class WebGCodeGenerator:
         start_x, start_y = config.profile_start
         lines = [
             generate_rapid_move(x=start_x, y=start_y, z=self.settings.travel_height),
-            generate_rapid_move(z=0),
+            *self._to_surface(params),
         ]
         if hold_time > 0:
             lines.append(generate_hold_dwell(hold_time, self.settings.dialect))
@@ -979,7 +988,7 @@ class WebGCodeGenerator:
 
         lines = [
             generate_rapid_move(x=start_x, y=start_y, z=self.settings.travel_height),
-            generate_rapid_move(z=0),
+            *self._to_surface(params),
         ]
         if use_first_pass_reduction:
             lines.extend(self._generate_circle_first_pass_inline(
@@ -1142,7 +1151,7 @@ class WebGCodeGenerator:
                 # Position tool at start point based on entry type
                 start_x, start_y = lead_in_point or vertices[0]
                 lines.append(generate_rapid_move(x=start_x, y=start_y, z=self.settings.travel_height))
-                lines.append(generate_rapid_move(z=0))
+                lines.extend(self._to_surface(params))
 
                 if use_first_pass_reduction:
                     # First pass inline at reduced feed, remaining passes via subroutine
@@ -1354,7 +1363,8 @@ class WebGCodeGenerator:
         main_lines.extend(generate_header(
             spindle_speed,
             self.settings.spindle_warmup_seconds,
-            self.settings.safety_height
+            self.settings.safety_height,
+            self.settings.rapid_clearance
         ))
 
         # Drilling operations

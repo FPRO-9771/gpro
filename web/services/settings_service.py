@@ -174,6 +174,13 @@ class SettingsService:
 
     # --- Machine Settings Methods ---
 
+    # What the machine's limits are set to until they are measured at the
+    # machine (plans/machine-control/09-bring-up.md). Chosen to refuse a typo,
+    # not to describe the OMIO: the spindle's lowest speed is not known, so 0
+    MACHINE_PLACEHOLDERS = {
+        'max_z': 4.0, 'max_feed': 200.0, 'spindle_min_rpm': 0.0, 'spindle_max_rpm': 24000.0,
+    }
+
     @staticmethod
     def get_machine_settings() -> MachineSettings:
         """Get machine settings singleton, creating with defaults if missing."""
@@ -195,6 +202,9 @@ class SettingsService:
             settings.max_x = float(data['max_x'])
         if 'max_y' in data:
             settings.max_y = float(data['max_y'])
+        for name in SettingsService.MACHINE_PLACEHOLDERS:
+            if name in data:
+                setattr(settings, name, float(data[name]))
         if 'units' in data:
             settings.units = data['units']
         if 'controller_type' in data:
@@ -256,6 +266,10 @@ class SettingsService:
             settings.allow_negative_coordinates = bool(data['allow_negative_coordinates'])
         if 'cut_through_buffer' in data:
             settings.cut_through_buffer = float(data['cut_through_buffer'])
+        if 'rapid_clearance' in data:
+            settings.rapid_clearance = float(data['rapid_clearance'])
+        if 'depth_allowance' in data:
+            settings.depth_allowance = float(data['depth_allowance'])
 
         db.session.commit()
         return settings

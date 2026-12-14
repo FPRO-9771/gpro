@@ -45,6 +45,7 @@ def make_status(policy: rules.Policy = rules.Policy(), **changes) -> MachineStat
         can_home=True, homes_one_axis_at_a_time=True, has_probe=False,
         has_overrides=True, can_check_program=True, dialect=DIALECT,
         travel={'x': 22.0, 'y': 32.0, 'z': 5.5, 'a': None},
+        table={'x': [0.0, 22.0], 'y': [0.0, 32.0], 'z': [-5.5, 0.0]},
         spindle_range=[6000, 24000], careful_speed=30.0,
         top_speed={'x': 200.0, 'y': 200.0, 'z': 100.0, 'a': 3600.0}, held_jog_step=0.25,
     ).model_copy(update=changes.pop('capabilities', {}))

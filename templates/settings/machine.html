@@ -54,6 +54,41 @@
                 </div>
             </div>
 
+            <h5>Limits</h5>
+            <p class="text-muted">A job whose G-code would go past any of these is refused before it is written. They are placeholders until measured at the machine.</p>
+            <div class="row g-3 mb-4">
+                <div class="col-md-3">
+                    <label class="form-label">Max Z Travel</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" name="max_z" step="0.1" min="0.1" value="{{ settings.max_z if settings.max_z is not none }}">
+                        <span class="input-group-text">in</span>
+                    </div>
+                    <div class="form-text">The most the tool may rise and fall in one job</div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Top Speed</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" name="max_feed" step="1" min="1" value="{{ settings.max_feed if settings.max_feed is not none }}">
+                        <span class="input-group-text">in/min</span>
+                    </div>
+                    <div class="form-text">No feed may be above it</div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Slowest Spindle Speed</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" name="spindle_min_rpm" step="100" min="0" value="{{ settings.spindle_min_rpm if settings.spindle_min_rpm is not none }}">
+                        <span class="input-group-text">RPM</span>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">Fastest Spindle Speed</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" name="spindle_max_rpm" step="100" min="1" value="{{ settings.spindle_max_rpm if settings.spindle_max_rpm is not none }}">
+                        <span class="input-group-text">RPM</span>
+                    </div>
+                </div>
+            </div>
+
             <h5>G-Code Output Path</h5>
             <div class="row g-3 mb-4">
                 <div class="col-12">

@@ -169,21 +169,37 @@ that rather than start again. It serves four things:
 3. **Comparing a run with what was expected** (below).
 4. **The time estimate** the part screen and the Cut button show.
 
-### What the reader can check before a cut (proposed 14 December 2026)
+### Checks before a cut (agreed and built, 14 December 2026)
 
-From the [README](README.md), "The table check". Not agreed; listed here because
-the reader is where it would be built.
+Things a controller does not look at: it would carry each of them out. The reader
+makes them cheap (`check_limits` in `src/utils/gcode_reader.py`).
 
-- **The program's extent:** the lowest and highest X, Y, Z (and A) it reaches, in
-  the part's own coordinates. The agent adds work zero to it for the table check;
-  the screen shows it on a machine that is not homed.
-- **Depth:** the deepest Z against the stock's thickness plus a small allowance.
-- **No rapid below the surface:** no `G0` with Z under zero.
-- **Spindle:** on for every cut; every `S` within the machine's range.
-- **Feeds:** none above the machine's top speed.
-- GPRO's existing check of `max_x` and `max_y` (`src/utils/validators.py`) stays,
-  with Z travel added to machine settings. It asks whether the part is bigger than
-  the machine, not whether this run stays on the table.
+| Check | Refused when | The limit comes from |
+|-------|--------------|----------------------|
+| Depth | Any move goes deeper than the stock is thick plus the **depth allowance** | The material's thickness; Settings > General |
+| Rapids | A rapid goes down to below the surface plus the **rapid clearance**, or sideways under it. Straight up out of a hole is fine | Settings > General |
+| Spindle | A cut is made with the spindle off, or at a speed outside the machine's range | Settings > Machine |
+| Feeds | A feed is above the machine's top speed | Settings > Machine |
+| Z travel | The program's whole range of Z is more than the machine's | Settings > Machine |
+| The table | From this work zero, any of the program is off the table | The agent: [contract.md](contract.md), "The table check" |
+
+- **Where they are made.** The first five on the site, as part of validating a job
+  (`GCodeService.program_issues`): the program is generated, read back and
+  checked, so what is checked is exactly what would be written. A job that fails
+  one cannot be generated or downloaded, and the reason is in the part screen's
+  validation list. The sixth is the agent's, at the moment of the cut.
+- **The rapid clearance is obeyed, not only checked.** With a clearance set, the
+  engine never writes a rapid nearer the surface than that: it rapids to the
+  clearance and feeds the rest at the plunge rate, and the header lifts to the
+  safety height before it goes over work zero (today it rapids to `X0 Y0 Z0`
+  first). **With the clearance at 0, which is where it starts, every program is
+  exactly as it was.** Both dialects change together, and the proof on paper is
+  repeated with a clearance set.
+- **The machine's numbers are placeholders** (Z travel 4 inches, top speed 200,
+  spindle 0 to 24000) until they are measured: [09](09-bring-up.md), "Numbers GPRO
+  is waiting for", says how. A setting left empty is not checked.
+- GPRO's existing check of `max_x` and `max_y` stays. It asks whether the part is
+  bigger than the machine, not whether this run stays on the table.
 
 ### The proof on paper
 
@@ -274,9 +290,11 @@ from the fake and the simulator; used in earnest in unit 10.
       proves any job is the cheapest way)
 - [ ] The accepted-codes check wired in where programs are sent: the agent, in
       unit [04](04-gpro-half.md) or [08](08-cut-button.md). The reader's time and
-      extent shown on the part screen and by `run --air`
-- [ ] If agreed: the static checks above (depth, rapids, spindle, feeds); Z travel
-      in machine settings; the table check. Not built: still waiting on a yes
+      extent on the part screen (`run` on the command line now says them)
+- [x] The checks before a cut: depth, rapids (with the rapid clearance obeyed by the
+      engine), spindle, feeds, Z travel in machine settings; the table check in the
+      agent. Placeholders for what must be measured, listed in
+      [09](09-bring-up.md)
 - [ ] Find out which unit the shop's Mach3 reads a dwell in (General Config, "Dwell
       in ms")
 

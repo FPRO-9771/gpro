@@ -115,6 +115,10 @@ def _format_machine_section(lines: list, machine: Dict) -> None:
     lines.append(f"Name: {machine.get('name', 'N/A')}")
     lines.append(f"Max X: {machine.get('max_x', 'N/A')} in")
     lines.append(f"Max Y: {machine.get('max_y', 'N/A')} in")
+    lines.append(f"Max Z: {machine.get('max_z', 'N/A')} in")
+    lines.append(f"Top Speed: {machine.get('max_feed', 'N/A')} in/min")
+    lines.append(f"Spindle Range: {machine.get('spindle_min_rpm', 'N/A')} to "
+                 f"{machine.get('spindle_max_rpm', 'N/A')} RPM")
     lines.append(f"Controller: {machine.get('controller_type', 'N/A')}")
     lines.append(f"G-code Dialect: {machine.get('dialect', 'N/A')}")
     lines.append(f"Supports Subroutines: {machine.get('supports_subroutines', 'N/A')}")
@@ -132,6 +136,8 @@ def _format_general_section(lines: list, general: Dict) -> None:
     lines.append(f"Travel Height: {general.get('travel_height', 'N/A')} in")
     lines.append(f"Spindle Warmup: {general.get('spindle_warmup_seconds', 'N/A')} sec")
     lines.append(f"Cut-Through Buffer: {general.get('cut_through_buffer', 'N/A')} in")
+    lines.append(f"Rapid Clearance: {general.get('rapid_clearance', 'N/A')} in")
+    lines.append(f"Depth Allowance: {general.get('depth_allowance', 'N/A')} in")
     lines.append("")
 
     # Lead-in settings

@@ -474,6 +474,11 @@ class StatusFolder:
             has_probe=profile.has_probe, has_overrides=profile.has_overrides,
             can_check_program=profile.can_check_program, dialect=profile.dialect,
             travel={name: facts.travel.get(name) for name in names},
+            # GUESS, as sim.py has it: once homed, machine positions run from
+            # minus the travel up to 0 on each axis. To see on the board
+            # (09-bring-up.md, "Numbers GPRO's settings are waiting for")
+            table={name: [-facts.travel[name], 0.0] for name in names
+                   if name not in self.profile.rotary.lower() and facts.travel.get(name)},
             spindle_range=[lowest, highest], careful_speed=profile.careful_speed,
             top_speed=dict(facts.top_speed or profile.top_speed),
             held_jog_step=self.policy.held_jog_step,

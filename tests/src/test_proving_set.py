@@ -42,6 +42,10 @@ SHOPS = {
         'hexagon_lead_in_type': 'ramp', 'line_lead_in_type': 'ramp'},
     'no slowing for corners or arcs': {'corner_slowdown_enabled': False,
                                        'arc_slowdown_enabled': False},
+    'rapids kept above the surface': {'rapid_clearance': 0.05},
+    'rapids kept above the surface, shop plunges': {
+        'rapid_clearance': 0.05, 'circle_lead_in_type': 'none',
+        'hexagon_lead_in_type': 'none', 'line_lead_in_type': 'none'},
 }
 
 
@@ -117,6 +121,22 @@ def test_a_grblhal_program_is_one_file_of_codes_the_board_takes(proving_jobs, sh
         assert grblhal.subroutines == {}, name
         assert not re.search(r'M98|M99|[%();N]', grblhal.main_gcode), name
         assert path.issues == [], name
+
+
+@pytest.mark.parametrize('rapid_clearance', [0.0, 0.05])
+def test_every_job_is_inside_the_limits_a_new_shop_starts_with(proving_jobs, rapid_clearance):
+    """The placeholders, the depth allowance and a rapid clearance refuse none of the set."""
+    machine = SettingsService.get_machine_settings()
+    for name, value in SettingsService.MACHINE_PLACEHOLDERS.items():
+        setattr(machine, name, value)
+    shop(rapid_clearance=rapid_clearance, depth_allowance=0.1, cut_through_buffer=0.01)
+
+    for name, job in proving_jobs.items():
+        assert GCodeService.validate(job) == [], name
+        limits = GCodeService.program_limits(job)
+        assert limits.rapid_floor == rapid_clearance
+        assert limits.deepest_z == pytest.approx(-(0.25 if job.part.material.form == 'sheet'
+                                                    else 0.125) - 0.1)
 
 
 def test_the_mach3_programs_still_loop(proving_jobs):

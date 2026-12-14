@@ -1071,6 +1071,7 @@ class TestSettingsOps:
             'corner_slowdown_enabled': False, 'corner_feed_factor': 0.4,
             'arc_slowdown_enabled': False, 'arc_feed_factor': 0.7,
             'allow_negative_coordinates': True, 'cut_through_buffer': 0.02,
+            'rapid_clearance': 0.05, 'depth_allowance': 0.15,
         }
         assert set(values) == set(run('get_general_settings').model_dump())
         run('update_general_settings', values)
@@ -1078,7 +1079,8 @@ class TestSettingsOps:
 
     def test_every_machine_setting_round_trips(self, app, machine_settings):
         values = {
-            'name': 'New CNC', 'max_x': 24.0, 'max_y': 12.0, 'units': 'mm',
+            'name': 'New CNC', 'max_x': 24.0, 'max_y': 12.0, 'max_z': 3.5, 'max_feed': 150.0,
+            'spindle_min_rpm': 6000.0, 'spindle_max_rpm': 20000.0, 'units': 'mm',
             'controller_type': 'grbl', 'supports_subroutines': False,
             'supports_canned_cycles': False, 'gcode_base_path': 'D:\\GCode',
         }
