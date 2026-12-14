@@ -14,8 +14,9 @@ Part:
 3. **Comments:** on a Part, a job or one operation: the student ↔ Claude review
    channel.
 
-**User accounts are deferred.** GPRO keeps its current open/shared login for now
-(see "Identity without accounts" below). Accounts get their own plan later.
+**User accounts exist** (December 2026): everyone signs in as a user, with Google or
+a username and password (`docs/architecture/README-SERVER.md`, "Signing in"). Nothing
+records who changed what yet; that is this plan's change log (see "Identity" below).
 
 ## Background
 
@@ -81,15 +82,14 @@ were independent.
   edits, say that the part changed and offer reload or keep editing; Save then hits the
   version check instead of overwriting.
 
-### Identity without accounts
+### Identity
 
 Change logs and comments need a "who":
 
-- **Browser:** a "Your name" prompt (stored in a cookie), shown on comments and
-  history. Not security, just attribution.
-- **MCP:** each connection is labelled by its token (e.g. "Claude (robotics laptop 3)").
-  Changes show as made by Claude via that label.
-- When accounts come later, these fields map onto real users.
+- **Browser:** the signed-in user. `run_web_op` already puts their id and name in
+  `OpContext` (`user_id`, `actor`), so the change log reads them there.
+- **MCP:** the user the connection signed in as, shown as made by Claude on their
+  behalf (see [mcp-access.md](mcp-access.md), "Auth").
 
 ### Comments
 
@@ -107,7 +107,8 @@ Change logs and comments need a "who":
 - [ ] `save_part_jobs` and the part/job ops send and check the version.
 - [ ] Fine-grained ops for MCP: `add_operation`, `update_operation`,
       `remove_operation`, `reorder_operations` (see [mcp-access.md](mcp-access.md)).
-- [ ] Display-name attribution (cookie); MCP token label as actor in `OpContext`.
+- [ ] Attribution: record `OpContext.user_id` / `actor` (already set for the web UI) with
+      each change; MCP sets them for its user.
 - [ ] Change log model and service; `get_part_history`, `undo_last_change` ops.
 - [ ] Change events (SSE or polling) per Part.
 - [ ] Part screen: live refresh with change highlight; conflict handling when dirty.
@@ -121,7 +122,8 @@ Change logs and comments need a "who":
 - How long to keep change log rows?
 - Is undo "revert the last change by anyone" or "revert my last change"?
 
-## Later: accounts
+## Later: roles
 
-Individual student/mentor accounts, roles, and per-user MCP auth. Deferred by decision
-(December 2026). Until then, the MCP allow list is the control on what AI can do.
+Accounts are in (see the top of this plan). Still later: what students and mentors may
+each do, beyond mentors managing users, and recording who created each part and job.
+The MCP allow list remains the control on what AI can do.

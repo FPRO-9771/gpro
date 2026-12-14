@@ -4,11 +4,12 @@ import re
 import pytest
 
 from tests import factories as f
-from web.models import Job, Material, Part, Tool
+from web.models import Job, Material, Part, Tool, User
 from web.ops import (
-    SOURCE_WEB, FileOutput, OpConflict, OpContext, OpError, OpInvalid, OpNotFound, run_op,
+    SOURCE_WEB, FileOutput, OpConflict, OpContext, OpDenied, OpError, OpInvalid, OpNotFound, run_op,
 )
 from web.services.settings_service import SettingsService
+from web.services.user_service import UserService
 
 WEB = OpContext(source=SOURCE_WEB)
 
@@ -1039,3 +1040,130 @@ class TestSettingsOps:
         assert set(values) == set(run('get_machine_settings').model_dump())
         run('update_machine_settings', values)
         assert run('get_machine_settings').model_dump() == values
+
+
+class TestUserOps:
+
+    PASSWORD = 'correct-horse'
+
+    @pytest.fixture
+    def lead(self, add_user):
+        return add_user('Lead', email='lead@example.com', is_mentor=True)
+
+    @pytest.fixture
+    def as_mentor(self, lead):
+        ctx = OpContext(source=SOURCE_WEB, user_id=lead.id, mentor=True)
+        return lambda name, data=None: run_op(name, data, ctx)
+
+    @pytest.mark.parametrize('name', ['list_users', 'create_user', 'update_user',
+                                      'set_user_password', 'delete_user'])
+    def test_managing_users_is_for_mentors(self, app, name):
+        with pytest.raises(OpDenied, match='mentor'):
+            run(name, {'not': 'looked at'})
+
+    def test_list_users_is_by_name(self, as_mentor, add_user):
+        add_user('zoe', email='zoe@example.com')
+        add_user('Adam', email='adam@example.com')
+
+        assert [u.name for u in as_mentor('list_users').users] == ['Adam', 'Lead', 'zoe']
+
+    def test_create_google_user(self, as_mentor):
+        user = as_mentor('create_user', {'name': ' Sam ', 'email': ' Sam@School.Example '})
+
+        assert (user.name, user.email, user.username, user.is_mentor) == (
+            'Sam', 'sam@school.example', None, False)
+
+    def test_create_password_user_stores_a_hash(self, as_mentor):
+        user = as_mentor('create_user', {'name': 'Pat', 'username': 'Pat', 'password': self.PASSWORD})
+
+        stored = User.query.get(user.id)
+        assert user.username == 'pat'
+        assert stored.password_hash and self.PASSWORD not in stored.password_hash
+        assert not hasattr(user, 'password_hash')
+
+    @pytest.mark.parametrize('data, problem', [
+        ({'name': 'Pat'}, 'needs a Google address'),
+        ({'name': ' ', 'email': 'pat@example.com'}, 'needs a name'),
+        ({'name': 'Pat', 'username': 'pat'}, 'needs a password'),
+        ({'name': 'Pat', 'email': 'pat@example.com', 'password': 'correct-horse'}, 'needs a username'),
+        ({'name': 'Pat', 'username': 'pat', 'password': 'short'}, 'at least 8'),
+    ])
+    def test_create_user_rules(self, as_mentor, data, problem):
+        with pytest.raises(OpInvalid, match=problem):
+            as_mentor('create_user', data)
+        assert User.query.count() == 1
+
+    def test_create_user_rejects_an_address_or_username_in_use(self, as_mentor):
+        as_mentor('create_user', {'name': 'Pat', 'username': 'pat', 'password': self.PASSWORD})
+
+        with pytest.raises(OpConflict, match='already a user'):
+            as_mentor('create_user', {'name': 'Other', 'email': 'LEAD@example.com'})
+        with pytest.raises(OpConflict, match='already taken'):
+            as_mentor('create_user', {'name': 'Other', 'username': 'PAT', 'password': self.PASSWORD})
+
+    def test_update_user_changes_only_what_is_sent(self, as_mentor, add_user):
+        sam = add_user('Sam', email='sam@example.com')
+
+        assert as_mentor('update_user', {'user_id': sam.id, 'is_mentor': True}).name == 'Sam'
+        renamed = as_mentor('update_user', {'user_id': sam.id, 'name': 'Samuel'})
+        assert (renamed.name, renamed.is_mentor) == ('Samuel', True)
+
+    def test_a_mentor_cannot_demote_or_remove_themselves(self, as_mentor, lead):
+        with pytest.raises(OpInvalid, match='another mentor'):
+            as_mentor('update_user', {'user_id': lead.id, 'is_mentor': False})
+        with pytest.raises(OpInvalid, match='another mentor'):
+            as_mentor('delete_user', {'user_id': lead.id})
+        assert lead.is_mentor is True
+
+    def test_set_user_password(self, as_mentor):
+        pat = as_mentor('create_user', {'name': 'Pat', 'username': 'pat', 'password': self.PASSWORD})
+
+        as_mentor('set_user_password', {'user_id': pat.id, 'password': 'a-new-password'})
+
+        assert UserService.check_password('pat', self.PASSWORD) is None
+        assert UserService.check_password('pat', 'a-new-password').id == pat.id
+
+    def test_set_user_password_unlocks_a_locked_username(self, as_mentor):
+        pat = as_mentor('create_user', {'name': 'Pat', 'username': 'pat', 'password': self.PASSWORD})
+        for _ in range(5):
+            UserService.check_password('pat', 'wrong-password')
+
+        as_mentor('set_user_password', {'user_id': pat.id, 'password': 'a-new-password'})
+
+        assert UserService.check_password('pat', 'a-new-password').id == pat.id
+
+    def test_set_user_password_needs_a_username(self, as_mentor, lead):
+        with pytest.raises(OpInvalid, match='signs in with Google'):
+            as_mentor('set_user_password', {'user_id': lead.id, 'password': self.PASSWORD})
+
+    def test_delete_user(self, as_mentor, add_user):
+        sam = add_user('Sam', email='sam@example.com')
+
+        as_mentor('delete_user', {'user_id': sam.id})
+
+        assert [u.name for u in as_mentor('list_users').users] == ['Lead']
+        with pytest.raises(OpNotFound, match='User'):
+            as_mentor('delete_user', {'user_id': sam.id})
+
+    def test_change_password_is_for_your_own_and_takes_the_current_one(self, as_mentor):
+        pat = as_mentor('create_user', {'name': 'Pat', 'username': 'pat', 'password': self.PASSWORD})
+        as_pat = OpContext(source=SOURCE_WEB, user_id=pat.id)
+
+        with pytest.raises(OpInvalid, match='current password'):
+            run_op('change_password',
+                   {'current_password': 'not-it', 'new_password': 'another-password'}, as_pat)
+        with pytest.raises(OpInvalid, match='at least 8'):
+            run_op('change_password',
+                   {'current_password': self.PASSWORD, 'new_password': 'short'}, as_pat)
+        run_op('change_password',
+               {'current_password': self.PASSWORD, 'new_password': 'another-password'}, as_pat)
+
+        assert UserService.check_password('pat', 'another-password').id == pat.id
+
+    def test_change_password_needs_a_signed_in_user_with_a_password(self, app, lead):
+        data = {'current_password': 'x', 'new_password': 'another-password'}
+
+        with pytest.raises(OpDenied):
+            run('change_password', data)
+        with pytest.raises(OpInvalid, match='sign in with Google'):
+            run_op('change_password', data, OpContext(source=SOURCE_WEB, user_id=lead.id))

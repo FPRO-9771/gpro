@@ -20,7 +20,7 @@ v1 still has a bit-breaking bug.
 | Plan | What | Status | Priority |
 |------|------|--------|----------|
 | [ux-redo/](ux-redo/README.md) | Parts with jobs, categories and seasons; new home screen; the part screen (accordion editor with live combined preview); inline tool settings; shapes & fillets | **05 and 06 built**; inline tool panel and shapes & fillets still to do | **1, first new work** |
-| [foundation.md](foundation.md) | Part versioning, change log, live change events, comments (accounts deferred) | Next on the app track | 2 |
+| [foundation.md](foundation.md) | Part versioning, change log, live change events, comments | Next on the app track | 2 |
 | [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | **Op registry done** (`web/ops/`); server and auth still to do; Part and Job ops arrive with ux-redo | 3 |
 | [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF into a Part's jobs | After the part screen | 4 |
 | [machine-control/](machine-control/README.md) | GPRO talks to the CNC through a small agent on the shop laptop: bring-up diagnostics, a CNC screen for manual control, live status on every computer, later one-click cutting | **Designed** 13 December 2026; parts ordered (PicoBOB, grblHAL). 01 can start before the board arrives | 5 |

@@ -11,6 +11,9 @@
     <!-- Bootstrap 5 CSS -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
 
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+
     <!-- Custom styles -->
     <link href="{{ url_for('static', filename='css/styles.css') }}" rel="stylesheet">
 
@@ -55,13 +58,30 @@
                 {% endif %}
             {% endwith %}
 
-            <form method="POST">
+            {% if google_enabled %}
+            <a href="{{ url_for('auth.google', next=next_url) }}" class="btn btn-primary w-100">
+                <i class="bi bi-google"></i> Sign in with Google
+            </a>
+            <div class="text-center text-muted small my-3">or with a username</div>
+            {% endif %}
+
+            <form method="POST" action="{{ url_for('auth.login', next=next_url) }}">
+                <div class="mb-3">
+                    <label for="username" class="form-label">Username</label>
+                    <input type="text" class="form-control" id="username" name="username" required
+                           autocomplete="username" autocapitalize="none"{% if not google_enabled %} autofocus{% endif %}>
+                </div>
                 <div class="mb-3">
                     <label for="password" class="form-label">Password</label>
-                    <input type="password" class="form-control" id="password" name="password" required autofocus>
+                    <input type="password" class="form-control" id="password" name="password" required
+                           autocomplete="current-password">
                 </div>
-                <button type="submit" class="btn btn-primary w-100">Login</button>
+                <button type="submit" class="btn {{ 'btn-outline-primary' if google_enabled else 'btn-primary' }} w-100">Sign in</button>
             </form>
+
+            <p class="text-muted small mt-3 mb-0">
+                No account, or forgot your password? Ask a mentor.
+            </p>
         </div>
 
         <p class="text-center text-muted mt-4">

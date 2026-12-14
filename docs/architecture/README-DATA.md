@@ -305,6 +305,24 @@ class GeneralSettings(db.Model):
 - `safety_height`: Z position for safe moves (clears all clamps/fixtures)
 - `travel_height`: Z position during rapid moves between operations
 
+### User
+
+Someone who may sign in (`web/auth.py`, `README-SERVER.md`). The table is `users`,
+because `user` is a reserved word in Postgres.
+
+| Column | Notes |
+|--------|-------|
+| `id` | Integer. What the session cookie holds |
+| `name` | Shown in the header and on the Users page |
+| `email` | Google account address, lower case, unique. Blank for someone with no Google account |
+| `username` | Lower case, unique. Blank for someone who only uses Google |
+| `password_hash` | Werkzeug hash of the password that goes with `username`. Never sent anywhere |
+| `is_mentor` | Mentors manage users. Nothing else depends on it yet |
+| `created_at` | |
+
+A user has an `email`, a `username` with a password, or both (`UserService.create`).
+Nothing refers to a user yet: parts and jobs do not record who made or changed them.
+
 ## Entity Relationships
 
 ```

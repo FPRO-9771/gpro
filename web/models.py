@@ -193,3 +193,33 @@ class Job(db.Model):
     tube_void_skip = db.Column(db.Boolean, nullable=False, default=False)
     tube_orientation = db.Column(db.String(10), nullable=True)  # 'wide' or 'narrow' - which face is up
     tube_axis = db.Column(db.String(1), nullable=True)  # 'x' or 'y' - tube placement on machine bed
+
+
+class User(db.Model):
+    """Someone who may sign in. Added by a mentor; nobody signs themselves up.
+
+    A user signs in with Google (``email``), with a username and password, or
+    either. See web/auth.py.
+    """
+
+    __tablename__ = 'users'  # "user" is a reserved word in Postgres
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False)
+
+    # Google account address, lower case. Any domain.
+    email = db.Column(db.String(255), nullable=True, unique=True)
+
+    # For people without a Google account. Lower case. A mentor sets the
+    # password and sets a new one if it is forgotten: the site sends no email.
+    username = db.Column(db.String(80), nullable=True, unique=True)
+    password_hash = db.Column(db.String(255), nullable=True)
+
+    # Mentors manage the list of users. Nothing else depends on it yet.
+    is_mentor = db.Column(db.Boolean, nullable=False, default=False)
+
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
+
+    @property
+    def has_password(self) -> bool:
+        return bool(self.username and self.password_hash)

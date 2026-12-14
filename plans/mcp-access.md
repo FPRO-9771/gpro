@@ -35,8 +35,9 @@ comments.
 - **MCP edits show up live** in any open editor, and **comments** are the channel
   between students and Claude.
 - **A dedicated render tool** returns the drawing to Claude as an image for review.
-- **No user accounts yet.** GPRO keeps its open/shared login. What MCP may do is
-  controlled by the **MCP allow list** over the op registry, not by user roles.
+- **User accounts exist** (December 2026; `docs/architecture/README-SERVER.md`,
+  "Signing in"), but what MCP may do is still controlled by the **MCP allow list** over
+  the op registry, not by user roles.
 
 ## Principles
 
@@ -203,17 +204,32 @@ operation ops and comments arrive with
   absent from the tool list and refused if called directly; new actions default to
   deny.
 
-## Auth (no accounts yet)
+## Auth
 
-- The endpoint is on the public internet, so it can't be open. Match today's model, a
-  shared secret:
-  - **MCP tokens** created on a Settings page, each with a label ("robotics laptop 3",
-    "mentor Claude Code"), revocable. The label is used for attribution.
-- Connecting from claude.ai / Claude Desktop as a custom connector: check the current
-  connector auth requirements at build time. If OAuth is required, a minimal OAuth
-  flow backed by the same tokens / shared login.
-- When accounts arrive later, tokens attach to users, and the registry can gain
-  per-role policies (e.g. `mcp={"student": "allow", "mentor": "allow"}`).
+GPRO has users now: each signs in with Google or a username and password, and a mentor
+keeps the list (`docs/architecture/README-SERVER.md`, "Signing in"). MCP should sign
+people in as those same users rather than add a second kind of credential.
+
+- The endpoint is on the public internet, so it can't be open.
+- **Connecting from claude.ai / Claude Desktop as a custom connector** needs OAuth.
+  ScoutPro already does this (`web/services/oauth_service.py` and `web/routes/oauth.py`
+  in that project): the site is a small OAuth server whose codes and tokens are values
+  signed with `SECRET_KEY`, and it asks Google who the person is. GPRO can take the same
+  approach, and its sign-in page already covers both Google and passwords. Check the
+  connector auth requirements again at build time.
+- Each call runs as a user, so `OpContext` gets that user's `user_id`, `actor` and
+  `mentor`, with `source=SOURCE_MCP`. `mentor_only` ops stay off the allow list (a test
+  enforces it).
+- **Wanted (asked for 2026-12-14): mentors manage users from their AI**, as ScoutPro's
+  lead mentors do ("let Sam sign in, his address is ..."). The user ops exist
+  (`list_users`, `create_user`, `update_user`, `set_user_password`, `delete_user`) and
+  are `mentor_only`, so the funnel already refuses them to anyone else. Today a test
+  keeps every `mentor_only` op off the allow list; to do this, allow the non-destructive
+  ones for a connection signed in as a mentor and change that test to match. Passwords
+  typed into a chat stay in that chat's history, so consider leaving `set_user_password`
+  and password users to the page.
+- Later, the registry can gain per-role policies
+  (e.g. `mcp={"student": "allow", "mentor": "allow"}`).
 
 ## Safety
 
@@ -221,7 +237,7 @@ operation ops and comments arrive with
   regardless of registry edits.
 - No validation bypass flags. Same warnings and errors as the UI.
 - All AI edits are attributed and undoable; history shows exactly what Claude changed.
-- Rate limits per token, so a runaway loop can't flood a part with operations.
+- Rate limits per user, so a runaway loop can't flood a part with operations.
 
 ## Tasks
 
@@ -244,7 +260,7 @@ operation ops and comments arrive with
 - [ ] MCP server generated from registry; deny = absent + refused.
 - [ ] `render_part`: SVG → PNG with what installs from `requirements.txt`; readability
       options (labels, dims, zoom).
-- [ ] MCP tokens (labeled, revocable) + connector auth.
+- [ ] Connector auth: OAuth for GPRO's users, after ScoutPro's (see Auth).
 - [ ] Verify live updates: MCP edit → open editor refreshes and highlights.
 - [ ] Try it with students: design 3–5 real team parts from plain-English requests,
       including a comment round-trip. Fix action descriptions and errors wherever

@@ -115,8 +115,8 @@ real database server (Cloud SQL).
 
 - 1 CPU, 512 MiB memory, second-generation execution environment, startup CPU
   boost, at most 1 instance
-- Open to the public (`--no-invoker-iam-check`); the app's own optional
-  password is the only login
+- Open to the public (`--no-invoker-iam-check`); the app's own sign-in is
+  the only gate (see "Sign-in" below)
 - Runs as the project's default compute service account
   (`941125348169-compute@developer.gserviceaccount.com`), which has
   `roles/storage.objectUser` on the bucket
@@ -130,13 +130,67 @@ Environment variables on the service:
 | `SECRET_KEY` | Random; signs login sessions |
 | `DATABASE_URL` | `sqlite:////tmp/gpro.db` |
 | `DB_SAVE_PATH` | `/mnt/gprodb/gpro.db` |
-| `APP_PASSWORD` | Not set, so the site has no login. Set it to require a password |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Secret: the FPRO sites' shared OAuth client for Google sign-in |
+| `MENTOR_EMAILS` | Google addresses, comma-separated, that always get in as mentors |
 
 Change one with (this restarts the site):
 
 ```bash
 gcloud run services update gpro --region us-central1 --update-env-vars NAME=value $G
 ```
+
+## Sign-in
+
+Everyone signs in, as a user a mentor has added under Settings > Users: with their
+Google account (any domain), or with a username and password the mentor sets. How it
+works is in `docs/architecture/README-SERVER.md`.
+
+**Google's side.** The FPRO sites share one OAuth client, named "FPRO", in the Google
+Cloud console for project `fpro-web` (Google Auth Platform > Clients; sign in as
+`admin@fpro.team`). ScoutPro uses the same one (its `docs/mcp.md`). It is of type "Web
+application". People signing in see the app name "FPRO Robotics" (Branding). Each site
+adds its own redirect addresses to the client's list; GPRO's are:
+
+- `https://cnc.fpro.team/login/google/callback`
+- `http://localhost:5001/login/google/callback` (development; macOS keeps port 5000
+  for AirPlay, so run `flask run --debug --port 5001`)
+- `http://localhost:5002/login/google/callback` (a second copy running beside the
+  first, e.g. from a worktree)
+
+Google only sends someone back to an address on that list, so a new site or port
+means adding one. Changing the client's secret means updating it on every site.
+
+**Who Google lets through.** The app is published ("In production" under Google Auth
+Platform > Audience, since 2026-12-14), user type External, so anyone with a Google
+account can reach the sign-in and GPRO's own user list decides who gets in. Publishing
+needed a home page and a privacy policy on the Branding page: `https://fpro.team` and
+`https://fpro.team/privacy` (the page is in the `fpro-website` repo and covers every
+FPRO site; keep it true when a site starts storing something new). No logo is set,
+because uploading one sends the app to Google for review. Sign-in asks only for name
+and email, which needs no review. If the status is ever put back to "Testing", only
+the listed test users can sign in.
+
+Its id and secret go in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (`.env` in
+development). Without them the Google button is not shown and only usernames and
+passwords work.
+
+**The first mentor.** Put your Google address in `MENTOR_EMAILS`. Any address there is
+let in as a mentor and added as a user the first time it signs in, so it also gets
+you back in if every mentor is removed by mistake. Mentors add everyone else on the
+Users page.
+
+```bash
+gcloud run services update gpro --region us-central1 $G \
+  --update-env-vars GOOGLE_CLIENT_ID=<id>,GOOGLE_CLIENT_SECRET=<secret>,MENTOR_EMAILS=<address>
+```
+
+**Before the first deploy with sign-in**, set those three variables: without them
+nobody can get in, because the live database has no users and no passwords.
+
+- A forgotten password is set again by a mentor on the Users page. The site sends no
+  email.
+- Changing `SECRET_KEY` signs everyone out.
+- Wrong-password lockouts are kept in memory and are forgotten on a restart.
 
 ## Database tasks
 

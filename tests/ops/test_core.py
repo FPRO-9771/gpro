@@ -175,6 +175,10 @@ class TestRegisteredOps:
         destructive = {o.name for o in all_ops() if o.kind is OpKind.DESTRUCTIVE}
         assert not destructive & set(MCP_ALLOWED_OPS)
 
+    def test_no_mentor_only_op_is_allowed_over_mcp(self):
+        mentor_only = {o.name for o in all_ops() if o.mentor_only}
+        assert mentor_only and not mentor_only & set(MCP_ALLOWED_OPS)
+
     def test_every_op_exports_a_tool_definition(self):
         definitions = tool_definitions(SOURCE_WEB)
         assert len(definitions) == len(all_ops()) > 0

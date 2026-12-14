@@ -1,9 +1,9 @@
-"""Main routes - home, login, logout."""
+"""Main routes - the home page."""
 from itertools import groupby
 
-from flask import Blueprint, make_response, render_template, request, redirect, url_for, flash
+from flask import Blueprint, make_response, render_template, request
 
-from web.auth import login_required, authenticate, logout as auth_logout
+from web.auth import login_required
 from web.ops.web_adapter import run_web_op
 
 main_bp = Blueprint('main', __name__)
@@ -45,21 +45,3 @@ def index():
                             samesite='Lax')
     return response
 
-
-@main_bp.route('/login', methods=['GET', 'POST'])
-def login():
-    """Login page."""
-    if request.method == 'POST':
-        password = request.form.get('password', '')
-        if authenticate(password):
-            next_url = request.args.get('next') or url_for('main.index')
-            return redirect(next_url)
-        flash('Invalid password', 'error')
-    return render_template('login.html')
-
-
-@main_bp.route('/logout')
-def logout():
-    """Logout and redirect to login."""
-    auth_logout()
-    return redirect(url_for('main.login'))

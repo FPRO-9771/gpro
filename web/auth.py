@@ -1,53 +1,140 @@
-"""Simple password authentication."""
+"""Signing in: who the current user is, and the gates on routes.
+
+A user signs in with Google or with a username and password (web/models.py,
+User). The session cookie holds only the user's id, and every request looks
+the user up again, so someone removed from the list is out at once.
+"""
+import hmac
+import secrets
 from functools import wraps
-from datetime import datetime, UTC, timedelta
+from typing import Optional
+from urllib.parse import urlsplit
 
-from flask import current_app, session, redirect, url_for, request
+from flask import current_app, flash, has_request_context, redirect, request, session, url_for
+
+from web.models import User
+from web.services.errors import ServiceError
+from web.services.google_service import GoogleService
+from web.services.user_service import UserService
+from web.utils.responses import error_response
+
+_USER = 'user_id'
+_GOOGLE = 'google_sign_in'
 
 
-def is_authenticated():
-    """Check if the current session is authenticated."""
-    if not current_app.config.get('APP_PASSWORD'):
-        return True  # No password configured, allow access
+# --- Who is signed in ---
 
-    if not session.get('authenticated'):
-        return False
+def current_user() -> Optional[User]:
+    """The signed-in user, or None (also outside a request, e.g. a command)."""
+    return UserService.get(session.get(_USER)) if has_request_context() else None
 
-    # Check session timeout
-    auth_time = session.get('auth_time')
-    if auth_time:
-        timeout_minutes = current_app.config.get('SESSION_TIMEOUT_MINUTES', 480)
-        expiry = datetime.fromisoformat(auth_time) + timedelta(minutes=timeout_minutes)
-        if datetime.now(UTC) > expiry:
-            session.clear()
-            return False
 
-    return True
+def sign_in(user: User) -> None:
+    session.clear()
+    session[_USER] = user.id
+    session.permanent = True  # lasts PERMANENT_SESSION_LIFETIME, not just this browser window
 
+
+def sign_out() -> None:
+    session.clear()
+
+
+# --- Gates ---
 
 def login_required(f):
-    """Decorator to require authentication for a route."""
+    """Require a signed-in user. Pages go to the login page; API calls get a 401."""
     @wraps(f)
     def decorated_function(*args, **kwargs):
-        if not is_authenticated():
-            return redirect(url_for('main.login', next=request.url))
+        if current_user() is None:
+            return _signed_out()
         return f(*args, **kwargs)
     return decorated_function
 
 
-def authenticate(password):
-    """Attempt to authenticate with the given password."""
-    app_password = current_app.config.get('APP_PASSWORD')
-    if not app_password:
-        return True  # No password configured
-    if password == app_password:
-        session['authenticated'] = True
-        session['auth_time'] = datetime.now(UTC).isoformat()
-        session.permanent = True
-        return True
-    return False
+def mentor_required(f):
+    """Require a signed-in mentor, for the pages that manage users.
+
+    The ops behind those pages check again (``mentor_only`` in web/ops), so
+    this only decides which page a non-mentor sees.
+    """
+    @wraps(f)
+    @login_required
+    def decorated_function(*args, **kwargs):
+        if not current_user().is_mentor:
+            flash('Only a mentor can do that', 'error')
+            return redirect(url_for('main.index'))
+        return f(*args, **kwargs)
+    return decorated_function
 
 
-def logout():
-    """Clear the authentication session."""
-    session.pop('authenticated', None)
+def _signed_out():
+    if request.blueprint == 'api':
+        return error_response(
+            'You have been signed out. Sign in again in another tab, then try again.',
+            401, code='signed_out')
+    # Come back to the page that was asked for; after a form post, to the home page
+    target = request.full_path.rstrip('?') if request.method == 'GET' else None
+    return redirect(url_for('auth.login', next=target))
+
+
+def safe_next(target: Optional[str]) -> str:
+    """Where to go after signing in: ``target`` if it is a page on this site,
+    else the home page. Anything naming another site is ignored."""
+    if target and target.startswith('/') and not target.startswith(('//', '/\\')):
+        parts = urlsplit(target)
+        if not parts.scheme and not parts.netloc:
+            return target
+    return url_for('main.index')
+
+
+# --- Signing in with a password ---
+
+def password_sign_in(username: str, password: str) -> Optional[str]:
+    """Sign in with a username and password. Returns what went wrong, or None."""
+    try:
+        user = UserService.check_password(username, password)
+    except ServiceError as e:
+        return e.message
+    if user is None:
+        return 'That username and password do not match'
+    sign_in(user)
+    return None
+
+
+# --- Signing in with Google ---
+
+def google_enabled() -> bool:
+    return GoogleService.configured()
+
+
+def google_sign_in_url(next_url: Optional[str]) -> str:
+    """Google's sign-in page. Remembers a one-time value to check on the way back."""
+    state = secrets.token_urlsafe(24)
+    session[_GOOGLE] = {'state': state, 'next': next_url}
+    return GoogleService.login_url(_google_callback_url(), state)
+
+
+def finish_google_sign_in(state: Optional[str], code: Optional[str]):
+    """Sign in whoever Google sent back.
+
+    Returns (where to go next, what went wrong): one of the two is None.
+    """
+    started = session.pop(_GOOGLE, None)
+    if not started or not state or not hmac.compare_digest(started['state'], state):
+        return None, 'That sign-in took too long or was started somewhere else. Try again'
+    if not code:
+        return None, 'Google sign-in was cancelled'
+
+    profile = GoogleService.profile(code, _google_callback_url())
+    if profile is None:
+        return None, "Google didn't confirm who you are. Try again"
+    user = UserService.for_google(
+        profile['email'], profile['name'], current_app.config.get('MENTOR_EMAILS', ()))
+    if user is None:
+        return None, f"{profile['email']} is not on GPRO's list. Ask a mentor to add you"
+    sign_in(user)
+    return safe_next(started.get('next')), None
+
+
+def _google_callback_url() -> str:
+    return url_for('auth.google_callback', _external=True)
