@@ -154,6 +154,20 @@ STEPS: Tuple[Step, ...] = (
          'A dwell with an N number and one without: does the status report carry '
          'Ln:? (Needs "Line numbers" on in $10.)',
          (write('N120 G4 P0.8'), poll(1.2), write('G4 P0.8'), poll(1.2))),
+    Step('status_for_a_minute', QUIET,
+         'Status asked for ten times a second for a minute. Does the board ever go '
+         'quiet, or answer late?',
+         (poll(60.0),)),
+    Step('status_after_opening', QUIET,
+         'Close the port and open it again, nothing moving. Does opening reset the '
+         'board? Does the first report say whether it is homed (H:) and give the '
+         'work offset (WCO:)?',
+         (reopen(2.0), STATUS, wait(0.3), poll(1.5))),
+    Step('hold_during_dwell', QUIET,
+         'A three second dwell with a feed hold after one second, and a resume two '
+         'seconds later. Does the dwell wait? What state does the board report?',
+         (write('G4 P3'), poll(1.0), rt(protocol.FEED_HOLD), poll(2.0),
+          rt(protocol.CYCLE_START), poll(3.0), idle(10))),
     Step('arc_off_circle', QUIET,
          'In check mode, an arc whose end is a little off its circle.',
          (line('$C'), line('G21 G90 G17'), line('G2 X10 Y0.5 I5 J0 F100'), line(''),
@@ -208,6 +222,15 @@ STEPS: Tuple[Step, ...] = (
          'A move (X +15 mm) ended with a reset. Is the position kept? Is there an alarm?',
          (RELATIVE, write('G1 X15 F300'), poll(0.8), RESET, poll(2.0),
           line('$X'), STATUS, wait(0.3))),
+    Step('feed_override', MOTION,
+         'A move (X +20 mm) with the feed override taken down to 50 percent part way, '
+         'then back to 100. Then a rapid back at 50 percent: is a rapid slowed too?',
+         (RELATIVE, write('G1 X20 F300'), poll(1.0))
+         + (rt(protocol.FEED_OVERRIDE['-10']),) * 5
+         + (poll(2.0), rt(protocol.FEED_OVERRIDE['reset']), idle(20))
+         + (rt(protocol.FEED_OVERRIDE['-10']),) * 5
+         + (write('G0 X-20'), poll(1.0), rt(protocol.FEED_OVERRIDE['reset']), idle(20),
+            ABSOLUTE)),
     Step('rotary_inches', MOTION,
          'A 10 degree move on A in millimetre mode, then in inch mode. Does inch '
          'mode multiply it by 25.4? (See $376.)',
@@ -225,6 +248,11 @@ STEPS: Tuple[Step, ...] = (
     Step('homing_hold_and_reset', MOTION,
          'Homing X with a feed hold part way (expect it ignored), then a reset.',
          (write('$HX'), poll(0.7), rt(protocol.FEED_HOLD), poll(1.0), RESET, poll(2.0),
+          line('$X'), STATUS, wait(0.3))),
+    Step('stop_byte_during_homing', MOTION,
+         "Homing X ended with grblHAL's stop byte (0x19), not a reset. Does homing "
+         'listen to it? A reset follows in case it does not.',
+         (write('$HX'), poll(0.7), rt(protocol.STOP), poll(2.0), RESET, poll(2.0),
           line('$X'), STATUS, wait(0.3))),
     Step('homing_fails', MOTION,
          'Homing that never finds its switch.',
@@ -247,6 +275,34 @@ STEPS: Tuple[Step, ...] = (
     # --- Spindle ---
     Step('spindle', SPINDLE, 'Spindle on at 6000 RPM, up to 8000, then off.',
          (line('M3 S6000'), poll(3.0), line('S8000'), poll(2.0), line('M5'), poll(2.0))),
+
+    Step('spindle_waits_for_moves', SPINDLE,
+         'Spindle on, a move (X +10 mm), and M5 sent while it is still moving. Does '
+         'the spindle stay on until the move is done, and is the ok to M5 held back?',
+         (RELATIVE, line('M3 S6000'), poll(1.0), write('G1 X10 F300'), write('M5'),
+          poll(4.0), idle(10), line('G1 X-10 F300'), idle(15), ABSOLUTE)),
+    Step('stop_byte_with_spindle', SPINDLE,
+         'Spindle on, nothing moving, then the stop byte. Does it turn the spindle off?',
+         (line('M3 S6000'), poll(1.5), rt(protocol.STOP), poll(2.0), line('M5'), STATUS,
+          wait(0.3))),
+    Step('stop_byte_move_and_spindle', SPINDLE,
+         'Spindle on and a move (X +15 mm), ended with the stop byte. Is the spindle off?',
+         (RELATIVE, line('M3 S6000'), poll(1.0), write('G1 X15 F300'), poll(0.8),
+          rt(protocol.STOP), poll(2.0), line(''), line('M5'), line('G90'), STATUS, wait(0.3))),
+    Step('spindle_off_while_held', SPINDLE,
+         'Spindle on and a move (X +15 mm), held; then the spindle stop byte (0x9E), '
+         'and a resume. Can the spindle be turned off during a pause, and does it '
+         'come back before the move carries on?',
+         (RELATIVE, line('M3 S6000'), poll(1.0), write('G1 X15 F300'), poll(0.8),
+          rt(protocol.FEED_HOLD), poll(1.5), rt(protocol.SPINDLE_STOP), poll(2.0),
+          rt(protocol.CYCLE_START), poll(1.5), idle(15), line('M5'),
+          line('G1 X-15 F300'), idle(15), ABSOLUTE)),
+    Step('spindle_in_alarm', SPINDLE,
+         'Spindle on, then the E-stop. Does the board show the spindle off? Will it '
+         'take M5 while it is locked?',
+         (line('M3 S6000'), poll(1.0), press('E-stop'), poll(1.5), line('M5'),
+          release('E-stop'), poll(0.5), RESET, wait(1.5), line('$X'), line('M5'), STATUS,
+          wait(0.3))),
 
     # --- A program ---
     Step('program_dozen', PROGRAM, 'A dozen lines sent one after another: a 2 mm square.',
