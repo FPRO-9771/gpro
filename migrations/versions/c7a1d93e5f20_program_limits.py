@@ -5,7 +5,7 @@ values are placeholders until they are measured at the machine
 (plans/machine-control/09-bring-up.md, "Numbers GPRO's settings are waiting for").
 
 Revision ID: c7a1d93e5f20
-Revises: b7e41f0a93c5
+Revises: c4a8e2f17d30
 Create Date: 2026-12-14 14:10:00.000000
 
 """
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = 'c7a1d93e5f20'
-down_revision = 'b7e41f0a93c5'
+down_revision = 'c4a8e2f17d30'
 branch_labels = None
 depends_on = None
 
