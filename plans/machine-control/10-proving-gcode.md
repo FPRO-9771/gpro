@@ -51,6 +51,10 @@ contract's `program_error`, with the line.
 - If the board is right to refuse it: fix the engine (07), and take that code off the
   accepted list.
 - This level can be done on the bare board during bring-up's stage A, before the swap.
+- **And before the board arrives:** `grblHAL_validator <file>`, from grblHAL's own
+  simulator ([02](02-cnc-half.md), "The real grblHAL, on a desk"), puts a program
+  through the firmware's real parser on a desk. It does not stand in for the board
+  (its build options may differ), but a line refused there will be refused here.
 
 ### Level 3: air run, recorded and compared
 

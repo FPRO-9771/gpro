@@ -82,6 +82,16 @@ homes one axis at a time.
 - start as a machine that cannot home, or has no probe, or has not been homed;
 - run faster than real time, for tests.
 
+**It is awkward in the ways a real board is documented to be**
+([contract.md](contract.md), "Provisional": to be confirmed at bring-up), so the
+screen is built for them:
+
+- it says nothing while homing, then reports where it ended;
+- it takes program lines in ahead of the tool, so the line handed over and the line
+  reached differ, and "finished" comes only when the motion has ended;
+- a program that fails stops what was still queued and turns the spindle off;
+- it can be started already moving, as a board is found when the agent restarts.
+
 The rig is a small interface of its own (`machine/rig.py`), because the simulator in
 unit 02 implements it too, and the contract tests drive both through it.
 

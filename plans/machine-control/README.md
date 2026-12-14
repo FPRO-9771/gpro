@@ -1,7 +1,7 @@
 # Plan: Machine Control
 
 **Status:** Designed 13 December 2026; reworked the same day around the contract
-below. Nothing is built yet beyond an untested first draft of part of unit 02
+below; reviewed 14 December 2026 (see "Review, 14 December 2026"). Nothing is built yet beyond an untested first draft of part of unit 02
 (`machine/grbl/`; see [02](02-cnc-half.md), "What is already there"). Parts are
 arriving; the swap is about a week away. · **Priority:** 5
 
@@ -85,6 +85,14 @@ local API (in unit 04's tasks, once 03 exists).
 0. **Before anything: the one-hour browser trial** ([04](04-gpro-half.md), "First: the
    trial"). It needs none of the code, and it decides where the CNC page lives, so
    it is better known now than after three units are built.
+   Two more things belong here, because they need no code either and each can
+   change the week:
+   - **What the E-stop cuts,** found out on the machine as it is today
+     ([00](00-hardware.md), "Before swap day"). If it only signals the card, a part
+     has to be ordered before anything may move.
+   - **Build the real grblHAL simulator** ([02](02-cnc-half.md), "The real grblHAL,
+     on a desk"), so the CNC half is written against the firmware's own code and
+     not only our reading of its documentation.
 1. **01 first.** Everything stands on it. (The contract's shape was agreed on 13
    December 2026.)
 2. 02, then 03. (04-08 do not need them: they need only 01.)
@@ -138,8 +146,10 @@ Made 13 December 2026 with Brian. Those marked **(open)** are still being decide
      browser asks whether cnc.fpro.team may connect to apps on this device (Chrome
      from version 142, Firefox from 151). Only the shop laptop ever needs it, and we
      choose its browser: **Chrome or Firefox. Safari is not supported there.** Prefer
-     whichever still gets updates on that Mac (on macOS Monterey that is likely
-     Firefox).
+     whichever still gets updates on that Mac. **On macOS Monterey that is Firefox:**
+     current Chrome needs macOS 13, current Firefox runs on macOS 10.15 and later
+     (checked 14 December 2026). A browser older than those versions does not ask;
+     it simply allows the call.
    - **To be proven first:** a one-hour trial on the shop laptop's own browser is the
      first task of unit 04. If it fails, the fallback is the agent serving the CNC
      screen itself at `localhost:8765`, with links to and from the site.
@@ -173,6 +183,46 @@ Made 13 December 2026 with Brian. Those marked **(open)** are still being decide
 11. **A contract between the two halves of the agent** ([contract.md](contract.md)),
     so that what is learned at the machine changes only the code below it.
 
+## Review, 14 December 2026
+
+The plans were read through for gaps and the doubtful points checked against
+grblHAL's source and wiki, the PicoBOB's firmware pin map, and the browsers' own
+pages. What was found is written into the units; this is the index.
+
+**None of it has been tested on the board.** What the review changed in the
+contract is provisional: proposed from documentation, to be confirmed, changed or
+dropped at bring-up ([contract.md](contract.md), "Provisional").
+
+| Finding | Where it now lives |
+|---------|--------------------|
+| The E-stop probably only signals the card; and the check could not be done as written (it needed motion, which it forbade) | [00](00-hardware.md), "Before swap day" and "Before anything moves"; [09](09-bring-up.md), stage C |
+| The PicoBOB is powered by the laptop's USB: a pulled cable or a sleeping laptop kills the controller. The machine carries on only when the agent dies with USB still powered | [00](00-hardware.md), "What this choice means"; [contract.md](contract.md), "How actions behave"; [09](09-bring-up.md), stages B and D |
+| Holding a jog button must not be one long jog: if the agent died, the board would finish it | [contract.md](contract.md), `jog`; [04](04-gpro-half.md), "Who may call it" |
+| A program that fails must leave the spindle off and nothing still moving | [contract.md](contract.md), "Running a program"; [03](03-mapper.md) |
+| The board's `ok` means "queued", not "done": the line reached, and "finished", need care | [contract.md](contract.md), "Running a program"; [03](03-mapper.md), "Sending a program" |
+| A hold cancels a jog and is ignored during homing, so `pause` is for programs and plain moves only | [contract.md](contract.md), the actions table |
+| The board answers no status request while homing | [contract.md](contract.md), "The status"; [03](03-mapper.md) |
+| Work zero is per axis; a new tool needs a new Z zero; what the flags are after the agent restarts | [contract.md](contract.md), "The status"; [08](08-cut-button.md), "Prepare" |
+| A board state outside the six | [contract.md](contract.md), "States" |
+| The warm-up dwell is already written in seconds; only hold times are in milliseconds | [07](07-gcode.md), "Background" |
+| The A axis in inch mode (`$376`); arc end points | [07](07-gcode.md); [09](09-bring-up.md), stage D |
+| The real grblHAL core runs on a desk, and has a program validator | [02](02-cnc-half.md); [10](10-proving-gcode.md), level 2 |
+| A stock sender on the laptop, as a second opinion and a way to cut | [09](09-bring-up.md), "A second opinion" |
+| Bring-up's exit assumed homing works | [09](09-bring-up.md), stage D |
+| What the agent package holds; the installer's question; routes without a login; a cut that ends with no internet | [04](04-gpro-half.md); [05](05-gpro-site.md) |
+| A pause leaves the spindle running | [06](06-cnc-screen.md); [08](08-cut-button.md) |
+
+Sources: [grblHAL/Simulator](https://github.com/grblHAL/Simulator); grblHAL core
+(`gcode.c`, `settings.h`, `alarms.h`, `errors.h`) and its wiki
+([Report extensions](https://github.com/grblHAL/core/wiki/Report-extensions),
+[For sender developers](https://github.com/grblHAL/core/wiki/For-sender-developers));
+the grbl 1.1 wiki ([Interface](https://github.com/gnea/grbl/wiki/Grbl-v1.1-Interface),
+[Commands](https://github.com/gnea/grbl/wiki/Grbl-v1.1-Commands),
+[Jogging](https://github.com/gnea/grbl/wiki/Grbl-v1.1-Jogging));
+`boards/picobob_map.h` in [grblHAL/RP2040](https://github.com/grblHAL/RP2040);
+Chrome's [Local Network Access](https://developer.chrome.com/blog/local-network-access)
+page.
+
 ## Related material
 
 - Architecture proposal with diagrams (Claude Doc):
@@ -186,7 +236,11 @@ Both were drawn before the revisions above.
 Each unit lists its own.
 
 - **Shop laptop:** which Mac model? USB-C, or only USB-A (the ordered cables are USB-C
-  to USB-C)?
+  to USB-C)? Brian has the likely laptop to hand (14 December 2026), so the trial,
+  the simulator build and the install line can all be tried on it before the swap.
+- **If the season starts before unit 10 is done,** how are parts cut: back to Mach3
+  (the 15-minute revert), or a stock sender with GPRO's downloaded G-code
+  ([09](09-bring-up.md), "A second opinion")?
 - **Who may use the CNC screen:** anyone logged in, or mentors only at first? There are
   no accounts yet (`plans/foundation.md`), so "mentor" would mean a second password.
 - **A phone or tablet pendant someday?** It would mean the agent listens beyond

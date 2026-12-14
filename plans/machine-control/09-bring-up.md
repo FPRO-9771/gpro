@@ -55,6 +55,21 @@ Budget several sessions, not an afternoon. Each of these is likely enough to pla
 - **The contract itself missed something.** The least likely and the most expensive,
   which is why it has its own rule.
 
+## A second opinion
+
+Our code and our simulator were written by the same hand from the same guesses.
+Two things at the bench were not:
+
+- **A stock sender on the laptop** (gSender or Universal G-code Sender; both run on
+  a Mac). When the board does something odd, do the same thing from the stock
+  sender. If it is odd there too, it is the board, the firmware build or the
+  wiring; if not, it is our code. It is also a way to cut with GPRO's downloaded
+  grblHAL programs if the season arrives before unit 10 is done. Only one program
+  can have the port: stop the agent first.
+- **grblHAL's own simulator** ([02](02-cnc-half.md)): the same firmware core with no
+  hardware. If the real board and it disagree, the difference is in the build
+  options or the hardware, not in grblHAL.
+
 ## The loop
 
 Every stage is the same loop, and the plan is to go round it many times:
@@ -98,6 +113,13 @@ here than it seems.
 - With nothing attached, the motion steps too: jog, jog cancel, feed hold, reset
   during a move, soft limits, homing against a jumper wire, and the program steps.
 - Settings: write one, read it back, power-cycle, read it again (does it keep them?).
+- The steps added on 14 December 2026: line numbers in the status report (`$10`);
+  how far the lines taken in run ahead of the line carried out; silence during
+  homing; closing the port mid-move with the cable left in; `$376` and an A move
+  under `G20`.
+- **On the shop laptop itself:** does its USB port keep its power when the laptop
+  sleeps, and when the lid closes? Watch the PicoBOB's light. If it goes out, a
+  closed lid mid-cut switches the controller off.
 
 **Exit:** `replay` of the bench capture shows no line the parser does not understand;
 through the contract, `status --watch` shows each jumpered input by its name, and each
@@ -111,6 +133,12 @@ After the swap. Logic powered, motors dead.
   E-stop. One press on X or Z shows as both.
 - Is each switch normally open or closed? Set `$5` so that "not pressed" reads clear.
 - Does the connection hold with the control box powered?
+- **Box powered, PicoBOB dead.** With the breakout board on its 24 V and the VFD
+  unplugged from the mains: pull the USB cable, and put a meter across the spindle
+  relay's contacts. Open, or closed? Plug it back in and watch the relay while the
+  PicoBOB starts. This is the everyday state of the machine (box on, laptop away
+  or asleep), and the spindle must not be able to start in it. If the relay closes,
+  it is a wiring fix before stage E.
 
 **Exit:** through the contract, every switch and the E-stop shows under its name in
 `status --watch`, and reads clear at rest. The profile's input names are final.
@@ -118,7 +146,10 @@ After the swap. Logic powered, motors dead.
 ### C. The E-stop
 
 The check in [00-hardware.md](00-hardware.md), "Before anything moves": what does the
-button physically cut? Recorded in the capture file. **Nothing in D or E is run, and
+button physically cut? It needs no motion from GPRO: a shaft turned by hand with the
+motors holding, and the spindle started from the VFD's own keypad, both with the
+USB cable out. The answer should already be known from the old card
+([00-hardware.md](00-hardware.md), "Before swap day"). Recorded in the capture file. **Nothing in D or E is run, and
 the kit will not offer its motion steps, until this is confirmed.** If the button only
 signals the board, stop here and fix the wiring.
 
@@ -134,6 +165,10 @@ Motor supply on. One axis at a time, starting slow, a hand on the E-stop.
   per unit.
 - Raise the speed in stages to the top speed; listen for missed steps. Then
   acceleration.
+- **Stop the agent's process dead during a long move, cable left in** (`kill -9`, or
+  the kit's "close the port" step). This, not the pulled cable, is where the
+  machine carries on by itself. How far does it go? Does opening the port again
+  reset the board?
 - Jog cancel, feed hold, reset during a move: capture each. Where does it stop, and
   does the board still trust its position afterwards? This settles how the mapper
   does `stop`, and when it must report the position as not trusted.
@@ -145,11 +180,21 @@ Motor supply on. One axis at a time, starting slow, a hand on the E-stop.
 - Homing, one axis at a time (Z, then X, then Y), then soft limits on and a move past
   the edge.
 - The A axis: direction, degrees per turn, and that homing does not wait for it.
+  Mark it rotary (`$376`) and check that `G20` then `G0 A90` turns a quarter turn,
+  not 25.4 times that.
 
 **Exit:** through the contract, from power-on: `home`, then `jog` on each axis, ends
 where it should, measured. Repeat ten times; home again; the position repeats. Each
 of the contract's problems that can be made to happen safely (a limit, off the table,
 the E-stop, a pulled cable) has been made to happen and was reported as itself.
+
+**If the switches cannot be made to work,** homing is not going to happen this
+week, and this stage must still be able to end. Then the exit is: the profile says
+the machine cannot home; from power-on, `jog` on each axis ends where it should,
+measured, ten times; work zero set by eye, then a square jogged out and back,
+returns to zero. The policy's starting values were chosen for exactly this
+machine, and nothing stops a move at the end of travel: say so in
+[00-hardware.md](00-hardware.md).
 
 ### E. Spindle
 
@@ -179,6 +224,8 @@ and the link has stayed up through a ten-minute run with motion.
 - All captures committed; all tests green, the contract tests among them; the
   simulator behaves like the board for every step captured.
 - Fill in "What was found" in [00-hardware.md](00-hardware.md).
+- **The provisional amendments** ([contract.md](contract.md), "Provisional") each
+  marked confirmed, changed or dropped, from what the captures showed.
 - **A list of every contract change that was needed,** if any, and why. None is the
   hope; the list is how we learn whether the line was drawn in the right place.
 

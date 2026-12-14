@@ -2,7 +2,9 @@
 
 **Status:** The shape was agreed with Brian on 13 December 2026: the six states,
 actions that return when accepted, `homed` and `position_trusted` as separate flags,
-and judgment calls kept as policy. It becomes `machine/contract.py` in unit
+and judgment calls kept as policy. The review of 14 December 2026 added provisional
+amendments, not yet agreed and not yet tested (listed under "Agreed, and still
+open"). It becomes `machine/contract.py` in unit
 [01](01-contract.md), and this page stays as its description · Part of
 [machine-control](README.md)
 
@@ -85,6 +87,12 @@ Used the same way in every plan.
 One snapshot, `MachineStatus`. The GPRO half gets it on request and is told when it
 changes (at least five times a second while anything is moving).
 
+**Except while homing.** A grblHAL board answers no status request during a homing
+cycle, so the machine may have nothing new to say until homing ends. The status
+then stays `moving`, activity homing, with the last known position, and `as_of`
+shows its age. Silence during homing is not a lost link. The fake machine goes
+quiet in the same way, so the screen is built for it.
+
 | Field | What |
 |-------|------|
 | `state` | One of the six states below |
@@ -95,7 +103,7 @@ changes (at least five times a second while anything is moving).
 | `machine_position` | Position from the machine's own home, per axis |
 | `homed` | Has it been homed since it was last unsure of itself |
 | `position_trusted` | Does the machine believe its position. False after an alarm or a hard stop, even if it was homed. Separate from `homed` on purpose |
-| `work_zero_set` | Has work zero been set since the position was last lost |
+| `work_zero_set` | **Per axis:** has this axis's work zero been set since the position was last lost. A program needs every linear axis set |
 | `inputs` | A list: each a name ("X/Z limit", "Y limit", "E-stop", "Probe"), a kind (limit, e-stop, probe, other) and whether it is active now. A list the machine supplies, not a fixed set |
 | `spindle` | On or off; speed asked for, in RPM |
 | `feed` | Current speed of travel, inches a minute |
@@ -120,6 +128,17 @@ changes (at least five times a second while anything is moving).
 These six are the whole list. Every screen and every menu state on GPRO's side is one
 of them (plus "no report lately", which is the GPRO site's own knowledge, not the
 machine's).
+
+A board has states of its own beyond these (a door open, asleep, waiting for a
+tool). One that the mapper has no translation for becomes `alarm` with the problem
+`unknown` and the raw text: locked and visible, never guessed at.
+
+**What the flags are when the agent starts.** `homed`, `position_trusted` and every
+`work_zero_set` start false, unless the machine itself can vouch for them (a
+grblHAL board reports whether it is homed). The board keeps its saved work offset
+through a power cut, so a position that looks set is not proof that it is. If the
+agent starts and finds the machine already moving, it reports that as `moving`; it
+does not stop it, and Stop is available.
 
 ### Problems
 
@@ -149,11 +168,11 @@ the same reason is already in `status.actions`.
 | Action | Does | Allowed when |
 |--------|------|--------------|
 | `stop` | Stops everything as gently as it can and turns the spindle off | Always, unless disconnected |
-| `pause` | Holds a move or a program | `moving` or `running` |
+| `pause` | Holds a program, or a plain move such as `raise_z` | `running`; or `moving` when the activity is a plain move. **Not while jogging or homing:** on the board a hold ends a jog for good and is ignored during homing. Use `jog_cancel` or `stop` |
 | `resume` | Carries on | `paused` |
 | `unlock` | Clears an alarm | `alarm`, and the E-stop not pressed |
 | `home` (all axes, or one) | Finds the machine's home | `ready` or `alarm`; E-stop not pressed; the machine can home |
-| `jog` (axis, distance, speed) | One move by a distance. (Holding a jog button is a long jog ended by `jog_cancel`) | `ready`, or `moving` while jogging. If the position is not trusted: limited as the policy says (see Policy) |
+| `jog` (axis, distance, speed) | One move by a distance. (Holding a jog button is a run of short jogs, each asked for while the button is still held, ended by `jog_cancel`. Never one long jog: see "How actions behave") | `ready`, or `moving` while jogging. If the position is not trusted: limited as the policy says (see Policy) |
 | `jog_cancel` | Ends a jog now | Always |
 | `set_work_zero` (axes) | Here is zero | `ready` |
 | `raise_z` | Lifts the tool to the top of its travel | `ready`, homed and position trusted (it needs the machine's own coordinates, so this one is not policy) |
@@ -179,6 +198,7 @@ starting values:
 | Longest jog while the position is not trusted | No limit | 1 inch |
 | Fastest jog while the position is not trusted | The careful speed (30 inches a minute, to confirm) | Slower |
 | Must the machine be homed again after an alarm | No: unlock is enough, and the position shows as not trusted | Yes |
+| Longest single jog while a button is held | 0.25 inch, topped up while held | Shorter |
 
 - **The starting values assume the machine may be used without homing,** as it is
   today: jog to the corner of the stock by eye, set zero, cut. On such a machine the
@@ -211,6 +231,17 @@ starting values:
   whatever moves it had already been given, and the spindle stays as it was. Software
   cannot reach it; only the E-stop can. The `link_lost` sentence says so, and bring-up
   measures how far it goes.
+  - On this machine that is the case where **the agent stops or hangs while the
+    cable stays in.** A pulled cable, or a laptop that sleeps and cuts power to its
+    USB port, is different: the PicoBOB is powered through that cable, so the
+    controller itself dies and motion ends at once, with the position lost
+    ([00](00-hardware.md)). The sentence covers both, because from above they
+    cannot be told apart.
+- **Nothing may be handed to the machine that it would be dangerous to finish
+  unattended.** Whatever the board has been given, it will complete even if the
+  agent dies. So holding a jog button is a run of short jogs, topped up only while
+  the button is held; the most the machine can travel after the agent dies is one
+  of them (a policy value, starting at 0.25 inch).
 - **How long a problem lasts.** With `alarm` or `disconnected`, as long as that state
   does. In `ready` (a refused command, a move off the table, a program that failed),
   until the next action is accepted. So the screen can show it without having to
@@ -223,6 +254,17 @@ starting values:
   line reached. The state is `running` until it ends, then `ready` (finished), `alarm`
   or `ready` with a `problem` (a refused line: `program_error` with the line number
   and text). `status.program.outcome` says which: finished, stopped or failed.
+- **The line reached is the line the machine is carrying out,** not the last line
+  handed to it. A board takes lines in well ahead of the tool (dozens of moves), so
+  the two differ, sometimes by a whole operation. Where the machine cannot say which
+  line it is on, the status says so (`line_reached` is marked approximate) rather
+  than pass off the line sent as the line reached.
+- **Finished means the motion has ended,** not that the last line was taken in.
+- **However a program ends other than finished, the spindle is off and nothing is
+  still moving** by the time the state leaves `running`. A refused line means the
+  program's own "spindle off" was never sent, and moves taken in before it are still
+  being carried out; the machine stops them and turns the spindle off, as `stop`
+  would.
 - The contract promises nothing about *how* lines are sent. That is the mapper's
   business.
 - **Dialect is the one place the kind of controller shows above the line.** GPRO's
@@ -298,7 +340,12 @@ simulator. Examples:
   refused until released.
 - Link dropped while running a program: `disconnected`, problem `link_lost`; link
   back: not `running`, position not trusted.
-- A program with a bad line 3: lines 1 and 2 run, then `program_error` naming line 3.
+- A program with a bad line 3: lines 1 and 2 run, then `program_error` naming line 3;
+  the spindle, which line 1 started, is off.
+- Homing: the status goes quiet, stays `moving`, and is not `disconnected`; pause is
+  refused with a reason; stop works.
+- Pause while jogging is refused with a reason; `jog_cancel` ends it `ready`.
+- Zero set on X only: `run_program` is refused, naming the axes still to set.
 - Stop while running: ends `ready` or `alarm`, spindle off, and says whether the
   position is still trusted.
 
@@ -325,5 +372,38 @@ Agreed 13 December 2026:
 - `homed` and `position_trusted` as two separate flags.
 - Judgment calls are policy, with starting values, to be settled in practice at the
   end of bring-up.
+
+### Provisional, from the review of 14 December 2026
+
+**Proposed, not agreed, and not tested.** Each is written into the text above so
+that unit 01 is built on the best reading we have, but none is a ruling. They are
+of two kinds, confirmed in two different ways.
+
+**What the board is documented to do.** Taken from grblHAL's source and wiki; no
+one has seen this board do it. Bring-up ([09](09-bring-up.md)) confirms or
+overturns each, and the capture steps that do so are in
+[02](02-cnc-half.md). If the board behaves otherwise, the amendment is dropped or
+changed, and that is expected, not a failure of the contract.
+
+| Amendment | Rests on | Confirmed by |
+|-----------|----------|--------------|
+| `pause` is not allowed while jogging or homing | A hold cancels a jog and is ignored during homing | The hold-during-jog and hold-during-homing steps |
+| The status may go quiet during homing | No status request is answered until homing ends | Status requests sent during homing |
+| The line reached is the line being carried out, and may be marked approximate; finished means the motion has ended | `ok` means queued, not done | The many-short-moves step, with line numbers on |
+
+**Design choices.** No test of the board settles these; they are proposals for how
+GPRO should treat any machine, to be judged by using it, as the policy values are.
+Any of them can be struck or changed by saying so.
+
+| Amendment | Why it was proposed |
+|-----------|---------------------|
+| `work_zero_set` is per axis | Zeroing X alone should not let a program run |
+| A program that does not finish leaves the spindle off and nothing moving | A refused line means the program's own spindle-off is never sent |
+| Holding a jog button is a run of short jogs (0.25 inch to start, a policy value) | If the agent dies, the board finishes whatever it was given |
+| A board state with no translation is `alarm`, problem `unknown` | Locked and visible is safer than a guess |
+| `homed`, `position_trusted` and `work_zero_set` start false when the agent starts | The agent cannot know what happened while it was not running |
+
+At the end of bring-up (stage F) each row is marked confirmed, changed or dropped,
+and what survives moves up into "Agreed".
 
 Still open: the policy values themselves (by design), and whether a probe is wired.

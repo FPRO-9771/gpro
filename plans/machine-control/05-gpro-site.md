@@ -69,6 +69,11 @@ up before anything is shown.
   in memory. `get_machine_status` (read) returns it with its age. No database writes.
   After a server restart the status is unknown until the next report, at most 30
   seconds.
+- **These ops are reached with the machine key and no login.** Every route is behind
+  `@login_required` today, and the op funnel has no notion of a caller without a
+  session. Add one, narrowly: a short list of ops that accept the machine key in
+  place of a session, a test that the list is exactly the reporting and cut-history
+  ops, and a test that the key opens nothing else.
 - The reports keep the Cloud Run instance awake while the laptop is on. Check the
   cost; it should be negligible.
 
@@ -82,6 +87,11 @@ up before anything is shown.
   `docs/architecture/README-DATA.md`.
 - Nothing writes these until [08](08-cut-button.md); build the model and ops here
   so the read-only page has its "Recent cuts".
+- **A cut can end while the internet is down.** The agent keeps what it could not
+  send and sends it when it can ([08](08-cut-button.md)), so `finish_machine_run`
+  may arrive late, and must be safe to receive twice. A row started long ago with
+  no end shows as "ended, not reported", never as still cutting: whether the
+  machine is cutting comes from the status, not from this table.
 
 ### The CNC menu item (in `base.html`, every page)
 
@@ -156,7 +166,8 @@ student at home for permission to connect to apps on their device.
 On cnc.fpro.team (it must work before anything is installed), written for a student
 who has never opened Terminal:
 
-1. Use Chrome or Firefox on this laptop (not Safari), and say why in one line.
+1. Use Firefox on this laptop (or Chrome, where the Mac is new enough for a current
+   one; not Safari), and say why in one line.
 2. Open Terminal (Command and Space, type Terminal, Return), with a picture.
 3. A Copy button beside the install line; paste with Command-V; press Return.
 4. What appears while it runs, and the last line that means it worked. No password.

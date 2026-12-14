@@ -54,7 +54,9 @@ Control laptop ──USB-C──▶ PicoBOB (RP2040, grblHAL)
 | Fact | Consequence |
 |------|-------------|
 | Ships as XYYZ (two Y motors) | Flash an **XYZA** build from the grblHAL Web Builder (RP2040, PicoBOB) before first use. Bring-up's first check fails any other build |
-| Only 5 inputs on the breakout board | **X and Z limit switches share one input.** Home one axis at a time; bring-up must expect one press to light both |
+| Only 5 inputs on the breakout board | **X and Z limit switches share one input.** Home one axis at a time; bring-up must expect one press to light both. This is fixed in the firmware's pin map (`picobob_map.h`: "X and Z limit pins are shared"), not a choice in our wiring. The same map gives Y its own input, the fourth motor (A) its own limit input, and one input each to the probe and the E-stop |
+| The PicoBOB is powered through its USB cable, from the laptop | **Unplugging the cable, or a laptop that cuts power to its USB port when it sleeps or its lid closes, switches the controller off.** Motion ends at once and the position is lost. The breakout board still has its 12-24 V. What its spindle relay and step outputs do with a dead or starting PicoBOB behind them is not known: test it ([09](09-bring-up.md), stage B) |
+| The E-stop arrives on the firmware's reset input ("Only Estop is supported on the Mach3 BOB") | grblHAL shows it as an E-stop (alarm 10, pin letter `E`) or as a plain reset depending on how the firmware was built. Note the Web Builder options; the capture shows which we got. While the button is pressed a reset does not clear it; setting `$484` decides whether unlock is allowed afterwards |
 | No SD card | No subroutines or loops on the board: GPRO must send every move written out in full (no M98) |
 | Single-ended 5 V step signals, common anode | Same kind of signal the old card sends. If motors stutter, flip step pulse polarity (`$2`) |
 | HALT/E-stop input only tells grblHAL to stop | The hardware E-stop must keep doing whatever it does today. On-screen Stop is never the safety system |
@@ -107,6 +109,19 @@ All ordered 8 December 2026 except the power converter. Full list with part numb
 - [ ] Find a flat spot near the old card for the new boards
 - [ ] Note which header the green/yellow E-stop pair uses and whether the E-stop also
       cuts motor power; read the sixth label on the LIMIT header
+- [ ] **What the E-stop cuts, found out now, on the machine as it is** (it decides
+      whether a part must be ordered, and nothing may move on the new controller
+      until it is known). The button reaches the old card as a two-wire signal, which
+      suggests it only tells the card to stop. To find out:
+      - With Mach3 running a slow jog and the spindle on: press it. What stops?
+      - Then unplug the E-stop's plug from the card (Mach3 will show an E-stop) and,
+        with the box still powered, press the button: do the motors lose their hold
+        (a shaft turns by hand) and does the VFD's display go dark? If neither, the
+        button cuts nothing itself.
+      - Look for a second set of contacts on the back of the button.
+      - If it only signals: choose and order the fix (a contactor on the motor
+        supply's mains and the VFD's, worked by a second contact block on the
+        button) before swap day
 - [ ] Limit switches: 2-wire mechanical (works directly) or 3-wire powered (needs a
       12-24 V feed)?
 - [ ] VFD manual: FWD is a contact closure to GND, AI1 is 0-10 V (both assumed)
@@ -152,6 +167,13 @@ The E-stop input only tells grblHAL to stop. Before the first motion or spindle 
   and the laptop closed.** If it does not, it is not yet a safety system, and that has
   to be fixed in the wiring, not in software.
 - Releasing it does not restart anything by itself.
+
+**How to check it without anything moving under GPRO's control** (the check comes
+before the first motion, so it cannot use motion): with the motor supply on, the
+motors hold; press the button and try to turn a shaft by hand. Start the spindle
+from the VFD's own keypad, press the button, and watch it stop. Both with the USB
+cable out. The answer should already be known from the same check on the old card
+("Before swap day").
 
 The drivers have no enable wire, so the motors are live whenever the motor supply is
 on. "Motors disabled" in the bring-up order means the motor supply switched off.

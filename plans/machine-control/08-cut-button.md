@@ -57,6 +57,13 @@ through after a stop.
   carries on if the page is closed.
 - Every program passes the accepted-codes check from 07 before it is loaded, and
   carries its dialect; the machine refuses one written for another controller.
+- **Cut history is sent when it can be.** `start_machine_run` and
+  `finish_machine_run` are kept on the laptop until the site has taken them, and
+  sent again after a failure, so a cut that ends with the internet down is still
+  recorded ([05](05-gpro-site.md)).
+- The line reached is the line being carried out, not the last one handed over
+  ([contract.md](contract.md), "Running a program"). Where the status marks it
+  approximate, the screen shows the operation without claiming more.
 - The engine gives a map from program lines to operations, so `status.program`'s line
   reached gives the current operation and percent done. That mapping is GPRO's
   knowledge and stays above the line; the machine only counts lines.
@@ -67,12 +74,20 @@ The manual screen ([06](06-cnc-screen.md)) plus:
 
 - **Steps rail:** Load → Prepare (tool, clamps, set zero) → Air cut (optional) → Cut →
   Done. Each is confirmed by a person.
+- **Prepare asks for Z zero afresh whenever the tool is not the one last zeroed
+  with.** The contract's `work_zero_set` only knows that zero was set since the
+  position was lost; it cannot know a longer bit is now in the spindle. This half
+  remembers which tool Z was last zeroed for, and for job 2 of a part says "New
+  tool: set Z zero again" and will not go on until it has been. X and Y carry over.
+  (GPRO's knowledge, above the line; not a contract rule.)
 - **Toolpath** in place of the map: the job's drawing, finished cuts filled in,
   still-to-cut dashed, the current operation highlighted, the tool live. Beside it the
   job's operations with Done / Cutting / Next.
 - **Progress:** bar, percent, time remaining, finish time; **Pause** and **Stop**;
   feed and spindle overrides, if the machine's capabilities include them.
-- **Jog is locked while cutting** ("Pause first if you need to look closer").
+- **Jog is locked while cutting, and while paused** (the board takes no jog during a
+  hold). Paused, the screen says the spindle is still on ([06](06-cnc-screen.md)).
+  To move the tool away, Stop; the job then starts again from the top.
 - **After this job:** "Next: job 3 of 3, Chamfer. Change to the 90° chamfer bit."
 
 Cut buttons on the part screen: in the shop laptop's browser, "Cut" opens the CNC
@@ -91,6 +106,7 @@ any other browser: "Cut from the shop laptop".
 ## Tasks
 
 - [ ] Job ops in `machine/server/`; tests against the fake machine
+- [ ] Z zero asked for again on a change of tool; cut history kept and re-sent
 - [ ] Line-to-operation map from the engine
 - [ ] Job mode: steps rail, toolpath with progress, operations list, overrides, locked
       jog, next job

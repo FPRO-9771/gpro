@@ -26,9 +26,29 @@ way to compare a recorded run with the path expected.
     board has no files to call. The engine already has an inline mode
     (`supports_subroutines=False`), tested but never cut with; it becomes the path for
     this dialect.
-  - **Dwell.** The engine writes `G04 P` in milliseconds. grblHAL is believed to read
-    `P` as seconds: a half-second hold would become 500 seconds, as would the spindle
-    warm-up. Bring-up's capture settles the unit; until then it is one constant.
+  - **Dwell.** grblHAL reads `G04 P` in seconds (confirmed from its documentation,
+    14 December 2026; the capture times it anyway). **The engine writes two units
+    today.** Hold times are in milliseconds (`gcode_generator.py`,
+    `subroutine_generator.py`): a half-second hold would become 500 seconds. The
+    spindle warm-up is already in seconds (`gcode_format.py`,
+    `G04 P{warmup_seconds}`): right for grblHAL as it stands, and on a Mach3 set to
+    milliseconds, almost no warm-up at all. So:
+    - the dialect converts hold times and leaves the warm-up alone, by naming the
+      two kinds of dwell apart, not by dividing every `P` by 1000;
+    - the proof on paper compares each dwell as **intended** seconds, not as Mach3
+      happens to read it, or it would hold the new dialect to a two-millisecond
+      warm-up;
+    - find out which unit the shop's Mach3 is set to (General Config, "Dwell in
+      ms"), and whether the warm-up has been wrong on it all along.
+  - **The A axis under `G20`.** grblHAL leaves an axis's values unscaled in inch
+    mode only if the axis is marked rotary (`$376`). Unmarked, degrees are believed
+    to be multiplied by 25.4. A setting, not a dialect change, but a tube program
+    is the one that would show it ([09](09-bring-up.md), stage D).
+  - **Arcs must close.** grblHAL refuses an arc (error 33) whose end is off its
+    circle by more than 0.005 mm and also by more than 0.1% of the radius, or by
+    more than 0.5 mm in any case. Four decimal places of an inch round to about
+    0.0013 mm, so GPRO's arcs should pass; the reader checks every arc against the
+    same rule, so one that would not is caught on paper.
   - The programs lean on things worth doubting on a new controller: relative moves
     (`G91`) for every pass, arcs with a Z move in relative mode (Trace on a path with
     arcs), full circles (`G02 … I J` with no change of end point), the header and
@@ -65,7 +85,9 @@ that rather than start again. It serves four things:
 1. **The on-paper proof** (below).
 2. **The accepted-codes check:** a grblHAL program uses only codes on a list. The list
    starts as what grblHAL documents and is corrected to what the board was seen to
-   accept at bring-up. It runs on every program before it is sent, for good.
+   accept at bring-up. It runs on every program before it is sent, for good. With
+   it, the arc rule above. (It runs in the agent, so the reader is part of the
+   agent's package: [04](04-gpro-half.md), "What gets published".)
 3. **Comparing a run with what was expected** (below).
 4. **The time estimate** the part screen and the Cut button show.
 
@@ -73,8 +95,18 @@ that rather than start again. It serves four things:
 
 For every program in the proving set: the path of the Mach3 output (loops followed) and
 the path of the grblHAL output must be the same, point for point, with the same feeds
-and the same dwell times. A test. This is level 1 of [10](10-proving-gcode.md) and the
-only level that needs no machine.
+and the same dwell times (as intended seconds: see "Dwell"). A test. This is level 1
+of [10](10-proving-gcode.md).
+
+The test asks the engine for each dialect by name; it does not depend on what
+`controller_type` happens to be set to.
+
+**What it does not prove:** both programs are read by one reader, written by us. It
+shows the two dialects agree with each other, not that either controller reads them
+as the reader does. For grblHAL that doubt can be met this week, without the
+machine: every grblHAL program in the set is also put through `grblHAL_validator`
+and run on grblHAL's own simulator ([02](02-cnc-half.md), "The real grblHAL, on a
+desk"), with `compare` on the result.
 
 ### The proving set
 
@@ -131,7 +163,9 @@ from the fake and the simulator; used in earnest in unit 10.
 - [ ] G-code reader in `src/utils/`, with tests
 - [ ] Engine: the grblHAL dialect by `controller_type`; the dialect named in the ops'
       output; tests
-- [ ] The on-paper proof for the whole proving set
+- [ ] The on-paper proof for the whole proving set; dwells compared as intended
+      seconds; the two kinds of dwell named apart in the engine
+- [ ] The proving set through `grblHAL_validator` and grblHAL's own simulator
 - [ ] The accepted-codes check
 - [ ] `compare`, with the drawing; tried on runs from the fake machine and the
       simulator

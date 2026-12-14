@@ -54,6 +54,9 @@ does not have rules of its own); HTTP.
 | `Alarm` | `alarm`, with the problem from the profile's table for that alarm number; `unknown` with the raw text if the number is not in the table |
 | `Idle` | `ready` |
 | `Jog`, `Home`, or `Run` with no program loaded | `moving`, with the activity |
+| Nothing at all, after a homing command | Still `moving`, activity homing: the board answers no status request until homing ends. The link's "no reply" timer must not call this a lost link |
+| A state not in this table (`Door`, `Sleep`, `Tool`…) | `alarm`, problem `unknown`, raw text |
+| `H:1`, where the board reports it | `homed` true, also on first connecting. Otherwise the flags start false ([contract.md](contract.md), "What the flags are when the agent starts") |
 | `Run` with a program loaded; `Check` | `running` |
 | `Hold` | `paused` |
 | Pin letters | The named inputs in the profile; a letter not in the profile becomes an input named by its letter, kind "other" |
@@ -69,12 +72,27 @@ does not have rules of its own); HTTP.
 |--------|---------------------|
 | `stop` | Jogging: jog cancel. Running: feed hold, wait until it has stopped, then reset. Otherwise: reset. A reset in the middle of a move halts without slowing and the board then distrusts its position, hence the order. grblHAL's own stop byte may do all this: bring-up finds out |
 | `pause`, `resume` | Feed hold, cycle start |
-| `unlock`, `home` | `$X`; `$H`, or one axis at a time in the profile's order |
+| `unlock`, `home` | `$X`, after a reset where the alarm needs one (a hard limit, an E-stop once released); `$H`, or one axis at a time in the profile's order. `home` returns once the command is sent: the board's `ok` comes only when homing ends |
 | `jog`, `jog_cancel` | `$J=…` in millimetres; the jog cancel byte |
 | `set_work_zero`, `raise_z` | `G10 L20 …`; a move in machine coordinates |
 | `spindle_on`, `spindle_off` | `M3 S…`, `M5` |
 | `check_program`, `run_program` | Check mode on, send, off; or just send (`run.py`) |
 | The board passage | `$$` with `$ES`; `$n=value` never from here, only by `send_raw` |
+
+### Sending a program
+
+The board's `ok` means a line was taken in, not carried out, and it takes in
+dozens of moves ahead of the tool. So `run.py`:
+
+- **Reports the line being carried out,** from `Ln:` in the status report (`$10`,
+  bit 2; lines are sent with `N` numbers if the board needs them for that). Until
+  that is seen working, the line reached is marked approximate.
+- **Calls a program finished** only when the last line has been answered and the
+  board has gone back to `Idle`.
+- **On a refused line:** stops sending, then does what `stop` does (hold, wait,
+  reset), so that the moves already taken in are not finished blind and the
+  spindle is off. Then `program_error`, outcome failed.
+- **On an alarm or a dropped link:** outcome failed; nothing more is sent.
 
 **The mapper never refuses anything on its own judgment.** Whether an action is
 allowed is `machine/rules.py`'s answer on the current status. If the board then
@@ -95,7 +113,9 @@ unit 02 through `status.py`.
 - [ ] `profile.py`: the OMIO with the PicoBOB, from [00-hardware.md](00-hardware.md)
 - [ ] `status.py`, with tests for every row of the table above
 - [ ] `machine.py`: actions, connecting, reconnecting
-- [ ] `run.py`: sending a program; tests (bad line, pause, stop, alarm, dropped link)
+- [ ] `run.py`: sending a program; tests (bad line, pause, stop, alarm, dropped link;
+      the line reached lags the line sent; finished only at idle; spindle off after
+      a failure)
 - [ ] `board.py`: settings, known-good set, raw line
 - [ ] The contract tests pass on the simulator
 - [ ] `python -m machine` with `--sim` and with the real board

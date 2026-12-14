@@ -65,12 +65,64 @@ checked, not as finished work.
   more: the status report's fields and pin letters, how an E-stop is reported, the
   formats of `$ES`, `$EA` and `$EE`, the stop byte (`0x19`), the unit of `G4 P`, and
   homing one axis at a time (`$HX`).
+- **Checked on 14 December 2026** (sources in the [README](README.md), "Review"):
+
+  | Fact | Source says |
+  |------|-------------|
+  | `ok` | The line was parsed and queued, not carried out |
+  | The line being carried out | `Ln:` in the status report, when `$10` has bit 2 set. Whether lines must carry `N` numbers: to confirm |
+  | Feed hold | Acts only in idle, run or jog. Cancels a jog and empties its queue. Does not stop the spindle |
+  | Homing | No status request is answered until it ends. A reset aborts it (alarm 6) |
+  | Jog | Accepted only in idle or jog |
+  | `G4 P` | Seconds |
+  | Check mode off | The board resets itself |
+  | E-stop | Alarm 10; pin letter `E`; a reset does not clear it while pressed; `$484` decides whether unlock is allowed after |
+  | Stop byte `0x19` | Like reset, without the warm restart, "leaving more internal states intact" |
+  | Homed | `H:0` or `H:1` in the status report, only when homing is enabled |
+  | Alarms | 1 hard limit, 2 soft limit, 3 abort during a cycle, 6-9 homing failures, 10 E-stop, 11 homing required |
+  | Errors | 18 reset asserted, 33 invalid target (an arc that does not close), 45 limits engaged, 46 homing required, 50 E-stop |
+  | Rotary axes | `$376` marks them; they are then "not scaled in imperial mode" |
 - Facts from [00-hardware.md](00-hardware.md):
   - X and Z limit switches share one input; Y has its own; A has none.
   - Five inputs in all, so a probe may not be wired.
   - The E-stop input only tells grblHAL to stop.
   - The limit switches are not yet known to work, so the board starts with homing and
     limits turned off.
+
+## The real grblHAL, on a desk
+
+grblHAL publishes its own simulator
+([grblHAL/Simulator](https://github.com/grblHAL/Simulator)): **the real firmware
+core,** compiled to run on a computer, with only the chip's hardware emulated. It
+is a second, independent pretend board, and it was not written by us from our
+guesses.
+
+- **Build** (macOS and Linux): `brew install cmake socat`, clone with
+  `--recurse-submodules`, `mkdir build && cd build && cmake .. && make`. The Web
+  Builder offers it ready-built for Linux and Windows only.
+- **Connect:** `grblHAL_sim -p <port>` listens on a TCP port; or through `socat` as a
+  serial port (the README has the macOS line). In TCP mode its own keyboard input
+  triggers hardware events: feed hold, cycle start, setting and clearing limit
+  switches.
+- It runs in roughly real time and can write its step pulses to a file.
+- It also builds **`grblHAL_validator <file>`,** which says whether grblHAL parses a
+  program with no errors ([10](10-proving-gcode.md), level 2).
+- Its README calls it experimental. Not stated there: a four-axis build, the
+  E-stop, whether settings are kept. Find out by building it.
+
+How it is used:
+
+- The transport gains a TCP form (`--port tcp://localhost:<port>`), so `console`,
+  `capture` and `replay` run against it exactly as against the board.
+- **Run the whole capture against it before the board arrives.** Every line it sends
+  that our parser does not know, and every place our own simulator answers
+  differently, is a bring-up finding made a week early. Its capture is committed
+  with the others.
+- Our own simulator (`sim.py`) stays: it is what the contract tests run on, it is
+  fast, and it has the rig. The real core is what it is corrected against, until
+  the board itself takes over that job.
+- The contract tests may later run on it too (a third value of the fixture), as far
+  as its switches can be driven. Not needed for this unit to be done.
 
 ## Scope
 
@@ -124,17 +176,25 @@ recorded verbatim under the step's name, with timings, in one **capture file** (
   - **Nothing moves:** reset and welcome line; `$I`; `$$`; `$ES`, `$EA`, `$EE`; `$#`;
     `$G`; idle status reports for a few seconds; a deliberately wrong line (to see an
     error); check mode on and off (`$C`); a one-second dwell, timed, to learn whether
-    `G4 P1` is a second or a millisecond.
+    `G4 P1` is a second or a millisecond; the status report with line numbers
+    switched on (`$10`), for a program with `N` numbers and one without; an arc
+    whose end is a little off its circle (error 33); with a four-axis build, an A
+    move under `G20`, before and after `$376`.
   - **Inputs, by hand:** press, hold and release each of: X limit, Z limit, Y limit,
     E-stop, probe if wired. Then the same with hard limits switched on, to see the
     alarm. Then unlock and reset from each alarm.
   - **Motion** (after the E-stop confirmation): a small jog on each axis, both ways;
     jog cancel during a long jog; feed hold and resume during a move; reset during a
     move; a move past a soft limit; a move onto a limit switch; homing each axis
-    alone; a homing that fails (switch never reached).
+    alone; a homing that fails (switch never reached); status requests sent during
+    homing (expect silence), and a hold and a reset during it; **closing the port
+    during a long move, cable left in,** as a stopped agent would (does it carry
+    on? does opening the port again reset it?).
   - **Spindle:** on at a low speed, a speed change, off.
   - **A program:** a dozen lines sent one after another; the same with a bad line in
-    the middle; a feed hold and a reset part way through.
+    the middle; a feed hold and a reset part way through. Many short moves sent as
+    fast as the board takes them, to see how far the lines taken in run ahead of
+    the line being carried out.
 - `replay` runs a capture through the parser with no board attached and shows, step by
   step, every record and every line it did not understand. So a capture made in the
   shop can be worked on anywhere. (Seeing what the *contract* would have reported for
@@ -151,6 +211,9 @@ recorded verbatim under the step's name, with timings, in one **capture file** (
       (untested)
 - [ ] Review that draft against this plan and the contract; tests for all of it
 - [ ] Check the guesses against grblHAL's source and wiki; correct the simulator
+      (begun 14 December 2026: the table under "Background")
+- [ ] Build grblHAL's own simulator; a TCP form of the transport; run the capture
+      against it; fix the parser and `sim.py` to match; commit that capture
 - [ ] Tests for the protocol, the simulator and the link (including a dropped
       connection)
 - [ ] The simulator implements the rig from unit 01

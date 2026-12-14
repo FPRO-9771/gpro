@@ -35,6 +35,12 @@ It serves no pages. The CNC screen is a page of the GPRO site ([05](05-gpro-site
   permit this once the person has allowed it, the way they allow a camera: Chrome
   (142 and later) and Firefox (151 and later) ask "allow cnc.fpro.team to connect to
   apps on this device?" the first time. Safari is not supported on the shop laptop.
+  An older Chrome or Firefox does not ask at all and simply allows it. Current
+  Chrome needs macOS 13, so on a Monterey laptop the browser is Firefox. Confirmed
+  from Chrome's own page: the prompt is in Chrome 142, covers addresses on this
+  computer, and needs an `https://` page. Not confirmed anywhere, so for the trial:
+  Firefox's version, whether the answer is remembered, and whether an event stream
+  is covered as a `fetch` is.
 - A running cut does not need the internet or the browser: the agent runs it. Status
   reports simply fail quietly and resume. Loading the screen does need the site
   (working with no internet is a version 2 goal).
@@ -100,8 +106,8 @@ Windows and Linux, updating itself.
 
 ### First: the trial
 
-Before anything else, about an hour, on the shop laptop's own browser if it can be
-had, or else on the same browsers elsewhere. It needs no code from any unit, so it is
+Before anything else, about an hour, on the shop laptop's own browser (Brian has
+the likely laptop to hand, 14 December 2026). It needs no code from any unit, so it is
 done before unit 01 ([README](README.md), "Order"). The page has to come from a real
 `https://` address: a throwaway test page on the site (behind the login, removed
 afterwards) or on any static host.
@@ -128,6 +134,13 @@ afterwards) or on any static host.
 - **Dead man for hold-to-jog:** the page sends a heartbeat while a jog button is held;
   if it misses it for about 250 ms it calls the contract's `jog_cancel`. A false
   cancel only stops a jog early.
+- **Holding a button is a run of short jogs, never one long one**
+  ([contract.md](contract.md), "How actions behave"). While heartbeats arrive, this
+  half keeps the machine a short distance ahead (the policy's longest single jog);
+  when they stop it cancels. The dead man covers the page dying; the short jogs
+  cover this process dying, when nothing is left to send a cancel and the board
+  would finish whatever it had been given. On a machine that has not been homed
+  nothing else would stop it before the end of its travel.
 
 ### Identity
 
@@ -161,6 +174,13 @@ afterwards) or on any static host.
 
 - One line, pasted into Terminal:
   `curl -fsSL https://cnc.fpro.team/agent/install.sh | sh`
+- **Anything the script asks is read from the terminal (`/dev/tty`), not from
+  standard input:** under `curl … | sh` standard input is the script itself, so a
+  plain `read` for the machine key would swallow the script's next line.
+- **`/agent/` and the two ops the agent calls are reached with no login.** Every
+  route on the site is behind `@login_required` today (`web/auth.py`), and `curl`
+  has no session. `/agent/` is public on purpose; the reporting ops accept the
+  machine key in place of a session, and only those ops do ([05](05-gpro-site.md)).
 - It installs `uv`, a pinned Python and the agent package; sets the agent to start at
   login and restart after a crash (on macOS, a LaunchAgent); checks
   `http://localhost:8765` answers; prints "✓ GPRO machine agent is running. Now go
@@ -168,10 +188,17 @@ afterwards) or on any static host.
 - No admin password: everything goes in the user's own folders.
 - Running it again repairs and updates. An uninstall script removes everything.
 - **What gets published:** each deploy puts the agent package and the install script
-  under `/agent/` on the site, with a version that changes **only when `machine/`
-  changes** (a hash of its files), so a fix to a web page is not a new agent. The
-  package holds `machine/` and whatever shared op code it imports, and never the
-  machine key. Check `.gcloudignore` lets it through.
+  under `/agent/` on the site, with a version that changes **only when what is in
+  the package changes** (a hash of every file in it), so a fix to a web page is not
+  a new agent. The package holds `machine/` and everything it imports from the rest
+  of the repository, and never the machine key. That is more than `machine/`: the
+  shared op core, and from `src/utils/` the units and the G-code reader (the
+  accepted-codes check before a job is loaded, and `compare`,
+  [07](07-gcode.md)). A test builds the package, imports it with nothing else on
+  the path, and fails if anything is missing; the hash is taken over the built
+  package, so a change to the reader is a new agent version. The package has its
+  own short list of dependencies (`pydantic`, `pyserial`, the web server), apart
+  from the site's `requirements.txt`. Check `.gcloudignore` lets it through.
 - **The site and the agent can be different versions,** because the site changes on
   every deploy and the agent only when a person updates it. So the local API only
   ever grows: a field or an op may be added, never changed or removed, while an older
@@ -181,7 +208,10 @@ afterwards) or on any static host.
   site's and reports "update available"; the screen says so; a person runs the install
   line with the machine idle. The installer refuses while a job is running and keeps
   the previous version to fall back to if the new one does not start.
-- The laptop is kept awake while a job runs.
+- The laptop is kept awake while a job runs. **That does not cover closing the lid,**
+  which sleeps a Mac whatever `caffeinate` says, and may cut power to the USB port
+  and so to the controller ([00](00-hardware.md)). The screen says "keep the lid
+  open" while cutting; what the port does on sleep is measured at bring-up.
 - `python -m machine.server stop | start | status`: for a person who needs the USB
   port for the command line (bring-up, a capture), and to see whether it is running.
 
@@ -220,8 +250,8 @@ First session, the API:
 - [ ] Choose the web server
 - [ ] Move the reusable op core; `OpKind.MACHINE`; never-on-MCP test
 - [ ] `machine/server/`: an op for every action in the contract, events, status
-- [ ] Origin and Host checks, CORS for the one origin, one-driver lock, dead man;
-      tests for each
+- [ ] Origin and Host checks, CORS for the one origin, one-driver lock, dead man,
+      hold-to-jog as short jogs; tests for each
 - [ ] Identity and version in the API and in every report; the rule that the API
       only grows
 - [ ] Status report model and sender; machine key
@@ -231,7 +261,9 @@ Second session, living on the laptop:
 
 - [ ] `machine/server/platform/`: the interface, the macOS file, and the test that
       nothing outside it is system-specific
-- [ ] Install and uninstall scripts; publishing under `/agent/`; version by hash
+- [ ] Install and uninstall scripts (questions read from the terminal); publishing
+      under `/agent/` with no login; version by hash of the built package; the test
+      that the package imports on its own
 - [ ] `stop`, `start`, `status`; "Update available" and "Copy diagnostics"
 - [ ] Docs: `docs/architecture/README-MACHINE.md`, `README-OPS.md`, `docs/deploy.md`
       (what each deploy publishes)

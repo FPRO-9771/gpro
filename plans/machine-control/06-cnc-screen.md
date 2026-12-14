@@ -68,7 +68,9 @@ page says which, in words, with a link to the how-to page.
    → "Unlock, then home"). A big **Stop** on the right, never disabled. Also here:
    "Not connected" (control box off or USB unplugged) and "Update available". **When
    the connection has dropped it says what the contract says: the machine may still
-   be moving; use the E-stop.**
+   be moving; use the E-stop.** **When paused it says "Paused. The spindle is still
+   on."** whenever the status shows it on: a hold stops motion only, and a paused
+   machine looks safe to reach into.
 2. **Tabs:** Controls · Diagnostics (inputs live, Copy diagnostics) · Settings · Log ·
    Console (behind a warning). Settings, Log and Console show the contract's **board
    passage**: the board's own settings, traffic and replies, displayed as text and
@@ -77,8 +79,11 @@ page says which, in words, with a link to the how-to page.
    X, Y, Z in inches and A in degrees), a Zero button per axis, machine position small
    underneath. Greyed with "Position not trusted" whenever `position_trusted` is
    false. Home, Raise Z.
-4. **Jog:** step sizes 0.001, 0.01, 0.1, 1 inch, and hold-to-move (a long jog, ended
-   by `jog_cancel` on release or when the heartbeat stops). XY cross, Z up and
+4. **Jog:** step sizes 0.001, 0.01, 0.1, 1 inch, and hold-to-move (short jogs kept
+   topped up by the agent while the heartbeat arrives, ended by `jog_cancel` on
+   release or when it stops: [04](04-gpro-half.md)). While homing, the position
+   stops updating (the board is silent until it ends) and the screen says "Homing…"
+   rather than look frozen. XY cross, Z up and
    down, A rotate. Jog speed slider. Keyboard jogging is off until ticked.
 5. **Map:** the table from above, the tool, work zero. For seeing, not for clicking to
    move.
