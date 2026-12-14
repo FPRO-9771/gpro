@@ -49,3 +49,12 @@ class AlarmError(MachineError):
         self.line = line
         self.code = code
         self.text = text
+
+
+class AbandonedError(MachineError):
+    """A line was given up on before the board answered it, or was never sent:
+    Stop was pressed, or whoever was sending it no longer wants it sent."""
+
+    def __init__(self, line: str, reason: str = 'given up'):
+        super().__init__(f"'{line}' was not carried through: {reason}")
+        self.line = line

@@ -1,8 +1,13 @@
 """The contract tests' machine: a fixture, so every story runs on every
 implementation of the contract.
 
-Today that is the fake machine. Unit 03 adds the mapper on the simulator as a
-second value of ``BENCHES``, and every story runs again unchanged.
+Two implementations (``BENCHES``): the fake machine, and the mapper on the
+simulated board. Every story runs on both, unchanged.
+
+- The fake runs on a clock that moves only when the rig's ``advance`` is called:
+  exact, and no time passes.
+- The simulated board runs on real time and threads, ``SIM_SPEED`` times faster
+  than life. Its rig waits until the mapper has heard of each event.
 
 A story may use only the ``Machine`` interface and the rig.
 """
@@ -13,10 +18,12 @@ import pytest
 
 from machine.contract import Machine, MachineStatus, State
 from machine.fake import FakeMachine, ManualClock
+from machine.mapper.simulated import SimulatedMachine
 from machine.rig import Rig, Situation
 from machine.rules import Policy
 
 STEP = 0.05  # seconds of machine time between looks
+SIM_SPEED = 20.0  # how much faster than life the simulated board runs
 
 
 @dataclass
@@ -52,7 +59,12 @@ def _fake(situation: Situation, policy: Policy) -> Bench:
     return Bench(machine=fake, rig=fake)
 
 
-BENCHES = {'fake': _fake}
+def _mapper(situation: Situation, policy: Policy) -> Bench:
+    machine = SimulatedMachine(situation=situation, policy=policy, speed=SIM_SPEED).start()
+    return Bench(machine=machine, rig=machine)
+
+
+BENCHES = {'fake': _fake, 'mapper': _mapper}
 
 
 @pytest.fixture(params=sorted(BENCHES))

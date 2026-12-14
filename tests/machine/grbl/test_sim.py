@@ -348,3 +348,80 @@ def test_the_rig_presses_by_name_and_pulls_the_cable():
 def protocol_error():
     from machine.grbl.errors import TransportError
     return TransportError
+
+
+# --- Added for the mapper (unit 03). From grbl's documentation: none of this was
+# --- seen on the firmware on a desk, so all of it is a guess until bring-up.
+
+def test_a_spindle_command_waits_for_the_moves_before_it(board):
+    board.send('G21 G91')
+    assert board.send('M3 S8000') == ['ok'], 'nothing is moving: at once'
+    board.send('G1 X10 F600')                       # one second
+    assert board.send('M5') == [], 'its ok is held back'
+    assert board.after(0.5) == [] and board.status().spindle_speed == 8000
+    assert board.after(0.6) == ['ok']
+    assert board.status().spindle_speed == 0
+
+
+def test_the_spindle_state_is_reported_when_it_changes(board):
+    board.status()
+    board.send('M3 S8000')
+    assert board.status().extra.get('A') == 'S'
+    assert 'A' not in board.status().extra
+    board.send('M5')
+    assert board.status().extra.get('A') == ''
+
+
+def test_a_feed_override_slows_the_cutting_moves_still_to_do(board):
+    board.send('G21 G91')
+    board.send('G1 X10 F600')                       # one second, as programmed
+    board.send('G0 X10')
+    board.after(0.5)
+    board.status()
+    for _ in range(5):
+        board.byte(protocol.FEED_OVERRIDE['-10'])
+    status = board.status()
+    assert status.overrides == (50, 100, 100), 'said in the next report'
+    assert status.feed == 300
+    board.after(0.9)
+    assert board.status().state == 'Run' and board.status().machine_position[0] < 10
+    board.after(0.2)
+    assert board.status().machine_position[0] >= 10, 'the half that was left took twice as long'
+    board.byte(protocol.FEED_OVERRIDE['reset'])
+    assert board.sim._feed_override == 100
+
+
+def test_a_feed_override_leaves_rapids_alone(board):
+    board.send('G21 G91')
+    for _ in range(5):
+        board.byte(protocol.FEED_OVERRIDE['-10'])
+    board.send('G0 X50')                            # 2500 mm a minute: 1.2 seconds
+    board.after(1.3)
+    assert board.status().state == 'Idle'
+
+
+def test_a_new_work_zero_is_in_the_next_report(board):
+    for _ in range(3):
+        board.status()
+    board.send('G10 L20 P0 X5')
+    assert board.status().work_offset is not None
+
+
+def test_a_pulled_cable_switches_the_board_off():
+    board = Board(settings=HOMING)
+    board.send('$H')
+    board.after(10)
+    board.send('M3 S8000')
+    board.send('G21 G91 G1 X-50 F300')
+    board.after(1)
+    board.sim.power_off()
+    status = board.status()
+    assert status.state == 'Idle' and status.spindle_speed == 0
+    assert status.homed is False
+    assert board.after(5) == [] and board.status().machine_position == status.machine_position
+
+
+def test_a_rigged_jog_fails_with_an_error_that_is_not_the_edge_of_the_table(board):
+    board.sim.fail_next('jog')
+    assert board.send('$J=G91 G21 X5 F600') == ['error:16']
+    assert board.send('$J=G91 G21 X5 F600') == ['ok']

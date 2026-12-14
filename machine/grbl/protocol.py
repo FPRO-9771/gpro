@@ -16,6 +16,7 @@ CYCLE_START = b'~'
 SOFT_RESET = b'\x18'
 STOP = b'\x19'          # grblHAL's own: stop, without the restart a reset does
 JOG_CANCEL = b'\x85'
+SPINDLE_STOP = b'\x9e'  # turns the spindle off, and on again, while held (documented)
 
 FEED_OVERRIDE = {'reset': b'\x90', '+10': b'\x91', '-10': b'\x92', '+1': b'\x93', '-1': b'\x94'}
 SPINDLE_OVERRIDE = {'reset': b'\x99', '+10': b'\x9a', '-10': b'\x9b', '+1': b'\x9c', '-1': b'\x9d'}
@@ -266,7 +267,8 @@ def spindle_on(rpm: float) -> str:
 
 SPINDLE_OFF = 'M5'
 UNLOCK = '$X'
-HOME = '$H'
+HOME = '$H'             # every axis; with an axis letter after it, that axis
+CHECK_MODE = '$C'       # on, and off again; leaving it restarts the board
 BUILD_INFO = '$I'
 SETTINGS = '$$'
 SETTING_DETAILS = '$ES'

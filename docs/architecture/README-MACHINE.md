@@ -5,17 +5,18 @@ and connects GPRO to the CNC. The plans it is built from are in
 `plans/machine-control/`; **[contract.md](../../plans/machine-control/contract.md) is
 the description of the contract and must be read first.**
 
-**State of the build:** unit 01 is done (the contract, the rules, the fake machine,
-the contract tests, the command line), and unit 02 (the CNC half and the bring-up
-kit), tested against our simulated board and against grblHAL's own firmware running
-on a desk. The mapper (unit 03) is next. Nothing here has met the real board.
+**State of the build:** units 01 to 03 are done: the contract, the rules, the fake
+machine, the contract tests and the command line (01); the CNC half and the
+bring-up kit (02); the mapper (03). Everything below the contract is tested against
+our simulated board and has been run against grblHAL's own firmware on a desk.
+**Nothing here has met the real board.**
 
 ## The layers
 
 ```
    GPRO half      machine/server/      (unit 04)   knows GPRO; knows nothing of grblHAL
    ═════════════  THE CONTRACT         machine/contract.py, rules.py, fake.py, rig.py
-   mapper         machine/mapper/      (unit 03)   translates
+   mapper         machine/mapper/                  translates
    CNC half       machine/grbl/        (unit 02)   knows grblHAL; knows nothing of GPRO
 ```
 
@@ -27,11 +28,14 @@ on a desk. The mapper (unit 03) is next. Nothing here has met the real board.
 | `machine/fake.py` | The fake machine: the contract in plain Python | the contract, the rules, the rig, `src/utils/units.py` |
 | `machine/cli.py` | The command line. It is handed a `Machine` | the contract, the rig |
 | `machine/__main__.py` | Chooses which machine the command line gets. The one place that may know every kind | anything in `machine/` |
+| `machine/mapper/` | The contract for a grblHAL board: see "The mapper" | the contract, the rules, the rig, `machine/grbl/`, `src/utils/units.py` |
+| `machine/grbl/` | The port and grblHAL's text protocol: see "The CNC half" | the rig, `src/utils/units.py`. Not the contract |
 
 `tests/machine/test_layers.py` reads every file's imports and fails if a layer
 reaches across: nothing above the line imports `machine.mapper` or `machine.grbl`,
 `machine/` imports nothing from `web/`, `web/` imports only `machine.contract` and
-`machine.report`, and the CNC half does not import the contract.
+`machine.report`, the CNC half does not import the contract, and the mapper
+imports nothing of the agent but the contract, the rules, the rig and the CNC half.
 
 ## The contract (`machine/contract.py`)
 
@@ -101,8 +105,14 @@ use only the `Machine` interface and the rig.
 - The machine is a fixture (`conftest.py`): `bench`, `homed`, `zeroed`, or
   `make_bench(situation, policy)`. A `Bench` has `.machine`, `.rig`, and
   `until(...)`, `settle()` and `after(seconds)` to let time pass.
-- `BENCHES` has one entry today, the fake. **Unit 03 adds the mapper on the simulator
-  there, and every story runs again unchanged.**
+- `BENCHES` has two entries, so **every story runs twice:** on the fake, and on the
+  mapper over the simulated board (`SimulatedMachine`). A story that passes on the
+  fake and fails on the mapper is a mapper bug or a simulator bug, and is fixed
+  below the line.
+- The fake runs on a clock that only the rig moves. The simulated board runs on
+  real time and threads, 20 times faster than life, and its rig waits until the
+  mapper has heard of each event; so a story reads the status straight after an
+  event on either.
 - `test_actions.py` covers each row of the actions table; `test_problems.py` each
   state and problem kind; `test_programs.py` a program to each way it can end.
 
@@ -123,6 +133,11 @@ python -m machine --fake settings [--save] | raw '<line>' | log
 python -m machine --fake shell
 ```
 
+`--fake` is the fake machine. `--sim` is the mapper on our simulated board. With
+neither, it is the real board, found on USB; `--port` names it instead
+(`--port tcp://localhost:23230` is grblHAL's own simulator). The real machine
+writes everything said either way to `traffic-<time>.log`.
+
 - Each command does one action and follows the status until the machine is still.
   Ctrl-C while following stops the machine.
 - **`shell`** takes the same commands one after another on one machine. It is needed
@@ -135,8 +150,8 @@ python -m machine --fake shell
 - **`run` writes a run file** (`<program>.run.jsonl`): the first line describes the
   run and holds a whole status; each line after is `{"t": seconds, "status": {...}}`
   for every status the machine reported. Unit 07's `compare` reads it.
-- Only `--fake` exists so far. Unit 03 adds `--sim` and the real board in
-  `machine/__main__.py`; `cli.py` does not change.
+- Which machine is built is decided in `machine/__main__.py`; `cli.py` is handed a
+  `Machine` and knows no kind of it.
 
 ## The CNC half (`machine/grbl/`)
 
@@ -147,7 +162,7 @@ exists (a test keeps it so).
 |------|------|
 | `transport.py` | Bytes in and out. `SerialTransport` (USB, found by its USB identity), `TcpTransport` (`tcp://host:port`, for grblHAL's own simulator), and `sim.SimTransport` |
 | `protocol.py` | Lines parsed into records (`Ok`, `Error`, `Alarm`, `Welcome`, `Setting`, `Feedback`, `StatusReport`); command builders; the real-time bytes. Pure. **A line it has no rule for becomes `Unknown`; a status field it does not know is kept as text in `extra`.** It never raises on what the board sends |
-| `link.py` | The reader thread; `send` (one line, wait for its `ok` or `error`); `write` (no waiting); `realtime` bytes that skip the queue; an optional status poll; the traffic log; `on_traffic` for anything that wants to hear every line |
+| `link.py` | The reader thread; `send` (one line, wait for its `ok` or `error`; with `timeout=None` for as long as it takes, and an `allowed` check made at the last moment with the port held); `abandon` (give up on the line that is waiting); `write` (no waiting); `realtime` bytes that skip the queue; an optional status poll; the traffic log; `on_traffic` for anything that wants to hear every line |
 | `sim.py` | `SimulatedGrbl`, our pretend board, and `SimRig`, which gives it the same rig as the fake machine |
 | `capture.py` | The capture steps, the capture file, replay |
 | `errors.py` | Port, link and board errors. The mapper will turn these into the contract's |
@@ -184,6 +199,7 @@ python -m machine.grbl replay <capture> [--step NAME] [--unknown]
 | | Ours (`sim.py`, `--sim`) | grblHAL's own (`scripts/grblhal_sim.sh`) |
 |---|---|---|
 | What it is | Python, written by us | The real firmware core, compiled for this computer |
+| Reached by | `python -m machine --sim`, `python -m machine.grbl ... --sim` | `--port tcp://localhost:23230` on either |
 | Good for | Tests: fast, has switches and an E-stop (the rig), can be made to fail | Finding out what grblHAL really does |
 | Cannot | Be trusted where it is marked GUESS: switches, the E-stop, homing | Have its switches or E-stop driven; home |
 
@@ -202,6 +218,132 @@ python -m machine.grbl replay <capture> [--step NAME] [--unknown]
 `tests/machine/captures/grblhal-simulator.json` is the first: the whole capture run
 against grblHAL's firmware on 14 December 2026. What it showed is listed in
 `plans/machine-control/02-cnc-half.md`, "Found on the firmware on a desk".
+
+## The mapper (`machine/mapper/`)
+
+A `Machine` for a grblHAL board. From above it is the same machine as the fake.
+The tables it implements are in `plans/machine-control/03-mapper.md`.
+
+| File | Owns |
+|------|------|
+| `profile.py` | **This machine's facts, as data** (`OMIO_PICOBOB`): which pin letter is which named input, which alarm and error numbers are which kind of problem and whether the position survives, the rotary axes, the order to home in, the careful speed, the spindle's range. First guesses |
+| `status.py` | `StatusFolder`: translating up. Records from the CNC half go in (`hear`), the mapper notes what it did (`zero_set`, `homing_started`, `program_started`...), `status()` gives the `MachineStatus`. Pure: no port, no threads |
+| `machine.py` | `GrblMachine`: translating down. Asks the rules, sends, owns the threads, connects and reconnects |
+| `run.py` | Sending a program: `ProgramRun`, lines numbered with `N`, the override steps |
+| `board.py` | The board passage: identity, settings with names and units, the known-good set (`machine/known_good_settings.json`), the recent traffic; and the facts read from the board's settings (travel, top speeds, whether homing is on) |
+| `simulated.py` | `SimulatedMachine`: the mapper on our simulated board, with the rig. For the contract tests and `--sim` |
+| `__main__.py` | `python -m machine.mapper replay <capture>` |
+
+### Translating up
+
+- **States.** `Idle` is ready; `Jog`, `Home` and `Run` are moving; `Hold:0` is
+  paused and `Hold:1` (still slowing) is not yet; `Alarm` is alarm. With a program
+  of ours under way the state is running whatever the board says, short of a hold
+  or an alarm: **a dwell reports `Idle`.** A state with no translation (`Door`,
+  `Sleep`, `Check` with no program of ours) is alarm, problem `unknown`, with the
+  raw text.
+- **Homing.** The board answers nothing while it homes. The status says homing
+  because the mapper knows it asked, not because the board says so.
+- **Problems.** An alarm's problem comes from the profile's table for its number;
+  a number not in the table is `unknown` with the board's own words. An `error:N`
+  to one of our commands is `refused`, or `off_table` for a jog past travel.
+- **The flags are the mapper's memory, not the board's.** `position_trusted` and
+  every `work_zero_set` are cleared by an alarm whose table entry says the
+  position is lost, by any restart of the board while it was moving (alarm or
+  not), and by a lost link. The board's own "homed" (`H:1`) is believed for
+  `homed`, and for trust only on connecting.
+- **Units.** Millimetres become inches unless the board reports inches (`$13`);
+  a rotary axis stays in degrees.
+- **The line reached** is the board's `Ln:`, never the line sent. A number left
+  showing from the program before is not believed. If the board names no line,
+  the line taken in is given, marked approximate.
+
+### Translating down
+
+| Action | Sends |
+|--------|-------|
+| `stop` | The stop byte (`0x19`); during a homing, a reset. Then waits until the board is still; resets it if it is not within 3 seconds; clears a refused line; leaves check mode; sends `M5` if the spindle still shows on |
+| `pause`, `resume` | A feed hold, only if the board says `Run`; cycle start, only if it says `Hold`. A pause also holds back the program's next line, which is the whole of a pause during a check or a dwell |
+| `unlock` | `$X`; if refused, a reset and `$X` again. For a state with no translation, a reset |
+| `home` | `$HZ`, `$HX`, `$HY` in turn (the profile's order), each waiting for its `ok`, which comes when that axis is done |
+| `jog`, `jog_cancel` | `$J=G91 G21 ...` in millimetres (degrees for a rotary axis) at the speed the rules allow; the jog cancel byte |
+| `set_work_zero` | `G10 L20 P0 X0 ...` |
+| `raise_z` | `G21 G90 G53 G0 Z-<pull-off>`: the top of Z is taken to be the homing pull-off below the switch. A guess |
+| `spindle_on`, `spindle_off` | `M3 S...`; `M5`. In an alarm nothing is sent. **While anything is moving, `spindle_off` is `stop`:** the board cannot turn the spindle off mid-move |
+| `set_override` | Steps of ten and one from the present value: the board has no "set to" |
+| `check_program`, `run_program` | See below |
+
+- **Every action asks `machine/rules.py` first** (`_accept`). If the board then
+  refuses what the rules allowed, nothing is raised: it is a `problem` in the
+  status, gone at the next accepted action.
+- **After a G-code line is refused, an empty line is sent** (`_clear_error`), or
+  the board would refuse every line after it.
+- **After each action the board is asked for its status and the answer waited
+  for** (`refresh`), so the status read straight after an action is true.
+
+### Sending a program (`run.py`)
+
+On a thread of its own: one line, wait for its `ok`, the next.
+
+- Each line goes as `N<its line number> <text>`, any `N` of its own replaced;
+  blank lines and `%` are not sent.
+- The wait for an `ok` has no time limit: the board holds it back while its 100
+  moves are full, during a dwell, and while held. `stop` ends the wait
+  (`Link.abandon`), and from the moment `stop` is called no further line can be
+  sent (`allowed`).
+- **Finished** is every line answered, then two status reports in a row saying
+  `Idle`.
+- **A refused line:** nothing more is sent; the machine is brought to rest as
+  `stop` would; then `program_error` with the line. The state stays running until
+  that is done.
+- **An alarm or a lost link** ends the program at once as failed, in the folder,
+  whether or not a line was waiting.
+- **A check** turns check mode on (`$C`), sends the lines, and turns it off, which
+  restarts the board. The work offset is compared before and after; if it moved,
+  the zero flags are cleared and the status says so.
+
+### Threads
+
+| Thread | Does |
+|--------|------|
+| The link's reader | Calls `_on_record` for each line from the board |
+| The keeper | Finds the board, finds it again when lost, and reads its facts (`$I`, `$$`, `$ES`, `$EA`, `$EE`) once it is still |
+| A job | A homing or a program: its replies come only when motion ends |
+| The caller's | Actions |
+
+- `_lock` guards what is known and is never held while waiting for the board (the
+  reader needs it to deliver the reply). `_doing` lets one action talk to the board
+  at a time. Stop, pause and the other real-time bytes wait for neither.
+- **Listeners are called on whichever thread changed the status, often the
+  reader. A listener must return quickly and must not call an action.** The GPRO
+  half's listener should only put the status in a queue.
+
+### Replay
+
+```bash
+python -m machine.mapper replay <capture> [--step NAME]
+```
+
+The contract's status through a capture, with no board: each line from the board
+that changed the state, the problem, the inputs or the position. A capture holds
+none of our actions, so the flags that actions set stay as they start.
+`tests/machine/mapper/test_replay.py` replays every file in
+`tests/machine/captures/`.
+
+### Where a bring-up fix goes
+
+| Found at the machine | Fix |
+|----------------------|-----|
+| An alarm or error number means something else, or is new | `profile.py`: the `alarms` or `errors` table |
+| A pin letter is a different input; a probe is wired | `profile.py`: `inputs`, `has_probe` |
+| The homing order, the careful speed, the spindle's range | `profile.py` |
+| The board says a state differently (a new substate, a new state) | `status.py`: `StatusFolder.state`, with a row in `tests/machine/mapper/test_status.py` |
+| An action needs different commands (unlock after an E-stop, the top of Z) | `machine.py`, with a test in `tests/machine/mapper/test_machine.py` |
+| How a program must be sent | `run.py` |
+| A line the parser did not know | `machine/grbl/protocol.py` |
+
+And in every case: make `machine/grbl/sim.py` do what the board did, and take the
+word GUESS off that part.
 
 ## Where a change goes
 

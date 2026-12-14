@@ -6,7 +6,7 @@ import pytest
 
 from machine.grbl import protocol
 from machine.grbl.errors import (
-    AlarmError, CommandError, NoReplyError, NotConnectedError, TransportError,
+    AbandonedError, AlarmError, CommandError, NoReplyError, NotConnectedError, TransportError,
 )
 from machine.grbl.link import Link
 from machine.grbl.protocol import Feedback, StatusReport
@@ -175,3 +175,40 @@ def test_a_listener_that_fails_does_not_stop_the_reader():
         assert link.send('G21') == []
     finally:
         link.stop()
+
+
+# --- Giving up on a line (added for the mapper, unit 03) ---
+
+def test_a_line_waiting_for_its_reply_can_be_given_up_on(bench):
+    import threading
+
+    bench.link.send('G21 G91 G1 X50 F300')
+    caught = []
+
+    def dwell():
+        try:
+            bench.link.send('G4 P60', timeout=None)     # its ok would come in a minute
+        except AbandonedError as error:
+            caught.append(error)
+
+    thread = threading.Thread(target=dwell)
+    thread.start()
+    assert bench.wait_for(lambda: 'G4 P60' in bench.sim.lines)
+    bench.link.realtime(protocol.STOP)
+    bench.link.abandon('Stop was pressed')
+    thread.join(2)
+    assert caught and 'Stop was pressed' in caught[0].message
+    bench.link.send('G90')      # and the link carries on: nothing is raised
+
+
+def test_a_line_that_is_no_longer_wanted_is_never_sent(bench):
+    with pytest.raises(AbandonedError):
+        bench.link.send('G1 X50 F300', allowed=lambda: False)
+    assert 'G1 X50 F300' not in bench.sim.lines
+    bench.link.send('G21', allowed=lambda: True)
+    assert 'G21' in bench.sim.lines
+
+
+def test_giving_up_with_nothing_waiting_does_nothing(bench):
+    bench.link.abandon()
+    assert bench.link.send('G21') == []

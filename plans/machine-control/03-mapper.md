@@ -1,7 +1,11 @@
 # Plan 03: The Mapper
 
-**Status:** Not started · Part of [machine-control](README.md) · Builds on
-[01-contract.md](01-contract.md) and [02-cnc-half.md](02-cnc-half.md)
+**Status:** Built 14 December 2026. Every contract test passes on it over our
+simulated board, and it has been driven against grblHAL's own firmware on a desk
+(see "Built: what it found"). Not yet against the board. How it is built:
+`docs/architecture/README-MACHINE.md`, "The mapper" · Part of
+[machine-control](README.md) · Builds on [01-contract.md](01-contract.md) and
+[02-cnc-half.md](02-cnc-half.md)
 
 ## Where this sits
 
@@ -12,6 +16,82 @@
 | Tested against | **The contract tests from unit 01,** on the simulator; its own tests of translation |
 | After verification at the machine | **Changes, and is expected to.** Most of bring-up's fixes land here, many of them in the profile |
 | Needed by | The real machine. Nothing above the contract imports it; it is plugged in at start-up |
+
+## Built: what it found (14 December 2026)
+
+The tables further down are the plan as first written. Where the build differs,
+this section and `README-MACHINE.md` are right.
+
+**How it was checked**
+
+| Against | What | Result |
+|---------|------|--------|
+| Our simulated board | The 62 contract stories, the same ones the fake machine passes | All pass, run after run and with three runs at once |
+| Our simulated board | 118 tests of the mapper's own (`tests/machine/mapper/`): every row of the translation up, sending a program, the board passage, reconnecting | All pass |
+| grblHAL's own firmware on a desk | By hand, through `python -m machine --port tcp://localhost:23230`: jog, jog cancel, stop, zero, spindle, check, run, pause and resume, override, a refused line, stop mid-program | Worked, with the two findings below |
+| The capture of that firmware | Replayed through the translation (`python -m machine.mapper replay`) | No state it could not translate |
+
+**Seen on grblHAL's own firmware**
+
+| Seen | What was done |
+|------|---------------|
+| A program ran with the line reached following `Ln:` line by line, and finished only when motion ended | As planned |
+| A refused line: the move under way was stopped, the spindle went off, the next command was accepted | As planned. The stop byte turned the spindle off by itself; the `M5` that follows is a second belt |
+| A pause takes about 0.8 s to slow (`Hold:1`) before it is held (`Hold:0`) | The status stays running until `Hold:0`. The screen should expect the delay |
+| Stop took 0.7 s from a jog, 1.4 s from a program | `stop` returns when the board says it is still |
+| Its spindle maximum (`$30`) is 1000, below our spindle's lowest speed | The range shown is held inside the board's maximum, never upside down. At bring-up `$30` must be set, or no speed can be asked for |
+| Its build names no board (`[BOARD:...]`) | The identity is what it does say |
+
+**Added to our simulated board for this unit,** from grbl's documentation, not
+yet seen on any firmware, so each is one more thing for bring-up to confirm:
+
+- a spindle command (`M3`, `M5`, `M30`) waits for the moves before it, and its
+  `ok` comes only then;
+- the feed override stretches the cutting moves still to do, and rapids are left
+  alone;
+- a pulled cable switches the board off (it is powered through that cable):
+  motion ends at once and it comes back as if just switched on.
+
+**Guesses in the mapper that bring-up must settle** (each is marked GUESS in the
+code or the profile):
+
+| Guess | Where |
+|-------|-------|
+| Every alarm and error number's meaning, and whether the position survives it | `profile.py` |
+| The top of Z, for `raise_z`, is the homing pull-off distance below the switch | `machine.py` |
+| A reset is what stops a homing; the stop byte is not tried | `machine.py`, `stop` |
+| `$X` unlocks; if it is refused, a reset and then `$X` | `machine.py`, `unlock` |
+| In an alarm the board has stopped the spindle itself, so `spindle_off` sends nothing | `machine.py` |
+| The board's "homed" flag (`H:1`) is in its status report when the agent connects | `status.py` |
+| The spindle runs from 6,000 to 24,000 RPM | `profile.py` |
+| Homing each axis singly is `$HZ`, `$HX`, `$HY`, and Z, X, Y is the right order | `profile.py` |
+
+### For Brian: three points this unit could not settle below the line
+
+Each touches the contract or its rules, so none was changed. The mapper does the
+cautious thing meanwhile.
+
+1. **`spindle_off` while a program is running.** The rules allow it "always,
+   unless disconnected". A grblHAL board cannot turn the spindle off in the
+   middle of a move without stopping the move, and a spindle that stops while
+   the tool is still travelling breaks the tool. **The mapper treats it as
+   `stop`** whenever anything is moving. The fake machine instead turns the
+   spindle off and carries on, so the two differ here.
+   - Proposed: the rule becomes "ready or alarm; otherwise use Stop", and the
+     fake is changed to match.
+2. **The careful speed is applied to the rotary axis as if degrees were inches.**
+   `rules.jog_speed` holds every jog to 30 a minute before the position is
+   trusted. For A that is 30 degrees a minute: a quarter turn takes three
+   minutes. On a machine that is never homed, that is always.
+   - Proposed: the careful speed applies to linear axes only.
+3. **Nothing notices a board that has simply gone quiet.** A pulled cable is
+   noticed at once (the port fails). A board that stays connected and stops
+   answering is not: the status keeps its last values and `as_of` grows old. The
+   plan's table mentions a "no reply" timer; none was built, because a false
+   alarm from one (homing is silent for a minute) seemed worse than its absence
+   before the board has been seen.
+   - Proposed: decide at bring-up, once it is known how the real board goes
+     quiet, if it ever does.
 
 ## Before starting: what the firmware on a desk changed
 
@@ -126,18 +206,19 @@ unit 02 through `status.py`.
 
 ## Tasks
 
-- [ ] `profile.py`: the OMIO with the PicoBOB, from [00-hardware.md](00-hardware.md)
-- [ ] `status.py`, with tests for every row of the table above
-- [ ] `machine.py`: actions, connecting, reconnecting
-- [ ] `run.py`: sending a program; tests (bad line, pause, stop, alarm, dropped link;
+- [x] `profile.py`: the OMIO with the PicoBOB, from [00-hardware.md](00-hardware.md)
+- [x] `status.py`, with tests for every row of the table above
+- [x] `machine.py`: actions, connecting, reconnecting
+- [x] `run.py`: sending a program; tests (bad line, pause, stop, alarm, dropped link;
       the line reached lags the line sent; finished only at idle; spindle off after
       a failure)
-- [ ] `board.py`: settings, known-good set, raw line
-- [ ] The contract tests pass on the simulator
-- [ ] `python -m machine` with `--sim` and with the real board
-- [ ] `python -m machine.mapper replay <capture>`: the contract status after each step
-      of a capture, with no board (the CNC half's `replay` shows only what was parsed)
-- [ ] `README-MACHINE.md`: the mapper, the profile, where a bring-up fix goes
+- [x] `board.py`: settings, known-good set, raw line
+- [x] The contract tests pass on the simulator
+- [x] `python -m machine` with `--sim` and with the real board (`--port` for
+      grblHAL's own simulator; the real board itself waits for bring-up)
+- [x] `python -m machine.mapper replay <capture>`: the contract status through a
+      capture, with no board (the CNC half's `replay` shows only what was parsed)
+- [x] `README-MACHINE.md`: the mapper, the profile, where a bring-up fix goes
 
 ## Done when
 
@@ -147,3 +228,4 @@ Every contract test passes against `GrblMachine` on the simulator, and
 ## Open questions
 
 - The careful speed for jogs before the position is trusted: 30 inches a minute?
+- The three points under "For Brian" above.

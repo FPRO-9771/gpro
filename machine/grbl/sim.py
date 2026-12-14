@@ -9,11 +9,13 @@ the fake machine.
 December 2026 it was corrected against grblHAL's own firmware running on a desk
 (``tests/machine/captures/grblhal-simulator.json``): the sticky error, check mode,
 the status report's fields, feed hold, the stop byte, reset, line numbers and the
-planner's 100 blocks are as that firmware does them. What that firmware could not
+planner's 100 blocks are as that firmware does them. Added for the mapper (unit
+03), from grbl's documentation and not yet seen on any firmware: a spindle command
+waits for the moves before it, the feed override, and a pulled cable. What that firmware could not
 show is still a guess, marked GUESS below: everything about switches, the E-stop
 and homing. Where the real PicoBOB differs, bring-up changes this file to match.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import re
 import threading
@@ -71,6 +73,7 @@ ERROR_TEXT = {
     8: "Grbl '$' command cannot be used unless Grbl is IDLE.",
     9: 'G-code commands are locked out during alarm or jog state.',
     15: 'Jog target exceeds machine travel. Jog command has been ignored.',
+    16: "Jog command with no '=' or contains prohibited g-code.",
     20: 'Unsupported or invalid g-code command found in block.',
     22: 'Feed rate has not yet been set or is undefined.',
     2: 'Missing the expected G-code word value or numeric value format is not valid.',
@@ -111,6 +114,8 @@ class _Motion:
     arc: Optional[Tuple[float, float, float, float, float]] = None  # cx, cy, r, angle, sweep
     homes: str = ''                 # the axes this motion homes
     fails: bool = False             # a homing that never finds its switch
+    rapid: bool = False             # a G0: the feed override leaves it alone
+    spindle: Optional[float] = None  # the spindle speed to set when this is reached
 
 
 class SimulatedGrbl:
@@ -148,6 +153,9 @@ class SimulatedGrbl:
         self._ln: Optional[int] = None
         self._check_target: Dict[str, float] = {}   # where a checked program has got to
         self._reports = 0
+        self._feed_override, self._spindle_override = 100, 100
+        self._report_overrides = False      # say them in the next report: they changed
+        self._said_spindle = False          # what the last report said of the spindle
         self._scale, self._absolute, self._motion_mode, self._feed = 1.0, True, 0, 0.0
         self._fail_next: Optional[str] = None
         self._fail_line: Optional[int] = None
@@ -190,6 +198,22 @@ class SimulatedGrbl:
             self._fail_line = number
             self._lines_since_fail_set = 0
 
+    def power_off(self) -> None:
+        """The cable pulled out. The PicoBOB is powered through it, so the board
+        dies: motion ends at once and it comes back as if just switched on, its
+        saved settings and work offset kept. GUESS: to be seen at bring-up."""
+        with self._lock:
+            self._halt('Idle')
+            self._line.clear()
+            self._out.clear()
+            self.spindle = 0.0
+            self.axes_homed = set()
+            self._check, self._error, self._ln, self._reports = False, 0, None, 0
+            self._feed_override, self._spindle_override = 100, 100
+            self._scale, self._absolute, self._motion_mode, self._feed = 1.0, True, 0, 0.0
+            if 'E' in self.pressed or int(self._number(protocol.SETTING_HOMING)) & 4:
+                self.state = 'Alarm'
+
     def take_output(self) -> bytes:
         with self._lock:
             self._advance()
@@ -219,7 +243,7 @@ class SimulatedGrbl:
                     if self.state == 'Jog':
                         self._halt('Idle')
                 elif value >= 0x80:
-                    pass                                    # overrides: accepted, not simulated
+                    self._override(byte)
                 elif byte == b'\n':
                     text = self._line.decode('ascii', 'replace')
                     self._line.clear()
@@ -244,6 +268,8 @@ class SimulatedGrbl:
                 break
             self.position = dict(motion.target)
             self._motion = None
+            if motion.spindle is not None:
+                self.spindle = motion.spindle
             if motion is self._blocker:
                 self._blocker = None
             if motion.kind == 'home' and not self._finish_homing(motion):
@@ -327,21 +353,54 @@ class SimulatedGrbl:
         """As the firmware on a desk did it: a hold acts on a run and on an idle
         board, and is ignored during a jog. GUESS: ignored during homing."""
         if self.state == 'Run' and self._motion:
-            motion = self._motion
-            here = self._current_position()
-            left = max(0.0, motion.started + motion.duration - self._now())
-            done = 1.0 - (left / motion.duration if motion.duration else 0.0)
-            remainder = _Motion(motion.kind, here, motion.target, left, motion.feed,
-                                reply=motion.reply, line=motion.line)
-            if motion.arc:
-                cx, cy, radius, angle, sweep = motion.arc
-                remainder.arc = (cx, cy, radius, angle + sweep * done, sweep * (1.0 - done))
-            self._motion = remainder
-            self.position = here
+            self._motion = self._rest_of(self._motion)
+            self.position = dict(self._motion.start)
         elif self.state != 'Idle':
             return
         self._held, self._held_at = True, self._now()
         self.state = 'Hold'
+
+    def _rest_of(self, motion: _Motion) -> _Motion:
+        """What is left of a motion under way, as a motion starting here and now."""
+        here = self._current_position()
+        left = max(0.0, motion.started + motion.duration - self._now())
+        done = 1.0 - (left / motion.duration if motion.duration else 0.0)
+        arc = motion.arc
+        if arc:
+            cx, cy, radius, angle, sweep = arc
+            arc = (cx, cy, radius, angle + sweep * done, sweep * (1.0 - done))
+        return replace(motion, start=here, duration=left, started=self._now(), arc=arc)
+
+    def _override(self, byte: bytes) -> None:
+        """A feed or spindle override byte. The feed override stretches or
+        shortens the cutting moves still to do; rapids are left alone. From
+        grbl's documentation: the firmware on a desk was not asked."""
+        steps = {'reset': None, '+10': 10, '-10': -10, '+1': 1, '-1': -1}
+        for table, feed in ((protocol.FEED_OVERRIDE, True), (protocol.SPINDLE_OVERRIDE, False)):
+            for name, value in table.items():
+                if value != byte:
+                    continue
+                now = self._feed_override if feed else self._spindle_override
+                wanted = 100 if steps[name] is None else min(200, max(10, now + steps[name]))
+                if feed:
+                    self._set_feed_override(wanted)
+                else:
+                    self._spindle_override = wanted
+                self._report_overrides = True
+
+    def _set_feed_override(self, percent: int) -> None:
+        slower = self._feed_override / percent
+        self._feed_override = percent
+        motion = self._motion
+        if motion and motion.kind == 'run' and not motion.rapid:
+            if not self._held:
+                motion = self._motion = self._rest_of(motion)
+            motion.duration *= slower
+            motion.feed /= slower
+        for queued in self._queue:
+            if queued.kind == 'run' and not queued.rapid:
+                queued.duration *= slower
+                queued.feed /= slower
 
     def _resume(self) -> None:
         if self.state != 'Hold':
@@ -496,7 +555,7 @@ class SimulatedGrbl:
             return 8
         if self._fail_next == 'jog':
             self._fail_next = None
-            return 15
+            return 16
         words = _WORD.findall(text)
         codes = {int(float(value)) for letter, value in words if letter == 'G'}
         scale = MM_PER_INCH if 20 in codes else 1.0
@@ -553,16 +612,27 @@ class SimulatedGrbl:
             self._feed = values['F'] * self._scale
         if not self._motion:
             self._ln = number
+        axis_words = {letter: value for letter, value in values.items() if letter in self.axes}
         if not self._check:
             highest = self._number(protocol.SETTING_MAX_SPINDLE) or values.get('S', 0.0)
+            spindle = None
             if 3 in m_codes or 4 in m_codes:
-                self.spindle = min(values.get('S', self.spindle), highest)
+                spindle = min(values.get('S', self.spindle), highest)
             elif 'S' in values and self.spindle:
-                self.spindle = min(values['S'], highest)
+                spindle = min(values['S'], highest)
             if 5 in m_codes or 30 in m_codes or 2 in m_codes:
-                self.spindle = 0.0
+                spindle = 0.0
+            if spindle is not None:
+                if (self._motion or self._queue) and not axis_words and 4 not in g_codes:
+                    # As grbl does: a spindle command waits for the moves before
+                    # it, and its ok comes only then. Nothing else is read meanwhile.
+                    wait = self._move('dwell', self._last_target(), 0.0, reply='ok',
+                                      seconds=0.0, line=number)
+                    wait.spindle = spindle
+                    self._blocker = wait
+                    return None
+                self.spindle = spindle
 
-        axis_words = {letter: value for letter, value in values.items() if letter in self.axes}
         if 4 in g_codes:
             if self._check:
                 return 0
@@ -575,6 +645,7 @@ class SimulatedGrbl:
             here = self._current_position()
             for letter, value in axis_words.items():
                 self.work_offset[letter] = here[letter] - self._to_mm(letter, value)
+            self._reports = 0           # the new offset is in the next report
             return 0
         if not axis_words:
             return 0
@@ -604,7 +675,10 @@ class SimulatedGrbl:
         if not self._inside_travel(target):
             self._alarm(2)
             return None
-        self._move('run', target, feed, line=number, arc=arc, length=length)
+        rapid = self._motion_mode == 0
+        if not rapid:
+            feed *= self._feed_override / 100.0
+        self._move('run', target, feed, line=number, arc=arc, length=length).rapid = rapid
         return 0
 
     def _arc(self, start, target, values):
@@ -652,14 +726,18 @@ class SimulatedGrbl:
         fields.append(f'FS:{feed / (MM_PER_INCH if inches else 1):.0f},{self.spindle:.0f}')
         if self.pressed:
             fields.append('Pn:' + ''.join(pin for pin in PIN_ORDER if pin in self.pressed))
-        # Like grbl, the work offset and overrides come only now and then
+        # Like grbl, the work offset and overrides come only now and then, and
+        # when they change. The spindle's state (A:) comes when it changes.
         if self._reports % 10 == 0:
             fields.append('WCO:' + ','.join(shown(a, self.work_offset[a]) for a in self.axes))
             if self._on(protocol.SETTING_HOMING):
                 fields.append(f'H:{int(self.homed)}')
-        elif self._reports % 10 == 1:
-            fields.append('Ov:100,100,100')
+        elif self._reports % 10 == 1 or self._report_overrides:
+            fields.append(f'Ov:{self._feed_override},100,{self._spindle_override}')
+            self._report_overrides = False
+        if bool(self.spindle) != self._said_spindle or self._reports % 10 == 1:
             fields.append('A:S' if self.spindle else 'A:')
+            self._said_spindle = bool(self.spindle)
         self._reports += 1
         return '<' + '|'.join(fields) + '>'
 
@@ -807,6 +885,7 @@ class SimRig(Rig):
 
     def drop_link(self) -> None:
         self.transport.unplug()
+        self.sim.power_off()
 
     def restore_link(self) -> None:
         self.transport.replug()

@@ -16,7 +16,9 @@ import threading
 from typing import Callable, List, Optional, TextIO
 
 from machine.grbl import protocol
-from machine.grbl.errors import AlarmError, CommandError, NoReplyError, NotConnectedError, TransportError
+from machine.grbl.errors import (
+    AbandonedError, AlarmError, CommandError, NoReplyError, NotConnectedError, TransportError,
+)
 from machine.grbl.protocol import Alarm, Error, Ok, Record, StatusReport, Welcome
 from machine.grbl.transport import Transport
 
@@ -84,11 +86,20 @@ class Link:
 
     # --- Sending ---
 
-    def send(self, line: str, timeout: float = 5.0) -> List[Record]:
+    def send(self, line: str, timeout: Optional[float] = 5.0,
+             allowed: Optional[Callable[[], bool]] = None) -> List[Record]:
         """Send one line; return what the board said before its ``ok``.
 
         Raises CommandError on ``error:N``, AlarmError if the board alarms or
         resets first, NoReplyError if nothing comes back in time.
+
+        - ``timeout=None`` waits as long as it takes: a board holds back its
+          ``ok`` while its planner is full, during a dwell, and while held.
+          ``abandon`` is what ends such a wait.
+        - ``allowed`` is asked at the last moment, with the port held, and the
+          line is not sent (AbandonedError) if it says no. A real-time byte sent
+          by a thread that first made ``allowed`` false therefore goes out
+          either before the line or instead of it, never just ahead of it.
         """
         with self._send_lock:
             if not self.connected:
@@ -97,7 +108,7 @@ class Link:
             with self._pending_lock:
                 self._pending = pending
             try:
-                self._write(line.encode('ascii') + b'\n', shown=line)
+                self._write(line.encode('ascii') + b'\n', shown=line, allowed=allowed)
                 if not pending.done.wait(timeout):
                     raise NoReplyError(f"No reply to '{line}' after {timeout:g} seconds")
             finally:
@@ -132,9 +143,18 @@ class Link:
         if not self._welcome.wait(timeout):
             raise NoReplyError('No welcome line after a reset. Is this a grblHAL controller?')
 
-    def _write(self, data: bytes, shown: str) -> None:
+    def abandon(self, reason: str = 'given up') -> None:
+        """Give up on the line that is waiting for its reply, if there is one:
+        ``send`` raises AbandonedError. For after a stop, when the board has
+        thrown away what it had not yet read and the reply will never come."""
+        self._fail_pending_line(lambda line: AbandonedError(line, reason))
+
+    def _write(self, data: bytes, shown: str,
+               allowed: Optional[Callable[[], bool]] = None) -> None:
         try:
             with self._write_lock:
+                if allowed is not None and not allowed():
+                    raise AbandonedError(shown, 'no longer wanted')
                 self.transport.write(data)
         except TransportError as e:
             self._lost(e.message)

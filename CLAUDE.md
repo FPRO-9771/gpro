@@ -17,7 +17,7 @@ This project has comprehensive documentation. Reading it first will save time an
 - `docs/architecture/README-OPS.md` - Ops: the single set of actions behind the UI, API and MCP
 - `docs/architecture/README-UI.md` - Templates, JavaScript, styling
 - `docs/architecture/README-DATA.md` - Database models, schemas, relationships
-- `docs/architecture/README-MACHINE.md` - Machine control: the contract, the rules, the fake machine, the command line (`machine/`)
+- `docs/architecture/README-MACHINE.md` - Machine control: the contract, the rules, the fake machine, the mapper, the CNC half, the command line (`machine/`)
 
 **Deployment:**
 - `docs/deploy.md` - Google Cloud Run: deploying, the database in its bucket, backups, rebuilding

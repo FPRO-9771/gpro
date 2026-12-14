@@ -1,10 +1,12 @@
 # Plan: Machine Control
 
 **Status:** Designed 13 December 2026; reworked the same day around the contract
-below; reviewed 14 December 2026 (see "Review, 14 December 2026"). Unit 01 is built (14 December 2026: the contract, the rules, the fake machine, the
-contract tests, the command line), and unit 02 (the CNC half and the bring-up kit;
+below; reviewed 14 December 2026 (see "Review, 14 December 2026"). Units 01 to 03
+are built (14 December 2026): the contract, the rules, the fake machine, the
+contract tests and the command line (01); the CNC half and the bring-up kit (02;
 grblHAL's own firmware runs on a desk, and what it showed is in
-[02](02-cnc-half.md), "Found on the firmware on a desk"). Nothing has met the board. Parts are
+[02](02-cnc-half.md), "Found on the firmware on a desk"); the mapper (03). **What
+bring-up cannot start without is now built.** Nothing has met the board. Parts are
 arriving; the swap is about a week away. · **Priority:** 5
 
 ## Goal
@@ -19,27 +21,33 @@ zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D p
 |------|-------|
 | 01 The contract and the fake machine | **Built.** Eight small points settled in code wait for Brian's yes ([contract.md](contract.md), "Settled in building unit 01") |
 | 02 The CNC half and the bring-up kit | **Built,** against our simulator and grblHAL's own firmware on a desk. Not yet against the board |
-| 03 The mapper | **Next.** Read "What the firmware on a desk changed" below first |
-| Waiting on Brian | The eight points in [contract.md](contract.md), "Settled in building unit 01"; whether every cut is checked first; whether to add the table check ("The table check" below) |
-| 04-08 | Not started. They need only unit 01, so any can start now |
+| 03 The mapper | **Built.** Passes every contract test on our simulator; driven by hand against grblHAL's own firmware. Not yet against the board ([03](03-mapper.md), "Built: what it found") |
+| Waiting on Brian | The eight points in [contract.md](contract.md), "Settled in building unit 01"; three more from the mapper ([03](03-mapper.md), "For Brian"): `spindle_off` while a program runs, the careful speed on the rotary axis, a board that goes quiet; whether every cut is checked first; whether to add the table check ("The table check" below) |
+| 04-08 | Not started. They need only unit 01, so any can start now. **Next: 07** (bring-up's other half: proving the G-code cannot start without it), then 04 |
 | The three no-code tasks ("Order", step 0) | Still to do, by Brian: the browser trial, what the E-stop cuts, and the simulator on the shop laptop (`scripts/grblhal_sim.sh build`) |
 
 - **Where the work lives:** branch `machine-control-plans`, in its own worktree
   (`../generate-g-code-machine-control`), apart from everyday work on the site. It
   is not merged to `main` until it has been proven on the machine.
-- **Tests:** `pytest tests/machine` (230). Two older tests in
+- **Tests:** `pytest tests/machine` (422, about 40 seconds: the mapper's run on
+  real time). Two older tests in
   `tests/services/test_settings_service.py` fail for reasons that have nothing to
   do with this work.
 - **To see it run:** `python -m machine --fake shell` (the fake machine, through the
-  contract); `scripts/grblhal_sim.sh run`, then
-  `python -m machine.grbl console --port tcp://localhost:23230` (grblHAL's firmware).
+  contract); `python -m machine --sim shell` (the mapper on our simulated board:
+  every layer below the contract); `scripts/grblhal_sim.sh run`, then
+  `python -m machine --port tcp://localhost:23230 shell` (the same, on grblHAL's
+  own firmware) or `python -m machine.grbl console --port tcp://localhost:23230`
+  (the raw console).
 - How the code is built: `docs/architecture/README-MACHINE.md`.
 
 ### What the firmware on a desk changed
 
 Running grblHAL's own firmware showed things the documentation did not
 ([02](02-cnc-half.md), "Found on the firmware on a desk"). Each has to be accounted
-for somewhere. **None of this is built yet;** it is the list to work from.
+for somewhere. **The rows that name [03](03-mapper.md) are built** (14 December
+2026) and each has a test; the rows for 07, 08 and 09 are still the list to work
+from.
 
 | Finding | Accounted for in | How |
 |---------|------------------|-----|

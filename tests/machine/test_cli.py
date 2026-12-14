@@ -72,6 +72,16 @@ def test_with_no_machine_chosen_it_says_what_to_do():
     assert '--fake' in terminal.text
 
 
+def test_the_same_commands_drive_the_mapper_on_the_simulated_board():
+    from machine.mapper.simulated import SimulatedMachine
+
+    terminal = Terminal()
+    machines = {'sim': lambda args: SimulatedMachine(speed=args.speed).start()}
+    assert main(['--sim', '--speed', '20', 'jog', 'x', '0.2'], machines,
+                say=terminal.say) == 0, terminal.text
+    assert 'jogging' in terminal.text and 'Ready' in terminal.lines[-1]
+
+
 def test_run_writes_a_run_file(tmp_path):
     job = tmp_path / 'job.nc'
     job.write_text(GCODE)

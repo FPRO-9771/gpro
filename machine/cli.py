@@ -4,7 +4,7 @@
     python -m machine --fake shell
 
 Above the line: it is handed a ``Machine`` and calls nothing else. Which machine
-(the fake, and from unit 03 the simulator or the real board) is chosen in
+(the fake, the simulated board, or the real one) is chosen in
 ``machine/__main__.py``, never here.
 
 Each command does one action, then follows the status until the machine is still.
@@ -47,6 +47,8 @@ def build_parser(machines: List[str]) -> argparse.ArgumentParser:
         if name != 'real':
             parser.add_argument(f'--{name}', dest='machine', action='store_const',
                                 const=name, help=f'Use the {name} machine.')
+    parser.add_argument('--port', help='For the real machine: where its board is, if it '
+                                       'is not found by itself.')
     parser.add_argument('--speed', type=float, default=1.0,
                         help='Run a pretend machine this many times faster.')
     commands = parser.add_subparsers(dest='command', required=True)
@@ -441,7 +443,8 @@ def main(argv: Optional[List[str]], machines: Dict[str, MachineFactory],
     args = parser.parse_args(argv)
     name = args.machine or 'real'
     if name not in machines:
-        say('The real machine is not built yet (unit 03). Use --fake.')
+        flags = ', '.join(f'--{other}' for other in sorted(machines))
+        say(f'There is no {name} machine to use here. Choose one: {flags}.')
         return 2
     machine = machines[name](args)
     try:

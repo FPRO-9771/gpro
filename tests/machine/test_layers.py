@@ -81,6 +81,16 @@ def test_the_cnc_half_does_not_know_the_contract_exists():
         and not within(name, allowed)) == []
 
 
+def test_the_mapper_knows_the_contract_and_the_cnc_half_and_nothing_else_of_the_agent():
+    allowed = ('machine.contract', 'machine.rules', 'machine.rig', 'machine.grbl',
+               'machine.mapper')
+    assert offenders(
+        files('machine/mapper'),
+        lambda name: within(name, ['machine']) and name != 'machine'
+        and not within(name, allowed)) == []
+
+
 def test_these_tests_can_see_the_files():
     assert files('machine/contract.py') and files('machine/grbl') and files('web')
+    assert files('machine/mapper')
     assert 'machine.contract' in imports(ROOT / 'machine/rules.py')
