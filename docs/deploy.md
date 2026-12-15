@@ -139,6 +139,7 @@ Environment variables on the service:
 | `DATABASE_URL` | `sqlite:////tmp/gpro.db` |
 | `DB_SAVE_PATH` | `/mnt/gprodb/gpro.db` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Secret: the FPRO sites' shared OAuth client for Google sign-in |
+| `MACHINE_KEY` | **Not set yet.** Random; what the machine agent on the shop laptop sends in place of a sign-in. It lets its holder post the machine's status and cut history and nothing else. Unset, no key is accepted and no report is received. The agent is given the same value at install |
 
 Change one with (this restarts the site):
 

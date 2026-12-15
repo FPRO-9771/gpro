@@ -7,12 +7,20 @@ from typing import Any, Dict, Iterable, Optional
 
 from flask import flash, request
 
-from web.auth import current_user
-from web.ops.core import SOURCE_WEB, OpContext, OpError, OpOutput, run_op
+from web.auth import by_machine_key, current_user
+from web.ops.core import (
+    SOURCE_MACHINE_KEY, SOURCE_WEB, OpContext, OpError, OpOutput, run_op,
+)
 
 
 def run_web_op(name: str, data: Optional[Dict[str, Any]] = None) -> OpOutput:
-    """Run an op on behalf of the web UI. Raises OpError on failure."""
+    """Run an op on behalf of the web UI. Raises OpError on failure.
+
+    A request that came with the machine key is the machine agent's, not a
+    user's: the funnel lets it run only the ops the key opens.
+    """
+    if by_machine_key():
+        return run_op(name, data, OpContext(source=SOURCE_MACHINE_KEY, actor='Machine agent'))
     user = current_user()
     ctx = OpContext(
         source=SOURCE_WEB,

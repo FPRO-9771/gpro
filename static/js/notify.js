@@ -27,17 +27,18 @@ const Notify = {
         error: { icon: 'bi-x-octagon-fill', delay: 8000 }
     },
 
-    success(message) { this.show(message, 'success'); },
-    info(message) { this.show(message, 'info'); },
-    warning(message) { this.show(message, 'warning'); },
-    error(message) { this.show(message, 'error'); },
+    success(message, options) { this.show(message, 'success', options); },
+    info(message, options) { this.show(message, 'info', options); },
+    warning(message, options) { this.show(message, 'warning', options); },
+    error(message, options) { this.show(message, 'error', options); },
 
     /**
      * Show a notification
      * @param {string} message - The text to show
      * @param {string} kind - 'success', 'info', 'warning' or 'error' (anything else shows as info)
+     * @param {object} options - href: a page of this site that a click on the message opens
      */
-    show(message, kind = 'info') {
+    show(message, kind = 'info', { href } = {}) {
         if (!(kind in this.KINDS)) kind = 'info';
         const { icon, delay } = this.KINDS[kind];
         const container = this.container();
@@ -65,6 +66,14 @@ const Notify = {
             </div>
         `;
         toast.querySelector('.notify-message').textContent = message;
+        if (href) {
+            const link = document.createElement('a');
+            link.href = href;
+            link.className = 'notify-link stretched-link';
+            link.setAttribute('aria-label', 'Open');
+            toast.querySelector('.toast-body').classList.add('position-relative');
+            toast.querySelector('.toast-body').append(link);
+        }
 
         container.appendChild(toast);
         toast.addEventListener('hidden.bs.toast', () => toast.remove());

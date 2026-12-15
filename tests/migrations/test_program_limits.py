@@ -37,7 +37,8 @@ def test_existing_settings_get_the_placeholders(old_database):
     upgrade(revision=AFTER)
 
     machine = SettingsService.get_machine_settings()
-    general = SettingsService.get_general_settings()
+    # Read as the table is at this revision: the model has gained columns since
+    general = db.session.execute(sa.text('SELECT * FROM general_settings')).one()
     assert {name: getattr(machine, name) for name in SettingsService.MACHINE_PLACEHOLDERS} \
         == SettingsService.MACHINE_PLACEHOLDERS
     assert (machine.name, machine.max_x, machine.controller_type) == ('OMIO CNC', 22.0, 'mach3')

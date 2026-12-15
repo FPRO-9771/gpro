@@ -9,9 +9,11 @@ import zipfile
 import pytest
 
 from tests import factories as f
+from machine.report import KEY_HEADER
 from tests.conftest import sign_in
 from web.extensions import db
 from web.ops import all_ops
+from web.ops.machine_key_ops import MACHINE_KEY_OPS
 
 
 def call(client, name, data=None):
@@ -25,7 +27,9 @@ class TestOpList:
 
         assert response.status_code == 200
         ops = response.get_json()['data']['ops']
-        assert [o['name'] for o in ops] == [o.name for o in all_ops()]
+        # All but the few that only the machine agent runs
+        assert [o['name'] for o in ops] == [
+            o.name for o in all_ops() if o.name not in MACHINE_KEY_OPS]
         assert {'name', 'description', 'inputSchema', 'outputSchema', 'annotations'} <= set(ops[0])
 
 
@@ -228,3 +232,75 @@ class TestAuth:
     def test_other_sites_are_not_invited_to_call_the_api(self, client):
         response = client.get('/api/ops', headers={'Origin': 'https://elsewhere.example'})
         assert 'Access-Control-Allow-Origin' not in response.headers
+
+
+class TestMachineKey:
+    """The machine agent has no sign-in: it sends the machine key instead."""
+
+    KEY = 'the-machine-key'
+    REPORT = {
+        'agent': {'agent_id': 'a1', 'agent_name': 'Shop laptop', 'agent_version': 'v',
+                  'contract_version': '1', 'machine_kind': 'real'},
+        'state': 'ready', 'activity': 'none', 'sent_at': '2026-12-15T14:10:00Z',
+    }
+
+    @pytest.fixture(autouse=True)
+    def key(self, app):
+        app.config['MACHINE_KEY'] = self.KEY
+
+    def post(self, client, name, data, key=KEY):
+        return client.post(f'/api/ops/{name}', json=data, headers={KEY_HEADER: key})
+
+    def test_a_report_arrives_with_the_key_and_no_sign_in(self, anon_client, client):
+        response = self.post(anon_client, 'report_machine_status', self.REPORT)
+        assert response.status_code == 200
+        assert response.get_json() == {'status': 'ok', 'data': {'received': True}}
+
+        status = call(client, 'get_machine_status').get_json()['data']
+        assert status['fresh'] is True
+        assert status['report']['state'] == 'ready'
+        assert status['report']['agent']['agent_name'] == 'Shop laptop'
+
+    def test_the_wrong_key_is_refused(self, anon_client):
+        response = self.post(anon_client, 'report_machine_status', self.REPORT, key='guess')
+        assert response.status_code == 401
+        assert response.get_json()['code'] == 'bad_machine_key'
+
+    def test_no_key_is_accepted_when_the_site_has_none(self, app, anon_client):
+        app.config['MACHINE_KEY'] = None
+        for key in ('', 'None', self.KEY):
+            assert self.post(anon_client, 'report_machine_status', self.REPORT,
+                             key=key).status_code == 401
+
+    def test_without_the_key_a_report_needs_a_sign_in_and_is_then_denied(self, anon_client, client):
+        assert call(anon_client, 'report_machine_status', self.REPORT).status_code == 401
+        response = call(client, 'report_machine_status', self.REPORT)
+        assert response.status_code == 403
+        assert response.get_json()['code'] == 'denied'
+
+    def test_the_key_opens_nothing_else(self, anon_client, client, sample_part):
+        for name, data in (('get_part', {'part_id': sample_part.id}), ('list_parts', {}),
+                           ('get_machine_status', {}), ('set_machine_control', {'control': 'on'}),
+                           ('delete_part', {'part_id': sample_part.id})):
+            response = self.post(anon_client, name, data)
+            assert response.status_code == 403, name
+            assert response.get_json()['code'] == 'denied'
+        assert anon_client.get('/api/ops', headers={KEY_HEADER: self.KEY}).status_code == 401
+        assert anon_client.get('/', headers={KEY_HEADER: self.KEY}).status_code == 302
+
+    def test_the_key_counts_for_no_more_in_a_signed_in_browser(self, client, sample_part):
+        """A request with the key is the agent's, whoever else is signed in."""
+        response = self.post(client, 'get_part', {'part_id': sample_part.id})
+        assert response.status_code == 403
+
+    def test_cut_history_arrives_with_the_key(self, anon_client, client, sample_job):
+        started = self.post(anon_client, 'start_machine_run', {
+            'run_id': 'run-0001', 'part_id': sample_job.part_id, 'job_id': sample_job.id,
+            'part_name': 'Test Part', 'job_name': 'Drill',
+            'started_at': '2026-12-15T14:10:00Z'})
+        assert started.status_code == 200
+        ended = self.post(anon_client, 'finish_machine_run', {
+            'run_id': 'run-0001', 'outcome': 'finished', 'finished_at': '2026-12-15T14:22:00Z'})
+        assert ended.get_json()['data']['state'] == 'finished'
+        runs = call(client, 'list_machine_runs', {'part_id': sample_job.part_id})
+        assert [run['job_name'] for run in runs.get_json()['data']['runs']] == ['Drill']

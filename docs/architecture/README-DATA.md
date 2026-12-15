@@ -307,6 +307,9 @@ class GeneralSettings(db.Model):
 
     # The season new parts go into and the home screen opens on
     current_season_id = db.Column(db.Integer, db.ForeignKey('season.id'), nullable=True)
+
+    # How much of machine control anyone can see: 'off', 'status' or 'on'. Null is off
+    machine_control = db.Column(db.String(10))
 ```
 
 **Height Definitions:**
@@ -331,6 +334,26 @@ because `user` is a reserved word in Postgres.
 A user has an `email`, a `username` with a password, or both (`UserService.create`).
 Nothing refers to a user yet: parts and jobs do not record who made or changed them.
 
+### MachineRun
+
+One job cut on the machine: a row of cut history (`MachineService`, `README-OPS.md`,
+"The machine on the site"). Written by the machine agent at the start of a cut and at
+its end.
+
+| Column | Notes |
+|--------|-------|
+| `id` | Made by the agent (a UUID), so a start or an end received twice changes nothing |
+| `part_id`, `job_id` | Null once the part or job is deleted (`ON DELETE SET NULL`); history outlives them |
+| `part_name`, `job_name`, `tool` | As they were when cut |
+| `agent_id` | Which agent cut it |
+| `started_at`, `finished_at` | UTC, by the agent's clock. `finished_at` is null until the end is reported |
+| `outcome` | The contract's: `finished`, `stopped` or `failed`. Null until the end is reported |
+
+**Whether the machine is cutting is never read from this table.** A row with no end is
+"cutting" only while the machine's status says it is on that job; otherwise its end
+was never reported. The machine's live status is not in the database at all: the latest
+report is kept in the server's memory.
+
 ## Entity Relationships
 
 ```
@@ -344,6 +367,8 @@ Category ◀┘    │
 MachineSettings (singleton, id=1)
 
 GeneralSettings (singleton, id=1) ──> Season (current)
+
+MachineRun ··> Part, Job (kept when they are deleted)
 ```
 
 ## Database Migrations

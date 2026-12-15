@@ -1,6 +1,9 @@
 # Plan 05: The GPRO Site
 
-**Status:** Not started · Part of [machine-control](README.md) · Needs only the status
+**Status:** Built, 15 December 2026, but for two things that wait on others: the
+job's drawing and operations list on the CNC page (they need unit 08), and the
+pictures and the browser's exact words on the how-to page (they need the trial). See
+"Built so far" · Part of [machine-control](README.md) · Needs only the status
 report format from [04-gpro-half.md](04-gpro-half.md)
 
 ## Where this sits
@@ -95,7 +98,10 @@ up before anything is shown.
 
 ### The CNC menu item (in `base.html`, every page)
 
-Between Parts and Settings, fed by one small `MachineStatus` script that calls
+At the right of the header, beside the name of who is signed in, and quiet: a small
+dot and a few words, never a filled pill (Brian, 15 December 2026: the first build
+put a large pill between Parts and Settings, which was too loud and in the wrong
+place). Fed by one small `MachineStatus` script that calls
 `get_machine_status` every few seconds. (In the shop laptop's browser it asks the
 agent instead, which is live: see "Which browser is the shop laptop's".)
 
@@ -105,9 +111,9 @@ Every state in [contract.md](contract.md) has a row; there are no others to hand
 |----------------|-------|
 | `ready` | Green dot, "CNC" |
 | `moving` | Green dot, "CNC" (someone is at the machine) |
-| `running` | Blue pill, "CNC 42% · 12 min" ("CNC checking" for a check) |
-| `paused` | Amber pill, "CNC paused" |
-| `alarm` | Red pill, "CNC alarm" |
+| `running` | Blue dot, "CNC · 42% · 12 min" ("CNC · checking" for a check) |
+| `paused` | Amber dot, "CNC · paused" |
+| `alarm` | Red dot, "CNC · alarm" |
 | `disconnected` | Grey dot, "CNC · control box off" |
 
 Two more that are the site's own knowledge, not the machine's:
@@ -184,19 +190,128 @@ https://claude.ai/artifact/YBZKcfAd2zYtTqrHEcVPe6
 
 ## Tasks
 
-- [ ] The machine-control setting (off, status only, on), and everything below
+- [x] The machine-control setting (off, status only, on), and everything below
       honouring it
-- [ ] `MACHINE_KEY` (`config.py`, `docs/deploy.md`); `report_machine_status`,
+- [x] `MACHINE_KEY` (`config.py`, `docs/deploy.md`); `report_machine_status`,
       `get_machine_status`
-- [ ] `MachineRun` model, migration, ops
-- [ ] `MachineStatus` script and the CNC menu item; pop-ups
-- [ ] The CNC page in its read-only form; Recent cuts; last cut on the part screen
-- [ ] Marking and unmarking a browser as the shop laptop's; only a marked browser
+- [x] `MachineRun` model, migration, ops
+- [x] `MachineStatus` script and the CNC menu item; pop-ups (alarm, paused, a cut
+      ended)
+- [x] Pop-ups: the next job and its tool when a job is done; a click opens the CNC
+      page
+- [x] The CNC page in its read-only form: the banner, status and time remaining in
+      large type, the job and its progress, which agent reported, Recent cuts
+- [ ] The CNC page: the job's drawing with finished cuts, and the operations list.
+      Both need to know which operation a program line belongs to, which the report
+      does not carry yet ([08](08-cut-button.md))
+- [x] Last cut on the part screen
+- [x] Marking and unmarking a browser as the shop laptop's; only a marked browser
       calls the agent; the check that its agent is the one reporting
-- [ ] How-to page and its route
-- [ ] A script that posts made-up reports, for building this without the agent
-- [ ] Docs: `README-OPS.md`, `README-DATA.md`, `README-UI.md`, `docs/deploy.md`
-- [ ] Tests in `tests/ops/` and `tests/routes/`
+- [x] How-to page and its route (`/cnc/setup`)
+- [ ] How-to page: a picture of Terminal, a picture of the browser's question and
+      its exact words, and which browser to name first. After the trial
+      ([04](04-gpro-half.md), "First: the trial")
+- [x] A script that posts made-up reports, for building this without the agent
+      (`scripts/fake_machine_reports.py`)
+- [x] Docs: `README-OPS.md`, `README-DATA.md`, `README-SERVER.md`, `README-UI.md`,
+      `docs/deploy.md`. To add to as the rest is built
+- [x] Tests in `tests/ops/` and `tests/routes/`, for what is built
+- [ ] Set `MACHINE_KEY` on the Cloud Run service (Brian; after this branch is
+      deployed, which is not until it is proven on the machine)
+
+## Built so far
+
+15 December 2026. How it is built: `docs/architecture/README-OPS.md`, "The machine on
+the site"; `README-UI.md`, "The Machine"; `README-DATA.md`, "MachineRun".
+
+**To see it,** with no agent and no machine, on a scratch database:
+
+```bash
+MACHINE_KEY=dev-key flask run          # then Settings, General: Machine Control, "Status only"
+python scripts/fake_machine_reports.py --key dev-key --part <part id> --job <job id>
+```
+
+The script goes round every state: ready, a jog, a check, a cut with a pause in it,
+done (and a row in Recent cuts), an alarm, the control box off. Tried in Chrome
+against a local copy of the site: the menu item, the page and the pop-ups followed
+it, with nothing in the console.
+
+Decided in building it. Each is for Brian to confirm or change:
+
+| Point | What the code does |
+|-------|--------------------|
+| Where the switch is | Its own op, `set_machine_control`, **mentors only**, with its own card on Settings, General. It is not a field of `update_general_settings`: that op is open to every user, so a student's save could have turned control on |
+| Who may run the agent's ops | Only the machine key. A signed-in mentor cannot post a report or a cut either, so what the site shows of the machine can only have come from the agent |
+| The list | `web/ops/machine_key_ops.py`: `report_machine_status`, `start_machine_run`, `finish_machine_run`. Tests hold that it is exactly these and that the key opens nothing else |
+| The key and a session together | A request with the key is the agent's, whoever is signed in |
+| No `MACHINE_KEY` on the service | Every key is refused. Nothing is received until it is set |
+| A wrong key | 401 with the code `bad_machine_key`. Not counted or locked out |
+| "No report for a minute" | 60 seconds, judged by the site's clock from when the report arrived, not from the agent's `sent_at`: a laptop with a wrong clock changes nothing |
+| With the switch off | Reports are received and `get_machine_status` answers; no page asks. `/cnc/` is a 404 and `base.html` loads no machine script |
+| A report from a fake or simulated machine | Accepted (the agent already sends one only to a site on its own computer), and the CNC page says "Not the real machine" |
+| Two agents reporting | The latest report wins, whoever sent it. The page names the agent. To look at again with the shop laptop's mark |
+| A report with a field the site does not know | Refused, as every op input is. The site is deployed far more often than the agent is updated, so the site is the newer of the two; a new field goes to the site first |
+| A cut's id | Made by the agent and sent with both `start_machine_run` and `finish_machine_run`. Unit 08 makes it |
+| A start or an end received twice | The first stands |
+| An end for a cut the site never heard start | Refused, "Cut not found". Unit 08 sends them in order |
+| What a row keeps | The part's and job's names and the tool as they were, and which agent. The part's and job's ids go null if they are deleted |
+| A row's state | `finished`, `stopped`, `failed`; `cutting` only while a fresh report says the machine is running or paused on that job and it is not a check; otherwise `not_reported` |
+| How often a page asks | Every 5 seconds; 2.5 on the CNC page; not at all in a hidden tab |
+| A pop-up comes once | What the tab last knew is kept in `sessionStorage`. The first page of a new tab never pops up |
+| The CNC page's address | `/cnc/` |
+
+The second session, the same day: the mark, the how-to page, live status on the
+laptop, last cut, the rest of the pop-ups.
+
+| Point | What the code does |
+|-------|--------------------|
+| The agent's client | `static/js/machine/agent.js`, `Agent`: the address, the mark, `Agent.op()`. Unit 06 adds the event stream to it; it stays the one place that knows the address |
+| The mark | In `localStorage` under `gpro.machine.shopLaptop`: the id and name of the agent found, and when. Made only if an agent answers |
+| Who may mark | Anyone signed in. The mark is not security |
+| Live status on the laptop | A marked browser asks the site as every browser does, **and** asks its own agent; the agent's answer takes the report's place. So the menu item and the CNC page are live there, from the same modules |
+| What the agent is asked | A new op of the agent's, `get_status_report`: the report it sends the site, on request. The sixth op about the page; nothing about the machine was added. It keeps the page's modules to one shape, the report's, whatever the source |
+| With machine control at "status only" | A marked browser still asks its agent. "On" will add the controls (06) |
+| The agent does not answer | The page falls back to the site's reports and says "The machine agent is not running on this laptop, or this browser has not been allowed to reach it", with a link to the how-to page. It cannot tell the two apart: the browser gives a page no reason |
+| An agent older than the page | "The machine agent on this laptop is older than this page. Update it." |
+| A different agent is the one reporting | A warning naming both. Judged against the site's latest fresh report, so with two agents reporting it comes and goes |
+| The how-to page | `/cnc/setup`, for anyone signed in, whatever the switch says. Linked from the CNC page's warnings; not in the menu |
+| The machine key on it | Shown to anyone signed in, as planned. With none set on the site the page says so |
+| The install line on it | Written from the address the page was asked at; a test holds it equal to the agent's own (`install_line` in the platform file, which the site may not import) |
+| Last cut on the part screen | One line under the part's name, "Last cut: Holes, today 2:10 PM. Done", asked for by the page's script. Not there if the part was never cut |
+| The next job in a pop-up | The job after this one in the part's run order, with its tool's description: two reads, made only when a cut finishes |
+| A click on a pop-up | Opens the CNC page. `Notify` gained an `href` option for it |
+
+**Tried for real,** on a development Mac: a local copy of the site with the real
+agent on a fake machine beside it (`python -m machine.server --fake --site …`). The
+agent's reports were received with the machine key (**unit 04's "a report reaches a
+local copy of the site" is now true**); the browser was marked from the how-to page
+and showed the agent live; made-up reports from a second "agent" brought the
+warning; stopping the agent brought the other one and the fall back to reports; the
+browser was unmarked. **Not tried:** a page on `https://` calling the agent, and the
+browser's question. That is the trial.
+
+Found on the way:
+
+- **A race in the agent, fixed** (`machine/server/agent.py`): a machine found busy
+  was remembered as "being stopped" a moment before the thread that stops it had
+  started, and `settle_found` could join a thread not yet running. One test in
+  `test_joined.py` failed about one run in six for it.
+- **The report's part and job ids were numbers; the site's are text** (UUIDs).
+  `ReportJob.part_id` and `job_id` are now `str` in `machine/report.py`. No agent was
+  installed anywhere, so nothing had to stay compatible.
+- **The key's header and the op's name moved into `machine/report.py`**
+  (`KEY_HEADER`, `REPORT_OP`): the site may import the report and not the sender, and
+  both sides need the same two words.
+- **Both of these change the agent's package, so its version.** Expected: unit 04
+  said a change to what is shared is a new agent.
+- **The agent's reports should now be received by a local copy of the site** (unit
+  04's "Done when"). The sender and the op agree in the tests; the real agent posting
+  to a running site has not been tried yet.
+- **A request's mark that it came with the key is kept on the request,** not on
+  Flask's `g`: in the tests `g` outlives a request and the next caller inherited it.
+- `tests/migrations/test_program_limits.py` read general settings through the model
+  at an old revision, which fails as soon as the model gains a column. It reads the
+  table now.
 
 ## Open questions
 

@@ -20,7 +20,7 @@ from tests.machine.server.test_ops import as_input
 NOW = datetime(2026, 12, 14, 15, 0, tzinfo=timezone.utc)
 AGENT = AgentIdentity(agent_id='abc', agent_name='Shop laptop', agent_version='dev',
                       contract_version=CONTRACT_VERSION, machine_kind=MachineKind.REAL)
-JOB = ReportJob(part_id=7, job_id=12, part_name='Gusset', job_name='Holes', tool='1/8 end mill')
+JOB = ReportJob(part_id='part-7', job_id='job-12', part_name='Gusset', job_name='Holes', tool='1/8 end mill')
 
 
 def running(line: int, total: int = 200, is_check: bool = False,

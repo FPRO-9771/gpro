@@ -10,7 +10,9 @@ from functools import wraps
 from typing import Optional
 from urllib.parse import urlsplit
 
-from flask import flash, has_request_context, redirect, request, session, url_for
+from flask import current_app, flash, has_request_context, redirect, request, session, url_for
+
+from machine.report import KEY_HEADER
 
 from web.models import User
 from web.services.errors import ServiceError
@@ -20,6 +22,7 @@ from web.utils.responses import error_response
 
 _USER = 'user_id'
 _GOOGLE = 'google_sign_in'
+_BY_KEY = 'gpro.by_machine_key'   # marks a request that came with the machine key
 
 
 # --- Who is signed in ---
@@ -65,6 +68,31 @@ def mentor_required(f):
             return redirect(url_for('main.index'))
         return f(*args, **kwargs)
     return decorated_function
+
+
+def login_or_machine_key(f):
+    """Require a signed-in user, or the machine key in place of one.
+
+    Only for the op API. A request that carries the key is the machine agent's
+    whoever else is signed in, and the op funnel then lets it run only the ops
+    the key opens (web/ops/machine_key_ops.py).
+    """
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        sent = request.headers.get(KEY_HEADER)
+        if sent is None:
+            return login_required(f)(*args, **kwargs)
+        key = current_app.config.get('MACHINE_KEY')
+        if not key or not hmac.compare_digest(sent.encode(), key.encode()):
+            return error_response('That is not the machine key', 401, code='bad_machine_key')
+        request.environ[_BY_KEY] = True
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+def by_machine_key() -> bool:
+    """Whether this request came with the machine key instead of a sign-in."""
+    return has_request_context() and bool(request.environ.get(_BY_KEY))
 
 
 def _signed_out():

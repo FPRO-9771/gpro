@@ -10,6 +10,7 @@ from web.models import (
 )
 from tests import factories as f
 from web.services import user_service
+from web.services.machine_service import MachineService
 
 
 class TestConfig:
@@ -29,6 +30,7 @@ def app():
     with app.app_context():
         db.create_all()
         user_service._failures.clear()
+        MachineService.forget()
         yield app
         db.session.remove()
         db.drop_all()
