@@ -762,22 +762,42 @@ class WebGCodeGenerator:
         pecks: List[float],
         operations: List[Dict]
     ) -> List[str]:
-        """Generate subroutine-based drilling G-code."""
+        """
+        Generate subroutine-based drilling G-code.
+
+        Args:
+            points: The holes to drill. A hole of an operation that is not
+                among them is left out (it is over the hollow of a tube)
+            operations: The drill operations, for the rows among them
+        """
         lines = []
+
+        def place(hole: Tuple[float, float]) -> Tuple[float, float]:
+            return (round(hole[0], 6), round(hole[1], 6))
+
+        wanted = {place(hole) for hole in points}
+
+        def drill_row(holes: List[Tuple[float, float]], axis: str, spacing: float) -> List[str]:
+            """A row as a loop if every hole of it is drilled; else its holes one by one."""
+            kept = [hole for hole in holes if place(hole) in wanted]
+            if len(kept) == len(holes):
+                return self._drill_row(holes, axis, spacing, params, pecks)
+            return [line for hole in kept for line in self._drill_hole(*hole, params, pecks)]
 
         for op in operations:
             op_type = op.get('type', 'single')
             source = Source.of(op)
 
             if op_type == 'single':
-                lines.extend(self._wrote(source, self._drill_hole(op['x'], op['y'], params, pecks)))
+                if place((op['x'], op['y'])) in wanted:
+                    lines.extend(self._wrote(
+                        source, self._drill_hole(op['x'], op['y'], params, pecks)))
 
             elif op_type == 'pattern_linear':
                 holes = expand_linear_pattern(
                     op['start_x'], op['start_y'], op['axis'], op['spacing'], op['count']
                 )
-                lines.extend(self._wrote(
-                    source, self._drill_row(holes, op['axis'], op['spacing'], params, pecks)))
+                lines.extend(self._wrote(source, drill_row(holes, op['axis'], op['spacing'])))
 
             elif op_type == 'pattern_grid':
                 # One row at a time, each along X
@@ -786,8 +806,7 @@ class WebGCodeGenerator:
                         op['start_x'], op['start_y'] + row * op['y_spacing'],
                         'x', op['x_spacing'], op['x_count']
                     )
-                    lines.extend(self._wrote(
-                        source, self._drill_row(holes, 'x', op['x_spacing'], params, pecks)))
+                    lines.extend(self._wrote(source, drill_row(holes, 'x', op['x_spacing'])))
 
         return lines
 

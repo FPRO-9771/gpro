@@ -712,15 +712,21 @@ class TestSources:
         assert result.source_at(0) is None and result.source_at(len(lines) + 1) is None
 
     def test_a_hole_left_out_of_a_tube_takes_no_lines(
-            self, sample_tube_job, machine_settings, general_settings):
-        """What is skipped over the hollow of a tube does not put the rest out of step."""
-        self.shop('mach3', False)
-        sample_tube_job.operations = f.stored([
-            f.drill(f.single(0.0625, 0.5), f.single(1.0, 0.5), f.single(1.9375, 0.5))], 'drill')
+            self, controller, subroutines, sample_tube_job, machine_settings, general_settings):
+        """What is skipped over the hollow of a tube is not drilled, however the
+        program is written, and does not put the rest out of step."""
+        self.shop(controller, subroutines)
+        sample_tube_job.operations = f.stored([f.drill(
+            f.single(0.0625, 0.5), f.single(1.0, 0.5), f.single(1.9375, 0.5),
+            # A row across the tube: its ends are in the walls, its middle over the hollow
+            f.linear(0.0625, 0.75, 'x+', 0.625, 4),
+            # A row along a wall: all of it is drilled
+            f.linear(0.0625, 0.125, 'y+', 0.125, 3))], 'drill')
         db.session.commit()
         points = sample_tube_job.operations[0]['points']
         kept = GCodeService.prepare_operations(sample_tube_job)['drill_points']
-        assert kept == [(0.0625, 0.5), (1.9375, 0.5)], 'the middle hole is over the hollow'
+        assert kept == [(0.0625, 0.5), (1.9375, 0.5), (0.0625, 0.75), (1.9375, 0.75),
+                        (0.0625, 0.125), (0.0625, 0.25), (0.0625, 0.375)]
 
         _, found = self.cuts(sample_tube_job)
 
