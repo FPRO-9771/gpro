@@ -14,8 +14,11 @@ JSON API and the MCP server (`README-MCP.md`) are all thin callers of the same o
 ## Files
 
 ```
+opcore/              # What an op is, defined once: OpKind, OpInput, OpOutput, the errors,
+                     # and Registry (op() to register, run_op() to execute). No GPRO data,
+                     # no Flask. Shared with the machine agent (README-MACHINE.md)
 web/ops/
-├── core.py          # The funnel: op() to register, run_op() to execute, errors, policy check
+├── core.py          # The site's registry: its policy check, and service errors as op errors
 ├── mcp_allowlist.py # The one place that says what AI may do
 ├── web_adapter.py   # How Flask routes call ops (run_web_op, flash_op, form_data)
 ├── operations.py    # The shape of a job's operations (models only, no ops)
@@ -33,7 +36,7 @@ web/ops/
 @op(
     name='get_part',                                      # snake_case verb_noun, unique
     description='Get one part with all of its jobs, in run order, and their operations.',
-    kind=OpKind.READ,                                     # read | write | destructive | output
+    kind=OpKind.READ,                                     # read | write | destructive | output | machine
     input=PartRef,                                        # pydantic OpInput subclass
     output=Part,                                          # pydantic OpOutput subclass
 )
@@ -55,6 +58,14 @@ def get_part(params: PartRef, ctx: OpContext):
   tool definition. `Op.tool_definition()` exports it.
 
 ## The two funnels
+
+Both are methods of a `Registry` (`opcore/`). The site has one registry, made in
+`web/ops/core.py`, which gives it the two things that are the site's own: who may run
+an op (the policy below) and which service error becomes which op error. `op`,
+`run_op`, `get_op`, `all_ops`, `is_allowed` and `tool_definitions` in `web.ops` are that
+registry's methods. The machine agent has a registry of its own, for the ops that act
+on the CNC (`machine/server/ops.py`); nothing registers there from the site, or here
+from the agent.
 
 **`op()` is the only way to register an op.** It raises at import time if the definition
 doesn't meet the standard: bad name, duplicate name, missing description, input or output
@@ -272,6 +283,14 @@ def test_archive_part_not_found(self, app):
 | G-code engine calls | Wrap in `_engine_errors()` (`web/ops/gcode.py`) so engine messages reach the user |
 | Files | Return `FileOutput(filename, mimetype, content)`; the API sends it as a download |
 | Handler size | A few lines. If it needs an `if` about business rules, that belongs in the service |
+
+## Ops that act on the machine
+
+`OpKind.MACHINE` marks an op that acts on the CNC machine itself. **AI never moves the
+machine**, and this does not rest on the allow list alone: the site's policy refuses a
+`MACHINE` op over MCP whatever the list says, and the agent's own registry answers only
+to a page of the site. `tests/ops/test_machine_ops.py` holds both, and that no name of
+any agent op is on the allow list.
 
 ## Tests
 

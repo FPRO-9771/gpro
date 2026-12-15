@@ -27,16 +27,19 @@ zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D p
 | Checks before a cut | **Built** (agreed 14 December 2026): depth, rapids, spindle, feeds and Z travel on the site when a job is validated; the table check in the agent. The machine's numbers are placeholders until measured ([09](09-bring-up.md), "Numbers GPRO is waiting for") |
 | To settle at the machine | Every guess the mapper made has one small step to run against the board ([09](09-bring-up.md), "One step for each guess"). Three questions wait for what those show: `spindle_off` while a program runs, the careful speed on the rotary axis, a board that goes quiet ([03](03-mapper.md), "To settle at the machine") |
 | 07 G-code for the new board | **Built.** GPRO writes a grblHAL program for any job; all twenty proving programs are proven on paper to trace the Mach3 path, and each has been run on the fake machine, our simulated board and grblHAL's own firmware with `compare` passing ([07](07-gcode.md), "Built: what it found"). The proof was also run on all 219 real jobs: the same path in both dialects for every one, and 17 refused for an arc that is wrong as drawn |
-| 04, 05, 06, 08 | Not started. They need only unit 01, so any can start now. **Next: 04** |
+| 04 The GPRO half | **The API is built** (first session): the local API on the fake machine, and joined to the mapper on the simulated board ([04](04-gpro-half.md), "Built: what it found"). Fifteen small points decided in building it wait for Brian's yes. **Next: its second session,** living on the laptop (install, start at login, publishing under `/agent/`) |
+| 05, 06, 08 | Not started. 05 needs only the report format, which now exists (`machine/report.py`) |
 | The three no-code tasks ("Order", step 0) | Still to do, by Brian: the browser trial, what the E-stop cuts, and the simulator on the shop laptop (`scripts/grblhal_sim.sh build`) |
 
 - **Where the work lives:** branch `machine-control-plans`, in its own worktree
   (`../generate-g-code-machine-control`), apart from everyday work on the site. It
   is not merged to `main` until it has been proven on the machine.
-- **Tests:** `pytest tests/machine` (440, about 40 seconds: the mapper's run on
+- **Tests:** `pytest tests/machine` (, about 45 seconds: the mapper's run on
   real time); the proof on paper is `pytest tests/src/test_proving_set.py`. Two older tests in
   `tests/services/test_settings_service.py` fail for reasons that have nothing to
   do with this work.
+- **To see the local API run:** `python -m machine.server --fake --site
+  http://localhost:5000` (it refuses any request without that `Origin`).
 - **To see it run:** `python -m machine --fake shell` (the fake machine, through the
   contract); `python -m machine --sim shell` (the mapper on our simulated board:
   every layer below the contract); `scripts/grblhal_sim.sh run`, then
@@ -376,7 +379,8 @@ Each unit lists its own.
 - **If the season starts before unit 10 is done,** how are parts cut: back to Mach3
   (the 15-minute revert), or a stock sender with GPRO's downloaded G-code
   ([09](09-bring-up.md), "A second opinion")?
-- **Who may use the CNC screen:** anyone logged in, or mentors only at first? There are
-  no accounts yet (`plans/foundation.md`), so "mentor" would mean a second password.
+- **Who may use the CNC screen:** anyone signed in, or mentors only at first? The
+  site has had users and mentors since 14 December 2026 (`web/auth.py`), so
+  "mentors only" is now one check on the page.
 - **A phone or tablet pendant someday?** It would mean the agent listens beyond
   `localhost`. Not in scope.

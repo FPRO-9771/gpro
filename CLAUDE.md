@@ -67,7 +67,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `svg_arc.py` - SVG arc parameter conversion for previews
 
 2. **Check for an existing op** in `web/ops/` (the single set of actions):
-   - `core.py` - `op()` registration and `run_op()` execution funnel
+   - `core.py` - `op()` registration and `run_op()` execution funnel (what an op is lives in `opcore/`, shared with the machine agent)
    - `mcp_allowlist.py` - Which ops AI may use (default deny)
    - `web_adapter.py` - `run_web_op`, `flash_op`, `form_data` for routes
    - `operations.py` - The shape of a job's operations (type, shared settings, points)

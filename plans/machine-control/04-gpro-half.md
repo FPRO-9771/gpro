@@ -1,6 +1,7 @@
 # Plan 04: The GPRO Half
 
-**Status:** Not started · Part of [machine-control](README.md) · Builds on
+**Status:** First session (the API) built, 14 December 2026: see "Built: what it
+found". Second session (living on the laptop) not started · Part of [machine-control](README.md) · Builds on
 [01-contract.md](01-contract.md) only
 
 ## Where this sits
@@ -247,29 +248,75 @@ Done ahead of everything (see the [README](README.md), "Order"):
 
 First session, the API:
 
-- [ ] Choose the web server
-- [ ] Move the reusable op core; `OpKind.MACHINE`; never-on-MCP test
-- [ ] `machine/server/`: an op for every action in the contract, events, status
-- [ ] Origin and Host checks, CORS for the one origin, one-driver lock, dead man,
+- [x] Choose the web server
+- [x] Move the reusable op core; `OpKind.MACHINE`; never-on-MCP test
+- [x] `machine/server/`: an op for every action in the contract, events, status
+- [x] Origin and Host checks, CORS for the one origin, one-driver lock, dead man,
       hold-to-jog as short jogs; tests for each
-- [ ] Identity and version in the API and in every report; the rule that the API
+- [x] Identity and version in the API and in every report; the rule that the API
       only grows
-- [ ] Status report model and sender; machine key
-- [ ] Tests: the local API against the fake machine, every problem kind included
+- [x] Status report model and sender; machine key
+- [x] Tests: the local API against the fake machine, every problem kind included
 
 Second session, living on the laptop:
 
 - [ ] `machine/server/platform/`: the interface, the macOS file, and the test that
-      nothing outside it is system-specific
+      nothing outside it is system-specific. **Begun:** the interface, the macOS
+      file and the test exist, with the two folders only (the settings needed
+      somewhere to live). Still to add: start at login, keeping awake
 - [ ] Install and uninstall scripts (questions read from the terminal); publishing
       under `/agent/` with no login; version by hash of the built package; the test
       that the package imports on its own
 - [ ] `stop`, `start`, `status`; "Update available" and "Copy diagnostics"
 - [ ] Docs: `docs/architecture/README-MACHINE.md`, `README-OPS.md`, `docs/deploy.md`
       (what each deploy publishes)
-- [ ] **The joining test** (once unit 03 exists): the same API tests with the mapper on
+- [x] **The joining test** (once unit 03 exists): the same API tests with the mapper on
       the simulator underneath. The first time the two halves meet; it should pass
-      without changing anything in this unit
+      without changing anything in this unit. **It did** (`test_joined.py`)
+
+## Built: what it found
+
+The first session, 14 December 2026. How the code is built is in
+`docs/architecture/README-MACHINE.md`, "The GPRO half". To see it run:
+`python -m machine.server --fake --site http://localhost:5000`.
+
+Decided in building it. Each is for Brian to confirm or change:
+
+| Point | What the code does |
+|-------|--------------------|
+| The web server | The standard library's `ThreadingHTTPServer`. Three routes; nothing added to the install, and no Flask in `machine/` |
+| Where the op core went | `opcore/`, a package at the top of the repository, beside `web/` and `machine/`. `web/ops/core.py` is now the site's registry on top of it; a registry is made, not global, so the agent has its own |
+| What the ops are called | `machine_` and the contract's action: `machine_jog`, `machine_run_program`. The action names alone (`stop`, `jog`) do not fit the standard for an op's name, and the prefix makes one unmistakable in an allow list |
+| What an action's op returns | The `MachineStatus` once the action is accepted |
+| Ops that are not contract actions | Four, all about the page: `get_agent_info`, `take_control`, `release_control`, `hold_jog`. Nothing about the machine was added |
+| How a tab says who it is | A header, `X-GPRO-Client`, with an id the page makes for itself |
+| What a tab that is not driving may do | Stop, pause, cancel a jog, read the settings. Anything that can only make the machine stop |
+| When the driver changes | Only on purpose (`take_control`, `release_control`). A driver whose tab was closed is not forgotten by itself |
+| The dead man | 250 ms without a `hold_jog` call cancels the jog. The page is expected to call about every 100 ms |
+| A held jog on the rotary axis | Kept a quarter of a second ahead, since `held_jog_step` is in inches. To look at with the contract's other rotary question |
+| No request without the site's `Origin`, none at all | So `curl`, and the install script's check that the agent answers, must send the `Origin` themselves (second session) |
+| What a report carries beyond the plan's list | The program's name, whether it is a check, and its outcome |
+| The key's header; where reports go | `X-Machine-Key`, to `/api/ops/report_machine_status`. Unit 05 receives it |
+| A fake or simulated machine | Reports only to a site on this computer (`localhost`), never to the live one |
+| Time remaining | Not worked out here: the report has the field, and unit 08 fills it |
+
+Found on the way:
+
+- **The joining test passed with nothing changed above the line.** Its two failures
+  were both the test's own: home is a corner of the simulated table, and a held
+  jog cannot be judged with the simulated board running twenty times faster than
+  life.
+- **A held jog will stutter on the real board at high speed** if the board is asked
+  for its position less often than a short jog lasts: at 200 inches a minute,
+  0.25 inch is 75 ms. At 60 inches a minute on the simulated board it is smooth.
+  This is feel, for unit 06 and bring-up: the cure is a longer `held_jog_step` or
+  asking the board more often, and both are below the line or policy.
+- **"A report reaches a local copy of the site" waits for unit 05,** which builds
+  the op that receives it. Here the sender is tested against a stand-in for the
+  site.
+- **`main` was merged into this branch first** (sign-in for every user, and the MCP
+  endpoint, had changed the op core). The program-limits migration now follows the
+  users migration.
 
 ## Done when
 

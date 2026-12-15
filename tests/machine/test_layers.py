@@ -92,7 +92,41 @@ def test_the_mapper_knows_the_contract_and_the_cnc_half_and_nothing_else_of_the_
         and not within(name, allowed)) == []
 
 
+def test_the_gpro_half_knows_the_contract_the_report_and_the_op_core():
+    allowed = ('machine.contract', 'machine.report', 'machine.server')
+    start_up = ROOT / 'machine/server/__main__.py'   # also takes the machine it is given
+    assert offenders(
+        [path for path in files('machine/server') if path != start_up],
+        lambda name: within(name, ['machine', 'src']) and name != 'machine'
+        and not within(name, allowed)) == []
+    assert offenders([start_up], lambda name: within(name, ['machine']) and name != 'machine'
+                     and not within(name, allowed + ('machine.choose',))) == []
+
+
+def test_one_file_chooses_the_machine_and_only_start_up_files_use_it():
+    both_sides = [path for path in files('machine')
+                  if any(within(name, BELOW) for name in imports(path))
+                  and not within('machine.' + '.'.join(path.relative_to(ROOT / 'machine').parts),
+                                 BELOW)]
+    assert both_sides == [ROOT / 'machine/choose.py']
+    users = [path.relative_to(ROOT).as_posix() for path in files('machine')
+             if 'machine.choose' in imports(path)]
+    assert users == ['machine/__main__.py', 'machine/server/__main__.py']
+
+
+def test_the_op_core_imports_only_pydantic_and_the_standard_library():
+    assert offenders(files('opcore'),
+                     lambda name: within(name, ['machine', 'src', 'web', 'flask', 'app'])) == []
+
+
+def test_the_report_imports_only_the_contract():
+    assert offenders(files('machine/report.py'),
+                     lambda name: within(name, ['machine', 'src', 'web', 'opcore'])
+                     and name != 'machine' and not within(name, ['machine.contract'])) == []
+
+
 def test_these_tests_can_see_the_files():
+    assert files('opcore') and files('machine/server') and files('machine/choose.py')
     assert files('machine/contract.py') and files('machine/grbl') and files('web')
     assert files('machine/mapper')
     assert 'machine.contract' in imports(ROOT / 'machine/rules.py')

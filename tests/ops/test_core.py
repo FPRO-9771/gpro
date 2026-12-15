@@ -28,7 +28,7 @@ class EchoOutput(OpOutput):
 @pytest.fixture
 def scratch_registry(monkeypatch):
     """An empty registry, so tests can register ops without leaking them."""
-    monkeypatch.setattr(core, '_REGISTRY', {})
+    monkeypatch.setattr(core.REGISTRY, '_ops', {})
 
 
 def register_echo(**overrides):

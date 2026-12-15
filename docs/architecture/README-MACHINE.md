@@ -8,14 +8,15 @@ the description of the contract and must be read first.**
 **State of the build:** units 01 to 03 and 07 are done: the contract, the rules,
 the fake machine, the contract tests and the command line (01); the CNC half and
 the bring-up kit (02); the mapper (03); `compare` (07, whose other half is GPRO's
-engine: `README-GCODE.md`, "Dialects"). Everything below the contract is tested against
+engine: `README-GCODE.md`, "Dialects"). Of unit 04, the GPRO half, the local API is
+done (see "The GPRO half"); installing it on the laptop is not. Everything below the contract is tested against
 our simulated board and has been run against grblHAL's own firmware on a desk.
 **Nothing here has met the real board.**
 
 ## The layers
 
 ```
-   GPRO half      machine/server/      (unit 04)   knows GPRO; knows nothing of grblHAL
+   GPRO half      machine/server/                  knows GPRO; knows nothing of grblHAL
    ═════════════  THE CONTRACT         machine/contract.py, rules.py, fake.py, rig.py
    mapper         machine/mapper/                  translates
    CNC half       machine/grbl/        (unit 02)   knows grblHAL; knows nothing of GPRO
@@ -30,7 +31,11 @@ our simulated board and has been run against grblHAL's own firmware on a desk.
 | `machine/cli.py` | The command line. It is handed a `Machine` | the contract, the rig, `machine/compare.py` |
 | `machine/precut.py` | The checks before a cut, as the agent makes them: GPRO's one list (`src/utils/program_checks.py`), run with what this machine knows. Also what `run` says first | the contract, GPRO's G-code reader and checks |
 | `machine/compare.py` | A recorded run held against its program: see "Comparing a run with its program" | GPRO's G-code reader (`src/utils/gcode_reader.py`). No machine of any kind |
-| `machine/__main__.py` | Chooses which machine the command line gets. The one place that may know every kind | anything in `machine/` |
+| `machine/choose.py` | Chooses the machine: fake, simulated or real. The one place that may know every kind | anything in `machine/` |
+| `machine/__main__.py`, `machine/server/__main__.py` | The two start-up files: the command line and the local API. Each takes its machine from `choose.py` | `machine/choose.py` |
+| `machine/report.py` | The status report: all that passes from the agent to the site | the contract |
+| `machine/server/` | The GPRO half: the local API. See "The GPRO half" | the contract, the report, `opcore/` |
+| `opcore/` (beside `machine/`) | What an op is, shared with the site (`README-OPS.md`) | pydantic, the standard library |
 | `machine/mapper/` | The contract for a grblHAL board: see "The mapper" | the contract, the rules, the rig, `machine/grbl/`, `src/utils/units.py` |
 | `machine/grbl/` | The port and grblHAL's text protocol: see "The CNC half" | the rig, `src/utils/units.py`. Not the contract |
 
@@ -39,7 +44,8 @@ reaches across: nothing above the line imports `machine.mapper` or `machine.grbl
 `machine/` imports nothing from `web/`, `web/` imports only `machine.contract` and
 `machine.report`, the CNC half does not import the contract, and the mapper
 imports nothing of the agent but the contract, the rules, the rig, `machine/precut.py`
-and the CNC half.
+and the CNC half. The GPRO half imports the contract, the report and the op core and
+nothing else; only `choose.py` imports both sides of the line.
 
 ## The contract (`machine/contract.py`)
 
@@ -409,10 +415,114 @@ none of our actions, so the flags that actions set stay as they start.
 And in every case: make `machine/grbl/sim.py` do what the board did, and take the
 word GUESS off that part.
 
+## The GPRO half (`machine/server/`)
+
+The part of the agent that faces GPRO: the local API that a page of the site, open in
+the shop laptop's browser, calls. It is handed one `Machine` when it starts and never
+learns what is behind it. It serves no pages.
+
+```bash
+python -m machine.server --fake --site http://localhost:5000   # for a local copy of the site
+python -m machine.server --sim                                 # the mapper on our simulated board
+python -m machine.server                                       # the real board; starts with it off, too
+```
+
+`--listen` changes the port and `--config` the folder its settings are kept in, for
+that run.
+
+| File | What it is |
+|------|------------|
+| `agent.py` | `Agent`: one machine, who this agent is, who is driving. Everything else hangs off it |
+| `ops.py` | The ops: `build_registry(agent)` |
+| `drive.py` | `Control` (one driver at a time) and `JogHold` (a held jog button) |
+| `events.py` | `Hub` and `Mailbox`: each new status, handed to every open stream |
+| `api.py` | `LocalApi`: the HTTP server, and who may call it |
+| `sender.py` | `ReportSender`: status reports to the site |
+| `settings.py` | `AgentSettings`: what an install remembers (id, name, site, machine key, port) |
+| `platform/` | Everything that differs by operating system. Only macOS so far |
+
+### The API
+
+| | |
+|---|---|
+| `POST /machine/api/ops/<name>` | Run one op. The same envelopes as the site's `/api/ops/<name>` |
+| `GET /machine/api/status` | The `MachineStatus`, once |
+| `GET /machine/api/events` | Server-Sent Events: `status` (a `MachineStatus`) and `agent` (who this is, who drives) now, then each time either changes. Only the CNC screen opens it |
+
+The server is the standard library's `ThreadingHTTPServer`, so the agent's install
+needs only `pydantic` and `pyserial`. A stream gets the newest status and never a
+backlog: a slow page misses the ones in between and holds nothing up.
+
+### The ops
+
+**One op for every action in the contract, and nothing more.** An action's op is
+`machine_` and the action (`machine_jog`, `machine_run_program`). Its input is the
+contract's own model and its output is the `MachineStatus` once the action has been
+accepted; what happens next is in the stream. They are declared with the same `op()`
+as the site's (`opcore/`, `README-OPS.md`), in a registry of the agent's own, and
+their kind is `OpKind.MACHINE`.
+
+| The machine says | The op answers |
+|------------------|----------------|
+| `RefusedError` | `refused`, 409, with the reason (the one already in `status.actions`) and the action |
+| `NotConnectedError` | `not_connected`, 409 |
+| Another tab is driving | `conflict`, 409 |
+
+Four ops are about the page and not the machine: `get_agent_info`, `take_control`,
+`release_control` and `hold_jog`.
+
+**The API only grows.** The site changes on every deploy and the agent only when a
+person updates it, so an op or a field may be added and never changed or removed.
+`get_agent_info` gives the agent's version and the contract's.
+
+### Who may call it
+
+- It listens on 127.0.0.1 only.
+- **The `Origin` of every request must be the site** (`AgentSettings.site`), so no
+  other website open on the laptop can drive the machine; and **the `Host` must be
+  this computer** (`localhost` or `127.0.0.1`, with the port), so no other name made
+  to point here can either. Anything else is refused with no cross-origin answer.
+  There are no exceptions: a command line that wants to ask the agent something sends
+  the `Origin` itself.
+- A request that changes anything is a `POST` with `Content-Type: application/json`.
+  That is what makes the browser ask first (the advance check, answered for the one
+  origin only); a form post, which a browser sends without asking, is not taken.
+
+### One driver, and a held jog
+
+- **One driver at a time.** A page names its tab with the `X-GPRO-Client` header. The
+  first tab to act holds control; another is refused until it calls `take_control`.
+  What can only make the machine stop is open to every tab: `machine_stop`,
+  `machine_pause`, `machine_jog_cancel` (and reading the settings).
+- **Holding a jog button** is `hold_jog`, called again several times a second for as
+  long as the button is held, and `machine_jog_cancel` on letting go. `JogHold` keeps
+  the machine one short jog ahead (the contract's `held_jog_step`; a rotary axis is
+  kept ahead by time) and cancels when no call has come for 250 ms. The heartbeat
+  covers the page dying; the short jogs cover the agent dying. At the edge of the
+  table, or on an alarm, it stops asking until the button is let go.
+
+### Status reports
+
+`machine/report.py` is the `StatusReport`: the contract's state, activity and problem,
+who the agent is, and the job and its progress. `ReportSender` posts it to the site's
+`report_machine_status` op with the machine key (`X-Machine-Key`): every 30 seconds,
+every 2.5 while a program runs or is paused, and at once when what the machine is
+doing changes. A report that cannot be sent is dropped. A fake or simulated machine
+reports only to a copy of the site on this computer. The site's side is unit 05.
+
+### Tests (`tests/machine/server/`)
+
+On the fake machine, with its clock in the test's hands: every op and every kind of
+problem (`test_ops.py`), the driver and the held jog (`test_drive.py`), the API over
+real HTTP (`test_api.py`), the report and its sender (`test_report.py`).
+`test_joined.py` is **the joining test**: the same API on the mapper on the simulated
+board, the first time the two halves met. It passed with no change above the line.
+
 ## Where a change goes
 
 | What changed | Where |
 |--------------|-------|
 | Something learned at the machine | Below the line: `machine/grbl/`, `machine/mapper/`. The contract tests must still pass |
 | How strict a rule is | A `Policy` value in `machine/rules.py` |
+| What a page may do, who may call, how a jog button is held | `machine/server/`. Never by working round the contract |
 | A new action, field, state or problem kind | A contract change: a decision, not a fix. Change `contract.md`, `contract.py`, `rules.py`, the fake and the contract tests together |
