@@ -136,9 +136,19 @@ class ProgramIssue:
     # What wrote the line, if the reader was told (see read_program). None for
     # a fault that is not about one operation
     source: Optional[object] = None
+    # Filled in by program_checks.check_program: the name of the check that
+    # found it, and what kind of thing it is about (Check.about)
+    check: str = ''
+    about: str = ''
+    # Where on the part it is (X, Y), for a fault that is at one place
+    place: Optional[Tuple[float, float]] = None
+    # How many more lines have the same fault (one issue is made for them all)
+    more: int = 0
 
     def __str__(self) -> str:
-        return f"Line {self.line} ({self.text}): {self.message}"
+        """The fault by its line of G-code, for where the G-code is what is looked at."""
+        more = f", and on {self.more} more line{'s' if self.more > 1 else ''}" if self.more else ""
+        return f"Line {self.line} ({self.text}): {self.message}{more}"
 
 
 @dataclass

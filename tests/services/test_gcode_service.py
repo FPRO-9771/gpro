@@ -519,20 +519,28 @@ class TestProgramLimits:
         self.settings(depth_allowance=0.1, cut_through_buffer=0.25)
         errors = GCodeService.validate(job)
         assert len(errors) == 1
-        assert 'Z goes to -0.3750, deeper than the stock and its allowance (-0.2250)' in errors[0]
+        # In the part screen's words: no line of G-code, and not how many lines
+        assert errors == ['This cut goes 0.375" deep. The stock is 0.125" thick, and 0.1" below '
+                          'it is the most allowed']
 
     def test_a_spindle_speed_the_machine_cannot_run_at(self, job):
         self.settings(spindle_min_rpm=15000.0, spindle_max_rpm=24000.0)
-        assert "Spindle speed 12000 is outside the machine's range" in GCodeService.validate(job)[0]
+        assert GCodeService.validate(job)[0].startswith(
+            'The spindle speed is 12000 RPM. The machine runs from 15000 to 24000')
+        assert GCodeService.validate(job)[0].endswith(
+            'Change it for this material and tool in Settings > Materials')
 
     def test_a_feed_above_the_top_speed(self, job):
         # The circle is cut at 9.6: the feed of 12, slowed for the arc
         self.settings(max_feed=9.0)
-        assert "Feed 9.6 is above the machine's top speed" in GCodeService.validate(job)[0]
+        assert GCodeService.validate(job)[0].startswith(
+            "The feed is 9.6 inches a minute. The machine's top speed is 9")
 
     def test_taller_than_the_z_travel(self, job):
         self.settings(max_z=0.5)
-        assert "more than the machine's Z travel (0.5)" in GCodeService.validate(job)[0]
+        assert GCodeService.validate(job) == [
+            'The tool rises and falls 0.625" in all. The machine\'s Z travel is 0.5". '
+            'Check the heights in Settings > General']
 
     def test_a_rapid_clearance_is_obeyed_not_refused(self, job):
         self.settings(rapid_clearance=0.05)
@@ -560,7 +568,8 @@ class TestProgramLimits:
             self.settings(controller_type=controller)
             errors = GCodeService.validate(bent)
             assert len(errors) == 1, controller
-            assert 'An arc ends 0.0582 inches off its circle' in errors[0]
+            assert errors[0].startswith("This arc's centre is not the same distance from both "
+                                        'its ends (out by 0.0582")')
         assert GCodeService.validate(job) == []
 
     def test_a_fault_says_which_operation_it_is_in(self, job, add_job, sample_end_mill):
@@ -573,22 +582,41 @@ class TestProgramLimits:
         circles, bent, straight = mixed.operations
 
         issues = GCodeService.validate_issues(mixed)
-        assert [(issue['operation_id'], issue['point_id']) for issue in issues] == [
-            (bent['id'], None)]
-        assert 'off its circle' in issues[0]['message']
+        # The arc is the path's third point
+        assert [(issue['operation_id'], issue['point_id'], issue['about']) for issue in issues] == [
+            (bent['id'], bent['points'][2]['id'], 'operation')]
+        assert 'not the same distance' in issues[0]['message']
 
         # Too deep is in every operation: said once for each, not once a circle
         self.settings(depth_allowance=0.1, cut_through_buffer=0.25)
         deep = [issue for issue in GCodeService.validate_issues(mixed)
-                if 'deeper than the stock' in issue['message']]
+                if 'deep. The stock is' in issue['message']]
         assert [(issue['operation_id'], issue['point_id']) for issue in deep] == [
             (circles['id'], None), (bent['id'], None), (straight['id'], None)]
 
     def test_a_fault_with_the_material_or_the_machine_names_no_operation(self, job):
         self.settings(spindle_min_rpm=15000.0, spindle_max_rpm=24000.0, max_feed=9.0, max_z=0.5)
         issues = GCodeService.validate_issues(job)
-        assert len(issues) == 3
-        assert {(issue['operation_id'], issue['point_id']) for issue in issues} == {(None, None)}
+        assert [(issue['about'], issue['operation_id'], issue['point_id']) for issue in issues] == [
+            ('parameters', None, None), ('parameters', None, None), ('settings', None, None)]
+
+    @pytest.mark.parametrize('controller', ['mach3', 'grblhal'])
+    @pytest.mark.parametrize('compensation', ['none', 'exterior'])
+    def test_a_bad_arc_names_its_point_of_the_path(
+            self, controller, compensation, job, add_job, sample_end_mill):
+        """Whichever arc it is, cut on the line or beside it, in a row of copies:
+        the arc that is wrong is the one named, not the good one before it."""
+        self.settings(controller_type=controller)
+        path = add_job(job.part, 'Arcs', 'cut', sample_end_mill, [f.line(
+            f.straight(1.0, 1.0), f.straight(3.0, 1.0), f.arc(4.0, 2.0, 3.0, 2.0),
+            f.straight(4.0, 4.0), f.arc(3.0, 5.0, 3.0, 4.06), f.straight(1.0, 5.0),
+            compensation=compensation, pattern={'axis': 'x+', 'spacing': 6, 'count': 2})])
+        operation = path.operations[0]
+
+        issues = GCodeService.validate_issues(path)
+
+        assert issues and {(issue['operation_id'], issue['point_id']) for issue in issues} == {
+            (operation['id'], operation['points'][4]['id'])}
 
     def test_the_part_screen_is_told_the_operation(self, job, add_job, sample_end_mill):
         bent = add_job(job.part, 'Bent', 'cut', sample_end_mill, [f.line(
@@ -711,6 +739,7 @@ class TestSources:
         assert not any('M03' in lines[index] or 'M30' in lines[index] for index in named)
         assert result.source_at(0) is None and result.source_at(len(lines) + 1) is None
 
+    @pytest.mark.parametrize('controller, subroutines', WAYS)
     def test_a_hole_left_out_of_a_tube_takes_no_lines(
             self, controller, subroutines, sample_tube_job, machine_settings, general_settings):
         """What is skipped over the hollow of a tube is not drilled, however the
@@ -734,6 +763,8 @@ class TestSources:
         assert {source: set(places) for source, places in found.items()} == {
             Source(operation_id, points[0]['id']): {(0.0625, 0.5)},
             Source(operation_id, points[2]['id']): {(1.9375, 0.5)},
+            Source(operation_id, points[3]['id']): {(0.0625, 0.75), (1.9375, 0.75)},
+            Source(operation_id, points[4]['id']): {(0.0625, 0.125), (0.0625, 0.25), (0.0625, 0.375)},
         }
 
     def test_operations_with_no_ids_have_no_sources(self, sample_cut_job, general_settings,

@@ -145,8 +145,8 @@ def test_a_program_with_a_fault_is_refused_before_anything_moves(zeroed):
         ('G20 G90\nM3 S10000\nG1 X1 F30\nthis is not g-code\nM5', 'cannot be read'),
         ('G20 G90\nG1 X1 F30', 'A cut with the spindle off'),
         ('G20 G90\nM3 S10000\nG1 X1', 'no feed set'),
-        ('G20 G90\nM3 S10000\nG2 X2 Y0.1 I1 J0 F60', 'off its circle'),
-        ('G20 G90\nM3 S90000\nG1 X1 F30', "outside the machine's range"),
+        ('G20 G90\nM3 S10000\nG2 X2 Y0.1 I1 J0 F60', 'not the same distance from both its ends'),
+        ('G20 G90\nM3 S90000\nG1 X1 F30', 'The spindle speed is 90000 RPM'),
     ]:
         with pytest.raises(RefusedError) as refused:
             zeroed.machine.run_program(program(gcode))

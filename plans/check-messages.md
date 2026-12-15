@@ -1,8 +1,8 @@
 # Plan: Checks That Point at the Operation
 
-**Status:** Steps 1 and 2 built 15 December 2026, on the `check-messages` branch
+**Status:** Steps 1 to 3 built 15 December 2026, on the `check-messages` branch
 (from `machine-control-plans`, where the checks are). Seen working on the part screen.
-Steps 3 to 5 not built ·
+Step 4 waits for unit 08; step 5 is not built ·
 **Priority:** before students meet the checks
 
 ## Goal
@@ -80,8 +80,10 @@ the rest with no change: click, the row opens, marked red.
 
 ### 3. Messages in the part screen's words
 
-Each check's message is rewritten once, in the list, for someone looking at
-operations and points:
+**Built.** Each check's message is rewritten once, in the list, for someone looking at
+operations and points. As built the spindle message is "The spindle speed is 3000
+RPM. The machine runs from 6000 to 24000", and the site adds "Change it for this
+material and tool in Settings > Materials":
 
 | Today | Proposed |
 |-------|----------|
@@ -96,8 +98,13 @@ operations and points:
   the agent too, where there is no Settings page. So "Change it in Settings >
   Materials" is added by the site from `about`, not written in the check.
 - **The depth message needs two numbers the check has as one.** `ProgramLimits`
-  has `deepest_z` only. To say how thick the stock is and how far below it is
-  allowed, it must be given both.
+  has `deepest_z`, and now `stock_thickness` where it is known (the site). Without
+  it the message says only the most allowed.
+- **A fifth kind, `program`:** a fault nothing drawn can cause (a line that cannot
+  be read, a cut with the spindle off). The site adds "This should not happen:
+  tell a mentor".
+- **Not built: a link.** The site says where to go in words. `about` is given out
+  by the `validate_part` op, so the screen can make it a link later.
 - Seven tests hold today's wording and change with it: five in
   `tests/services/test_gcode_service.py`, two in
   `tests/machine/contract/test_problems.py`.
@@ -136,8 +143,9 @@ nearer still:
       per operation; tests that a fault names the right operation
 - [x] Seen on the part screen, in a browser: the arc fault opens its path. An
       operation with an error is pink
-- [ ] Messages rewritten in the list; `about` on `Check`; the site adds where to go
-- [ ] A fault with an arc names the point of the path it is drawn to
+- [x] Messages rewritten in the list; `about` on `Check`; the site adds where to go
+- [x] A fault with an arc names the point of the path it is drawn to: by where
+      the fault is, not by its line (for Mach3 the arcs are in a subroutine)
 - [x] `README-GCODE.md` and `README-PARTS.md`, for steps 1 and 2 (again with step 3's wording)
 - [ ] Later, with unit 08: `Program.sources`, and the CNC screen's link to the part
 - [ ] Explore: the field marked, the drawing marked, the offered fix for an arc
@@ -151,7 +159,7 @@ nearer still:
 
 ## Found on the way
 
-- **With subroutines on, a hole over the hollow of a tube is drilled anyway.**
-  `_generate_drill_with_subroutines` goes through the operations as given, not
-  the holes left after `filter_operations_for_tube`. With subroutines off the hole
-  is left out. Not fixed here.
+- **With subroutines on, a hole over the hollow of a tube was drilled anyway.**
+  `_generate_drill_with_subroutines` went through the operations as given, not
+  the holes left after `filter_operations_for_tube`. Fixed: a row with a hole left
+  out is drilled hole by hole; a whole row is still a loop.

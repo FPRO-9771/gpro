@@ -23,7 +23,11 @@ from src.utils.multipass import get_material_depth, get_stored_material_depth
 from src.utils.gcode_format import sanitize_project_name
 from src.models import Source
 from src.utils.gcode_reader import ProgramIssue, read_program
-from src.utils.program_checks import ProgramLimits, check_program
+from src.utils.arc_utils import close_path_arcs
+from src.utils.program_checks import (
+    ABOUT_MACHINE, ABOUT_PARAMETERS, ABOUT_PROGRAM, ABOUT_SETTINGS,
+    ProgramLimits, arc_closes, arc_end_off, check_program
+)
 from src.utils.file_manager import (
     create_output_directory,
     write_main_file,
@@ -212,7 +216,10 @@ class GCodeService:
         Returns:
             A dict per problem: 'message', and the 'operation_id' and
             'point_id' it is about (None for a problem with the job as a
-            whole; 'point_id' is also None for a problem with a path)
+            whole; 'point_id' is also None for a problem with a path, unless
+            it is with one arc of it). For a fault from the checks before a
+            cut, 'about' is what kind of thing it is about
+            (program_checks.Check.about); else None
         """
         issues = []
 
@@ -222,6 +229,7 @@ class GCodeService:
                 'message': message,
                 'operation_id': operation.get('id') if operation else None,
                 'point_id': point_id,
+                'about': None,
             })
 
         machine = SettingsService.get_machine_settings()
@@ -322,15 +330,58 @@ class GCodeService:
 
         # With nothing else wrong the program can be written: check what it would do
         if not issues:
+            by_id = {operation['id']: operation for operation in operations}
             for issue in GCodeService.program_issues(job, operations):
-                source = issue.source
+                operation = by_id.get(issue.source.operation_id) if issue.source else None
+                where = GCodeService.WHERE_TO_PUT_RIGHT.get(issue.about)
                 issues.append({
-                    'message': issue.message,
-                    'operation_id': source.operation_id if source else None,
-                    'point_id': source.point_id if source else None,
+                    'message': f"{issue.message}. {where}" if where else issue.message,
+                    'operation_id': operation['id'] if operation else None,
+                    'point_id': GCodeService._arc_point(operation, issue),
+                    'about': issue.about,
                 })
 
         return issues
+
+    # Where on the site a fault from the checks before a cut is put right, by
+    # what its check is about (program_checks.Check.about). Said after the
+    # check's own message. A fault about an operation opens that operation
+    WHERE_TO_PUT_RIGHT = {
+        ABOUT_PARAMETERS: "Change it for this material and tool in Settings > Materials",
+        ABOUT_SETTINGS: "Check the heights in Settings > General",
+        ABOUT_MACHINE: "Check Settings > Machine",
+        ABOUT_PROGRAM: "This should not happen: tell a mentor",
+    }
+
+    @staticmethod
+    def _arc_point(operation: Optional[Dict], issue: ProgramIssue) -> Optional[str]:
+        """
+        The id of the point of a path that a fault with an arc is at: the arc
+        that does not close whose end is nearest to where the fault is. (The
+        program's arc is not the drawn one: compensation moves it, and it may
+        be a copy in a row.)
+
+        Args:
+            operation: The operation the fault is in, if it is in one
+            issue: The fault
+
+        Returns:
+            The point's id, or None if the fault is not at an arc of a path
+        """
+        if not operation or operation['type'] != 'line' or issue.place is None:
+            return None
+        arcs = []
+        for _, shape in GCodeService.operation_shapes(operation):
+            path = close_path_arcs(shape['points'])  # As the engine cuts it
+            for index, point in enumerate(path):
+                if index == 0 or point.get('line_type') != 'arc':
+                    continue
+                start = (path[index - 1]['x'], path[index - 1]['y'])
+                end = (point['x'], point['y'])
+                centre = (point.get('arc_center_x', end[0]), point.get('arc_center_y', end[1]))
+                closes = arc_closes(arc_end_off(start, end, centre), math.dist(start, centre))
+                arcs.append((closes, math.dist(end, issue.place), operation['points'][index]['id']))
+        return min(arcs)[2] if arcs else None
 
     @staticmethod
     def program_limits(job: Job) -> ProgramLimits:
@@ -353,6 +404,7 @@ class GCodeService:
             spindle_range = (machine.spindle_min_rpm or 0.0, machine.spindle_max_rpm)
         return ProgramLimits(
             deepest_z=deepest,
+            stock_thickness=thickness,
             rapid_floor=general.rapid_clearance or 0.0,
             spindle_range=spindle_range,
             max_feed=machine.max_feed,
@@ -540,7 +592,8 @@ class GCodeService:
             issues = [{'severity': 'error', **issue} for issue in GCodeService.validate_issues(job)]
             warnings = GCodeService.get_validation_warnings(job)
             issues += [
-                {'severity': 'warning', 'message': warning, 'operation_id': None, 'point_id': None}
+                {'severity': 'warning', 'message': warning, 'operation_id': None, 'point_id': None,
+                 'about': None}
                 for warning in warnings
             ]
             results.append({

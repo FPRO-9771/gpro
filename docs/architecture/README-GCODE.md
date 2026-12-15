@@ -113,7 +113,7 @@ result.source_at(line) → Optional[Source]  # line from 1, as gcode_reader numb
 **One list, in one place, run in both places a program can be stopped.**
 
 ```python
-CHECKS: Tuple[Check, ...]     # The list. Check(name, purpose, find)
+CHECKS: Tuple[Check, ...]     # The list. Check(name, purpose, find, about)
 check_program(path, limits=ProgramLimits()) → List[ProgramIssue]   # Runs all of it
 ProgramLimits(deepest_z, rapid_floor, spindle_range, max_feed, max_height, table, work_zero)
     # The numbers the checks hold a program to. One that is None is not known
@@ -144,7 +144,9 @@ ProgramLimits(deepest_z, rapid_floor, spindle_range, max_feed, max_height, table
   (agent), or both. **Never add a check anywhere else.**
 - **What is checked is the program itself,** read back, not the job's settings: on
   the site the job is generated first, so what is checked is what would be written.
-- A fault found on many lines is reported once, at the first, with how many more.
+- A fault found on many lines is reported once, at the first, with how many more
+  (`ProgramIssue.more`). `str(issue)` says the line and the count, for the agent's
+  command line; the site shows `issue.message` alone.
 - **A fault says which operation it is in.** On the site the reader is given what
   wrote each line (`read_program(..., sources=...)`, from "What Wrote Each Line"),
   and puts it on every `Move` and `ProgramIssue` as `.source`. The checks do not
@@ -157,6 +159,28 @@ ProgramLimits(deepest_z, rapid_floor, spindle_range, max_feed, max_height, table
     spindle speed and the feed (the material's and the tool's), Z travel, the
     table. A new check of that kind passes `by_operation=False` to `_once`.
   - The agent is given no sources: its faults are as they were, by line.
+- **A message says what is wrong, in the part screen's words, and never where on
+  the site to put it right.** The agent says it too, at the machine. Each check
+  says what kind of thing it is about (`Check.about`), and `check_program` puts
+  that and the check's name on every fault (`ProgramIssue.about`, `.check`):
+
+  | `about` | Put right | The site adds (`GCodeService.WHERE_TO_PUT_RIGHT`) |
+  |---------|-----------|------|
+  | `operation` (the default) | In the operation it is in: `arcs close`, `depth` | Nothing: the fault opens the operation |
+  | `parameters` | The material's cutting parameters: `spindle speed`, `feed` | "Change it for this material and tool in Settings > Materials" |
+  | `settings` | The shop's heights: `z travel` | "Check the heights in Settings > General" |
+  | `machine` | The machine, or where the stock is: `on the table` | "Check Settings > Machine" |
+  | `program` | Nothing drawn: `readable`, `feeds set`, `spindle on`, `rapids` | "This should not happen: tell a mentor" |
+
+  `validate_issues` passes `about` on; the `validate_part` op gives it out.
+- **A fault with an arc names the arc's point.** The line a fault is on cannot say
+  which arc of a path it is: for Mach3 the arcs are in a subroutine, and the
+  program's arc is not the drawn one (compensation moves it; it may be a copy in a
+  row). So the fault says where it is (`ProgramIssue.place`, the arc's end), and
+  `GCodeService._arc_point` finds the drawn arc that does not close (by the
+  check's own rule, `arc_closes`) whose end is nearest.
+- The depth message says the stock's thickness where it is known
+  (`ProgramLimits.stock_thickness`, the site). `deepest_z` is the limit.
 - The checks are pure: no database, no machine.
 
 **Arcs a little out are put right before they are checked.** An arc as drawn is

@@ -220,21 +220,25 @@ list of jobs, open or closed.
 | "... exceeds machine bounds" | Move the point inside the machine's travel |
 | "... negative coordinate" / "... extends past zero" | Move it, or allow negative coordinates in General Settings |
 | Arc too small for compensation | Use a larger arc or a smaller tool |
-| "An arc ends ... inches off its circle" | The arc's centre is not the same distance from both its ends: the centre, or one of the two points, is wrong. Correct it. (An arc out by 0.005" or less is put right for you) |
-| "Z goes to ..., deeper than the stock and its allowance" | The cut would go too far below the stock. Check the material's thickness, the cut-through buffer and the drill's tip compensation, or raise the depth allowance in General Settings |
+| "This arc's centre is not the same distance from both its ends (out by ...)" | The centre, or one of the arc's two points, is wrong. Click the message: it opens the arc. Correct it. (An arc out by 0.005" or less is put right for you) |
+| "This cut goes ... deep. The stock is ... thick, and ... below it is the most allowed" | The cut would go too far below the stock. Check the operation's depth, the material's thickness, the cut-through buffer and the drill's tip compensation, or raise the depth allowance in General Settings |
 | "A rapid at Z ...: rapids must stay at or above ..." | Should not happen: GPRO writes its rapids to obey the rapid clearance. Tell a mentor |
 | "A cut with the spindle off" | Should not happen. Tell a mentor |
-| "Spindle speed ... is outside the machine's range" | Change the speed for this material and tool in Settings > Materials, or correct the spindle's range in Machine Settings |
-| "Feed ... is above the machine's top speed" | Lower the feed for this material and tool, or correct the top speed in Machine Settings |
-| "... more than the machine's Z travel" | Lower the safety height in General Settings, or correct Max Z Travel in Machine Settings |
+| "The spindle speed is ... RPM. The machine runs from ... to ..." | Change the speed for this material and tool in Settings > Materials, or correct the spindle's range in Machine Settings |
+| "The feed is ... inches a minute. The machine's top speed is ..." | Lower the feed for this material and tool, or correct the top speed in Machine Settings |
+| "The tool rises and falls ... in all. The machine's Z travel is ..." | Lower the safety height in General Settings, or correct Max Z Travel in Machine Settings |
 
 The last seven are checks of the G-code itself: the job is written, read back, and held
 against the stock and the machine's limits before it can be downloaded.
 
 - **A fault that is in an operation opens that operation,** like any other problem: an
-  arc off its circle, a cut too deep. If several operations have it, each is listed.
+  arc whose centre is wrong, a cut too deep. If several operations have it, each is
+  listed. A fault with an arc opens the arc's own row in the path.
 - **A fault with the material's speeds or the machine's limits opens no row.** It is
-  listed under the job: the fix is in Settings, not in an operation.
+  listed under the job, and ends with where to go: "Change it for this material and
+  tool in Settings > Materials".
+- **"This should not happen: tell a mentor"** ends a fault that nothing drawn can
+  cause: GPRO wrote something it should not have.
 
 Downloading a whole part is refused if any one of its jobs fails, and the message names
 the job.
