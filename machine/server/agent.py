@@ -114,9 +114,10 @@ class Agent:
             first, self._unseen = self._unseen, False
             if not (first and doing_something(status)):
                 return
-            self._rescue = threading.Thread(target=self._stop_if_busy, args=(FOUND_BUSY,),
-                                            name='found-busy', daemon=True)
-            self._rescue.start()
+            rescue = threading.Thread(target=self._stop_if_busy, args=(FOUND_BUSY,),
+                                      name='found-busy', daemon=True)
+            rescue.start()
+            self._rescue = rescue   # only once started: settle_found joins it
 
     def settle_found(self, timeout: Optional[float] = None) -> None:
         """Wait for a machine that was found busy to have been stopped."""
