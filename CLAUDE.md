@@ -53,6 +53,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `multipass.py` - Multi-pass depth calculations
    - `tool_compensation.py` - Tool radius offsets
    - `arc_utils.py` - Arc direction and I/J calculations
+   - `fillet.py` - Rounded corners: a point's corner radius becomes an arc
    - `gcode_format.py` - G-code command formatting
    - `subroutine_generator.py` - M98 subroutine generation
    - `validators.py` - Coordinate and stepdown validation

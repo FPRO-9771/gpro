@@ -208,7 +208,8 @@ class GCodeService:
         Returns:
             A dict per problem: 'message', and the 'operation_id' and
             'point_id' it is about (None for a problem with the job as a
-            whole; 'point_id' is also None for a problem with a path)
+            whole; 'point_id' is also None for a problem with a path, other
+            than with rounding one of its corners)
         """
         issues = []
 
@@ -270,6 +271,9 @@ class GCodeService:
             if depth and thickness is not None and depth > thickness + 1e-9:
                 problem(f'Depth {depth:g}" is deeper than the material is thick ({thickness:g}")',
                         operation)
+            if kind == 'line':
+                for point_id, message in OperationService.corner_problems(operation):
+                    problem(message, operation, point_id)
             for point_id, shape in GCodeService.operation_shapes(operation):
                 # A ramp comes down from beside the cut: that point must be reachable too
                 entry = lead_in(kind, shape) if kind != 'drill' else None
@@ -529,7 +533,7 @@ class GCodeService:
             }
             if kind == 'line':
                 # Every copy of a path has the operation's points
-                preview['point_ids'] = [point.get('id') for point in operation['points']]
+                preview['point_ids'] = OperationService.path_point_ids(operation)
             previews.append(preview)
 
         return {

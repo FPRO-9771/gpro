@@ -23,8 +23,8 @@ def grid(x: float, y: float, x_spacing: float, y_spacing: float,
             'x_count': x_count, 'y_count': y_count}
 
 
-def straight(x: float, y: float) -> Dict:
-    return {'type': 'straight', 'x': x, 'y': y}
+def straight(x: float, y: float, corner_radius: float = None) -> Dict:
+    return {'type': 'straight', 'x': x, 'y': y, 'corner_radius': corner_radius}
 
 
 def arc(x: float, y: float, center_x: float, center_y: float, direction: str = None) -> Dict:

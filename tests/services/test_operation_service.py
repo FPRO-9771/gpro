@@ -132,6 +132,34 @@ class TestToEngine:
         ]
         assert engine['circular_cuts'] == engine['hexagonal_cuts'] == engine['line_cuts'] == []
 
+    def test_rounded_corner_becomes_an_arc(self):
+        operations = f.stored([
+            f.line(f.straight(0, 0), f.straight(4, 0, corner_radius=0.5), f.straight(4, 3)),
+        ], 'cut')
+
+        [path] = OperationService.to_engine(operations)['line_cuts']
+
+        assert [point['line_type'] for point in path['points']] == ['start', 'straight', 'arc', 'straight']
+        assert (path['points'][1]['x'], path['points'][2]['y']) == pytest.approx((3.5, 0.5))
+        assert all('corner_radius' not in point for point in path['points'])
+        corner_id = operations[0]['points'][1]['id']
+        ids = OperationService.path_point_ids(operations[0])
+        assert ids[1] == ids[2] == corner_id
+        assert len(ids) == 4
+        assert OperationService.corner_problems(operations[0]) == []
+
+    def test_corner_that_cannot_be_rounded_is_reported_and_left_sharp(self):
+        operations = f.stored([
+            f.line(f.straight(0, 0), f.straight(1, 0, corner_radius=3), f.straight(1, 1)),
+        ], 'cut')
+
+        [path] = OperationService.to_engine(operations)['line_cuts']
+        [(point_id, message)] = OperationService.corner_problems(operations[0])
+
+        assert len(path['points']) == 3
+        assert point_id == operations[0]['points'][1]['id']
+        assert 'too big' in message
+
     def test_circle_points_carry_the_operations_settings(self):
         engine = OperationService.to_engine(f.stored([
             f.circle(1.5, f.single(1, 2), f.linear(3, 4, 'x+', 2, 3), compensation='exterior',

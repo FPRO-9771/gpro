@@ -288,6 +288,29 @@ class TestValidate:
 
         assert 'Job has no operations' in GCodeService.validate(job)
 
+    def test_validate_corner_radius_that_does_not_fit(
+            self, app, sample_part, add_job, sample_end_mill, machine_settings):
+        """A corner that can't be rounded as asked stops the job, and names its point."""
+        job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [
+            f.line(f.straight(1, 1), f.straight(2, 1, corner_radius=3), f.straight(2, 2)),
+        ])
+
+        [issue] = GCodeService.validate_issues(job)
+
+        assert 'too big' in issue['message']
+        assert issue['point_id'] == job.operations[0]['points'][1]['id']
+
+    def test_validate_rounded_corners(
+            self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings):
+        job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [
+            f.line(f.straight(1, 1), f.straight(5, 1, corner_radius=0.5), f.straight(5, 4, corner_radius=0.5),
+                   f.straight(1, 4, corner_radius=0.5), f.straight(1, 1, corner_radius=0.5),
+                   compensation='exterior'),
+        ])
+
+        assert GCodeService.validate(job) == []
+        assert 'G03' in GCodeService.generate(job).main_gcode
+
     def test_validate_out_of_bounds_drill(self, app, sample_part, add_job, sample_tool, machine_settings):
         """Test validation catches out-of-bounds drill points."""
         job = add_job(sample_part, 'Drill', 'drill', sample_tool,

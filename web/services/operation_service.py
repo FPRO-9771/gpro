@@ -4,10 +4,11 @@ The shape of the list is defined in ``web/ops/operations.py``. Everything here
 takes and returns the plain dicts that are stored on a job.
 """
 import copy
-from typing import Dict, List
+from typing import Dict, List, Optional, Tuple
 import uuid
 
 from src.constants import OPERATION_TYPES_BY_JOB_TYPE
+from src.utils.fillet import RADIUS_KEY, RoundedPath, round_corners
 from web.services.errors import InvalidError
 
 # How each operation type is named in the four lists the G-code engine takes
@@ -129,8 +130,8 @@ class OperationService:
         return item
 
     @staticmethod
-    def _line_to_engine(operation: Dict) -> Dict:
-        """One path (or a row of copies of it) for the engine."""
+    def _rounded_path(operation: Dict) -> RoundedPath:
+        """A path's points for the engine, with its rounded corners worked out as arcs."""
         points = []
         for index, point in enumerate(operation['points']):
             engine_point = {'x': point['x'], 'y': point['y']}
@@ -145,7 +146,30 @@ class OperationService:
                     engine_point['arc_direction'] = point['direction']
             else:
                 engine_point['line_type'] = 'straight'
+            if point['type'] == 'straight' and point.get(RADIUS_KEY):
+                engine_point[RADIUS_KEY] = point[RADIUS_KEY]
             points.append(engine_point)
+        return round_corners(points)
+
+    @staticmethod
+    def path_point_ids(operation: Dict) -> List[Optional[str]]:
+        """
+        For each point of a path as the engine takes it, the id of the point
+        it comes from. A rounded corner is two engine points with one id.
+        """
+        return [operation['points'][source].get('id')
+                for source in OperationService._rounded_path(operation).sources]
+
+    @staticmethod
+    def corner_problems(operation: Dict) -> List[Tuple[Optional[str], str]]:
+        """(point id, message) for each corner of a path that can't be rounded as asked."""
+        return [(operation['points'][index].get('id'), message)
+                for index, message in OperationService._rounded_path(operation).problems]
+
+    @staticmethod
+    def _line_to_engine(operation: Dict) -> Dict:
+        """One path (or a row of copies of it) for the engine."""
+        points = OperationService._rounded_path(operation).points
 
         item = {'id': operation['id'], 'points': points}
         item.update(OperationService._cut_settings_to_engine(operation))

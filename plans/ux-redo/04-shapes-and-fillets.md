@@ -1,6 +1,6 @@
 # UX Sub-plan 4: Shapes and Corner Fillets
 
-**Status:** Ready to start (best after sub-plan 1, so results are visible live)
+**Status:** Corner fillets built; rounded rectangle, slot and bolt circle not started
 
 ## Goal
 
@@ -44,16 +44,19 @@ by 0.125" — and the system does the geometry. No hand math, no guess-and-check
 
 ## Tasks
 
-- [ ] `src/utils/fillet.py` (or add to `arc_utils.py`): fillet a polyline vertex; tests
-      for 90°, acute, obtuse, too-large radius, collinear points.
+- [x] `src/utils/fillet.py`: fillet a polyline vertex; tests for 90°, acute, obtuse,
+      too-large radius, collinear points.
 - [ ] Rounded-rectangle operation → line path compiler; tests.
-- [ ] Per-vertex fillet field in the line editor + "apply to all."
-- [ ] Preview shows the filleted geometry live.
+- [x] Per-vertex fillet field in the line editor + "apply to all" ("Round every corner").
+- [x] Preview shows the filleted geometry live.
+- [ ] Arcs that aren't corners: ask for a radius and which side it bulges, not a centre.
+- [ ] A corner radius no bigger than the tool's, cut from the inside, is an error today
+      (as for any arc). Cut it as sharp as the tool allows, with a warning, as planned above.
 - [ ] Slot and bolt-circle (if time).
-- [ ] Docs: `docs/usage/README-PARTS.md`.
+- [x] Docs: `docs/usage/README-PARTS.md` (corner radius).
 
 ## Open questions
 
 - Should fillets be stored as intent (vertex + radius) and expanded at generate time,
-  or expanded into arcs when saved? **Recommend storing intent**, so students can
-  change the radius later.
+  or expanded into arcs when saved? **Stored as intent** (`corner_radius` on a
+  straight point), so students can change the radius later.

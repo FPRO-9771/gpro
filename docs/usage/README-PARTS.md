@@ -82,7 +82,7 @@ first.
   follows. **Enter** moves down the column, and on the last row adds a row like it. A
   new row starts as a copy of the one above.
 - **+ Hole / + Place**, **+ Row** and **+ Grid** add points; a path has **+ Point**,
-  **+ Arc** and **Close the path**.
+  **+ Arc**, **Close the path** and **Round every corner**.
 - A cut's size and **Tool runs** (inside, outside or on the line) are above its
   points. The **gear** holds what is rarely changed: depth, hold time, lead-in and,
   for a path, repeat. The gear is filled in when any of them is set.
@@ -136,8 +136,21 @@ Points are holes:
 One path. The first point is where it starts; each point after it is reached by a
 straight move or an arc. To close the path, end on the start point.
 
-- **Arc** points need the arc's centre. The direction (clockwise or counterclockwise)
-  is worked out from the points, except for a half circle, which needs it set.
+- **Round** rounds a corner. Type the corner as if it were sharp (the X and Y where
+  the two lines would meet) and type the radius in **round** beside it: GPRO works out where
+  the arc starts and ends and where its centre is, and the drawing shows it. Leave it
+  empty for a sharp corner.
+  - It works where two straight lines meet. To round the corner where a closed path
+    closes, set it on the last point.
+  - **Round every corner** (below the points) gives every corner one radius; `0` makes
+    them all sharp again. A rounded rectangle is its four sharp corners, **Close the
+    path**, and one radius typed there.
+  - Validation says so if a radius is too big for the lines beside its corner, and the
+    corner is drawn sharp until it fits.
+- **Arc** points are for curves that aren't rounded corners. They need the arc's centre,
+  which must be the same distance from both ends. The direction (clockwise or
+  counterclockwise) is worked out from the points, except for a half circle, which
+  needs it set.
 - **Pattern**: repeats the whole path at an even spacing.
 
 ### Tool Compensation
@@ -153,8 +166,8 @@ Circles, hexagons and lines each have a compensation setting:
 Example: to cut out a 1" square with a 1/4" end mill, draw a 1" x 1" path and choose
 **Exterior**. The finished piece is exactly 1" x 1".
 
-If an arc is too small for interior compensation with the chosen tool, validation
-reports it.
+If an arc or a rounded corner is too small for interior compensation with the chosen
+tool (its radius is no bigger than the tool's), validation reports it.
 
 ### Depth
 
@@ -218,7 +231,10 @@ the row it is about; the row is marked in red.
 | "Job has no operations" | The job needs at least one point |
 | "... exceeds machine bounds" | Move the point inside the machine's travel |
 | "... negative coordinate" / "... extends past zero" | Move it, or allow negative coordinates in General Settings |
-| Arc too small for compensation | Use a larger arc or a smaller tool |
+| Arc too small for compensation | Use a larger arc or corner radius, or a smaller tool |
+| "... a corner radius of ... is too big" | Use a smaller radius, or move the points beside the corner further away |
+| "... can't be rounded" | A corner radius works only where two straight lines meet at an angle |
+| "... is an end of the path" | Close the path, or clear that point's corner radius |
 
 Downloading a whole part is refused if any one of its jobs fails, and the message names
 the job.

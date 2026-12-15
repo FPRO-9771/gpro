@@ -123,7 +123,9 @@ class PartEditor {
                     .forEach(value => value !== undefined && check(value));
                 if (Number.isNaN(operation.depth)) complete = false;  // Empty is fine: cut through
                 operation.points.forEach(point => Object.entries(point).forEach(([field, value]) => {
-                    if (field !== 'direction') check(value);  // An arc may have no direction
+                    // An arc may have no direction, a corner no radius
+                    if (field === 'corner_radius') check(value ?? 0);
+                    else if (field !== 'direction') check(value);
                 }));
             });
             const sent = {

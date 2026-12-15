@@ -28,6 +28,7 @@ src/
     ├── multipass.py          # Multi-pass depth calculations
     ├── tool_compensation.py  # Tool radius offset
     ├── arc_utils.py          # Arc direction & I/J offsets
+    ├── fillet.py             # Rounded corners: a corner radius becomes an arc
     ├── gcode_format.py       # G-code command formatting
     ├── subroutine_generator.py  # M98 subroutine files
     ├── lead_in.py            # Ramped lead-in geometry calculations
@@ -364,6 +365,39 @@ For semicircles (180° arcs), the cross product equals zero and the algorithm ca
     'arc_direction': 'ccw'  # Forces counter-clockwise (G03)
 }
 ```
+
+### fillet.py
+
+A point of a path may carry `corner_radius`. `round_corners` replaces each such
+corner with a straight move to where the rounding starts and an arc that meets both
+lines smoothly. It runs when a job's operations are converted for the engine
+(`OperationService._rounded_path` in `web/services/operation_service.py`), so
+everything after it (pattern expansion, tool compensation, lead-ins, corner slowdown,
+the preview, G-code) sees only ordinary straight moves and arcs.
+
+```python
+round_corners(points) → RoundedPath(points, sources, problems)
+    # points:   the path without corner radii; each rounded corner is two points
+    # sources:  for each of them, the index of the point it came from
+    #           (the preview uses it to tie a vertex to its row)
+    # problems: (index, message) for each corner that could not be rounded
+```
+
+For a corner that turns by angle φ (0 is straight on) with radius r, the rounding
+takes `r · tan(φ/2)` from each line. The arc's direction is set explicitly: `ccw`
+for a left turn, `cw` for a right turn.
+
+A corner is left sharp, and reported as a validation error
+(`OperationService.corner_problems`), when:
+- it is not between two straight moves;
+- the radius takes more of a line than there is, alone or together with the rounded
+  corner at the line's other end (two corners may use a whole line between them: that
+  is how a slot's round end is made);
+- it is the end of an open path, the path doubles back there, or two points coincide.
+
+A point where the path runs straight on has no corner and is passed through. On a
+closed path the closing corner takes the radius of the first point, or else of the
+last, and the path then starts and ends where that arc ends.
 
 ### gcode_format.py
 **Critical: No comments in output** (breaks Mach3 M98 parsing).

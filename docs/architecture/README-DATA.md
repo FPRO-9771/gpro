@@ -98,7 +98,7 @@ uses.
 | `single` | `x`, `y` |
 | `linear` | `x`, `y` (the start), `axis`, `spacing`, `count` |
 | `grid` | `x`, `y` (the start), `x_spacing`, `y_spacing`, `x_count`, `y_count` |
-| `straight` | `x`, `y`. The first point of a path is its start. |
+| `straight` | `x`, `y`, optional `corner_radius`. The first point of a path is its start. |
 | `arc` | `x`, `y` (the end), `center_x`, `center_y`, optional `direction` |
 
 - **`depth`** is how deep a cut goes, in inches, for a counterbore or pocket that stops
@@ -111,6 +111,12 @@ uses.
 - **`pattern`** on a line (`{axis, spacing, count}`) repeats the whole path.
 - **Arc `direction`** is `cw` (G02) or `ccw` (G03). Leave it out to work it out from the
   points by cross product. A half circle (180°) can't be worked out and needs it set.
+- **`corner_radius`** on a `straight` point rounds the corner there. It is stored as
+  what was asked for (the sharp corner and a radius), and worked out as an arc each
+  time the path goes to the engine (`OperationService._rounded_path`,
+  `src/utils/fillet.py`), so the radius can be changed later. `null`, `0` or left out
+  (as in points saved before it existed) is a sharp corner. On a closed path the
+  corner where it closes takes the radius of the first point, or else of the last.
 - **Ids**: operations (`op_...`) and points (`pt_...`) each have a stable id. One sent
   without an id, or repeating another's, is given a new one when saved
   (`OperationService.normalize`).

@@ -285,8 +285,14 @@ class PartTree {
         if (operation.type === 'line') {
             // The first point of a path is where it starts, however it is typed
             const isArc = point.type === 'arc' && index > 0;
+            // A corner is where two lines meet, so the start has none to round
+            // (one set on it another way still shows, so it can be cleared)
+            const canRound = !isArc && (index > 0 || point.corner_radius != null);
             fields = (index === 0 ? '<span class="lbl pj-start">Start at</span>'
                 : this.selectHtml('type', point.type, { straight: 'Line to', arc: 'Arc to' })) + xy
+                + (!canRound ? '' : `
+                <span class="grp" title="Round this corner: type the sharp corner as X and Y, and the radius here. Leave empty for a sharp corner.">
+                    ${label('round')}${this.numberHtml('corner_radius', point.corner_radius, false, 'sharp')}</span>`)
                 + (!isArc ? '' : `
                 <div class="pj-arc">${label('centre X')}${this.numberHtml('center_x', point.center_x)}
                     ${label('Y')}${this.numberHtml('center_y', point.center_y)}
@@ -321,7 +327,10 @@ class PartTree {
                 <i class="bi bi-plus"></i> ${label}</button>`;
         if (operation.type === 'line') {
             const canClose = operation.points.length > 2 && !PartTree.isClosed(operation);
-            return button('straight', 'Point') + button('arc', 'Arc') + (canClose ? button('close', 'Close the path') : '');
+            return button('straight', 'Point') + button('arc', 'Arc') + (canClose ? button('close', 'Close the path') : '')
+                + `<label class="pj-round-all" title="Give every corner between two straight lines this radius. 0 makes them all sharp.">
+                    Round every corner <input class="form-control form-control-sm num" inputmode="decimal"
+                                              data-round-all placeholder="radius"></label>`;
         }
         return button('single', operation.type === 'drill' ? 'Hole' : 'Place') + button('linear', 'Row')
             + (operation.type === 'drill' ? button('grid', 'Grid') : '');
@@ -388,6 +397,9 @@ class PartTree {
         element.addEventListener('change', event => {
             // Choices that add or remove fields need the rows drawn again
             if (['type', 'lead_in.type', 'pattern.axis'].includes(event.target.dataset.field)) this.render();
+            if (event.target.matches('[data-round-all]')) {
+                this.roundAll(this.target(event.target), event.target.value);
+            }
         });
         element.addEventListener('click', event => this.onClick(event));
         element.addEventListener('keydown', event => this.onKey(event));
@@ -407,13 +419,15 @@ class PartTree {
         const field = control.dataset.field;
         if (!field) return;
         const kind = control.dataset.kind;
-        const optional = field === 'tool_id' || field === 'depth';  // No depth: cut through
+        // No depth: cut through. No corner radius: a sharp corner
+        const optional = ['tool_id', 'depth', 'corner_radius'].includes(field);
         let value = control.type === 'checkbox' ? control.checked : control.value;
         let invalid = false;
         if (kind === 'num' || kind === 'int') {
             value = control.value.trim() === '' ? null : Number(control.value);
             if (kind === 'int' && value !== null && !Number.isInteger(value)) value = NaN;
-            invalid = !optional && (value === null || Number.isNaN(value));
+            if (field === 'corner_radius' && value < 0) value = NaN;
+            invalid = Number.isNaN(value) || (!optional && value === null);
         } else if (value === '' && field !== 'label') {
             value = null;
             invalid = field === 'name';
@@ -428,6 +442,7 @@ class PartTree {
                 target.center_x ??= target.x;
                 target.center_y ??= target.y;
                 target.direction ??= null;
+                delete target.corner_radius;
             } else if (field === 'type') {
                 delete target.center_x;
                 delete target.center_y;
@@ -562,6 +577,25 @@ class PartTree {
         this.render();
         this.editor.changed();
         this.row({ point: point.id }).querySelector('input').select();
+    }
+
+    /**
+     * Give every corner of a path one radius. A corner can be rounded where
+     * two straight lines meet; on a closed path the last point is one too.
+     * @param {string} text - The radius as typed; 0 makes every corner sharp
+     */
+    roundAll(operation, text) {
+        const radius = Number(text);
+        if (text.trim() === '' || Number.isNaN(radius) || radius < 0) return;
+        const points = operation.points;
+        const closed = PartTree.isClosed(operation);
+        points.forEach((point, index) => {
+            const next = points[index + 1] ?? (closed ? points[1] : null);
+            if (index === 0) delete point.corner_radius;
+            else if (point.type === 'straight' && next?.type === 'straight') point.corner_radius = radius || null;
+        });
+        this.render();
+        this.editor.changed();
     }
 
     // --- Reordering: by dragging, or from the keyboard ---

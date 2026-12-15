@@ -476,6 +476,24 @@ class TestGCodeOps:
         for point in cut.operations[1]['points']:
             assert preview.svg.count(f'data-point="{point["id"]}"') == 1
 
+    def test_preview_part_draws_rounded_corners(
+            self, app, sample_part, add_job, sample_end_mill, machine_settings):
+        """A rounded corner is drawn as an arc, and both its ends point at its row."""
+        cut = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [
+            f.line(f.straight(1, 1), f.straight(5, 1, corner_radius=0.5), f.straight(5, 4, corner_radius=0.5),
+                   f.straight(1, 4, corner_radius=0.5), f.straight(1, 1, corner_radius=0.5),
+                   compensation='exterior'),
+        ])
+
+        svg = run('preview_part', {'part_id': sample_part.id}).svg
+
+        # The outline and the tool's path each have the four arcs
+        for name in ('pv-feature', 'pv-toolpath'):
+            assert svg.split(f'class="{name}"')[1].split('/>')[0].count(' A ') == 4
+        for point in cut.operations[0]['points'][1:]:
+            assert svg.count(f'data-point="{point["id"]}"') == 2
+        assert run('validate_part', {'part_id': sample_part.id}).jobs[0].valid
+
     def test_preview_part_fits_the_view_to_what_is_drawn(
             self, app, sample_job, machine_settings):
         """Holes at (1, 1) and (2, 2) on a 15 x 15 bed: the view is the corner they are in."""

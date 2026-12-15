@@ -717,6 +717,22 @@ a:hover {
     padding: 0.35rem 0 0.1rem;
 }
 
+/* Narrow, so a path's row stays on one line */
+.ps-tree input[data-field="corner_radius"] {
+    width: 3.4rem;
+}
+
+/* Sits at the far end of a path's add buttons */
+.pj-round-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-left: auto;
+    color: #6c757d;
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
 .pj-add .btn {
     --bs-btn-padding-y: 0.1rem;
     --bs-btn-padding-x: 0.45rem;

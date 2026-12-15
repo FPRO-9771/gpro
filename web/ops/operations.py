@@ -66,6 +66,13 @@ class GridPatternPoint(_Point):
 class StraightPoint(_Point):
     """A path vertex reached by a straight move. The first point of a path is its start."""
     type: Literal['straight'] = Field(description="'straight': a straight move to x, y.")
+    corner_radius: Optional[float] = Field(
+        default=None, ge=0,
+        description='Rounds the corner at this point with an arc of this radius, in inches, '
+                    'that meets both lines smoothly: give the sharp corner as x, y and the '
+                    'geometry is worked out. Only between two straight moves. On a closed '
+                    'path, set it on the last point to round the corner where the path '
+                    'closes. Null or 0 leaves the corner sharp.')
 
 
 class ArcPoint(_Point):
@@ -164,7 +171,8 @@ class HexagonOperation(_CutOperation):
 
 
 class LineOperation(_CutOperation):
-    """One milled path of straight moves and arcs."""
+    """One milled path of straight moves and arcs. For a rounded corner, give a
+    straight point a corner_radius rather than working out an arc."""
     type: Literal['line'] = Field(description="'line': one milled path. Cut jobs only.")
     compensation: Compensation = Field(
         default='none',
