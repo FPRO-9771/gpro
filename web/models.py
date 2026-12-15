@@ -103,6 +103,11 @@ class GeneralSettings(db.Model):
     current_season_id = db.Column(db.Integer, db.ForeignKey('season.id'), nullable=True)
     current_season = db.relationship('Season')
 
+    # How much of machine control anyone can see: 'off' (nothing), 'status'
+    # (the CNC menu item and the read-only page) or 'on' (controls too, in the
+    # shop laptop's browser). Null is off. Only a mentor changes it
+    machine_control = db.Column(db.String(10))
+
 
 class Tool(db.Model):
     """Available tools (drill bits and end mills)."""
@@ -239,3 +244,30 @@ class User(db.Model):
     @property
     def has_password(self) -> bool:
         return bool(self.username and self.password_hash)
+
+
+class MachineRun(db.Model):
+    """One job cut on the machine: a row of cut history.
+
+    Written by the machine agent, at the start of a cut and at its end. The id
+    is made by the agent, so either message can arrive twice (or late, after
+    the internet came back) and change nothing. Whether the machine is cutting
+    now is never read from here: that comes from its status.
+    """
+
+    id = db.Column(db.String(36), primary_key=True)
+
+    # The part and job as they were named when cut, so history outlives them
+    part_id = db.Column(
+        db.String(36), db.ForeignKey('part.id', ondelete='SET NULL'), nullable=True, index=True)
+    job_id = db.Column(
+        db.String(36), db.ForeignKey('job.id', ondelete='SET NULL'), nullable=True)
+    part_name = db.Column(db.String(200), nullable=False)
+    job_name = db.Column(db.String(200), nullable=False)
+    tool = db.Column(db.String(100), nullable=True)
+
+    agent_id = db.Column(db.String(64), nullable=True)   # which agent cut it
+    started_at = db.Column(db.DateTime, nullable=False, index=True)   # UTC
+    finished_at = db.Column(db.DateTime, nullable=True)               # UTC
+    # The contract's outcome: 'finished', 'stopped' or 'failed'. Null until it ends
+    outcome = db.Column(db.String(20), nullable=True)

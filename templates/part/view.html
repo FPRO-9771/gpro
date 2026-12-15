@@ -18,6 +18,10 @@
                 {% if part.working_length %}· {{ part.working_length }}" long{% endif %}
                 · {{ part.category.name }} · {{ part.season.name }}
             </div>
+            {% if machine_control() != 'off' %}
+            {# Filled in by static/js/machine/nav.js, if the part has ever been cut #}
+            <div class="text-muted small" data-machine-last-cut="{{ part.id }}" hidden></div>
+            {% endif %}
         </div>
     </div>
     <div class="d-flex gap-2">

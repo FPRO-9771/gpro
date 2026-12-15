@@ -39,6 +39,7 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     ├── ops/            # Every action, declared once (see README-OPS.md)
     │   ├── core.py     # op() / run_op() funnel
     │   ├── mcp_allowlist.py  # What AI may do
+    │   ├── machine_key_ops.py # What the machine key opens
     │   ├── operations.py     # The shape of a job's operations
     │   └── ...         # parts, jobs, gcode, library, settings, users ops
     ├── mcp/            # /mcp for Claude: protocol and OAuth sign-in (see README-MCP.md)
@@ -47,6 +48,8 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     │   ├── auth.py     # Login (password and Google), logout, own account
     │   ├── parts.py    # Part screen and its form posts
     │   ├── settings.py # Settings management
+    │   ├── machine.py  # /cnc: the machine, read-only, on every computer; /cnc/setup
+    │   ├── agent.py    # /agent/: the machine agent, published with no login
     │   └── api.py      # /api/ops/<name> endpoint
     ├── services/       # Business logic
     │   ├── errors.py            # NotFoundError, InvalidError, ConflictError
@@ -56,6 +59,7 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     │   ├── settings_service.py  # Materials, tools, settings, seasons, categories
     │   ├── user_service.py      # Who may sign in; checking a password
     │   ├── google_service.py    # Google sign-in: who came back
+    │   ├── machine_service.py   # The machine-control switch, the latest report (in memory), cut history
     │   ├── gcode_service.py
     │   └── preview_service.py
     └── utils/
@@ -264,6 +268,11 @@ There are no per-feature API routes. One endpoint runs any op:
 | `GET /api/ops` | List every op as a tool definition |
 | `POST /api/ops/<name>` | Run an op; the JSON body is its input |
 | `GET /api/ops/<name>?...` | Same, for read/output ops only (e.g. the G-code download link) |
+
+`/api/ops/<name>` takes a signed-in user, **or the machine key in place of one**
+(`login_or_machine_key` in `web/auth.py`): the machine agent on the shop laptop has no
+session. The key opens only the few ops that are the agent's ([README-OPS.md](README-OPS.md),
+"The machine on the site").
 
 Page and form routes in `parts.py`, `settings.py` and `main.py` also read and write
 through ops (`run_web_op`, `flash_op`), so validation and type coercion happen once, in

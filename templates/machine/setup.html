@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}Set Up the Shop Laptop - GPRO{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h1><i class="bi bi-laptop"></i> Set Up the Shop Laptop</h1>
+    <p class="text-muted mb-0">For the one laptop that is plugged into the CNC machine. Do this once, on that laptop. It takes about five minutes and needs no password.</p>
+</div>
+
+<div class="row">
+    <div class="col-lg-8">
+        <ol class="setup-steps">
+            <li>
+                <strong>Use Firefox on this laptop.</strong>
+                <div>Chrome works too, if the Mac is new enough to run a current one. Not Safari: it will not let a page talk to the machine.</div>
+            </li>
+            <li>
+                <strong>Open Terminal.</strong>
+                <div>Hold Command and press Space, type <kbd>Terminal</kbd>, press Return. A window with a line of text and a cursor opens.</div>
+            </li>
+            <li>
+                <strong>Copy this line, paste it into Terminal, and press Return.</strong>
+                <div class="setup-copy">
+                    <code id="install-line">{{ install_line }}</code>
+                    <button type="button" class="btn btn-outline-primary" data-copy="#install-line"><i class="bi bi-clipboard"></i> Copy</button>
+                </div>
+                <div>Paste with Command and V.</div>
+            </li>
+            <li>
+                <strong>It asks for the machine key. Copy it from here, paste it, press Return.</strong>
+                {% if machine_key %}
+                <div class="setup-copy">
+                    <code id="machine-key">{{ machine_key }}</code>
+                    <button type="button" class="btn btn-outline-primary" data-copy="#machine-key"><i class="bi bi-clipboard"></i> Copy</button>
+                </div>
+                <div>If the laptop already has a key, pressing Return keeps it.</div>
+                {% else %}
+                <div class="machine-notice mt-2 mb-0"><i class="bi bi-exclamation-triangle"></i> The site has no machine key yet, so the laptop cannot report to it. Ask a mentor. You can press Return to carry on without one and run the line again later.</div>
+                {% endif %}
+            </li>
+            <li>
+                <strong>Wait for it to finish.</strong>
+                <div>Lines of text go by for a minute or two. macOS may show a "Background Items Added" notice: that is the machine agent, and it is expected. It has worked when the last line starts:</div>
+                <div class="setup-copy"><code>✓ GPRO machine agent is running</code></div>
+            </li>
+            <li>
+                <strong>Tell GPRO that this is the shop laptop.</strong>
+                <div>The browser may ask whether this site may connect to apps on this device. Choose <strong>Allow</strong>.</div>
+                <div class="mt-2" id="setup-unmarked">
+                    <button type="button" class="btn btn-primary" id="setup-mark"><i class="bi bi-laptop"></i> This is the shop laptop</button>
+                </div>
+                <div class="mt-2" id="setup-marked" hidden>
+                    <div id="setup-connected" hidden><i class="bi bi-check-circle-fill text-success"></i> <strong>Connected.</strong> <span id="setup-agent"></span></div>
+                    <div class="machine-notice mt-2 mb-2" id="setup-problem" hidden><i class="bi bi-exclamation-triangle"></i> <span id="setup-problem-text"></span></div>
+                    {% if machine_control() != 'off' %}
+                    <a href="{{ url_for('machine.cnc') }}" class="btn btn-primary" id="setup-open"><i class="bi bi-cpu"></i> Open the CNC page</a>
+                    {% endif %}
+                    <button type="button" class="btn btn-outline-secondary" id="setup-check">Check again</button>
+                    <button type="button" class="btn btn-outline-secondary" id="setup-unmark">Unmark this browser</button>
+                </div>
+            </li>
+        </ol>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card mb-3">
+            <div class="card-body">
+                <h5>If something goes wrong</h5>
+                <dl class="mb-0">
+                    <dt>"The machine agent is not running on this laptop, or this browser has not been allowed to reach it"</dt>
+                    <dd>Run the line in step 3 again. If the browser asked its question and you chose Block, allow it in the browser's settings for this site, then press Check again.</dd>
+                    <dt>"The machine agent on this laptop is older than this page"</dt>
+                    <dd>Run the line in step 3 again, with the machine idle. It updates the agent.</dd>
+                    <dt>"command not found: curl", or red text in Terminal</dt>
+                    <dd>Select everything in the Terminal window, copy it, and send it to a mentor.</dd>
+                    <dt>The CNC page says the laptop's agent is a different one</dt>
+                    <dd>Another computer is reporting as the machine. Tell a mentor which name it shows.</dd>
+                </dl>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-body">
+                <h5>Marking only means "look here"</h5>
+                <p>A marked browser looks for the machine agent on its own computer. Marking some other computer does nothing but make it look and find none. Only the laptop with the agent and the cable can move the machine.</p>
+                <h6>To remove the agent</h6>
+                <div class="setup-copy mb-0">
+                    <code id="uninstall-line">{{ uninstall_line }}</code>
+                    <button type="button" class="btn btn-outline-secondary" data-copy="#uninstall-line" aria-label="Copy the line that removes the agent"><i class="bi bi-clipboard"></i></button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if machine_control() == 'off' %}
+{# base.html loads this itself once machine control is switched on #}
+<script src="{{ url_for('static', filename='js/machine/agent.js') }}"></script>
+{% endif %}
+<script src="{{ url_for('static', filename='js/machine/setup.js') }}"></script>
+{% endblock %}

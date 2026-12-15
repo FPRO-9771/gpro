@@ -163,6 +163,14 @@ def save_general():
     return redirect(url_for('settings.general'))
 
 
+@settings_bp.route('/general/machine-control', methods=['POST'])
+@mentor_required
+def save_machine_control():
+    """Switch how much of machine control anyone can see."""
+    flash_op('set_machine_control', form_data(['control']), 'Machine control changed')
+    return redirect(url_for('settings.general'))
+
+
 # --- Seasons and categories ---
 
 @settings_bp.route('/seasons')

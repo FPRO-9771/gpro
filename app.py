@@ -31,6 +31,7 @@ def create_app(config_class=Config):
     from web.routes.oauth import oauth_bp
     from web.routes.mcp import mcp_bp
     from web.routes.agent import agent_bp
+    from web.routes.machine import machine_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
@@ -40,10 +41,14 @@ def create_app(config_class=Config):
     app.register_blueprint(oauth_bp)   # signing an AI app in to /mcp
     app.register_blueprint(mcp_bp)     # Claude's way in: the ops on the MCP allow list
     app.register_blueprint(agent_bp, url_prefix='/agent')   # what the shop laptop installs
+    app.register_blueprint(machine_bp, url_prefix='/cnc')   # the machine, as every computer sees it
 
-    # Every template can show who is signed in
+    # Every template can show who is signed in, and ask how much of machine
+    # control is switched on (asked only by pages that have the menu)
     from web.auth import current_user
-    app.context_processor(lambda: {'current_user': current_user()})
+    from web.services.machine_service import MachineService
+    app.context_processor(lambda: {'current_user': current_user(),
+                                   'machine_control': MachineService.control})
 
     from web import cli
     cli.init_app(app)

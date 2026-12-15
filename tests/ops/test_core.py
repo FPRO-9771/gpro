@@ -5,11 +5,13 @@ import pytest
 from pydantic import Field
 
 from web.ops import (
+    SOURCE_MACHINE_KEY,
     SOURCE_MCP, SOURCE_WEB, OpContext, OpDenied, OpInvalid, OpKind, OpNotFound,
     all_ops, is_allowed, run_op, tool_definitions,
 )
 from web.ops import core
 from web.ops.core import NoInput, OpInput, OpOutput, op
+from web.ops.machine_key_ops import MACHINE_KEY_OPS
 from web.ops.mcp_allowlist import MCP_ALLOWED_OPS
 
 WEB = OpContext(source=SOURCE_WEB)
@@ -134,8 +136,9 @@ class TestRunOp:
 class TestPolicy:
     """The MCP allow list is enforced in the funnel. Default deny."""
 
-    def test_web_may_run_everything(self):
-        assert all(is_allowed(o.name, SOURCE_WEB) for o in all_ops())
+    def test_web_may_run_everything_but_what_is_the_machine_agents(self):
+        refused = {o.name for o in all_ops() if not is_allowed(o.name, SOURCE_WEB)}
+        assert refused == set(MACHINE_KEY_OPS)
 
     def test_mcp_may_run_only_the_allow_list(self):
         allowed = {o.name for o in all_ops() if is_allowed(o.name, SOURCE_MCP)}
@@ -184,7 +187,7 @@ class TestRegisteredOps:
         assert not {'set_user_password', 'change_password'} & set(MCP_ALLOWED_OPS)
 
     def test_every_op_exports_a_tool_definition(self):
-        definitions = tool_definitions(SOURCE_WEB)
+        definitions = tool_definitions(SOURCE_WEB) + tool_definitions(SOURCE_MACHINE_KEY)
         assert len(definitions) == len(all_ops()) > 0
         for tool in definitions:
             assert tool['description']

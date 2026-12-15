@@ -33,6 +33,11 @@ class Config:
     GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID')
     GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET')
 
+    # The machine key: what the agent on the shop laptop sends in place of a
+    # sign-in, to report the machine's status and record cuts
+    # (web/ops/machine_key_ops.py). Unset, no key is accepted
+    MACHINE_KEY = os.environ.get('MACHINE_KEY')
+
     # How long someone stays signed in without visiting
     PERMANENT_SESSION_LIFETIME = timedelta(days=30)
 

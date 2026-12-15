@@ -27,12 +27,14 @@ from opcore import (  # noqa: F401  (re-exported: op modules import them from he
     FileOutput, NoInput, Op, OpConflict, OpContext, OpDenied, OpError, OpInput,
     OpInvalid, OpKind, OpNotFound, OpOutput, Registry, require,
 )
+from web.ops.machine_key_ops import MACHINE_KEY_OPS
 from web.ops.mcp_allowlist import MCP_ALLOWED_OPS
 from web.services.errors import ConflictError, InvalidError, NotFoundError, ServiceError
 
 # Who is calling. Set by the transport adapter, never by the caller.
 SOURCE_WEB = 'web'
 SOURCE_MCP = 'mcp'
+SOURCE_MACHINE_KEY = 'machine_key'   # the machine agent, with the machine key and no user
 
 # What each failure reported by a service becomes
 _SERVICE_ERRORS = {
@@ -45,10 +47,13 @@ _SERVICE_ERRORS = {
 def _allowed(definition: Op, source: str) -> bool:
     """Whether ``source`` may run the op. Default deny.
 
-    The web UI can run everything. MCP can run only what the allow list names,
-    and never an op that acts on the machine, whatever the list says. Any other
-    source can run nothing.
+    The machine key runs only the ops that are the agent's to call, and nobody
+    else runs those. Beyond them: the web UI can run everything. MCP can run
+    only what the allow list names, and never an op that acts on the machine,
+    whatever the list says. Any other source can run nothing.
     """
+    if definition.name in MACHINE_KEY_OPS or source == SOURCE_MACHINE_KEY:
+        return definition.name in MACHINE_KEY_OPS and source == SOURCE_MACHINE_KEY
     if source == SOURCE_WEB:
         return True
     if source == SOURCE_MCP:

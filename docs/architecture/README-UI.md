@@ -27,6 +27,9 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 │   │   └── part_form_modal.html # New Part / Edit Part form
 │   ├── part/
 │   │   └── view.html           # Part screen: jobs, operations and points beside one drawing
+│   ├── machine/
+│   │   ├── cnc.html            # CNC page: what the machine is doing, read-only
+│   │   └── setup.html          # Set up the shop laptop: the install line, the machine key, marking the browser
 │   └── settings/
 │       ├── index.html          # Settings dashboard (links to all settings pages)
 │       ├── tools.html          # Tool management
@@ -51,7 +54,13 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
         ├── part-editor-tree.js # Part screen: the accordion and editing in it
         ├── part-editor-preview.js # Part screen: the drawing, validation, pointing
         ├── materials-compare.js # Compare Materials controller
-        └── unsaved-changes.js  # Dirty state tracking
+        ├── unsaved-changes.js  # Dirty state tracking
+        └── machine/            # The CNC machine on the site's pages
+            ├── agent.js        # Agent: the machine agent on this laptop; the shop laptop's mark
+            ├── status.js       # MachineStatus: asks for the status, and puts it in words
+            ├── nav.js          # The CNC item in the menu, the pop-ups, a part's last cut
+            ├── page.js         # The CNC page's modules
+            └── setup.js        # The set-up page: marking, Copy buttons
 ```
 
 ## Template Inheritance
@@ -386,6 +395,54 @@ else is derived from them:
 
 The pass count repeats one line of `calculate_num_passes` (`src/utils/multipass.py`) so
 it can update while typing; the depth it divides comes from the server.
+
+### The Machine (`static/js/machine/`)
+
+Shown only when machine control is switched to "Status only" or "On" (Settings,
+General; mentors). Switched off, `base.html` has no CNC item and loads none of these
+scripts, and `/cnc/` is a 404.
+
+- **`status.js`, `MachineStatus`.** Asks `get_machine_status` every 5 seconds (2.5 on
+  the CNC page; not at all in a tab nobody is looking at) and tells its listeners
+  (`onChange`). **`describe(status)` is the one place a status becomes words and a
+  tone** (`ok`, `busy`, `paused`, `alarm`, `unknown`), one case for each state of the
+  machine contract plus the site's own two: no report for a minute ("last seen 2:10
+  PM") and never a report. The CSS class is `machine-<tone>`.
+- **`nav.js`, `MachineNav`.** The CNC item in the header of every page, at the right
+  beside who is signed in. It is meant to be quiet: a small dot in the state's colour
+  and a few words in the header's own muted text ("CNC", "CNC · 42% · 12 min",
+  "CNC · paused"), a little brighter while cutting, checking, paused or in alarm. Also
+  the pop-ups, through `Notify`, when the machine alarms, pauses, or a cut ends. What
+  the tab last knew is kept in `sessionStorage`, so a pop-up comes once and not again
+  on every page.
+- **`page.js`.** The CNC page, one module per part of it (`MachineStatusBar`,
+  `MachineJob`, `MachineAgent`, `MachineRuns`), each drawn from the status and taking a
+  `readonly` flag. Today every computer gets the read-only form. The controls for the
+  shop laptop's browser are added to these same modules
+  (`plans/machine-control/06-cnc-screen.md`): there is no second screen.
+
+- **`agent.js`, `Agent`.** The machine agent on this computer, for the one browser
+  that has one: `Agent.op(name, input)`, shaped like `API.op()`. **The single place
+  that knows the agent's address** (`http://localhost:8765`). **Only a browser marked
+  as the shop laptop's ever calls it** (`Agent.marked()`, kept in `localStorage`): a
+  page that looked on every computer would make each student's browser ask whether
+  GPRO may connect to apps on their device. The mark means "look here" and is not
+  security.
+- **In a marked browser** `MachineStatus` also asks the agent for its report
+  (`get_status_report`) and puts it in the site's place, so the same modules are live
+  there. `MachineStatus.agentNotice(status)` says, in words, when the agent does not
+  answer, is older than the page, or is not the one the site is hearing from.
+- **`setup.js`** and `machine/setup.html` (`/cnc/setup`, reachable whatever the switch
+  says): the install line, the machine key, and the "This is the shop laptop" button,
+  which makes the first call to the agent and so is where the browser asks its
+  question.
+- **A part's last cut:** an element with `data-machine-last-cut="<part id>"` is filled
+  in by `nav.js` ("Last cut: Holes, today 2:10 PM. Done"). The part screen has one.
+- **A notification that opens a page:** `Notify.success(message, {href})`.
+
+To see it with no machine: `scripts/fake_machine_reports.py` (`README-OPS.md`, "The
+machine on the site"); or the real agent on a fake machine,
+`python -m machine.server --fake --site http://localhost:5000`.
 
 ### Unsaved Changes Tracker (`static/js/unsaved-changes.js`)
 

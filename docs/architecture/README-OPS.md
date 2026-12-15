@@ -20,6 +20,7 @@ opcore/              # What an op is, defined once: OpKind, OpInput, OpOutput, t
 web/ops/
 ├── core.py          # The site's registry: its policy check, and service errors as op errors
 ├── mcp_allowlist.py # The one place that says what AI may do
+├── machine_key_ops.py # The one place that says what the machine key opens
 ├── web_adapter.py   # How Flask routes call ops (run_web_op, flash_op, form_data)
 ├── operations.py    # The shape of a job's operations (models only, no ops)
 ├── parts.py         # seasons, categories; list/get/create/update/duplicate/delete part
@@ -27,7 +28,8 @@ web/ops/
 ├── gcode.py         # preview, validate, cutting params, generate, download (job and part)
 ├── library.py       # materials, tools and the cutting parameter table
 ├── settings.py      # machine and general settings
-└── users.py         # who may sign in (mentors only), and changing your own password
+├── users.py         # who may sign in (mentors only), and changing your own password
+└── machine.py       # what the site knows of the CNC: the switch, status reports, cut history
 ```
 
 ## The shape of an op
@@ -93,7 +95,8 @@ exposed because the app won't start.
 
 `web/ops/mcp_allowlist.py` holds one set of op names, `MCP_ALLOWED_OPS`.
 
-- The web UI (`SOURCE_WEB`) can run every op.
+- The web UI (`SOURCE_WEB`) can run every op but the few that are the machine agent's
+  (see "The machine on the site").
 - MCP (`SOURCE_MCP`) can run only the names in the set. Anything else is left out of
   `tool_definitions(SOURCE_MCP)` and refused by `run_op`.
 - **New ops are denied to MCP until added to the set.** The diff of that file is the
@@ -291,6 +294,34 @@ machine**, and this does not rest on the allow list alone: the site's policy ref
 `MACHINE` op over MCP whatever the list says, and the agent's own registry answers only
 to a page of the site. `tests/ops/test_machine_ops.py` holds both, and that no name of
 any agent op is on the allow list.
+
+## The machine on the site
+
+The site never talks to a machine. The agent on the shop laptop tells it what the
+machine is doing; every page reads that back (`web/ops/machine.py`,
+`web/services/machine_service.py`). None of these is on the MCP allow list.
+
+| Op | Kind | Who | What |
+|----|------|-----|------|
+| `set_machine_control` | write | mentors | The switch: `off` (nothing shown), `status` (the CNC menu item and read-only page), `on` (controls too, in the shop laptop's browser). Off until turned. Not part of `update_general_settings`, so nobody else's save can change it |
+| `report_machine_status` | write | machine key | The agent's `StatusReport` (`machine/report.py`), kept **in memory** as the latest. No database write |
+| `get_machine_status` | read | anyone signed in | The switch, the latest report, when it arrived, its age, and `fresh` (false with no report for 60 seconds, or never one) |
+| `start_machine_run`, `finish_machine_run` | write | machine key | Cut history, one `MachineRun` a job cut. The agent makes the `run_id`, so either can arrive twice, or late, and change nothing: the first ending stands |
+| `list_machine_runs` | read | anyone signed in | Newest first, for one part or all. Each has a `state`: `finished`, `stopped`, `failed`; `cutting` only while the status says the machine is on that job; otherwise `not_reported` |
+
+**The machine key.** The agent has no user. It sends `X-Machine-Key` (`MACHINE_KEY` on
+the service) to `/api/ops/<name>` in place of a session, and its call runs with the
+source `SOURCE_MACHINE_KEY`. `web/ops/machine_key_ops.py` names the ops that source
+may run, and the funnel holds both directions: the key runs nothing else, and nobody
+else (a signed-in mentor, AI) runs those. So what the site shows about the machine
+can only have come from the agent. A request with the key is the agent's even in a
+signed-in browser; a wrong key, or any key when the site has none, is a 401
+(`bad_machine_key`). `tests/ops/test_machine_site_ops.py` and `TestMachineKey` in
+`tests/routes/test_api.py` hold this.
+
+To see it with no agent: `MACHINE_KEY=dev-key flask run`, switch machine control to
+"Status only" (Settings, General), then
+`python scripts/fake_machine_reports.py --key dev-key` posts a tour of every state.
 
 ## Tests
 

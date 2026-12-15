@@ -476,7 +476,8 @@ their kind is `OpKind.MACHINE`.
 | `NotConnectedError` | `not_connected`, 409 |
 | Another tab is driving | `conflict`, 409 |
 
-Five ops are about the page and not the machine: `get_agent_info`, `get_diagnostics`,
+Six ops are about the page and not the machine: `get_agent_info`, `get_status_report`
+(the report the site is sent, for a page on this laptop to show live), `get_diagnostics`,
 `take_control`, `release_control` and `hold_jog`. `get_diagnostics` is "Copy
 diagnostics": who the agent is, the `MachineStatus`, the agent's recent log and the
 board's recent traffic. Never the machine key.
@@ -518,7 +519,8 @@ who the agent is, and the job and its progress. `ReportSender` posts it to the s
 `report_machine_status` op with the machine key (`X-Machine-Key`): every 30 seconds,
 every 2.5 while a program runs or is paused, and at once when what the machine is
 doing changes. A report that cannot be sent is dropped. A fake or simulated machine
-reports only to a copy of the site on this computer. The site's side is unit 05.
+reports only to a copy of the site on this computer. The site's side is
+`web/ops/machine.py` (`README-OPS.md`, "The machine on the site").
 
 ### Living on the laptop
 

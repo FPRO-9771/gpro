@@ -22,7 +22,7 @@ from machine.contract import (
     NotConnectedError, OverrideRequest, Program, RawRequest, RefusedError, SpindleRequest,
     WorkZeroRequest,
 )
-from machine.report import AgentIdentity
+from machine.report import AgentIdentity, StatusReport
 from opcore import (
     NoInput, OpContext, OpError, OpInput, OpInvalid, OpKind, OpOutput, Registry,
 )
@@ -125,6 +125,10 @@ class AgentInfo(OpOutput):
     update_available: bool = Field(
         default=False, description='True when the site has a different version from '
                                    'this one: a person should run the install line again.')
+
+
+class Report(StatusReport, OpOutput):
+    """The status report, as the site is sent it (``machine/report.py``)."""
 
 
 class Diagnostics(OpOutput):
@@ -239,6 +243,14 @@ def build_registry(agent: 'Agent') -> Registry:
                  input=NoInput, output=AgentInfo)
     def get_agent_info(params, ctx: OpContext):
         return agent.info()
+
+    @registry.op(name='get_status_report', kind=OpKind.READ,
+                 description='What the machine is doing now, in the shape of the report '
+                             'the site is sent: for a page that shows the same picture '
+                             'on this laptop, live, as other computers see from reports.',
+                 input=NoInput, output=Report)
+    def get_status_report(params, ctx: OpContext):
+        return agent.report()
 
     @registry.op(name='get_diagnostics', kind=OpKind.READ,
                  description="For \"Copy diagnostics\": who this agent is, the machine's "

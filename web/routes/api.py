@@ -8,7 +8,7 @@ import io
 
 from flask import Blueprint, request, send_file
 
-from web.auth import login_required
+from web.auth import login_or_machine_key, login_required
 from web.ops import SOURCE_WEB, FileOutput, OpError, OpKind, get_op, tool_definitions
 from web.ops.web_adapter import run_web_op
 from web.utils.responses import success_response, error_response
@@ -28,9 +28,10 @@ def list_ops():
 
 
 @api_bp.route('/ops/<name>', methods=['GET', 'POST'])
-@login_required
+@login_or_machine_key
 def call_op(name):
-    """Run one op and return its output."""
+    """Run one op and return its output. The machine agent calls its few ops
+    here too, with the machine key in place of a sign-in."""
     try:
         if request.method == 'GET':
             if get_op(name).kind not in _GET_KINDS:

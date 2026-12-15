@@ -19,6 +19,12 @@ from machine.contract import (
 )
 
 
+# How a report reaches the site: the op it is posted to, and the header that
+# carries the machine key
+REPORT_OP = 'report_machine_status'
+KEY_HEADER = 'X-Machine-Key'
+
+
 class _Shape(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -35,8 +41,8 @@ class AgentIdentity(_Shape):
 
 class ReportJob(_Shape):
     """The job of a part being cut, as the site knows it."""
-    part_id: int = Field(description="The part's id on the site.")
-    job_id: int = Field(description="The job's id on the site.")
+    part_id: str = Field(description="The part's id on the site.")
+    job_id: str = Field(description="The job's id on the site.")
     part_name: str = Field(description="The part's name.")
     job_name: str = Field(description="The job's name.")
     tool: Optional[str] = Field(default=None, description='The tool the job uses.')

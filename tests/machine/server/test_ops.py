@@ -6,8 +6,9 @@ from machine.server.ops import PREFIX, SOURCE_PAGE, OpNotConnected, OpRefused, o
 from opcore import OpContext, OpDenied, OpInvalid, OpKind, OpNotFound
 from tests.machine.helpers import LONG, SQUARE
 
-PAGE_OPS = {'get_agent_info', 'get_diagnostics', 'take_control', 'release_control', 'hold_jog'}
-READING = {'get_agent_info', 'get_diagnostics'}
+PAGE_OPS = {'get_agent_info', 'get_status_report', 'get_diagnostics', 'take_control',
+            'release_control', 'hold_jog'}
+READING = {'get_agent_info', 'get_status_report', 'get_diagnostics'}
 
 
 def as_input(program):
@@ -16,7 +17,7 @@ def as_input(program):
 
 class TestTheSetOfOps:
 
-    def test_there_is_one_op_for_every_action_and_five_for_the_page(self, desk):
+    def test_there_is_one_op_for_every_action_and_six_for_the_page(self, desk):
         names = {o.name for o in desk.agent.registry.all_ops()}
         assert names == {op_name(action) for action in Action} | PAGE_OPS
 

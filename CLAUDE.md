@@ -71,7 +71,8 @@ This project has comprehensive documentation. Reading it first will save time an
    - `mcp_allowlist.py` - Which ops AI may use (default deny)
    - `web_adapter.py` - `run_web_op`, `flash_op`, `form_data` for routes
    - `operations.py` - The shape of a job's operations (type, shared settings, points)
-   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `users.py` - The ops
+   - `machine_key_ops.py` - Which ops the machine agent's key opens (and nobody else runs)
+   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `users.py`, `machine.py` - The ops
 
 3. **Check for existing patterns** in services:
    - `web/services/part_service.py` - Part CRUD, duplicate, version bump (`touch`)
@@ -79,6 +80,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `web/services/operation_service.py` - Operation ids, ordering, conversion to the engine's input
    - `web/services/errors.py` - `NotFoundError`, `InvalidError`, `ConflictError`; raise these, the op funnel reports them
    - `web/services/settings_service.py` - Settings, materials, tools, seasons, categories
+   - `web/services/machine_service.py` - The CNC as the site knows it: the machine-control switch, the latest status report (in memory), cut history
    - `web/services/user_service.py` - Who may sign in, passwords; `web/auth.py` - `current_user()`, `login_required`, `mentor_required`
    - `web/services/gcode_service.py` - G-code orchestration, validation (`validate_issues`), part preview
    - `web/services/preview_service.py` - SVG drawing of one or more jobs, with ids on every shape

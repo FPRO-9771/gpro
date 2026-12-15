@@ -25,13 +25,11 @@ from urllib import error, request
 from urllib.parse import urlsplit
 
 from machine.contract import MachineKind, MachineStatus, State
-from machine.report import StatusReport
+from machine.report import KEY_HEADER, REPORT_OP, StatusReport  # noqa: F401
 from machine.server.agent import Agent
 
 log = logging.getLogger(__name__)
 
-REPORT_OP = 'report_machine_status'
-KEY_HEADER = 'X-Machine-Key'
 BUSY_SECONDS = 2.5    # between reports while a program runs or is paused
 IDLE_SECONDS = 30.0   # between reports otherwise
 SEND_TIMEOUT = 5.0
