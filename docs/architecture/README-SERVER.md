@@ -248,6 +248,10 @@ bad ones is the op input model's job, so a bad value becomes a flashed error.
 | `parts` | `/parts/<id>` | `create`, `<id>/update`, `<id>/duplicate`, `<id>/delete`; `<id>/jobs/create`. Everything else about jobs is done by the part screen's editor through `/api/ops` |
 | `settings` | `materials`, `materials/compare`, `materials/<id>/edit`, `machine`, `general`, `tools`, `seasons`, `users` (mentors only) | create/update/delete for materials and tools, `machine/save`, `general/save`, `seasons/create`, `seasons/<id>/current`, `categories/<id>/rename`, `users/create`, `users/<id>/mentor`, `users/<id>/password`, `users/<id>/delete` |
 
+`agent` (`web/routes/agent.py`, under `/agent/`) is not pages: it publishes the
+machine agent for the shop laptop, with no login. See `README-MACHINE.md`, "Living on
+the laptop".
+
 There is no page for editing a job's operations yet; that is the part screen in
 `plans/ux-redo/06-part-screen.md`.
 

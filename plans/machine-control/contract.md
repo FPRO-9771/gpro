@@ -237,7 +237,9 @@ starting values:
 - **A dropped connection does not stop the machine.** The board carries on with
   whatever moves it had already been given, and the spindle stays as it was. Software
   cannot reach it; only the E-stop can. The `link_lost` sentence says so, and bring-up
-  measures how far it goes.
+  measures how far it goes. (When the connection comes back, the GPRO half stops a
+  machine it finds busy: [04](04-gpro-half.md), "Built: living on the laptop". That
+  is its rule, not the contract's: a machine found moving is still reported as it is.)
   - On this machine that is the case where **the agent stops or hangs while the
     cable stays in.** A pulled cable, or a laptop that sleeps and cuts power to its
     USB port, is different: the PicoBOB is powered through that cable, so the

@@ -8,8 +8,9 @@ the description of the contract and must be read first.**
 **State of the build:** units 01 to 03 and 07 are done: the contract, the rules,
 the fake machine, the contract tests and the command line (01); the CNC half and
 the bring-up kit (02); the mapper (03); `compare` (07, whose other half is GPRO's
-engine: `README-GCODE.md`, "Dialects"). Of unit 04, the GPRO half, the local API is
-done (see "The GPRO half"); installing it on the laptop is not. Everything below the contract is tested against
+engine: `README-GCODE.md`, "Dialects"); the GPRO half (04): the local API, and
+living on the laptop (see "The GPRO half"). The install line has been run in a
+sandbox on a development Mac, not yet on the shop laptop. Everything below the contract is tested against
 our simulated board and has been run against grblHAL's own firmware on a desk.
 **Nothing here has met the real board.**
 
@@ -439,7 +440,14 @@ that run.
 | `api.py` | `LocalApi`: the HTTP server, and who may call it |
 | `sender.py` | `ReportSender`: status reports to the site |
 | `settings.py` | `AgentSettings`: what an install remembers (id, name, site, machine key, port) |
-| `platform/` | Everything that differs by operating system. Only macOS so far |
+| `awake.py` | `KeepAwake`: the laptop kept awake while a program runs or is paused |
+| `updates.py` | `UpdateCheck`: asks the site which agent version it has |
+| `diagnostics.py` | `RecentLog`: the last 400 log lines, for "Copy diagnostics" |
+| `service.py` | `setup`, `stop`, `start`, `status`: the agent as something the laptop keeps running |
+| `platform/` | Everything that differs by operating system, and the install scripts. Only macOS so far |
+
+`machine/package.py` (beside `machine/server/`, and imported by the site) builds the
+agent package: see "Living on the laptop".
 
 ### The API
 
@@ -468,8 +476,10 @@ their kind is `OpKind.MACHINE`.
 | `NotConnectedError` | `not_connected`, 409 |
 | Another tab is driving | `conflict`, 409 |
 
-Four ops are about the page and not the machine: `get_agent_info`, `take_control`,
-`release_control` and `hold_jog`.
+Five ops are about the page and not the machine: `get_agent_info`, `get_diagnostics`,
+`take_control`, `release_control` and `hold_jog`. `get_diagnostics` is "Copy
+diagnostics": who the agent is, the `MachineStatus`, the agent's recent log and the
+board's recent traffic. Never the machine key.
 
 **The API only grows.** The site changes on every deploy and the agent only when a
 person updates it, so an op or a field may be added and never changed or removed.
@@ -510,6 +520,78 @@ every 2.5 while a program runs or is paused, and at once when what the machine i
 doing changes. A report that cannot be sent is dropped. A fake or simulated machine
 reports only to a copy of the site on this computer. The site's side is unit 05.
 
+### Living on the laptop
+
+**One pasted line installs, repairs and updates it:**
+`curl -fsSL https://cnc.fpro.team/agent/install.sh | sh`. No admin password;
+everything goes in the user's own folders. `uninstall.sh` removes it all.
+
+| On the laptop (macOS) | |
+|---|---|
+| `~/Library/Application Support/GPRO Machine Agent/agent.json` | Its settings, the machine key included; readable by that user only |
+| `…/versions/<version>/` | One unpacked package with its own Python environment (`.venv`). The newest and the one before it are kept |
+| `…/current` | A link to the version that runs |
+| `…/uv/`, `…/python/` | `uv` and the Python it fetched (3.12), off the user's `PATH` |
+| `~/Library/LaunchAgents/team.fpro.gpro-machine-agent.plist` | Starts it at login and again if it dies |
+| `~/Library/Logs/GPRO Machine Agent/` | `agent.log` (kept to five files of 2 MB), `traffic.log`, `launchd.log` |
+
+**The package** (`machine/package.py`) is all of `machine/` and `opcore/`, and from
+the rest of the repository only the modules those import, found by reading the
+imports: today five files of `src/`. Their packages get empty `__init__.py` files,
+because GPRO's own load the whole engine. **Its version is a hash of every file in
+it,** written into the package as `machine/server/VERSION`, so it changes only when
+what is installed would change. A checkout has no such file and its version is `dev`.
+What the agent needs installed is `machine/requirements.txt` (`pydantic`, `pyserial`).
+
+**The site publishes it** (`web/routes/agent.py`, no login: `curl` has no session):
+`/agent/install.sh`, `/agent/uninstall.sh`, `/agent/gpro-machine-agent.tar.gz` and
+`/agent/version`. The package is built from the site's own files the first time it
+is asked for. The script is served with the site's address filled in, so a local
+copy of the site installs an agent that answers to that copy.
+
+**What the install script does** (`platform/install.sh`): refuses while a program is
+running; asks for the machine key at the terminal (never from standard input, which
+is the script); downloads and unpacks the package; installs `uv`, Python and the
+requirements; points `current` at the new version; calls `python -m machine.server
+setup`; and waits for the local API to answer. If it does not answer, `current`
+goes back to the version before and that one is started again.
+
+| Command | |
+|---|---|
+| `python -m machine.server status` | Is it running, and what is the machine doing. Ends with 0 (running), 3 (not running) or 4 (a program is running: the scripts read this) |
+| `python -m machine.server stop` | Stop the installed agent, to free the USB port for the command line. Refused while a program runs |
+| `python -m machine.server start` | Run it again |
+| `python -m machine.server setup` | Save the settings and have the system keep the agent running. The install script calls it |
+
+They work from a checkout as well as from the installed copy: both ask the system
+about the same installed agent.
+
+- **Updates are by hand.** `UpdateCheck` asks `/agent/version` at start and every
+  hour. `get_agent_info` (and the `agent` event) carry `latest_version` and
+  `update_available`; the screen says so and a person runs the install line again.
+- **Awake.** `KeepAwake` holds the platform's `keep_awake` from the start of a
+  program to its end, a pause included. It cannot stop a closed lid sleeping a Mac.
+- **The machine does nothing the agent did not ask for** (`agent.py`). At two
+  moments it would otherwise be left working with nobody behind it, and at both the
+  agent calls the contract's `stop` (brought to rest, spindle off) if the machine is
+  moving, running, paused or has its spindle on:
+  - **Ending** (a logout, a shutdown, Ctrl-C): `Agent.bring_to_rest`, before
+    everything is closed, the machine last. The LaunchAgent gives it 30 seconds.
+  - **Found busy:** the first status after the agent starts, and the first after a
+    lost connection comes back. An agent that died in a cut is started again within
+    seconds and finds the board still cutting from the moves it holds; nothing can
+    carry that program on, so it is stopped.
+
+  This is the GPRO half's rule, made with the contract alone. **The mapper and the
+  command line do not do it:** at bring-up a board found moving is something to
+  look at. What it cannot cover is the time with no agent at all (killed and not
+  yet back, a frozen laptop): then the board runs out the moves it holds, and only
+  the E-stop reaches it.
+- **The platform** (`platform/__init__.py`) is one interface: the two folders, the
+  service (install, start, stop, state), `keep_awake` and the install line. Only
+  `platform/macos.py` and the two scripts know they are on a Mac, and a test keeps it
+  so. `MacOS` takes stand-ins for the system's commands, so its tests run none.
+
 ### Tests (`tests/machine/server/`)
 
 On the fake machine, with its clock in the test's hands: every op and every kind of
@@ -517,6 +599,10 @@ problem (`test_ops.py`), the driver and the held jog (`test_drive.py`), the API 
 real HTTP (`test_api.py`), the report and its sender (`test_report.py`).
 `test_joined.py` is **the joining test**: the same API on the mapper on the simulated
 board, the first time the two halves met. It passed with no change above the line.
+`test_living.py` is living on the laptop: the macOS file against a stand-in for
+`launchctl`, awake, updates, diagnostics and the commands. `tests/machine/test_package.py`
+builds the package, **unpacks it and imports every module with nothing else of the
+repository in reach**, and holds the scripts to the names the code uses.
 
 ## Where a change goes
 

@@ -51,6 +51,8 @@ class TestSignedOut:
         # signed-out person to the login page, and /mcp itself answers 401
         open_to_all |= {'oauth.protected_resource', 'oauth.authorization_server', 'oauth.register',
                         'oauth.authorize', 'oauth.decide', 'oauth.token'}
+        # What the shop laptop installs, fetched by curl with no session (tests/routes/test_agent.py)
+        open_to_all |= {'agent.version', 'agent.archive', 'agent.install_script'}
         for rule in app.url_map.iter_rules():
             if rule.endpoint in open_to_all:
                 continue

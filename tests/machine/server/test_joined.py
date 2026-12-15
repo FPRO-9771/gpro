@@ -22,6 +22,11 @@ from tests.machine.server.test_ops import as_input
 SPEED = 20.0   # how much faster than life the simulated board runs
 
 
+# Two and a half minutes of cutting: all of it is in the board before the first
+# move is over, so a board left alone would cut every inch of it.
+LONG_CUT = 'G20 G90\nM3 S10000\nG1 X8 F10\nG1 X0\nG1 X8\nM5\nM30\n'
+
+
 class Joined:
 
     def __init__(self, situation: Situation, speed: float = SPEED):
@@ -149,3 +154,43 @@ def test_one_driver_on_the_joined_agent_too(make_joined):
     response, body = other.op('machine_spindle_on', {'rpm': 10000})
     assert (response.status, body['code']) == (409, 'conflict')
     assert other.op('machine_stop')[0].status == 200
+
+
+class TestFoundBusy:
+    """The board carries on by itself when the link drops (contract.md, "How
+    actions behave"). When it is found again, the agent stops it."""
+
+    def test_a_board_found_moving_when_the_agent_starts_is_stopped(self, make_joined):
+        joined = make_joined(Situation(moving=True), speed=2.0)   # ten inches: 10 s here
+        joined.agent.settle_found(20)
+        still = joined.until(lambda s: s['state'] == 'ready', seconds=4.0)
+        assert still['machine_position']['x'] < 5, 'it went on to the end of the move'
+        time.sleep(0.2)
+        assert joined.status()['position'] == still['position']
+
+    def test_a_board_that_cut_on_alone_and_is_found_again(self, make_joined):
+        """The agent lost the board with the cable still in, so the board kept
+        its power and went on cutting. (The rig's ``drop_link`` is the other
+        case, a pulled cable, where the board dies: here only the connection
+        goes.)"""
+        joined = make_joined(Situation(homed=True, work_zero_set=True), speed=5.0)
+        status, body = joined.op('machine_run_program',
+                                 {'name': 'long', 'gcode': LONG_CUT, 'dialect': 'grblhal'})
+        assert status == 200, body
+        joined.until(lambda s: s['state'] == 'running' and s['spindle']['on'])
+        machine = joined.machine
+        machine._transport.unplug()
+        machine.ask()
+        assert joined.status()['state'] == 'disconnected'
+        assert machine.sim.state == 'Run' and machine.sim.spindle > 0, 'the board cut on'
+        machine._transport.replug()
+        machine._wake.set()
+        machine.wait_until_connected()
+        joined.agent.settle_found(20)
+        # Left alone it would cut for another half a minute, even at this speed
+        still = joined.until(lambda s: s['state'] in ('ready', 'alarm'), seconds=5.0)
+        assert still['spindle']['on'] is False
+        assert machine.sim.spindle == 0
+        assert still['program']['outcome'] == 'failed'
+        time.sleep(0.2)
+        assert joined.status()['position'] == still['position']

@@ -6,8 +6,9 @@ and 07 are built (14 December 2026): the contract, the rules, the fake machine, 
 contract tests and the command line (01); the CNC half and the bring-up kit (02;
 grblHAL's own firmware runs on a desk, and what it showed is in
 [02](02-cnc-half.md), "Found on the firmware on a desk"); the mapper (03); G-code
-for the new board, proven on paper (07). **What bring-up and proving the G-code
-cannot start without is now built.** Nothing has met the board. Parts are
+for the new board, proven on paper (07). The GPRO half (04) is built too: the local
+API, and the install line that keeps it running on the laptop. **What bring-up and
+proving the G-code cannot start without is now built.** Nothing has met the board. Parts are
 arriving; the swap is about a week away. · **Priority:** 5
 
 ## Goal
@@ -27,8 +28,8 @@ zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D p
 | Checks before a cut | **Built** (agreed 14 December 2026): depth, rapids, spindle, feeds and Z travel on the site when a job is validated; the table check in the agent. The machine's numbers are placeholders until measured ([09](09-bring-up.md), "Numbers GPRO is waiting for") |
 | To settle at the machine | Every guess the mapper made has one small step to run against the board ([09](09-bring-up.md), "One step for each guess"). Three questions wait for what those show: `spindle_off` while a program runs, the careful speed on the rotary axis, a board that goes quiet ([03](03-mapper.md), "To settle at the machine") |
 | 07 G-code for the new board | **Built.** GPRO writes a grblHAL program for any job; all twenty proving programs are proven on paper to trace the Mach3 path, and each has been run on the fake machine, our simulated board and grblHAL's own firmware with `compare` passing ([07](07-gcode.md), "Built: what it found"). The proof was also run on all 219 real jobs: the same path in both dialects for every one, and 17 refused for an arc that is wrong as drawn |
-| 04 The GPRO half | **The API is built** (first session): the local API on the fake machine, and joined to the mapper on the simulated board ([04](04-gpro-half.md), "Built: what it found"). Fifteen small points decided in building it wait for Brian's yes. **Next: its second session,** living on the laptop (install, start at login, publishing under `/agent/`) |
-| 05, 06, 08 | Not started. 05 needs only the report format, which now exists (`machine/report.py`) |
+| 04 The GPRO half | **Built,** both sessions: the local API on the fake machine, joined to the mapper on the simulated board; and living on the laptop (install line, start at login, kept awake, published under `/agent/`). The fifteen points of the first session are confirmed; fifteen of the second wait for Brian's yes ([04](04-gpro-half.md), "Built: living on the laptop"). The install line has run in a sandbox, **not yet on the shop laptop** |
+| 05, 06, 08 | Not started. **Next: 05,** the GPRO site. It needs the report format (`machine/report.py`) and receives the reports the agent already sends |
 | The three no-code tasks ("Order", step 0) | Still to do, by Brian: the browser trial, what the E-stop cuts, and the simulator on the shop laptop (`scripts/grblhal_sim.sh build`) |
 
 - **Where the work lives:** branch `machine-control-plans`, in its own worktree

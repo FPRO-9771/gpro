@@ -1,7 +1,9 @@
 # Plan 04: The GPRO Half
 
-**Status:** First session (the API) built, 14 December 2026: see "Built: what it
-found". Second session (living on the laptop) not started · Part of [machine-control](README.md) · Builds on
+**Status:** Built, 14 December 2026, both sessions: the API, and living on the
+laptop. See "Built: what it found" and "Built: living on the laptop". The install
+line has run in a sandbox on a development Mac; **not yet on the shop laptop**, and
+the trial of the browser permission is still to do · Part of [machine-control](README.md) · Builds on
 [01-contract.md](01-contract.md) only
 
 ## Where this sits
@@ -260,16 +262,16 @@ First session, the API:
 
 Second session, living on the laptop:
 
-- [ ] `machine/server/platform/`: the interface, the macOS file, and the test that
-      nothing outside it is system-specific. **Begun:** the interface, the macOS
-      file and the test exist, with the two folders only (the settings needed
-      somewhere to live). Still to add: start at login, keeping awake
-- [ ] Install and uninstall scripts (questions read from the terminal); publishing
+- [x] `machine/server/platform/`: the interface, the macOS file, and the test that
+      nothing outside it is system-specific; start at login, keeping awake
+- [x] Install and uninstall scripts (questions read from the terminal); publishing
       under `/agent/` with no login; version by hash of the built package; the test
       that the package imports on its own
-- [ ] `stop`, `start`, `status`; "Update available" and "Copy diagnostics"
-- [ ] Docs: `docs/architecture/README-MACHINE.md`, `README-OPS.md`, `docs/deploy.md`
+- [x] `stop`, `start`, `status`; "Update available" and "Copy diagnostics"
+- [x] Docs: `docs/architecture/README-MACHINE.md`, `README-SERVER.md`, `docs/deploy.md`
       (what each deploy publishes)
+- [ ] **Run the install line on the shop laptop itself** (Brian). Everything above
+      was run on a development Mac with a stand-in for `launchctl`
 - [x] **The joining test** (once unit 03 exists): the same API tests with the mapper on
       the simulator underneath. The first time the two halves meet; it should pass
       without changing anything in this unit. **It did** (`test_joined.py`)
@@ -280,7 +282,7 @@ The first session, 14 December 2026. How the code is built is in
 `docs/architecture/README-MACHINE.md`, "The GPRO half". To see it run:
 `python -m machine.server --fake --site http://localhost:5000`.
 
-Decided in building it. Each is for Brian to confirm or change:
+Decided in building it. **Brian confirmed all fifteen on 14 December 2026.**
 
 | Point | What the code does |
 |-------|--------------------|
@@ -317,6 +319,55 @@ Found on the way:
 - **`main` was merged into this branch first** (sign-in for every user, and the MCP
   endpoint, had changed the op core). The program-limits migration now follows the
   users migration.
+
+## Built: living on the laptop
+
+The second session, 14 December 2026. How it is built is in
+`docs/architecture/README-MACHINE.md`, "Living on the laptop".
+
+**Tried for real, in a sandbox:** a local copy of the site served the install line,
+which was piped to `sh` with a throwaway home folder and a stand-in for `launchctl`
+that starts whatever it is asked to load. It downloaded the package, installed `uv`,
+Python 3.12 and the requirements, started the agent, and the agent answered. Then:
+a changed file gave a new version and the line updated to it, keeping the key and
+the version before; a version made not to start was rolled back to the one before;
+the uninstall line left nothing. **Not tried:** the real `launchctl`, a login, a
+crash, a sleeping laptop, macOS Monterey, an Intel Mac.
+
+Decided in building it. Each is for Brian to confirm or change:
+
+| Point | What the code does |
+|-------|--------------------|
+| Where the package is built | By the site, from its own files, the first time `/agent/` is asked after a deploy. No build step was added to the deploy |
+| What the site may import from `machine/` | Now also `machine/package.py` (the standard library only), beside the contract and the report |
+| What comes from `src/` | Only the modules the agent imports (five files), with empty `__init__.py` files. GPRO's own `src/__init__.py` loads the whole engine, which would have made every engine fix a new agent version |
+| The version | The first 12 characters of a hash of the package's files, in `machine/server/VERSION`. A checkout is `dev` and never says "update available" |
+| The install scripts are not in the hash | A fix to a script is not a new agent |
+| Python | 3.12, fetched by `uv` into the agent's own folder. `uv` is installed there too, off the `PATH`, by its own installer from astral.sh: **the one thing the install fetches that is not from our site or PyPI** |
+| The machine key at install | Asked at the terminal; Return keeps the one the laptop has, or does without. `GPRO_MACHINE_KEY` set beforehand skips the question |
+| Versions kept | The running one and the one before it |
+| "Did it start?" | The local API answers within 30 seconds. If not, back to the version before |
+| When the agent asks about updates | At start and every hour. `get_agent_info` gained `latest_version` and `update_available` |
+| `stop` | Refused while a program runs. It stays stopped until `start` or the next login |
+| Kept awake | From a program's start to its end, a pause included: display and system. Not during jogging or homing |
+| Diagnostics | A new op, `get_diagnostics`: the fifth about the page. The last 400 log lines are kept in memory |
+| Logs | `agent.log`, five files of 2 MB. `traffic.log` is not kept to a size yet |
+| Told to end (logout, shutdown, Ctrl-C) | **The agent stops the machine first** if it is moving, running or paused: the contract's `stop`, spindle off. Then it closes. Asked by Brian, 14 December 2026: left alone, the board would run out the moves it holds and sit in the stock with the spindle turning. macOS is asked to wait 30 seconds for this (`ExitTimeOut`) |
+| The machine found busy (agreed with Brian, 15 December 2026) | When the agent starts, and when a lost connection comes back, a machine found moving, running, paused or with its spindle on is stopped the same way. So an agent that crashes in a cut and is started again (about five seconds) stops the board instead of leaving it to run out its moves and sit in the stock with the spindle on. Done in the GPRO half with the contract alone: the contract, the mapper and the command line are unchanged |
+| What neither covers | The time with no agent at all: killed and not yet back, a frozen laptop. The board runs out the moves it holds, and only the E-stop reaches it. A pulled cable or a laptop that sleeps kills the board itself ([contract.md](contract.md), "How actions behave"). **For bring-up:** during an air cut, end the agent and see the board stop; kill it outright and see how far the board goes before the new agent stops it |
+
+Found on the way:
+
+- **The install script cannot check the agent without saying which site it is,** as
+  the first session expected: its check sends the site's `Origin`.
+- **Loading a LaunchAgent straight after unloading it is refused** for a moment, so
+  the macOS file tries again for five seconds.
+- **Reports get a 401 from the site** until unit 05 builds the op that receives them
+  with the machine key. Seen in the trial; expected.
+- **The local copy of the site had been uploading `traffic-*.log` files** from
+  bring-up work: `.gcloudignore` now leaves out `*.log`.
+- **For unit 05's how-to page:** macOS shows a "Background Items Added" notice the
+  first time; and the install line is in the platform file (`install_line`).
 
 ## Done when
 

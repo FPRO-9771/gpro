@@ -7,8 +7,8 @@ something the contract does not have, the contract is changed first; it is
 never worked round here.
 
 An action's op is named ``machine_`` and the action: ``machine_jog``,
-``machine_run_program``. Four more ops are about the page and not the machine:
-who this agent is, who is driving, and a held jog button.
+``machine_run_program``. Five more ops are about the page and not the machine:
+who this agent is, who is driving, a held jog button, and diagnostics.
 
 These ops act on a machine, so they are never for AI: their kind is
 ``OpKind.MACHINE``, and a test keeps every name here off the MCP allow list.
@@ -120,6 +120,20 @@ class AgentInfo(OpOutput):
     """Which agent this is, and which page is driving."""
     agent: AgentIdentity
     driver: Optional[str] = None
+    latest_version: Optional[str] = Field(
+        default=None, description='The version of the agent the site has, once known.')
+    update_available: bool = Field(
+        default=False, description='True when the site has a different version from '
+                                   'this one: a person should run the install line again.')
+
+
+class Diagnostics(OpOutput):
+    """What to paste to whoever is helping. It never holds the machine key."""
+    info: AgentInfo
+    status: MachineStatus
+    log: List[str] = Field(description="The agent's recent log, oldest first.")
+    board_log: List[str] = Field(
+        description='The recent traffic with the board, as text, oldest first.')
 
 
 # --- The actions ---
@@ -225,6 +239,14 @@ def build_registry(agent: 'Agent') -> Registry:
                  input=NoInput, output=AgentInfo)
     def get_agent_info(params, ctx: OpContext):
         return agent.info()
+
+    @registry.op(name='get_diagnostics', kind=OpKind.READ,
+                 description="For \"Copy diagnostics\": who this agent is, the machine's "
+                             "status, the agent's recent log and the recent traffic "
+                             'with the board.',
+                 input=NoInput, output=Diagnostics)
+    def get_diagnostics(params, ctx: OpContext):
+        return agent.diagnostics()
 
     @registry.op(name='take_control', kind=OpKind.MACHINE,
                  description='Make this page the one that drives the machine, whichever '

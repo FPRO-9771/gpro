@@ -14,8 +14,9 @@ BELOW = ('machine.mapper', 'machine.grbl')
 ABOVE = ['machine/contract.py', 'machine/rules.py', 'machine/rig.py', 'machine/fake.py',
          'machine/cli.py', 'machine/report.py', 'machine/compare.py', 'machine/precut.py',
          'machine/server']
-# All that the site may import from the agent.
-SITE_MAY_IMPORT = ('machine.contract', 'machine.report')
+# All that the site may import from the agent: the contract, the report, and the
+# builder of the package it publishes.
+SITE_MAY_IMPORT = ('machine.contract', 'machine.report', 'machine.package')
 
 
 def files(*paths: str) -> List[Path]:
@@ -52,7 +53,7 @@ def test_nothing_above_the_line_imports_anything_below_it():
     assert offenders(files(*ABOVE), lambda name: within(name, BELOW)) == []
 
 
-def test_the_site_imports_only_the_contract_and_the_report():
+def test_the_site_imports_only_the_contract_the_report_and_the_package_builder():
     assert offenders(
         files('web', 'app.py'),
         lambda name: within(name, ['machine']) and name != 'machine'
@@ -123,6 +124,11 @@ def test_the_report_imports_only_the_contract():
     assert offenders(files('machine/report.py'),
                      lambda name: within(name, ['machine', 'src', 'web', 'opcore'])
                      and name != 'machine' and not within(name, ['machine.contract'])) == []
+
+
+def test_the_package_builder_imports_only_the_standard_library():
+    assert offenders(files('machine/package.py'),
+                     lambda name: within(name, ['machine', 'src', 'web', 'opcore', 'pydantic'])) == []
 
 
 def test_these_tests_can_see_the_files():

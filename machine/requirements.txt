@@ -1,0 +1,4 @@
+# What the agent needs installed beside it on the shop laptop.
+# Apart from the site's requirements.txt, and much shorter.
+pydantic>=2.6.0,<3
+pyserial>=3.5,<4

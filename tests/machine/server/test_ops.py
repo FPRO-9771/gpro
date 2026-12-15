@@ -6,7 +6,8 @@ from machine.server.ops import PREFIX, SOURCE_PAGE, OpNotConnected, OpRefused, o
 from opcore import OpContext, OpDenied, OpInvalid, OpKind, OpNotFound
 from tests.machine.helpers import LONG, SQUARE
 
-PAGE_OPS = {'get_agent_info', 'take_control', 'release_control', 'hold_jog'}
+PAGE_OPS = {'get_agent_info', 'get_diagnostics', 'take_control', 'release_control', 'hold_jog'}
+READING = {'get_agent_info', 'get_diagnostics'}
 
 
 def as_input(program):
@@ -15,13 +16,13 @@ def as_input(program):
 
 class TestTheSetOfOps:
 
-    def test_there_is_one_op_for_every_action_and_four_for_the_page(self, desk):
+    def test_there_is_one_op_for_every_action_and_five_for_the_page(self, desk):
         names = {o.name for o in desk.agent.registry.all_ops()}
         assert names == {op_name(action) for action in Action} | PAGE_OPS
 
-    def test_every_op_but_reading_who_the_agent_is_acts_on_the_machine(self, desk):
+    def test_every_op_but_reading_about_the_agent_acts_on_the_machine(self, desk):
         kinds = {o.name: o.kind for o in desk.agent.registry.all_ops()}
-        assert kinds.pop('get_agent_info') is OpKind.READ
+        assert {kinds.pop(name) for name in READING} == {OpKind.READ}
         assert set(kinds.values()) == {OpKind.MACHINE}
 
     def test_an_action_op_takes_what_the_contract_takes(self, desk):
@@ -34,7 +35,7 @@ class TestTheSetOfOps:
             with pytest.raises(OpDenied):
                 desk.agent.registry.run_op('machine_stop', {}, OpContext(source=source))
         assert desk.agent.registry.tool_definitions('mcp') == []
-        assert len(desk.agent.registry.tool_definitions(SOURCE_PAGE)) == len(Action) + 4
+        assert len(desk.agent.registry.tool_definitions(SOURCE_PAGE)) == len(Action) + len(PAGE_OPS)
 
     def test_an_unknown_op(self, desk):
         with pytest.raises(OpNotFound):

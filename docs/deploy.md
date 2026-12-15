@@ -54,6 +54,14 @@ Things to know:
   exceeded" while the new instance starts; that passes in a few seconds.
 - **`seed_data.py` does not run in production.** It would re-add default tools
   the team has deleted.
+- **Each deploy also publishes the machine agent** under `/agent/`, with no login:
+  the install script, the uninstall script, the agent package and its version
+  (`web/routes/agent.py`). The package is built from `machine/`, `opcore/` and a few
+  files of `src/` as uploaded, so `.gcloudignore` must never list those folders (a
+  test checks). **Its version changes only when those files change:** an ordinary
+  deploy of the site is not a new agent. When it does change, the CNC screen says an
+  update is available, and a person runs the install line on the shop laptop with
+  the machine idle (`docs/architecture/README-MACHINE.md`, "Living on the laptop").
 
 ### If a deploy fails
 
