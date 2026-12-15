@@ -16,6 +16,7 @@ const Agent = {
     ADDRESS: 'http://localhost:8765',
     MARK_KEY: 'gpro.machine.shopLaptop',
     CLIENT_KEY: 'gpro.machine.client',
+    RETRY_MS: 3000,
 
     /** The mark, if this browser is the shop laptop's: {agent_id, agent_name, marked_at}. */
     marked() {
@@ -62,13 +63,14 @@ const Agent = {
      * reason, or with code 'unreachable' when nothing answered: the agent is
      * not running, or the browser has not been allowed to reach it.
      */
-    async op(name, input = {}) {
+    async op(name, input = {}, { keepalive = false } = {}) {
         let response;
         try {
             response = await fetch(`${this.ADDRESS}/machine/api/ops/${name}`, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json', 'X-GPRO-Client': this.clientId()},
                 body: JSON.stringify(input),
+                keepalive,   // for a last word as the page closes
             });
         } catch (failure) {
             const error = new Error('The machine agent is not running on this laptop, '
@@ -86,6 +88,42 @@ const Agent = {
             throw error;
         }
         return result.data;
+    },
+
+    /**
+     * Follow the agent's event stream: the machine's status now, then each
+     * time it changes. **Only the CNC page opens one:** a browser allows about
+     * six connections to one address, so a stream in every tab would lock the
+     * seventh out.
+     * @param {object} handlers - status(machineStatus): the contract's MachineStatus;
+     *     agent(info): who the agent is and which tab is driving;
+     *     lost(): the stream dropped (it is tried again by itself); found(): it is back
+     * @returns {function} - call it to stop following
+     */
+    follow(handlers) {
+        let source = null;
+        let retry = null;
+        let closed = false;
+        const open = () => {
+            source = new EventSource(`${this.ADDRESS}/machine/api/events`);
+            source.addEventListener('status', event => handlers.status(JSON.parse(event.data)));
+            source.addEventListener('agent', event => handlers.agent(JSON.parse(event.data)));
+            source.onopen = () => handlers.found && handlers.found();
+            source.onerror = () => {
+                if (handlers.lost) handlers.lost();
+                // Refused outright, the browser gives up: try again ourselves
+                if (source.readyState === EventSource.CLOSED && !closed) {
+                    clearTimeout(retry);
+                    retry = setTimeout(open, this.RETRY_MS);
+                }
+            };
+        };
+        open();
+        return () => {
+            closed = true;
+            clearTimeout(retry);
+            source.close();
+        };
     },
 };
 

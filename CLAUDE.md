@@ -26,6 +26,7 @@ This project has comprehensive documentation. Reading it first will save time an
 **Usage (how features work):**
 - `docs/usage/README-PARTS.md` - Parts, jobs, operations, validation, downloads
 - `docs/usage/README-SETTINGS.md` - Materials, tools, machine configuration
+- `docs/usage/README-CNC.md` - The CNC screen: working the machine by hand
 
 ### Which Docs to Read
 
@@ -100,6 +101,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `static/js/part-editor-preview.js` - Part screen: live drawing, zoom, validation list, pointing (`PartPreview`)
    - `static/js/unsaved-changes.js` - Dirty state tracking
    - `static/js/materials-compare.js` - Compare Materials controller
+   - `static/js/machine/` - The CNC on the site's pages: `MachineStatus` (status in words), `Agent` (the one place that calls the shop laptop's agent), the CNC page and its controls
 
 ### Creating Reusable Code
 

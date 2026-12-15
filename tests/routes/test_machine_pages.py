@@ -45,7 +45,23 @@ class TestSwitchedOn:
         assert 'Controls are on the shop laptop. This view is read-only.' in html
         assert 'js/machine/page.js' in html
         assert 'Recent cuts' in html
-        assert '<button' not in html.split('<main')[1].split('</main>')[0]
+
+    def test_the_controls_are_in_the_page_hidden_and_say_how_far_the_switch_goes(
+            self, student, level):
+        """They show only in a browser marked as the shop laptop's, whose script
+        unhides them once its agent answers. No other browser's script looks."""
+        html = student.get('/cnc/').get_data(as_text=True)
+        assert f'<div id="machine-live" data-control="{level}" data-mentor="no" hidden>' in html
+        assert 'js/machine/controls.js' in html
+        # The one place that knows the agent's address is the script, never the page
+        assert 'localhost:8765' not in html
+
+    def test_the_console_and_saving_the_boards_settings_are_a_mentors(self, student, client):
+        for visitor, shown in ((student, False), (client, True)):
+            html = visitor.get('/cnc/').get_data(as_text=True)
+            assert ('id="pane-console"' in html) is shown
+            assert ('data-do="save-settings"' in html) is shown
+            assert 'data-do="read-settings"' in html and 'data-do="stop"' in html
 
     def test_signed_out_there_is_no_page_and_no_menu_item(self, anon_client):
         assert anon_client.get('/cnc/').status_code == 302
@@ -114,3 +130,37 @@ class TestLastCutOnThePartScreen:
         MachineService.set_control('status')
         html = client.get(address).get_data(as_text=True)
         assert f'data-machine-last-cut="{sample_part.id}"' in html
+
+
+class TestTheScripts:
+    """What can be held without a browser: the rules the scripts must keep."""
+
+    def test_only_the_agents_client_knows_its_address(self):
+        from pathlib import Path
+        scripts = Path(__file__).resolve().parents[2] / 'static' / 'js'
+        knowing = [path.name for path in scripts.rglob('*.js') if 'localhost' in path.read_text()]
+        assert knowing == ['agent.js']
+
+    def test_every_action_the_screen_asks_for_is_an_op_of_the_agent(self):
+        import re
+        from pathlib import Path
+        from machine.fake import FakeMachine, ManualClock
+        from machine.server.agent import Agent
+        from machine.server.settings import new_settings
+
+        root = Path(__file__).resolve().parents[2]
+        script = (root / 'static/js/machine/controls.js').read_text() \
+            + (root / 'static/js/machine/agent.js').read_text() \
+            + (root / 'static/js/machine/status.js').read_text()
+        page = (root / 'templates/machine/cnc.html').read_text()
+        asked = set(re.findall(r"Agent\.op\('([a-z_]+)'", script)) \
+            | set(re.findall(r"this\.act\('([a-z_]+)'", script)) \
+            | {f'machine_{action}' for action in re.findall(r'data-action="([a-z_]+)"', page)} \
+            | {f'machine_{action}' for action in re.findall(r"\['([a-z_]+)', '[A-Z][a-z]+'\]", script)}
+        fake = FakeMachine(clock=ManualClock())
+        try:
+            known = {op.name for op in Agent(fake, new_settings()).registry.all_ops()}
+        finally:
+            fake.close()
+        assert len(asked) > 12
+        assert asked <= known, asked - known

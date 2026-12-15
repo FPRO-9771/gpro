@@ -8,8 +8,11 @@ grblHAL's own firmware runs on a desk, and what it showed is in
 [02](02-cnc-half.md), "Found on the firmware on a desk"); the mapper (03); G-code
 for the new board, proven on paper (07). The GPRO half (04) is built too: the local
 API, and the install line that keeps it running on the laptop. **What bring-up and
-proving the G-code cannot start without is now built.** Nothing has met the board. Parts are
-arriving; the swap is about a week away. · **Priority:** 5
+proving the G-code cannot start without is now built.** On 15 December 2026 the
+GPRO site (05) and the manual CNC screen (06) were built against made-up reports
+and the fake machine. Of the eight build units only 08, the Cut button, is not
+started. Nothing has met the board. Parts are arriving; the swap is about a week
+away. · **Priority:** 5
 
 ## Goal
 
@@ -17,27 +20,99 @@ GPRO talks to the CNC directly. First as a **bring-up tool** for the day the new
 controller is wired in, then as the lasting **CNC screen**: manual control (jog, home,
 zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D printer.
 
-## Where we are (14 December 2026)
+## Where we are (15 December 2026)
 
 | Unit | State |
 |------|-------|
 | 01 The contract and the fake machine | **Built.** Eight small points settled in code wait for Brian's yes ([contract.md](contract.md), "Settled in building unit 01") |
 | 02 The CNC half and the bring-up kit | **Built,** against our simulator and grblHAL's own firmware on a desk. Not yet against the board |
 | 03 The mapper | **Built.** Passes every contract test on our simulator; driven by hand against grblHAL's own firmware. Not yet against the board ([03](03-mapper.md), "Built: what it found") |
-| Waiting on Brian | The eight points in [contract.md](contract.md), "Settled in building unit 01"; whether every cut is checked first |
+| Waiting on Brian | Seventy-eight points across the contract and units 04, 05 and 06 ("Things to know", below); whether every cut is checked first |
 | Checks before a cut | **Built** (agreed 14 December 2026): depth, rapids, spindle, feeds and Z travel on the site when a job is validated; the table check in the agent. The machine's numbers are placeholders until measured ([09](09-bring-up.md), "Numbers GPRO is waiting for") |
 | To settle at the machine | Every guess the mapper made has one small step to run against the board ([09](09-bring-up.md), "One step for each guess"). Three questions wait for what those show: `spindle_off` while a program runs, the careful speed on the rotary axis, a board that goes quiet ([03](03-mapper.md), "To settle at the machine") |
 | 07 G-code for the new board | **Built.** GPRO writes a grblHAL program for any job; all twenty proving programs are proven on paper to trace the Mach3 path, and each has been run on the fake machine, our simulated board and grblHAL's own firmware with `compare` passing ([07](07-gcode.md), "Built: what it found"). The proof was also run on all 219 real jobs: the same path in both dialects for every one, and 17 refused for an arc that is wrong as drawn |
 | 04 The GPRO half | **Built,** both sessions: the local API on the fake machine, joined to the mapper on the simulated board; and living on the laptop (install line, start at login, kept awake, published under `/agent/`). The fifteen points of the first session are confirmed; fifteen of the second wait for Brian's yes ([04](04-gpro-half.md), "Built: living on the laptop"). The install line has run in a sandbox, **not yet on the shop laptop** |
 | 05 The GPRO site | **Built** (15 December 2026): the machine-control switch, the machine key, the ops that receive status and cut history, the CNC menu item and pop-ups, the read-only CNC page, marking the shop laptop's browser, the how-to page, last cut on the part screen, a script of made-up reports. The real agent's reports reach a local copy of the site. Two things wait on others: the job's drawing on the CNC page (unit 08) and the how-to page's pictures and the browser's exact words (the trial). Thirty-four points wait for Brian's yes ([05](05-gpro-site.md), "Built so far") |
-| 06, 08 | Not started. **Next: 06,** the CNC screen, manual |
+| 06 The CNC screen, manual | **Built** (15 December 2026) against the fake machine: the status bar with Stop, position and zeroing, jogging by steps, by a held button and by keyboard, the map, the spindle, the inputs, and the Diagnostics, Settings, Log and Console tabs. About half the states have been walked through in a browser; the rest, and twenty-one points for Brian's yes, are listed in [06](06-cnc-screen.md), "Built: what it found" |
+| 08 | Not started. **Next: 08,** the Cut button |
 | The three no-code tasks ("Order", step 0) | Still to do, by Brian: the browser trial, what the E-stop cuts, and the simulator on the shop laptop (`scripts/grblhal_sim.sh build`) |
+
+### Things to know (15 December 2026)
+
+What came up in building 05 and 06 that is easy to miss. Each unit's own plan has
+the full list under "Built".
+
+**Changed outside the unit being built:**
+
+- **A report's part and job ids are text now.** `ReportJob.part_id` and `job_id`
+  were numbers; the site's ids are UUIDs. Changed in `machine/report.py`. No agent
+  was installed anywhere, so nothing had to stay compatible.
+- **The agent gained an op, `get_status_report`:** the report it sends the site, on
+  request, so a page on the laptop draws the same shape live. The sixth op about the
+  page; nothing about the machine.
+- **A race in the agent was fixed** (`machine/server/agent.py`): a machine found
+  busy was remembered as "being stopped" before the thread that stops it had
+  started. One test in `test_joined.py` failed about one run in six for it.
+- **All three change the agent's package, so its version.**
+
+**Decided in a way that might surprise:**
+
+- **The machine-control switch is its own mentors-only op,** not a field of
+  `update_general_settings`: that op is open to every user, so a student's save
+  could have turned control on.
+- **The CNC status in the header is quiet, and at the right beside the user's
+  name:** a small dot and a few words, no filled pill (Brian, 15 December 2026).
+  **The mockup's own header shows a pill between Parts and Settings. The mockup is
+  wrong there;** what Brian says overrides it.
+- **"Go to work zero", in the mockup of the manual screen, is left out.** The
+  contract has no such action; adding it is a contract change.
+- **The Console, and saving the board's settings, show only to mentors. That is a
+  courtesy of the page, not a lock:** the agent does not know who is signed in.
+
+**True now that was not:**
+
+- **The real agent's reports reach a local copy of the site** with the machine key
+  (unit 04's "Done when"). Tried with the agent on a fake machine.
+
+**Not done, and it matters:**
+
+- **`MACHINE_KEY` is not set on the Cloud Run service.** Until it is, every key is
+  refused and no report is received.
+- **The browser trial is still to do,** and it is worth more now: 06 put the
+  controls on a page of the site. If a page on `https://` cannot call the agent,
+  that page moves to the agent ([04](04-gpro-half.md), "First: the trial").
+  Everything so far was tried from `http://localhost`, where no browser asks.
+- **Not every state of the manual screen has been seen working:** paused and
+  running, a limit switch, a failed homing, the spindle on, a second tab taking
+  control, the Console, a jog button held with a real mouse
+  ([06](06-cnc-screen.md), "Built: what it found").
+- **The CNC page has no drawing of the job yet.** The report does not say which
+  operation a program line belongs to; that comes with unit 08.
+- **The how-to page has no pictures and not the browser's exact words.** After the
+  trial.
+- **Seventy-eight points wait for Brian's yes:** eight in
+  [contract.md](contract.md), fifteen in [04](04-gpro-half.md) (the second
+  session), thirty-four in [05](05-gpro-site.md), twenty-one in
+  [06](06-cnc-screen.md).
+
+**For whoever runs it next:**
+
+- **Running the agent from a checkout writes to the real log folder**
+  (`~/Library/Logs/GPRO Machine Agent/agent.log`) even with `--config` pointed
+  elsewhere: only its settings move.
+- **To see the site's pages with no agent:** `scripts/fake_machine_reports.py`.
+  **To see the controls with a machine that misbehaves:** `scripts/fake_agent.py`.
+  Both are described in `docs/architecture/README-OPS.md` and `README-UI.md`.
+- **Flask keeps templates in memory** outside debug mode: restart the local site
+  after changing one.
+- **Units 05 and 06 are committed** on `machine-control-plans`. Nothing is pushed.
 
 - **Where the work lives:** branch `machine-control-plans`, in its own worktree
   (`../generate-g-code-machine-control`), apart from everyday work on the site. It
   is not merged to `main` until it has been proven on the machine.
-- **Tests:** `pytest tests/machine` (, about 45 seconds: the mapper's run on
-  real time); the proof on paper is `pytest tests/src/test_proving_set.py`. Two older tests in
+- **Tests:** `pytest tests/machine` (about 45 seconds: the mapper's run on
+  real time); the site's side of the machine is in `tests/ops/test_machine_site_ops.py`
+  and `tests/routes/test_machine_pages.py`; the proof on paper is `pytest tests/src/test_proving_set.py`. Two older tests in
   `tests/services/test_settings_service.py` fail for reasons that have nothing to
   do with this work.
 - **To see the local API run:** `python -m machine.server --fake --site

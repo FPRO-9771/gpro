@@ -60,6 +60,7 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
             ├── status.js       # MachineStatus: asks for the status, and puts it in words
             ├── nav.js          # The CNC item in the menu, the pop-ups, a part's last cut
             ├── page.js         # The CNC page's modules
+            ├── controls.js     # The CNC page's controls, on the shop laptop: position, jog, spindle, the board's tabs
             └── setup.js        # The set-up page: marking, Copy buttons
 ```
 
@@ -436,6 +437,20 @@ scripts, and `/cnc/` is a 404.
   says): the install line, the machine key, and the "This is the shop laptop" button,
   which makes the first call to the agent and so is where the browser asks its
   question.
+- **`controls.js`: the controls,** shown only in a marked browser, from the agent's
+  event stream (`Agent.follow()`, which only the CNC page opens). `MachineControls`
+  draws the status bar with Stop, position and Zero, the jog pad, the spindle and the
+  inputs; `MachineMap` the table from above; `MachineBoard` the Diagnostics, Settings,
+  Log and Console tabs. **It draws what the status says and works nothing out:** a
+  button is enabled by `status.actions[<action>].allowed` and greyed with its
+  `reason`; axes, inputs and what the machine can do come from the status. With
+  machine control at "status only" the same parts are drawn `readonly` (the
+  `machine-readonly` class hides everything marked `machine-act`). A held jog is
+  `hold_jog` every 100 ms and `machine_jog_cancel` on letting go; the agent stops the
+  machine itself if the calls stop. The Console and saving the board's settings show
+  only to mentors.
+- **To build it with the machine misbehaving:** `python scripts/fake_agent.py --site
+  http://localhost:5000`, and type `press E-stop`, `drop`, `fail home` at its prompt.
 - **A part's last cut:** an element with `data-machine-last-cut="<part id>"` is filled
   in by `nav.js` ("Last cut: Holes, today 2:10 PM. Done"). The part screen has one.
 - **A notification that opens a page:** `Notify.success(message, {href})`.

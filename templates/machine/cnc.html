@@ -15,6 +15,166 @@
     <a href="{{ url_for('machine.setup') }}">Set up the shop laptop</a>
 </div>
 
+{# The controls: only ever shown in the browser marked as the shop laptop's, from its
+   agent's event stream (static/js/machine/controls.js). With machine control "On" they
+   can be pressed; with "Status only" the same parts are drawn with nothing to press #}
+<div id="machine-live" data-control="{{ machine_control() }}" data-mentor="{{ 'yes' if current_user.is_mentor else 'no' }}" hidden>
+    <div class="machine-bar machine-unknown" id="live-bar">
+        <span class="machine-word" id="live-word"></span>
+        <div class="machine-bar-words">
+            <div class="machine-bar-title" id="live-title"></div>
+            <div id="live-line"></div>
+        </div>
+        <button type="button" class="btn btn-light btn-lg machine-act" id="live-next" data-do="action" hidden></button>
+        {# Never disabled: stopping is always allowed #}
+        <button type="button" class="machine-stop machine-act" data-do="stop">STOP</button>
+    </div>
+    <div class="machine-notice machine-act" id="live-watching" hidden>
+        <i class="bi bi-exclamation-triangle"></i> Another tab is controlling the machine. This one is watching.
+        <button type="button" class="btn btn-sm btn-outline-secondary ms-2" data-do="take">Take control</button>
+    </div>
+    <p class="text-muted small mb-2">
+        <span id="live-about"></span>
+        <span id="live-update" hidden>· A newer machine agent is available. <a href="{{ url_for('machine.setup') }}">Update it</a>, with the machine idle</span>
+    </p>
+
+    <ul class="nav nav-tabs mb-3 machine-act" role="tablist">
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link active" data-bs-toggle="tab" data-bs-target="#pane-controls" role="tab">Controls</button></li>
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#pane-diagnostics" role="tab">Diagnostics</button></li>
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#pane-settings" role="tab">Settings</button></li>
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#pane-log" role="tab">Log</button></li>
+        {% if current_user.is_mentor %}
+        <li class="nav-item" role="presentation"><button type="button" class="nav-link" data-bs-toggle="tab" data-bs-target="#pane-console" role="tab">Console</button></li>
+        {% endif %}
+    </ul>
+
+    <div class="tab-content mb-4">
+        <div class="tab-pane show active" id="pane-controls" role="tabpanel">
+            <div class="row g-3">
+                <div class="col-lg-7 d-flex flex-column gap-3">
+                    <div class="card">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <h5 class="mb-0">Position (work)</h5>
+                                <span class="badge text-bg-danger" id="position-untrusted" hidden>Position not trusted</span>
+                            </div>
+                            <div id="position-axes"></div>
+                            <div class="d-flex gap-2 flex-wrap mt-3 machine-act">
+                                <button type="button" class="btn btn-outline-primary" data-do="action" data-action="home" data-capability="can_home">Home</button>
+                                <button type="button" class="btn btn-outline-primary" data-do="action" data-action="raise_z">Raise Z to the top</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card" data-map>
+                        <div class="card-body">
+                            <h5>Table, top view</h5>
+                            <svg id="machine-map" class="machine-map" role="img" aria-label="Top view of the table with the tool and work zero"></svg>
+                            <div class="text-muted small" data-map-note></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-5 d-flex flex-column gap-3">
+                    <div class="card machine-act">
+                        <div class="card-body">
+                            <h5>Jog</h5>
+                            <div class="machine-notice" id="jog-reason" hidden></div>
+                            <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
+                                <span class="text-muted small">Step</span>
+                                <div class="btn-group" role="group" aria-label="Jog step">
+                                    <button type="button" class="btn btn-outline-primary" data-do="step" data-step="0.001">0.001</button>
+                                    <button type="button" class="btn btn-outline-primary" data-do="step" data-step="0.01">0.01</button>
+                                    <button type="button" class="btn btn-outline-primary" data-do="step" data-step="0.1">0.1</button>
+                                    <button type="button" class="btn btn-outline-primary" data-do="step" data-step="1">1</button>
+                                    <button type="button" class="btn btn-outline-primary" data-do="step" data-step="hold">Hold to move</button>
+                                </div>
+                            </div>
+                            <div class="machine-jog-pads" id="jog-pads"></div>
+                            <label class="d-flex align-items-center gap-3 mt-3" for="jog-speed">
+                                <span class="text-nowrap">Jog speed</span>
+                                <input type="range" class="form-range flex-grow-1" id="jog-speed" min="1" max="100" value="40">
+                                <strong id="jog-speed-value" class="text-nowrap"></strong>
+                            </label>
+                            <div class="form-check mt-2">
+                                <input class="form-check-input" type="checkbox" id="jog-keys">
+                                <label class="form-check-label" for="jog-keys">Jog with the keyboard: arrows for X and Y, Page Up and Page Down for Z</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card machine-act">
+                        <div class="card-body">
+                            <h5>Spindle</h5>
+                            <div class="d-flex gap-3 align-items-center flex-wrap">
+                                <div class="btn-group" role="group" aria-label="Spindle">
+                                    <button type="button" class="btn btn-outline-primary" id="spindle-on" data-do="spindle-on">On</button>
+                                    <button type="button" class="btn btn-outline-primary" id="spindle-off" data-do="action" data-action="spindle_off">Off</button>
+                                </div>
+                                <label class="d-flex align-items-center gap-2" for="spindle-rpm">
+                                    Speed <input type="number" class="form-control machine-rpm" id="spindle-rpm" step="500"> rpm
+                                </label>
+                            </div>
+                            <div class="text-muted small mt-2" id="spindle-now"></div>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-body">
+                            <h5>Inputs, live</h5>
+                            <div class="machine-inputs" id="machine-inputs"></div>
+                            <p class="text-muted small mb-0 mt-2">Press a switch and its light comes on.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="tab-pane" id="pane-diagnostics" role="tabpanel">
+            <div class="card"><div class="card-body">
+                <dl class="row mb-3" id="board-facts"></dl>
+                <button type="button" class="btn btn-outline-primary" data-do="copy-diagnostics"><i class="bi bi-clipboard"></i> Copy diagnostics</button>
+                <span class="text-muted small ms-2">The agent's log, the machine's status and its recent talk with the controller. Never the machine key.</span>
+            </div></div>
+        </div>
+
+        <div class="tab-pane" id="pane-settings" role="tabpanel">
+            <div class="card"><div class="card-body">
+                <p class="text-muted">The controller's own settings, as it reports them.</p>
+                <button type="button" class="btn btn-outline-primary" data-do="read-settings">Read the settings</button>
+                {% if current_user.is_mentor %}
+                <button type="button" class="btn btn-outline-secondary" data-do="save-settings">Save these as the known-good set</button>
+                {% endif %}
+                <div class="table-responsive mt-3" id="board-settings-table" hidden>
+                    <table class="table table-sm align-middle">
+                        <thead><tr><th>Id</th><th>Setting</th><th>Value</th><th>Unit</th><th></th></tr></thead>
+                        <tbody id="board-settings"></tbody>
+                    </table>
+                </div>
+            </div></div>
+        </div>
+
+        <div class="tab-pane" id="pane-log" role="tabpanel">
+            <div class="card"><div class="card-body">
+                <button type="button" class="btn btn-outline-primary mb-3" data-do="read-log">Read the log</button>
+                <h6>The agent</h6>
+                <pre class="machine-text" id="board-log"></pre>
+                <h6>With the controller</h6>
+                <pre class="machine-text" id="board-traffic"></pre>
+            </div></div>
+        </div>
+
+        {% if current_user.is_mentor %}
+        <div class="tab-pane" id="pane-console" role="tabpanel">
+            <div class="card"><div class="card-body">
+                <div class="machine-notice"><i class="bi bi-exclamation-triangle"></i> A line typed here goes straight to the controller, in its own language, past every check GPRO makes. It can move the machine. For bring-up and for mentors.</div>
+                <pre class="machine-text" id="board-console"></pre>
+                <form class="d-flex gap-2" onsubmit="return false">
+                    <input type="text" class="form-control font-monospace" id="board-raw" aria-label="A line for the controller" autocomplete="off" spellcheck="false">
+                    <button type="submit" class="btn btn-primary" data-do="send-raw">Send</button>
+                </form>
+            </div></div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
 {# Drawn by static/js/machine/page.js from the machine's status #}
 <div class="machine-status-bar machine-unknown" id="machine-status-bar">
     <div>
@@ -64,5 +224,6 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/machine/controls.js') }}"></script>
 <script src="{{ url_for('static', filename='js/machine/page.js') }}"></script>
 {% endblock %}

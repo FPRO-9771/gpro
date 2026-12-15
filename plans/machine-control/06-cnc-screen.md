@@ -1,6 +1,8 @@
 # Plan 06: The CNC Screen (Manual)
 
-**Status:** Not started · Part of [machine-control](README.md) · Builds on
+**Status:** Built, 15 December 2026, against the fake machine. Not every state has
+been walked through yet, and nobody has used it at the machine. See "Built: what it
+found" · Part of [machine-control](README.md) · Builds on
 [04-gpro-half.md](04-gpro-half.md) and [05-gpro-site.md](05-gpro-site.md). Not used by
 students until [09-bring-up.md](09-bring-up.md) is done
 
@@ -110,15 +112,84 @@ to a fifth of a second (the status rate), which can be raised if it feels slow.
 
 ## Tasks
 
-- [ ] `agent.js`: ops, the event stream, the version check, the "cannot reach the
+- [x] `agent.js`: ops, the event stream, the version check, the "cannot reach the
       agent" messages
-- [ ] Controls added to the modules: status bar with Stop, position, jog (with the
+- [x] Controls added to the modules: status bar with Stop, position, jog (with the
       dead man heartbeat), map, spindle, inputs
-- [ ] Tabs: Diagnostics, Settings, Log, Console
+- [x] Tabs: Diagnostics, Settings, Log, Console
 - [ ] A walk through every state and problem kind on the fake, checking the screen
-      says something sensible for each
-- [ ] Docs: `docs/architecture/README-UI.md`, a `docs/usage/` page for students
+      says something sensible for each. **Part done:** see "Built: what it found"
+- [x] Docs: `docs/architecture/README-UI.md`, a `docs/usage/` page for students
+      (`docs/usage/README-CNC.md`)
 - [ ] Try it with students on the shop laptop, at the machine (after 09)
+
+## Built: what it found
+
+15 December 2026. How it is built: `docs/architecture/README-UI.md`, "The Machine".
+The mockup's "CNC screen, manual controls" artboard was read first and followed for
+what is on the screen and where.
+
+**To see it:** a local copy of the site with machine control switched to "On", and
+beside it the fake machine that takes commands:
+
+```bash
+MACHINE_KEY=dev-key flask run
+python scripts/fake_agent.py --site http://localhost:5000
+# then at its prompt:  press E-stop · release E-stop · drop · restore · fail home
+```
+
+Mark the browser on `/cnc/setup`, then open `/cnc/`.
+
+**Walked through in Chrome on the fake machine:** ready and not homed; homing (the
+position says "Homing…", every button greyed with the contract's reason); jogging by
+steps; setting work zero and seeing it on the map; a held jog from the keyboard,
+started and cancelled; the E-stop pressed (alarm, no Unlock offered while it is
+held, the input's light on) and released (Unlock offered, then clears); the link to
+the board dropped and restored; the agent killed ("Lost touch with the machine
+agent… use the E-stop"); the Diagnostics, Settings and Log tabs.
+
+**Not yet walked through:** paused and running (they need a program: unit 08); a
+limit switch, a failed homing, a refused action; the spindle on; a second tab
+watching and taking control; the Console sending a line; a jog button held with a
+real finger or mouse; "status only" in a marked browser. The code for each is
+there; none has been seen working.
+
+Decided in building it. Each is for Brian to confirm or change:
+
+| Point | What the code does |
+|-------|--------------------|
+| Where the controls' code is | `static/js/machine/controls.js`: `MachineControls` (status bar, position, jog, spindle, inputs), `MachineMap`, `MachineBoard` (the four tabs). `page.js` starts it, only in a marked browser |
+| Where the live status comes from | The agent's event stream, through `Agent.follow()`. Opened only by the CNC page. The read-only parts below it (the job, Recent cuts) still ask every 2.5 seconds |
+| With machine control at "status only" | A marked browser gets the same parts drawn `readonly`: position, map and inputs live, no button, no tabs |
+| With it "on" | The controls take the place of the read-only status bar and banner |
+| What greys a button | `status.actions` alone, and its reason is the button's tip; the jog card shows the reason in words too. Nothing is worked out by the page |
+| Stop | Never disabled, in any state, driving or watching |
+| The one "next step" button | Unlock in an alarm, Resume when paused, Home when ready and not homed; shown only while the status allows it. The one piece of choosing the page does: three lines, in `NEXT` |
+| The words in the status bar | The problem's sentence when there is one. Otherwise "Homed / Not homed", "Position not trusted", and which axes have work zero, read straight from the status |
+| Who drives | The first tab to act, as the agent decides. A tab that is watching says so and offers "Take control". A tab lets go as it closes |
+| A held jog | `hold_jog` every 100 ms while the button is down; `machine_jog_cancel` on release, on losing the pointer, when the window loses focus, when the stream drops |
+| Steps | 0.001, 0.01, 0.1, 1 and "Hold to move". The same numbers are degrees on the rotary axis |
+| Jog speed | One slider, 1 up to the slowest axis's top speed, starting at 40. Before the position is trusted the contract's rule refuses a speed above its careful speed and says why; the slider does not second-guess it |
+| Keyboard jogging | Off until ticked. Arrows for X and Y, Page Up and Page Down for Z. Never while typing in a box. A held key is one press |
+| "Go to work zero" in the mockup | Left out: the contract has no such action. It would be a contract change |
+| The map | The table from `capabilities.table`, else from travel; the tool at its machine position; work zero where the two positions say it is, once X and Y are zeroed. Dimmed, with a line saying why, until homed |
+| Inputs | On the Controls tab, as in the mockup, not on Diagnostics |
+| The Console, and saving the board's settings | **Mentors only,** and the Console asks once before its first line. This is the page's doing: the agent does not know who is signed in, so it is a courtesy, not a lock |
+| Reading the settings and the log | Anyone |
+| Copy diagnostics | The agent's `get_diagnostics`, as JSON, to the clipboard |
+| An agent older than the page | An op it does not have answers "The machine agent on this laptop is older than this page. Update it."; "a newer agent is available" shows under the status bar |
+| The fake that takes commands | `scripts/fake_agent.py`: the same local API, with the rig's commands typed at its prompt. `python -m machine.server --fake` has no way to make the machine misbehave from outside |
+
+Found on the way:
+
+- **Flask keeps templates in memory** when not in debug mode: a change to a template
+  needs the local site restarted. Scripts and styles do not.
+- **The fake homes at 60 inches a minute,** so a full home takes about eleven
+  seconds, silent. It looked stuck the first time; the "Homing…" words are what
+  make that bearable.
+- **After the E-stop is released the problem still reads "The E-stop is pressed"**
+  until the alarm is unlocked. That is the fake's sentence, below the page; whether
+  the real board's reads better is for bring-up.
 
 ## Done when
 

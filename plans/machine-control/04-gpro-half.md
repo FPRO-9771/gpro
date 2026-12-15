@@ -313,7 +313,8 @@ Found on the way:
   0.25 inch is 75 ms. At 60 inches a minute on the simulated board it is smooth.
   This is feel, for unit 06 and bring-up: the cure is a longer `held_jog_step` or
   asking the board more often, and both are below the line or policy.
-- **"A report reaches a local copy of the site" waits for unit 05,** which builds
+- **(Done, 15 December 2026: unit 05 built it, and the real agent's reports were
+  seen arriving.)** "A report reaches a local copy of the site" waited for unit 05, which builds
   the op that receives it. Here the sender is tested against a stand-in for the
   site.
 - **`main` was merged into this branch first** (sign-in for every user, and the MCP
@@ -362,7 +363,7 @@ Found on the way:
   the first session expected: its check sends the site's `Origin`.
 - **Loading a LaunchAgent straight after unloading it is refused** for a moment, so
   the macOS file tries again for five seconds.
-- **Reports get a 401 from the site** until unit 05 builds the op that receives them
+- **(No longer, since unit 05, 15 December 2026.)** Reports got a 401 from the site until unit 05 built the op that receives them
   with the machine key. Seen in the trial; expected.
 - **The local copy of the site had been uploading `traffic-*.log` files** from
   bring-up work: `.gcloudignore` now leaves out `*.log`.

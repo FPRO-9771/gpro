@@ -121,7 +121,8 @@ const MachineSource = {
     render(status) {
         const live = status.source === 'agent';
         el('machine-banner-text').textContent = live
-            ? "Live from this laptop's machine agent. Controls are not here yet: this view is read-only."
+            ? "Live from this laptop's machine agent. Machine control is switched to status only, "
+              + 'so this view is read-only.'
             : 'Controls are on the shop laptop. This view is read-only.';
         const notice = MachineStatus.agentNotice(status);
         el('machine-agent-notice').hidden = !notice;
@@ -140,6 +141,13 @@ const MachinePage = {
         MachineStatus.start(this.POLL_MS);
         MachineRuns.load();
         setInterval(() => MachineRuns.load(), this.RUNS_MS);
+        // In the shop laptop's browser: the live parts of the screen, and with
+        // machine control switched on, the controls
+        const live = el('machine-live');
+        if (Agent.marked()) {
+            this.readonly = live.dataset.control !== 'on';
+            MachineControls.init({readonly: this.readonly, mentor: live.dataset.mentor === 'yes'});
+        }
     },
 
     render(status) {
