@@ -79,6 +79,35 @@ each, and `tests/src/test_proving_set.py` proves it for every kind of cut.
 - `GenerationResult.dialect` and the `generate_gcode` op's output name the dialect.
   A download says it in `config.txt`.
 
+## What Wrote Each Line (`GenerationResult.sources`)
+
+**Beside every program is a list, one entry per line of the main program: the
+operation and point that wrote it.** It is never in the program: G-code has no
+comments.
+
+```python
+Source(operation_id, point_id=None)        # src/models.py. A path names no point
+result.sources: List[Optional[Source]]     # One per line of main_gcode, in order
+result.source_at(line) → Optional[Source]  # line from 1, as gcode_reader numbers it
+```
+
+- **How the ids get there:** `OperationService.to_engine` puts `operation_id` (and
+  `point_id`, but for a path) on every item. `pattern_expander` passes them on to
+  each circle, hexagon and path it makes (`Source.keys`). A hole is only its
+  (x, y), so it is matched back to its point by where it is.
+- **How a line gets its source:** every cut's lines pass through
+  `WebGCodeGenerator._wrote(source, lines)` as they are written, and `generate`
+  lays those runs beside the program. **A new way of writing a cut must go through
+  `_wrote`.** If the runs do not account for every line, the lines name nothing.
+- The header and footer have no source. Nor has anything written from items with
+  no ids (the engine called directly).
+- For Mach3 a move in a subroutine has the line of the `M98` call that ran it
+  (`gcode_reader`), so the main program's list is enough.
+- A row or grid is one point: all its holes or cuts name that point. Copies of a
+  patterned path all name the path's operation.
+- What it is for: a fault found by a check is on a line; this says which operation
+  to show it on. See "Checks Before a Cut".
+
 ## Checks Before a Cut (`src/utils/program_checks.py`)
 
 **One list, in one place, run in both places a program can be stopped.**
@@ -116,6 +145,18 @@ ProgramLimits(deepest_z, rapid_floor, spindle_range, max_feed, max_height, table
 - **What is checked is the program itself,** read back, not the job's settings: on
   the site the job is generated first, so what is checked is what would be written.
 - A fault found on many lines is reported once, at the first, with how many more.
+- **A fault says which operation it is in.** On the site the reader is given what
+  wrote each line (`read_program(..., sources=...)`, from "What Wrote Each Line"),
+  and puts it on every `Move` and `ProgramIssue` as `.source`. The checks do not
+  look into it. `validate_issues` gives its `operation_id` to the part screen,
+  which opens the row and marks it red.
+  - A fault in several operations is reported once for each (`_once` groups by
+    source). The site names operations, not points: a fault in every hole of an
+    operation is said once.
+  - A fault that is not about one operation is reported once and names none: the
+    spindle speed and the feed (the material's and the tool's), Z travel, the
+    table. A new check of that kind passes `by_operation=False` to `_once`.
+  - The agent is given no sources: its faults are as they were, by line.
 - The checks are pure: no database, no machine.
 
 **Arcs a little out are put right before they are checked.** An arc as drawn is

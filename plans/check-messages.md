@@ -1,8 +1,9 @@
 # Plan: Checks That Point at the Operation
 
-**Status:** Proposed 14 December 2026. Nothing built. Lives on the
-`machine-control-plans` branch with the checks it is about · **Priority:** after
-machine-control unit 07; before students meet the checks
+**Status:** Steps 1 and 2 built 15 December 2026, on the `check-messages` branch
+(from `machine-control-plans`, where the checks are). Seen working on the part screen.
+Steps 3 to 5 not built ·
+**Priority:** before students meet the checks
 
 ## Goal
 
@@ -39,20 +40,43 @@ see it when they make the mistake, not when they go to download.
 
 ### 1. The engine says where each line came from
 
-`WebGCodeGenerator.generate` already builds the program cut by cut. Have it keep,
-beside the lines, **a map from line number to the operation and point** that wrote
-it (the ids are already in what the engine is given). `GenerationResult.sources`.
-Not in the G-code: no comments, ever.
+**Built.** `WebGCodeGenerator.generate` builds the program cut by cut. It keeps,
+beside the lines, **a list with one entry per line: the operation and point** that
+wrote it. `GenerationResult.sources`, and `source_at(line)` to look one up. Not in
+the G-code: no comments, ever.
 
 - For Mach3, a line in a subroutine belongs to the call that ran it, which the
-  reader already works out.
+  reader already works out. So the list covers the main program only.
 - Header and footer lines belong to no operation.
+- **The ids had to be carried to where the lines are written.** They were lost on
+  the way: a hole became a bare (x, y), a copy of a patterned path lost its id.
+  Now every item the engine is given has `operation_id` (and `point_id`, but for
+  a path), the expander passes them on, and each cut is noted as it is written
+  (`_wrote`). A hole is still only its place, so it is matched back by where it is.
+- **Lines not all accounted for name nothing.** Better no operation than the wrong
+  one.
+- **A path names its operation, not which of its points.** Compensation makes
+  the path again from new points, and a trace starts part-way round it. Naming
+  the arc is its own task (below).
 
 ### 2. A fault carries where it is
 
-`ProgramIssue` gains the operation and point ids, looked up from the map by its
+**Built.** `ProgramIssue` gains the operation and point ids, looked up from the list by its
 line. `program_issues` passes them on, and the part screen's validation list does
 the rest with no change: click, the row opens, marked red.
+
+- **One message per operation.** Today a fault on many lines is said once for the
+  whole program, at the first line (`_once`). With ids that would mark only the
+  first operation red. So each move carries its source, and a fault is said once
+  for each operation it is in.
+- **By operation, not by point.** A depth that is too deep is too deep in every
+  hole of an operation: said once a hole it would fill the list. The site gives
+  the reader operations only. No check today has a fault that is one point's.
+- The reader is given the list and puts the source on each `Move`. It is opaque to
+  the checks. The agent gives none and is as it is today.
+- A fault that is not about an operation (the spindle's range, the top speed, Z
+  travel) names none, though it is found on an operation's lines: see `about` in
+  step 3.
 
 ### 3. Messages in the part screen's words
 
@@ -68,6 +92,15 @@ operations and points:
 - **A check may say what kind of thing it is about** (`about`: an operation, the
   cutting parameters, the shop's settings, the machine), so the screen can offer
   the right link. One field on `Check`.
+- **The check states the fault; the site says where to go.** The list is run by
+  the agent too, where there is no Settings page. So "Change it in Settings >
+  Materials" is added by the site from `about`, not written in the check.
+- **The depth message needs two numbers the check has as one.** `ProgramLimits`
+  has `deepest_z` only. To say how thick the stock is and how far below it is
+  allowed, it must be given both.
+- Seven tests hold today's wording and change with it: five in
+  `tests/services/test_gcode_service.py`, two in
+  `tests/machine/contract/test_problems.py`.
 
 ### 4. The agent says the same thing
 
@@ -97,17 +130,28 @@ nearer still:
 
 ## Tasks
 
-- [ ] The engine's map from line to operation and point; tests
-- [ ] `ProgramIssue` carries the ids; `program_issues` passes them on; a test that
-      each check's fault opens the right row
-- [ ] Messages rewritten in the list; `about` on `Check`
-- [ ] `README-GCODE.md` and `README-PARTS.md`
+- [x] The engine's list of what wrote each line; tests (every kind of cut, each
+      lead-in, both dialects, with and without subroutines, the whole proving set)
+- [x] `ProgramIssue` carries the source; `program_issues` passes it on; one message
+      per operation; tests that a fault names the right operation
+- [x] Seen on the part screen, in a browser: the arc fault opens its path. An
+      operation with an error is pink
+- [ ] Messages rewritten in the list; `about` on `Check`; the site adds where to go
+- [ ] A fault with an arc names the point of the path it is drawn to
+- [x] `README-GCODE.md` and `README-PARTS.md`, for steps 1 and 2 (again with step 3's wording)
 - [ ] Later, with unit 08: `Program.sources`, and the CNC screen's link to the part
 - [ ] Explore: the field marked, the drawing marked, the offered fix for an arc
 
 ## Open questions
 
 - Should a fault the student cannot fix (the machine's top speed) be shown to them
-  at all, or only to a mentor?
-- When one fault is on thirty lines of one operation, and another operation has
-  the same fault: one message per operation?
+  at all, or only to a mentor? Proposed: shown, worded "ask a mentor". The job is
+  blocked either way, and they should see why.
+- ~~One message per operation?~~ Yes: see step 2.
+
+## Found on the way
+
+- **With subroutines on, a hole over the hollow of a tube is drilled anyway.**
+  `_generate_drill_with_subroutines` goes through the operations as given, not
+  the holes left after `filter_operations_for_tube`. With subroutines off the hole
+  is left out. Not fixed here.

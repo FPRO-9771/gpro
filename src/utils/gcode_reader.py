@@ -20,7 +20,7 @@ read, and codes the dialect's controller is not known to take.
 import math
 import re
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from ..constants import DIALECT_GRBLHAL, DIALECT_MACH3
 from .gcode_format import dwell_seconds
@@ -67,6 +67,7 @@ class Move:
     dwell: float = 0.0             # Seconds the wait is meant to last, for DWELL
     spindle: float = 0.0           # RPM the spindle is turning at; 0 when off
     text: str = ''                 # The line as written (of the subroutine, if it is in one)
+    source: Optional[object] = None  # What wrote its line, if the reader was told (see read_program)
 
     @property
     def radius(self) -> float:
@@ -132,6 +133,9 @@ class ProgramIssue:
     line: int      # Line of the main program, from 1
     text: str      # The line itself (of the subroutine, if it is in one)
     message: str
+    # What wrote the line, if the reader was told (see read_program). None for
+    # a fault that is not about one operation
+    source: Optional[object] = None
 
     def __str__(self) -> str:
         return f"Line {self.line} ({self.text}): {self.message}"
@@ -166,8 +170,10 @@ class ProgramPath:
 class _Reader:
     """The state of a controller as it reads a program."""
 
-    def __init__(self, dialect: str, subroutines: Dict[int, str], start: Point):
+    def __init__(self, dialect: str, subroutines: Dict[int, str], start: Point,
+                 sources: Sequence = ()):
         self.dialect = dialect
+        self.sources = sources
         self.subroutines = {int(number): content for number, content in subroutines.items()}
         self.path = ProgramPath(dialect=dialect)
         self.position = tuple(float(value) for value in start)
@@ -180,8 +186,12 @@ class _Reader:
         self.spindle_just_started = False
         self.ended = False
 
+    def source(self, line: int) -> Optional[object]:
+        """What wrote a line of the main program, if it is known."""
+        return self.sources[line - 1] if 0 < line <= len(self.sources) else None
+
     def issue(self, line: int, text: str, message: str) -> None:
-        self.path.issues.append(ProgramIssue(line, text, message))
+        self.path.issues.append(ProgramIssue(line, text, message, self.source(line)))
 
     def read(self, gcode: str, call_line: Optional[int] = None) -> None:
         """Follow one file. In a subroutine every move belongs to the line that called it."""
@@ -260,7 +270,8 @@ class _Reader:
             else:
                 self.path.moves.append(Move(
                     DWELL, self.position, self.position, line, spindle=self.spindle, text=text,
-                    dwell=dwell_seconds(words['P'], self.dialect, is_warmup=was_spindle_start)))
+                    dwell=dwell_seconds(words['P'], self.dialect, is_warmup=was_spindle_start),
+                    source=self.source(line)))
         elif any(axis in words for axis in 'XYZIJ'):
             self.move(words, text, line)
         return ends_file
@@ -286,7 +297,8 @@ class _Reader:
                       start[1] + words.get('J', 0.0) * self.scale)
         self.path.moves.append(Move(
             kind, start, end, line, feed=feed, centre=centre,
-            clockwise=self.motion == 2, spindle=self.spindle, text=text))
+            clockwise=self.motion == 2, spindle=self.spindle, text=text,
+            source=self.source(line)))
         self.position = end
 
 
@@ -294,7 +306,8 @@ def read_program(
     gcode: str,
     dialect: str = DIALECT_MACH3,
     subroutines: Optional[Dict] = None,
-    start: Point = (0.0, 0.0, 0.0)
+    start: Point = (0.0, 0.0, 0.0),
+    sources: Sequence = ()
 ) -> ProgramPath:
     """
     Follow a program and give back what it does.
@@ -304,11 +317,14 @@ def read_program(
         dialect: The dialect it is written in
         subroutines: For Mach3: each subroutine file's content by its number
         start: Where the tool is when the program starts (X, Y, Z)
+        sources: What wrote each line of the main program, in order
+            (GenerationResult.sources). Put on each move and issue as its
+            `source`, and not looked into. Without it they have none
 
     Returns:
         ProgramPath: the moves in order, and the issues found
     """
-    reader = _Reader(dialect, subroutines or {}, start)
+    reader = _Reader(dialect, subroutines or {}, start, sources)
     reader.read(gcode)
     reader.path.line_count = len(gcode.splitlines())
     return reader.path

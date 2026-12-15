@@ -15,6 +15,12 @@ takes it from ProgramLimits, and is skipped where that number is not known:
 the site knows the stock and the shop's settings, the agent knows the machine
 and where work zero is.
 
+A fault says which line it is on and, where the reader was told what wrote
+each line (the site tells it; see gcode_reader.read_program), what wrote it:
+ProgramIssue.source, which the part screen shows as an operation and point. A
+fault in several operations is said once for each. A fault that is not about
+one operation (a speed the machine cannot run at) is said once and names none.
+
 Pure: no database, no machine.
 """
 import math
@@ -70,16 +76,37 @@ class Check:
     find: Callable[[ProgramPath, ProgramLimits], List[ProgramIssue]]
 
 
-def _once(faults: List[Tuple[Move, str]], at: Optional[Move] = None) -> List[ProgramIssue]:
-    """One issue for a fault found on many moves: at the first of them (or `at`),
-    saying how many more lines have it."""
-    if not faults:
-        return []
-    move, message = next((fault for fault in faults if fault[0] is at), faults[0])
-    more = len({other.line for other, _ in faults}) - 1
-    if more > 0:
-        message += f", and on {more} more line{'s' if more > 1 else ''}"
-    return [ProgramIssue(move.line, move.text, message)]
+def _once(
+    faults: List[Tuple[Move, str]],
+    worst: Optional[Callable[[Move], float]] = None,
+    by_operation: bool = True
+) -> List[ProgramIssue]:
+    """
+    One issue for a fault found on many moves, saying how many more lines have it.
+
+    Args:
+        faults: Each move with the fault, and what to say of it
+        worst: Which move to report: the one this is lowest for. Without it,
+            the first
+        by_operation: One issue for each source the moves have (each
+            operation and point), in the order they are first found. False
+            for a fault that is not about one operation: one issue, naming
+            none. Moves with no source are one group either way
+
+    Returns:
+        The issues: none if there are no faults
+    """
+    groups: Dict[object, List[Tuple[Move, str]]] = {}
+    for fault in faults:
+        groups.setdefault(fault[0].source if by_operation else None, []).append(fault)
+    issues = []
+    for source, group in groups.items():
+        move, message = min(group, key=lambda fault: worst(fault[0])) if worst else group[0]
+        more = len({other.line for other, _ in group}) - 1
+        if more > 0:
+            message += f", and on {more} more line{'s' if more > 1 else ''}"
+        issues.append(ProgramIssue(move.line, move.text, message, source))
+    return issues
 
 
 def _cuts(path: ProgramPath) -> List[Move]:
@@ -103,9 +130,10 @@ def _arcs_close(path: ProgramPath, limits: ProgramLimits) -> List[ProgramIssue]:
         if off > ARC_END_FREE and (off > ARC_END_LIMIT or off > ARC_END_SHARE * move.radius):
             message = (f"An arc ends {off:.4f} inches off its circle: its centre is not the "
                        f"same distance from both its ends")
-            if message not in seen:  # The same arc on every pass is said once
-                seen.add(message)
-                issues.append(ProgramIssue(move.line, move.text, message))
+            # The same arc on every pass is said once, for each operation it is in
+            if (move.source, message) not in seen:
+                seen.add((move.source, message))
+                issues.append(ProgramIssue(move.line, move.text, message, move.source))
     return issues
 
 
@@ -127,7 +155,8 @@ def _spindle_speed(path: ProgramPath, limits: ProgramLimits) -> List[ProgramIssu
         (move, f"Spindle speed {move.spindle:g} is outside the machine's range "
                f"({lowest:g} to {highest:g} RPM)")
         for move in _cuts(path)
-        if move.spindle and not lowest - _TOLERANCE <= move.spindle <= highest + _TOLERANCE])
+        if move.spindle and not lowest - _TOLERANCE <= move.spindle <= highest + _TOLERANCE],
+        by_operation=False)  # The speed is the material's and the tool's, not an operation's
 
 
 def _feed_limit(path: ProgramPath, limits: ProgramLimits) -> List[ProgramIssue]:
@@ -136,19 +165,18 @@ def _feed_limit(path: ProgramPath, limits: ProgramLimits) -> List[ProgramIssue]:
     return _once([
         (move, f"Feed {move.feed:g} is above the machine's top speed "
                f"({limits.max_feed:g} inches a minute)")
-        for move in _cuts(path) if (move.feed or 0) > limits.max_feed + _TOLERANCE])
+        for move in _cuts(path) if (move.feed or 0) > limits.max_feed + _TOLERANCE],
+        by_operation=False)  # So is the feed
 
 
 def _depth(path: ProgramPath, limits: ProgramLimits) -> List[ProgramIssue]:
     if limits.deepest_z is None:
         return []
-    too_deep = [move for move in path.moves if move.end[2] < limits.deepest_z - _TOLERANCE]
-    if not too_deep:
-        return []
-    deepest = min(too_deep, key=lambda move: move.end[2])
-    message = (f"Z goes to {deepest.end[2]:.4f}, deeper than the stock and its allowance "
+    return _once([
+        (move, f"Z goes to {move.end[2]:.4f}, deeper than the stock and its allowance "
                f"({limits.deepest_z:.4f})")
-    return _once([(move, message) for move in too_deep], at=deepest)
+        for move in path.moves if move.end[2] < limits.deepest_z - _TOLERANCE],
+        worst=lambda move: move.end[2])
 
 
 def _rapids(path: ProgramPath, limits: ProgramLimits) -> List[ProgramIssue]:

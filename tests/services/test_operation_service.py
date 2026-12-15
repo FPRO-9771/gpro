@@ -123,7 +123,9 @@ class TestToEngine:
             f.drill(f.grid(5, 6, 1, 2, 3, 4)),
         ], 'drill'))
 
-        assert [{k: v for k, v in item.items() if k != 'id'} for item in engine['drill_holes']] == [
+        ids = ('id', 'operation_id', 'point_id')
+        assert [{k: v for k, v in item.items() if k not in ids}
+                for item in engine['drill_holes']] == [
             {'type': 'single', 'x': 1, 'y': 2},
             {'type': 'pattern_linear', 'start_x': 3, 'start_y': 4,
              'axis': 'y-', 'spacing': 0.5, 'count': 6},
@@ -131,6 +133,20 @@ class TestToEngine:
              'x_spacing': 1, 'y_spacing': 2, 'x_count': 3, 'y_count': 4},
         ]
         assert engine['circular_cuts'] == engine['hexagonal_cuts'] == engine['line_cuts'] == []
+
+    def test_every_item_says_which_operation_and_point_it_comes_from(self):
+        operations = f.stored([
+            f.circle(1.5, f.single(1, 2), f.linear(3, 4, 'x+', 2, 3)),
+            f.line(f.straight(0, 0), f.straight(2, 0)),
+        ], 'cut')
+        circle, line = operations
+        engine = OperationService.to_engine(operations)
+
+        assert [(item['operation_id'], item['point_id']) for item in engine['circular_cuts']] == [
+            (circle['id'], point['id']) for point in circle['points']]
+        # A path is one item made from all its points: it names no point
+        assert engine['line_cuts'][0]['operation_id'] == line['id']
+        assert 'point_id' not in engine['line_cuts'][0]
 
     def test_circle_points_carry_the_operations_settings(self):
         engine = OperationService.to_engine(f.stored([
@@ -249,9 +265,14 @@ class TestFromEngine:
         before = expand_all_operations(legacy)
         after = expand_all_operations(OperationService.to_engine(convert(legacy, job_type)))
 
+        def cuts(items):
+            """What is cut, without which operation and point it comes from (new ids)."""
+            return [{k: v for k, v in item.items() if k not in ('operation_id', 'point_id')}
+                    for item in items]
+
         assert after['drill_points'] == before['drill_points']
         for name in ('circular_cuts', 'hexagonal_cuts'):
-            assert after[name] == before[name]
+            assert cuts(after[name]) == cuts(before[name])
         assert len(after['line_cuts']) == len(before['line_cuts'])
         for path_after, path_before in zip(after['line_cuts'], before['line_cuts']):
             assert path_after['points'] == path_before['points']

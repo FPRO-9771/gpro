@@ -21,7 +21,8 @@ from src.constants import (
 )
 from src.utils.multipass import get_material_depth, get_stored_material_depth
 from src.utils.gcode_format import sanitize_project_name
-from src.utils.gcode_reader import read_program
+from src.models import Source
+from src.utils.gcode_reader import ProgramIssue, read_program
 from src.utils.program_checks import ProgramLimits, check_program
 from src.utils.file_manager import (
     create_output_directory,
@@ -321,8 +322,13 @@ class GCodeService:
 
         # With nothing else wrong the program can be written: check what it would do
         if not issues:
-            for message in GCodeService.program_issues(job, operations):
-                problem(message)
+            for issue in GCodeService.program_issues(job, operations):
+                source = issue.source
+                issues.append({
+                    'message': issue.message,
+                    'operation_id': source.operation_id if source else None,
+                    'point_id': source.point_id if source else None,
+                })
 
         return issues
 
@@ -354,7 +360,7 @@ class GCodeService:
         )
 
     @staticmethod
-    def program_issues(job: Job, operations: Optional[List[Dict]] = None) -> List[str]:
+    def program_issues(job: Job, operations: Optional[List[Dict]] = None) -> List[ProgramIssue]:
         """
         What is wrong with the program a job would be written as: it is
         generated, read back, and put through every check in
@@ -366,7 +372,11 @@ class GCodeService:
         Args:
             operations: Operations to check instead of the saved ones (unsaved changes)
 
-        Returns list of error messages (empty if the program is within its limits).
+        Returns:
+            The faults (empty if the program is within its limits). Each has
+            the `source` of the line it is on: the operation that wrote it
+            (src.models.Source), or None for a fault that is not about one
+            operation. A fault in several operations is there once for each
         """
         general = SettingsService.get_general_settings()
         if general.safety_height is None or general.travel_height is None:
@@ -376,9 +386,12 @@ class GCodeService:
                 job, skip_validation=True, operations=operations)
         except ValueError:
             return []  # No cutting parameters: validation says so elsewhere
-        path = read_program(result.main_gcode, result.dialect, result.subroutines)
-        return [issue.message
-                for issue in check_program(path, GCodeService.program_limits(job))]
+        # The checks say a fault once for each source. Named by operation
+        # alone, a fault in every hole of an operation is said once, not
+        # once a hole
+        sources = [Source(source.operation_id) if source else None for source in result.sources]
+        path = read_program(result.main_gcode, result.dialect, result.subroutines, sources=sources)
+        return check_program(path, GCodeService.program_limits(job))
 
     @staticmethod
     def get_validation_warnings(job: Job, operations: Optional[List[Dict]] = None) -> List[str]:

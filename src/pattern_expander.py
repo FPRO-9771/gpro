@@ -4,6 +4,8 @@ Expands pattern definitions (linear, grid) into individual coordinates.
 """
 from typing import List, Tuple, Dict, Any
 
+from .models import Source
+
 
 def expand_linear_pattern(
     start_x: float,
@@ -127,7 +129,8 @@ def expand_circular_operations(operations: List[Dict[str, Any]]) -> List[Dict[st
             'depth': op.get('depth'),
             'lead_in_mode': op.get('lead_in_mode', 'auto'),
             'lead_in_type': op.get('lead_in_type', 'trace'),
-            'lead_in_approach_angle': op.get('lead_in_approach_angle', 90)
+            'lead_in_approach_angle': op.get('lead_in_approach_angle', 90),
+            **Source.keys(op)
         }
 
         if op_type == 'single':
@@ -177,7 +180,8 @@ def expand_hexagonal_operations(operations: List[Dict[str, Any]]) -> List[Dict[s
             'depth': op.get('depth'),
             'lead_in_mode': op.get('lead_in_mode', 'auto'),
             'lead_in_type': op.get('lead_in_type', 'trace'),
-            'lead_in_approach_angle': op.get('lead_in_approach_angle', 90)
+            'lead_in_approach_angle': op.get('lead_in_approach_angle', 90),
+            **Source.keys(op)
         }
 
         if op_type == 'single':
@@ -232,6 +236,7 @@ def expand_line_operations(operations: List[Dict[str, Any]]) -> List[Dict[str, A
             'lead_in_mode': op.get('lead_in_mode', 'auto'),
             'lead_in_type': op.get('lead_in_type', 'ramp'),
             'lead_in_approach_angle': op.get('lead_in_approach_angle', 90),
+            **Source.keys(op)
         }
 
         if op_type == 'single' or op_type not in ('single', 'pattern_linear'):

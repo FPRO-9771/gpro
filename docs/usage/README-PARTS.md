@@ -209,7 +209,8 @@ Numbers on the drawing show the order things are machined in within each job.
 
 A job must pass validation before its G-code can be downloaded. The part screen checks
 every job as you edit and lists the results under the drawing. Click a problem to open
-the row it is about; the row is marked in red.
+the row it is about; the row is marked in red. An operation with an error is pink in the
+list of jobs, open or closed.
 
 | Error | Fix |
 |-------|-----|
@@ -229,6 +230,11 @@ the row it is about; the row is marked in red.
 
 The last seven are checks of the G-code itself: the job is written, read back, and held
 against the stock and the machine's limits before it can be downloaded.
+
+- **A fault that is in an operation opens that operation,** like any other problem: an
+  arc off its circle, a cut too deep. If several operations have it, each is listed.
+- **A fault with the material's speeds or the machine's limits opens no row.** It is
+  listed under the job: the fix is in Settings, not in an operation.
 
 Downloading a whole part is refused if any one of its jobs fails, and the message names
 the job.

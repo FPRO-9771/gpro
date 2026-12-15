@@ -177,3 +177,61 @@ class TestOnTheTable:
     def test_where_the_table_is_not_known_it_is_not_judged(self):
         assert self.said(x=(0.0, 99.0), table=None) == []
         assert self.said(x=(0.0, 99.0), y=(0.0, 99.0), table={'z': (-5.5, 0.0)}) == []
+
+
+class TestWhereAFaultIs:
+    """Told what wrote each line, a fault names it (ProgramIssue.source): once
+    for each operation it is in. The sources are whatever the caller gives."""
+
+    # Two cuts, each going too deep at a feed that is too fast, by a header and a footer
+    LINES = ('G20 G90', 'M03 S12000',
+             'G00 X1 Y1 Z0.2', 'G01 Z-0.5 F300', 'G01 X2 F300', 'G00 Z0.5',
+             'G00 X5 Y1 Z0.2', 'G01 Z-0.6 F300', 'G01 X6 F300', 'G01 Z-0.7 F300', 'G00 Z0.5',
+             'M05', 'M30')
+    SOURCES = [None, None, 'first', 'first', 'first', 'first',
+               'second', 'second', 'second', 'second', 'second', None, None]
+
+    def issues(self, limits, lines=LINES, sources=SOURCES):
+        return [(issue.source, str(issue))
+                for issue in check_program(read(*lines, sources=sources), limits)]
+
+    def test_a_fault_in_two_operations_is_said_for_each(self):
+        assert self.issues(ProgramLimits(deepest_z=-0.35)) == [
+            ('first', 'Line 4 (G01 Z-0.5 F300): Z goes to -0.5000, deeper than the stock and '
+                      'its allowance (-0.3500), and on 1 more line'),
+            # At its deepest line, not its first
+            ('second', 'Line 10 (G01 Z-0.7 F300): Z goes to -0.7000, deeper than the stock and '
+                       'its allowance (-0.3500), and on 2 more lines'),
+        ]
+
+    def test_told_nothing_it_is_said_once_as_it_always_was(self):
+        assert self.issues(ProgramLimits(deepest_z=-0.35), sources=()) == [
+            (None, 'Line 10 (G01 Z-0.7 F300): Z goes to -0.7000, deeper than the stock and '
+                   'its allowance (-0.3500), and on 4 more lines')]
+
+    def test_a_fault_that_is_not_about_one_operation_names_none(self):
+        """The feed and the spindle speed are the material's and the tool's."""
+        limits = ProgramLimits(max_feed=200, spindle_range=(15000, 24000))
+        assert self.issues(limits) == [
+            (None, "Line 4 (G01 Z-0.5 F300): Spindle speed 12000 is outside the machine's "
+                   'range (15000 to 24000 RPM), and on 4 more lines'),
+            (None, "Line 4 (G01 Z-0.5 F300): Feed 300 is above the machine's top speed "
+                   '(200 inches a minute), and on 4 more lines'),
+        ]
+
+    def test_the_same_bad_arc_in_two_operations_is_said_for_each(self):
+        lines = ('M03 S12000', 'G00 X1 Y0', 'G03 X0 Y1.01 I-1 J0 F30',
+                 'G00 X1 Y0', 'G03 X0 Y1.01 I-1 J0 F30', 'G00 X1 Y0', 'G03 X0 Y1.01 I-1 J0 F30')
+        said = self.issues(ProgramLimits(), lines, [None, 'a', 'a', 'a', 'a', 'b', 'b'])
+        assert [(source, text[:6]) for source, text in said] == [('a', 'Line 3'), ('b', 'Line 7')]
+
+    def test_what_cannot_be_read_names_what_wrote_it(self):
+        assert self.issues(ProgramLimits(), ('G00 X1', 'M08'), [None, 'coolant']) == [
+            ('coolant', 'Line 2 (M08): M08 is not a code this controller is known to take')]
+
+    def test_a_move_in_a_subroutine_has_the_source_of_its_call(self):
+        from src.utils.subroutine_generator import generate_subroutine_file
+        path = read('G90', r'M98 (-C:\Mach3\GCode\Job\1300.nc) L2',
+                    dialect=DIALECT_MACH3, sources=[None, 'row'],
+                    subroutines={1300: generate_subroutine_file(['G91', 'G01 X1 F10', 'G90'])})
+        assert [move.source for move in path.moves] == ['row', 'row']
