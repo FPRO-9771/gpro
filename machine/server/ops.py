@@ -18,9 +18,9 @@ from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Tuple, Type
 from pydantic import Field
 
 from machine.contract import (
-    Action, BoardSetting, HomeRequest, JogRequest, Machine, MachineError, MachineStatus,
-    NotConnectedError, OverrideRequest, Program, RawRequest, RefusedError, SpindleRequest,
-    WorkZeroRequest,
+    Action, BoardSetting, GoToRequest, HomeRequest, JogRequest, Machine, MachineError,
+    MachineStatus, NotConnectedError, OverrideRequest, ProbeRequest, Program, RawRequest, RefusedError, SpindleRequest,
+    WorkZeroAtRequest, WorkZeroRequest,
 )
 from machine.report import AgentIdentity, StatusReport
 from opcore import (
@@ -78,6 +78,18 @@ class JogInput(JogRequest, OpInput):
 
 
 class WorkZeroInput(WorkZeroRequest, OpInput):
+    pass
+
+
+class WorkZeroAtInput(WorkZeroAtRequest, OpInput):
+    pass
+
+
+class GoToInput(GoToRequest, OpInput):
+    pass
+
+
+class ProbeInput(ProbeRequest, OpInput):
     pass
 
 
@@ -169,6 +181,19 @@ _ACTIONS: Dict[Action, Tuple[Type[OpInput], str, _Call]] = {
     Action.SET_WORK_ZERO: (
         WorkZeroInput, 'Say that where the tool is now is zero, for these axes.',
         lambda m, p: m.set_work_zero(list(p.axes))),
+    Action.SET_WORK_ZERO_AT: (
+        WorkZeroAtInput, 'Say that zero is at a machine position, for these axes, '
+                         'wherever the tool is now. Nothing moves.',
+        lambda m, p: m.set_work_zero_at(dict(p.position))),
+    Action.PROBE_Z_ZERO: (
+        ProbeInput, 'Find the top of the puck with the probe, make the surface it '
+                    'stands on Z work zero, and lift clear. Sets nothing if it '
+                    'touches nothing.',
+        lambda m, p: m.probe_z_zero(p.height, p.max_travel)),
+    Action.GO_TO: (
+        GoToInput, 'Lift the tool to the top of its travel, then go to a machine '
+                   'position in X and Y.',
+        lambda m, p: m.go_to(p.x, p.y)),
     Action.RAISE_Z: (
         NoInput, 'Lift the tool to the top of its travel.',
         lambda m, p: m.raise_z()),

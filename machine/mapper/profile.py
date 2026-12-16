@@ -56,6 +56,10 @@ class Profile:
     spindle_range: Tuple[float, float]  # RPM the spindle itself can run at
     top_speed: Dict[str, float]     # inches (degrees) a minute, until the board's are read
     dialect: str = 'grblhal'
+    # Probing: the first touch and the second, inches a minute; how far to lift
+    # between them, and clear of the puck after, inches. GUESSES (09-bring-up.md)
+    probe_speeds: Tuple[float, float] = (3.0, 1.0)
+    probe_lifts: Tuple[float, float] = (0.08, 0.5)
     has_overrides: bool = True
     can_check_program: bool = True
 
@@ -93,6 +97,8 @@ OMIO_PICOBOB = Profile(
         3: Meaning(ProblemKind.UNKNOWN,
                    'The machine was reset while it was moving. It no longer knows '
                    'exactly where it is', position_lost=True),
+        4: Meaning(ProblemKind.PROBE_TOUCHING),
+        5: Meaning(ProblemKind.PROBE_NO_TOUCH),
         6: Meaning(ProblemKind.HOMING_FAILED, 'Homing was stopped before it finished',
                    position_lost=True),
         8: Meaning(ProblemKind.HOMING_FAILED, 'Homing could not back off the switch',

@@ -22,7 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 # Grows when the contract grows. The local API reports it, so a page can tell an
 # older agent from a newer one.
-CONTRACT_VERSION = '0.2'
+CONTRACT_VERSION = '0.3'
 
 
 # --- Words ---
@@ -55,6 +55,8 @@ class ProblemKind(str, Enum):
     LINK_LOST = 'link_lost'
     PROGRAM_ERROR = 'program_error'
     REFUSED = 'refused'
+    PROBE_NO_TOUCH = 'probe_no_touch'
+    PROBE_TOUCHING = 'probe_touching'
     UNKNOWN = 'unknown'
 
 
@@ -100,7 +102,10 @@ class Action(str, Enum):
     JOG = 'jog'
     JOG_CANCEL = 'jog_cancel'
     SET_WORK_ZERO = 'set_work_zero'
+    SET_WORK_ZERO_AT = 'set_work_zero_at'
+    PROBE_Z_ZERO = 'probe_z_zero'
     RAISE_Z = 'raise_z'
+    GO_TO = 'go_to'
     SPINDLE_ON = 'spindle_on'
     SPINDLE_OFF = 'spindle_off'
     SET_OVERRIDE = 'set_override'
@@ -249,6 +254,20 @@ class MachineStatus(_Shape):
     board: BoardInfo
     as_of: datetime = Field(description='When this snapshot was true.')
 
+    @property
+    def knows_position(self) -> bool:
+        """Do machine positions mean anything: homed, and not unsure of itself
+        since. Until then they are measured from wherever it was switched on."""
+        return self.homed and self.position_trusted
+
+    def work_zero(self) -> Optional[Dict[str, float]]:
+        """Where work zero is, per axis, as a machine position. None while the
+        machine does not know where it is."""
+        if not self.knows_position:
+            return None
+        return {name: round(self.machine_position[name] - self.position[name], 4)
+                for name in self.machine_position}
+
     def input_named(self, name: str) -> Optional[MachineInput]:
         for machine_input in self.inputs:
             if machine_input.name.lower() == name.lower():
@@ -279,6 +298,8 @@ PROBLEM_SENTENCES = {
                            'E-stop',
     ProblemKind.PROGRAM_ERROR: 'The machine refused a line of the program',
     ProblemKind.REFUSED: 'The machine refused that command',
+    ProblemKind.PROBE_NO_TOUCH: 'The probe touched nothing. Nothing was set',
+    ProblemKind.PROBE_TOUCHING: 'The probe is already touching something',
     ProblemKind.UNKNOWN: 'The machine reported something GPRO does not recognise',
 }
 
@@ -288,6 +309,13 @@ def problem(kind: ProblemKind, sentence: Optional[str] = None, raw: Optional[str
     """A ``Problem`` of this kind, with the usual sentence unless one is given."""
     return Problem(kind=kind, sentence=sentence or PROBLEM_SENTENCES[kind], raw=raw,
                    line=line, line_text=line_text)
+
+
+def probe_no_touch(distance: float, raw: str) -> Problem:
+    """The probe went this far down, in inches, and touched nothing."""
+    return problem(ProblemKind.PROBE_NO_TOUCH,
+                   f'The probe touched nothing in {distance:.2f} inches. Nothing was set',
+                   raw=raw)
 
 
 # --- What goes in ---
@@ -324,6 +352,26 @@ class JogRequest(_Input):
 
 class WorkZeroRequest(_Input):
     axes: List[str] = Field(min_length=1, description='The axes that are at zero here.')
+
+
+class WorkZeroAtRequest(_Input):
+    position: Dict[str, float] = Field(
+        min_length=1,
+        description='The machine position that is zero, for each axis to set: inches, '
+                    'or degrees for a rotary axis.')
+
+
+class GoToRequest(_Input):
+    x: float = Field(description='Machine position to go to in X, inches.')
+    y: float = Field(description='Machine position to go to in Y, inches.')
+
+
+class ProbeRequest(_Input):
+    height: float = Field(
+        ge=0, description='The height of what the probe touches, above the surface '
+                          'that is to be zero, in inches.')
+    max_travel: float = Field(
+        gt=0, description='The furthest down to go looking for it, in inches.')
 
 
 class SpindleRequest(_Input):
@@ -431,6 +479,22 @@ class Machine(ABC):
     @abstractmethod
     def raise_z(self) -> None:
         """Lift the tool to the top of its travel."""
+
+    @abstractmethod
+    def set_work_zero_at(self, position: Dict[str, float]) -> None:
+        """Zero is at this machine position, for these axes, wherever the tool is
+        now. Nothing moves."""
+
+    @abstractmethod
+    def go_to(self, x: float, y: float) -> None:
+        """Lift the tool to the top of its travel, then go to this machine
+        position. It stays at the top."""
+
+    @abstractmethod
+    def probe_z_zero(self, height: float, max_travel: float) -> None:
+        """Feed down until the probe touches something ``height`` inches tall, and
+        make the surface it stands on Z work zero; then lift clear of it. If
+        nothing is touched within ``max_travel``, nothing is set."""
 
     @abstractmethod
     def spindle_on(self, rpm: float) -> None:

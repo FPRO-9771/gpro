@@ -30,13 +30,14 @@ from contextlib import contextmanager
 import threading
 import time
 from pathlib import Path
-from typing import Callable, List, Optional, TextIO
+from typing import Callable, Dict, List, Optional, TextIO
 
 from machine import rules
 from machine.contract import (
-    Action, BoardSetting, HomeRequest, JogRequest, Machine, MachineKind, MachineStatus,
-    OverrideKind, OverrideRequest, Problem, ProblemKind, Program, ProgramOutcome,
-    RawRequest, SpindleRequest, State, StatusListener, WorkZeroRequest, problem,
+    Action, BoardSetting, GoToRequest, HomeRequest, JogRequest, Machine, MachineKind,
+    MachineStatus, OverrideKind, OverrideRequest, ProbeRequest, Problem, ProblemKind,
+    Program, ProgramOutcome, RawRequest, SpindleRequest, State, StatusListener,
+    WorkZeroAtRequest, WorkZeroRequest, probe_no_touch, problem,
 )
 from machine.grbl import protocol
 from machine.grbl.errors import (
@@ -194,7 +195,7 @@ class GrblMachine(Machine):
             # A hold is sent only to a board that says it is running: one sent to
             # an idle board would hold it for no reason anyone could see.
             running = self._fold.board_state == RUN
-            if self._fold.run_live():
+            if self._fold.run_live() or self._fold.sequence:
                 self._fold.hold_asked = True
         if running:
             self._now(protocol.FEED_HOLD)
@@ -266,16 +267,87 @@ class GrblMachine(Machine):
                     self._fold.zero_set(list(axes))
             self.refresh()
 
+    def set_work_zero_at(self, position: Dict[str, float]) -> None:
+        request = WorkZeroAtRequest(position=dict(position))
+        with self._doing:
+            self._accept(Action.SET_WORK_ZERO_AT, request)
+            if self._command(self._zero_at(request.position)):
+                with self._changing():
+                    self._fold.zero_set_at(request.position)
+            self.refresh()
+
+    def _zero_at(self, position: Dict[str, float]) -> str:
+        rotary = self._profile.rotary.lower()
+        return protocol.set_work_zero_at({
+            name: value if name.lower() in rotary else inches_to_mm(value)
+            for name, value in position.items()})
+
     def raise_z(self) -> None:
         with self._doing:
             self._accept(Action.RAISE_Z)
-            # GUESS: after homing the top of Z is the pull-off distance below the
-            # switch, in machine coordinates. Units and absolute are said on the
-            # line, since a program may have left the board in inches.
-            with self._lock:
-                top = -self._fold.facts.pull_off_mm
-            self._command(f'G21 G90 G53 G0 Z{protocol.format_number(top)}')
+            self._command(protocol.machine_move({'z': self._top_mm()}))
             self.refresh()
+
+    def _top_mm(self) -> float:
+        """GUESS: after homing the top of Z is the pull-off distance below the
+        switch, in machine coordinates."""
+        with self._lock:
+            return -self._fold.facts.pull_off_mm
+
+    def go_to(self, x: float, y: float) -> None:
+        request = GoToRequest(x=x, y=y)
+
+        def lift_then_travel(send) -> None:
+            send(protocol.machine_move({'z': self._top_mm()}))
+            send(protocol.machine_move({'x': inches_to_mm(x), 'y': inches_to_mm(y)}))
+
+        with self._doing:
+            self._accept(Action.GO_TO, request)
+            self._begin_sequence(lift_then_travel)
+
+    def probe_z_zero(self, height: float, max_travel: float) -> None:
+        request = ProbeRequest(height=height, max_travel=max_travel)
+        with self._doing:
+            status = self._accept(Action.PROBE_Z_ZERO, request)
+            self._begin_sequence(self._probe, request, status)
+
+    def _probe(self, send, request: ProbeRequest, status: MachineStatus) -> None:
+        """Down until it touches, up a little, down again slowly, set zero, clear."""
+        start = status.machine_position['z']
+        work_offset = start - status.position['z']
+        floor = rules.probe_floor(status, request.max_travel)
+        top = inches_to_mm(start + request.max_travel)
+        if status.knows_position:
+            top = self._top_mm()
+
+        def down_to(z: float, speed: float) -> Optional[float]:
+            """The machine Z where it touched, or None."""
+            for record in send(protocol.probe_down(inches_to_mm(z - work_offset),
+                                                   inches_to_mm(speed))):
+                result = protocol.probe_result(record)
+                if result is not None and result[1]:
+                    return self._fold.positions(result[0]).get('z')
+            return None
+
+        def up_to(z: float) -> None:
+            send(protocol.machine_move({'z': min(inches_to_mm(z), top)}))
+
+        fast, slow = self._profile.probe_speeds
+        between, clear = self._profile.probe_lifts
+        touch = down_to(floor, fast)
+        if touch is not None:
+            up_to(touch + between)
+            touch = down_to(max(touch - between, floor), slow)
+        if touch is None:
+            up_to(start)
+            with self._changing():
+                self._fold.refuse(probe_no_touch(start - floor, raw='[PRB:...:0]'))
+            return
+        zero = {'z': touch - request.height}
+        send(self._zero_at(zero))
+        with self._changing():
+            self._fold.zero_set_at(zero)
+        up_to(touch + clear)
 
     def spindle_on(self, rpm: float) -> None:
         with self._doing:
@@ -589,7 +661,7 @@ class GrblMachine(Machine):
                     ProblemKind.UNKNOWN, 'Work zero changed during the check. Set it again',
                     raw=f"work offset moved on {', '.join(moved)}; restarted: {restarted}"))
 
-    # --- Jobs: a homing, a program ---
+    # --- Jobs: a homing, a move of several lines, a program ---
 
     def _begin_job(self, work: Callable, *given) -> None:
         job = Job()
@@ -597,6 +669,34 @@ class GrblMachine(Machine):
                                       daemon=True)
         self._job = job
         job.thread.start()
+
+    def _begin_sequence(self, work: Callable, *given) -> None:
+        """A plain move that takes more than one line. ``work`` is given a ``send``
+        that keeps to a pause, and sends nothing once Stop has been pressed."""
+        with self._changing():
+            self._fold.sequence_started()
+            self._begin_job(self._sequence, work, given)
+
+    def _sequence(self, work: Callable, given: tuple, job: Job) -> None:
+        def send(line: str) -> List[Record]:
+            self.wait_for(lambda: not self._fold.hold_asked or job.stopping
+                          or not self._fold.link_up)
+            # As long as it takes: a probing move answers only when it has ended
+            return self.send(line, timeout=None, allowed=lambda: not job.stopping)
+
+        try:
+            work(send, *given)
+        except CommandError as error:
+            self._refused(error)
+        except BoardError as error:
+            self._failed(error)     # an alarm, Stop, the link: the status has it
+        finally:
+            if job.stopping:
+                self.come_to_rest(sent=True)
+            self.ask()              # is the last of it still moving
+            with self._changing():
+                self._fold.sequence_ended()
+                self._job = None
 
     def _home(self, letters: List[Optional[str]], job: Job) -> None:
         """Home each axis in turn. The board's ok to a homing command comes only

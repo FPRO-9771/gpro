@@ -87,13 +87,14 @@ ALARM_TEXT = {
     2: 'Soft limit alarm. G-code motion target exceeds machine travel. Machine position retained.',
     3: 'Reset while in motion. Machine position is likely lost due to sudden halt. '
        'Re-homing is highly recommended.',
+    4: 'Probe fail. Probe is not in the expected initial state before starting probe cycle.',
     6: 'Homing fail. The active homing cycle was reset.',
     9: 'Homing fail. Could not find limit switch within search distances.',
     10: 'EStop asserted. Clear and reset',
 }
 
 _WORD = re.compile(r'([A-Z])\s*([-+]?(?:\d+\.?\d*|\.\d+))')
-_ACCEPTED_G = {0, 1, 2, 3, 4, 10, 17, 20, 21, 40, 49, 53, 54, 61, 64, 80, 90, 91, 94}
+_ACCEPTED_G = {0, 1, 2, 3, 4, 10, 17, 20, 21, 38, 40, 49, 53, 54, 61, 64, 80, 90, 91, 94}
 _ACCEPTED_M = {0, 1, 2, 3, 4, 5, 8, 9, 30}
 _STATE_FOR = {'jog': 'Jog', 'run': 'Run', 'home': 'Home', 'dwell': 'Idle'}
 
@@ -140,6 +141,7 @@ class SimulatedGrbl:
         self.position = {axis: 0.0 for axis in self.axes}       # machine, mm (degrees for A)
         self.work_offset = {axis: 0.0 for axis in self.axes}
         self.pressed: set = set()
+        self.puck: Optional[float] = None   # the machine Z (mm) of the probe's puck
         self.axes_homed: set = set()
         self.spindle = 0.0
         self.lines: List[str] = []                               # every line received
@@ -456,7 +458,7 @@ class SimulatedGrbl:
     def _alarm(self, code: int) -> None:
         self._halt('Alarm')
         self.spindle = 0.0
-        if code != 2:
+        if code not in (2, 4):
             self.axes_homed = set()
         self._emit(f'ALARM:{code}')
 
@@ -645,7 +647,10 @@ class SimulatedGrbl:
         if 10 in g_codes:
             here = self._current_position()
             for letter, value in axis_words.items():
-                self.work_offset[letter] = here[letter] - self._to_mm(letter, value)
+                amount = self._to_mm(letter, value)
+                # L2: zero is at this machine position. L20: here is this
+                self.work_offset[letter] = (amount if values.get('L') == 2
+                                            else here[letter] - amount)
             self._reports = 0           # the new offset is in the next report
             return 0
         # An arc with I or J and no axis word is a full circle, back to where it
@@ -664,7 +669,8 @@ class SimulatedGrbl:
                 target[letter] = amount + self.work_offset[letter]
             else:
                 target[letter] = start[letter] + amount
-        feed = self._rapid_rate() if self._motion_mode == 0 else self._feed
+        feed = (self._rapid_rate() if self._motion_mode == 0 and 38 not in g_codes
+                else self._feed)
         if feed <= 0:
             return 22
         arc = length = None
@@ -679,11 +685,31 @@ class SimulatedGrbl:
         if not self._inside_travel(target):
             self._alarm(2)
             return None
+        if 38 in g_codes:
+            return self._probe(start, target, self._feed, number)
         rapid = self._motion_mode == 0
         if not rapid:
             feed *= self._feed_override / 100.0
         self._move('run', target, feed, line=number, arc=arc, length=length).rapid = rapid
         return 0
+
+    def _probe(self, start, target, feed: float, number: Optional[int]) -> Reply:
+        """G38.3: down until the probe touches. GUESS, all of it: that it answers
+        only when the motion has ended, says [PRB:...] first, and does not alarm
+        when nothing is touched, but does (4) if it was touching to begin with."""
+        if self._touched_at(start['Z']):
+            self._alarm(4)
+            return None
+        touched = self.puck is not None and target['Z'] <= self.puck
+        if touched:
+            target = dict(target, Z=self.puck)
+        where = ','.join(f'{target[axis]:.3f}' for axis in self.axes)
+        self._blocker = self._move('run', target, feed, line=number,
+                                   reply=f'[PRB:{where}:{int(touched)}]\r\nok')
+        return None
+
+    def _touched_at(self, z: float) -> bool:
+        return 'P' in self.pressed or (self.puck is not None and z <= self.puck + 1e-6)
 
     def _arc(self, start, target, values):
         """The arc about the centre I, J gives; None if the end is not on its circle."""
@@ -728,8 +754,9 @@ class SimulatedGrbl:
         if self._ln is not None:
             fields.append(f'Ln:{self._ln}')
         fields.append(f'FS:{feed / (MM_PER_INCH if inches else 1):.0f},{self.spindle:.0f}')
-        if self.pressed:
-            fields.append('Pn:' + ''.join(pin for pin in PIN_ORDER if pin in self.pressed))
+        active = self.pressed | ({'P'} if self._touched_at(here['Z']) else set())
+        if active:
+            fields.append('Pn:' + ''.join(pin for pin in PIN_ORDER if pin in active))
         # Like grbl, the work offset and overrides come only now and then, and
         # when they change. The spindle's state (A:) comes when it changes.
         if self._reports % 10 == 0:
@@ -886,6 +913,9 @@ class SimRig(Rig):
 
     def release(self, input_name: str) -> None:
         self.sim.release(self._pin(input_name))
+
+    def place_puck(self, top: Optional[float]) -> None:
+        self.sim.puck = None if top is None else inches_to_mm(top)
 
     def drop_link(self) -> None:
         self.transport.unplug()

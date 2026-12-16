@@ -34,10 +34,10 @@ from typing import Callable, Deque, Dict, List, Optional, Tuple
 from machine import rules
 from machine.contract import (
     Action, Activity, Axis, AxisKind, BoardInfo, BoardSetting, Capabilities,
-    HomeRequest, InputKind, JogRequest, Machine, MachineInput, MachineKind,
-    MachineStatus, OverrideKind, OverrideRequest, Overrides, Problem, ProblemKind,
-    Program, ProgramOutcome, ProgramProgress, RawRequest, Spindle, SpindleRequest,
-    State, StatusListener, WorkZeroRequest, problem,
+    GoToRequest, HomeRequest, InputKind, JogRequest, Machine, MachineInput, MachineKind,
+    MachineStatus, OverrideKind, OverrideRequest, Overrides, ProbeRequest, Problem,
+    ProblemKind, Program, ProgramOutcome, ProgramProgress, RawRequest, Spindle, SpindleRequest,
+    State, StatusListener, WorkZeroAtRequest, WorkZeroRequest, probe_no_touch, problem,
 )
 from machine.precut import checked
 from machine.rig import Rig, Situation
@@ -55,6 +55,8 @@ START = {'x': 5.0, 'y': 5.0, 'z': -1.0, 'a': 0.0}
 TOP_SPEED = {'x': 200.0, 'y': 200.0, 'z': 100.0, 'a': 3600.0}
 CAREFUL_SPEED = 30.0
 HOMING_SPEED = 60.0
+PROBE_SPEEDS = (3.0, 1.0)    # the first touch and the second, inches a minute
+PROBE_LIFTS = (0.08, 0.5)    # between the touches, and clear of the puck after
 SPINDLE_RANGE = (6000.0, 24000.0)
 DIALECT = 'grblhal'
 
@@ -113,6 +115,7 @@ class _Step:
     spindle: Optional[float] = None  # set at the start: RPM, or 0 for off
     line: int = 0                    # the program line it came from
     homes: Optional[str] = None      # the axis this step homes
+    then: Optional[Callable[[], None]] = None  # called once it is done
     elapsed: float = 0.0
     start: Optional[Dict[str, float]] = None
 
@@ -190,6 +193,7 @@ class FakeMachine(Machine, Rig):
         self._rpm = 0.0
         self._feed_override = 100
         self._spindle_override = 100
+        self._puck: Optional[float] = None  # the machine Z of its top, when it is there
         self._queue: Deque[_Step] = deque()
         self._run: Optional[_Run] = None
         self._held: Optional[Tuple[State, Activity]] = None  # what a pause interrupted
@@ -332,9 +336,20 @@ class FakeMachine(Machine, Rig):
             if failed is not None:
                 self._refuse(failed)
                 return
-            for name in axes:
-                self._offset[name.lower()] = self._mpos[name.lower()]
-                self._zero_set[name.lower()] = True
+            self._zero_at({name: self._mpos[name.lower()] for name in axes})
+
+    def set_work_zero_at(self, position: Dict[str, float]) -> None:
+        request = WorkZeroAtRequest(position=dict(position))
+        with self._accepted(Action.SET_WORK_ZERO_AT, request) as failed:
+            if failed is not None:
+                self._refuse(failed)
+                return
+            self._zero_at(request.position)
+
+    def _zero_at(self, position: Dict[str, float]) -> None:
+        for name, value in position.items():
+            self._offset[name.lower()] = value
+            self._zero_set[name.lower()] = True
 
     def raise_z(self) -> None:
         with self._accepted(Action.RAISE_Z) as failed:
@@ -343,6 +358,49 @@ class FakeMachine(Machine, Rig):
                 return
             target = dict(self._mpos, z=TRAVEL['z'][1])
             self._queue.append(self._line_to(self._mpos, target, TOP_SPEED['z']))
+            self._state, self._activity = State.MOVING, Activity.MOVING
+
+    def go_to(self, x: float, y: float) -> None:
+        with self._accepted(Action.GO_TO, GoToRequest(x=x, y=y)) as failed:
+            if failed is not None:
+                self._refuse(failed)
+                return
+            top = dict(self._mpos, z=TRAVEL['z'][1])
+            self._queue.append(self._line_to(self._mpos, top, TOP_SPEED['z']))
+            self._queue.append(self._line_to(top, dict(top, x=x, y=y), TOP_SPEED['x']))
+            self._state, self._activity = State.MOVING, Activity.MOVING
+
+    def probe_z_zero(self, height: float, max_travel: float) -> None:
+        request = ProbeRequest(height=height, max_travel=max_travel)
+        with self._accepted(Action.PROBE_Z_ZERO, request) as failed:
+            if failed is not None:
+                self._refuse(failed)
+                return
+            start = self._mpos['z']
+            floor = rules.probe_floor(self._snapshot(), max_travel)
+            at = dict(self._mpos)
+
+            def move(z: float, speed: float, then: Optional[Callable[[], None]] = None) -> None:
+                nonlocal at
+                target = dict(at, z=z)
+                step = self._line_to(at, target, speed)
+                step.then = then
+                self._queue.append(step)
+                at = target
+
+            def nothing_there() -> None:
+                self._problem = probe_no_touch(start - floor, raw='fake: no touch')
+
+            between, clear = PROBE_LIFTS
+            if self._puck is None or self._puck < floor:
+                move(floor, PROBE_SPEEDS[0], then=nothing_there)
+                move(start, TOP_SPEED['z'])
+            else:
+                touch = self._puck
+                move(touch, PROBE_SPEEDS[0])
+                move(min(touch + between, TRAVEL['z'][1]), TOP_SPEED['z'])
+                move(touch, PROBE_SPEEDS[1], then=lambda: self._zero_at({'z': touch - height}))
+                move(min(touch + clear, TRAVEL['z'][1]), TOP_SPEED['z'])
             self._state, self._activity = State.MOVING, Activity.MOVING
 
     def spindle_on(self, rpm: float) -> None:
@@ -420,6 +478,11 @@ class FakeMachine(Machine, Rig):
             name = self._input_name(input_name)
             self._pressed[name] = False
             self._log.append(f'! released {name}')
+
+    def place_puck(self, top: Optional[float]) -> None:
+        with self._session():
+            self._puck = top
+            self._log.append('! puck taken away' if top is None else f'! puck at z {top:g}')
 
     def drop_link(self) -> None:
         with self._session():
@@ -524,7 +587,8 @@ class FakeMachine(Machine, Rig):
             homed=self._homed, position_trusted=self._trusted,
             work_zero_set=dict(self._zero_set),
             inputs=[MachineInput(name=name, kind=self._input_kinds[name],
-                                 active=pressed or self._switch_closed(name))
+                                 active=pressed or self._switch_closed(name)
+                                 or self._touching(name))
                     for name, pressed in self._pressed.items()],
             spindle=Spindle(on=self._spindle_on, rpm=self._rpm),
             feed=round(feed, 2),
@@ -577,6 +641,8 @@ class FakeMachine(Machine, Rig):
                 self._queue.popleft()
                 if step.homes:
                     self._axis_homed[step.homes] = True
+                if step.then:
+                    step.then()
                 self._take_in()
         if not self._queue and self._state in (State.MOVING, State.RUNNING):
             self._drained()
@@ -819,8 +885,11 @@ class FakeMachine(Machine, Rig):
         """The machine guards the edges of the table only once it knows where it is."""
         if not (self._homed and self._trusted):
             return True
-        return all(low - 1e-9 <= target[name] <= high + 1e-9
-                   for name, (low, high) in TRAVEL.items())
+        return rules.past_edge(self._capabilities.table, target) is None
+
+    def _touching(self, input_name: str) -> bool:
+        return (self._input_kinds[input_name] == InputKind.PROBE and self._puck is not None
+                and self._mpos['z'] <= self._puck + 1e-9)
 
     def _switch_closed(self, input_name: str) -> bool:
         for name, (low, high) in TRAVEL.items():

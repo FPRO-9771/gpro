@@ -18,16 +18,19 @@ from machine.grbl.transport import TCP_PREFIX, SerialTransport, TcpTransport, fi
 from machine.mapper.board import KNOWN_GOOD_FILE
 from machine.mapper.machine import GrblMachine
 from machine.mapper.simulated import SimulatedMachine
+from machine.rig import Situation
 
 CONNECT_SECONDS = 5.0
+# A pretend machine has everything there is to try
+PRETEND = Situation(has_probe=True)
 
 
 def _fake(args) -> FakeMachine:
-    return FakeMachine(clock=RealClock(speed=args.speed)).start()
+    return FakeMachine(situation=PRETEND, clock=RealClock(speed=args.speed)).start()
 
 
 def _sim(args) -> SimulatedMachine:
-    return SimulatedMachine(speed=args.speed).start()
+    return SimulatedMachine(situation=PRETEND, speed=args.speed).start()
 
 
 def real(args, traffic_log: Optional[TextIO] = None, wait: bool = True) -> GrblMachine:

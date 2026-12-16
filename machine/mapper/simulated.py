@@ -64,6 +64,10 @@ class SimulatedMachine(GrblMachine, Rig):
         self._rig.release(input_name)
         self.refresh()
 
+    def place_puck(self, top: Optional[float]) -> None:
+        self._rig.place_puck(top)
+        self.refresh()
+
     def drop_link(self) -> None:
         self._rig.drop_link()
         self.ask()      # the write fails, which is how a dropped link is found

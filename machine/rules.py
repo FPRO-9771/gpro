@@ -15,14 +15,15 @@ The table these rules implement is in ``plans/machine-control/contract.md``, und
 "The actions".
 """
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from pydantic import BaseModel
 
 from machine.contract import (
-    Action, ActionAvailability, Activity, AxisKind, HomeRequest, InputKind, JogRequest,
-    MachineStatus, NotConnectedError, OverrideRequest, Program, RefusedError,
-    SpindleRequest, State, WorkZeroRequest,
+    PROBLEM_SENTENCES, Action, ActionAvailability, Activity, AxisKind, GoToRequest,
+    HomeRequest, InputKind, JogRequest, MachineStatus, NotConnectedError, OverrideRequest,
+    ProbeRequest, ProblemKind, Program, RefusedError, SpindleRequest, State,
+    WorkZeroAtRequest, WorkZeroRequest,
 )
 
 OVERRIDE_RANGE = (10, 200)  # percent
@@ -105,6 +106,29 @@ def axes_needing_zero(status: MachineStatus) -> List[str]:
             if axis.kind == AxisKind.LINEAR and not status.work_zero_set.get(axis.name)]
 
 
+def past_edge(table: Dict[str, Optional[List[float]]],
+              target: Dict[str, float]) -> Optional[Tuple[str, float]]:
+    """The first axis on which this machine position is off the table, and by how
+    many inches; None when it is on it."""
+    for name, value in target.items():
+        edges = table.get(name)
+        if edges:
+            over = max(edges[0] - value, value - edges[1])
+            if over > 1e-4:     # positions are told to four places
+                return name, over
+    return None
+
+
+def probe_floor(status: MachineStatus, max_travel: float) -> float:
+    """The lowest machine Z a probe may go looking to: as far as was asked, but
+    never past the end of travel."""
+    floor = status.machine_position['z'] - max_travel
+    edges = status.capabilities.table.get('z')
+    if status.knows_position and edges:
+        floor = max(floor, edges[0])
+    return floor
+
+
 # --- Shared reasons ---
 
 def _not_ready(status: MachineStatus) -> Optional[str]:
@@ -123,6 +147,23 @@ def _not_ready(status: MachineStatus) -> Optional[str]:
 
 def _disconnected(status: MachineStatus) -> Optional[str]:
     return NOT_CONNECTED if status.state == State.DISCONNECTED else None
+
+
+def _lost(status: MachineStatus) -> Optional[str]:
+    """For what is given in machine positions. A fact about any machine, not policy."""
+    return None if status.knows_position else 'Home first'
+
+
+def _spindle_turning(status: MachineStatus) -> Optional[str]:
+    return 'Turn the spindle off first' if status.spindle.on else None
+
+
+def _off_table(status: MachineStatus, target: Dict[str, float]) -> Optional[str]:
+    past = past_edge(status.capabilities.table, target)
+    if past is None:
+        return None
+    name, over = past
+    return f'That is {over:.2f} inches past the end of {name.upper()} travel'
 
 
 def _estop(status: MachineStatus) -> Optional[str]:
@@ -228,9 +269,34 @@ def _raise_z(status, request, policy):
         return not_ready
     if status.axis('z') is None:
         return 'This machine has no z axis'
-    if not (status.homed and status.position_trusted):
-        return 'Home first'
-    return None
+    return _lost(status)
+
+
+def _set_work_zero_at(status, request: Optional[WorkZeroAtRequest], policy):
+    reason = _not_ready(status) or _lost(status)
+    if reason or request is None:
+        return reason
+    position = {name.lower(): value for name, value in request.position.items()}
+    return _unknown_axes(status, list(position)) or _off_table(status, position)
+
+
+def _go_to(status, request: Optional[GoToRequest], policy):
+    reason = (_not_ready(status) or _unknown_axes(status, ['x', 'y', 'z'])
+              or _lost(status) or _spindle_turning(status))
+    if reason or request is None:
+        return reason
+    return _off_table(status, {'x': request.x, 'y': request.y})
+
+
+def _probe_z_zero(status, request: Optional[ProbeRequest], policy):
+    reason = _not_ready(status) or _unknown_axes(status, ['z'])
+    if reason:
+        return reason
+    if not status.capabilities.has_probe:
+        return 'This machine has no probe'
+    if status.input_active(InputKind.PROBE):
+        return PROBLEM_SENTENCES[ProblemKind.PROBE_TOUCHING]
+    return _spindle_turning(status)
 
 
 def _spindle_on(status, request: Optional[SpindleRequest], policy):
@@ -279,7 +345,7 @@ def _run_program(status, request: Optional[Program], policy):
         wrong_dialect = _dialect(status, request)
         if wrong_dialect:
             return wrong_dialect
-    if policy.program_needs_homed and not (status.homed and status.position_trusted):
+    if policy.program_needs_homed and not status.knows_position:
         return 'Home first'
     to_set = axes_needing_zero(status)
     if to_set:
@@ -307,6 +373,9 @@ _RULES = {
     Action.JOG_CANCEL: _jog_cancel,
     Action.SET_WORK_ZERO: _set_work_zero,
     Action.RAISE_Z: _raise_z,
+    Action.SET_WORK_ZERO_AT: _set_work_zero_at,
+    Action.GO_TO: _go_to,
+    Action.PROBE_Z_ZERO: _probe_z_zero,
     Action.SPINDLE_ON: _spindle_on,
     Action.SPINDLE_OFF: _spindle_off,
     Action.SET_OVERRIDE: _set_override,

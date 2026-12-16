@@ -117,7 +117,8 @@ class StatusFolder:
         self.zero: Dict[str, bool] = {}
         self.axes_homed: set = set()
         self.homing = False                     # a homing we asked for is under way
-        self.hold_asked = False                 # the program has been asked to pause
+        self.sequence = False                   # a move made of several lines is under way
+        self.hold_asked = False                 # it, or the program, has been asked to pause
         self.problem: Optional[Problem] = None  # a problem while ready
         self.alarm_detail: Optional[Problem] = None  # a more exact problem for this alarm
         self.run: Optional[_Run] = None
@@ -173,11 +174,11 @@ class StatusFolder:
         self.board_state, self.substate = report.state, report.substate
 
         if report.work_offset is not None:
-            self.wco = self._by_axis(report.work_offset)
+            self.wco = self.positions(report.work_offset)
         if report.machine_position is not None:
-            self.mpos = self._by_axis(report.machine_position)
+            self.mpos = self.positions(report.machine_position)
         elif report.work_position is not None:
-            work = self._by_axis(report.work_position)
+            work = self.positions(report.work_position)
             self.mpos = {name: value + self.wco.get(name, 0.0) for name, value in work.items()}
         if report.feed is not None:
             self.feed = self._length(report.feed)
@@ -280,11 +281,20 @@ class StatusFolder:
 
     def zero_set(self, names: List[str]) -> None:
         """Work zero was set here on these axes."""
-        for name in names:
-            name = name.lower()
-            self.zero[name] = True
-            if name in self.mpos:
-                self.wco[name] = self.mpos[name]
+        self.zero_set_at({name.lower(): self.mpos.get(name.lower()) for name in names})
+
+    def zero_set_at(self, position: Dict[str, Optional[float]]) -> None:
+        """Work zero was set at this machine position (inches, degrees)."""
+        for name, value in position.items():
+            self.zero[name.lower()] = True
+            if value is not None:
+                self.wco[name.lower()] = value
+
+    def sequence_started(self) -> None:
+        self.sequence, self.hold_asked = True, False
+
+    def sequence_ended(self) -> None:
+        self.sequence = self.hold_asked = False
 
     def lose_zero(self) -> None:
         self.zero = {}
@@ -380,6 +390,11 @@ class StatusFolder:
             if held or (self.hold_asked and board in (IDLE, CHECK)):
                 return State.PAUSED, activity
             return State.RUNNING, activity
+        if self.sequence and board in (IDLE, RUN, HOLD):
+            # Idle between two of its lines is not the end of it
+            if held or (self.hold_asked and board == IDLE):
+                return State.PAUSED, Activity.MOVING
+            return State.MOVING, Activity.MOVING
         if board == IDLE:
             return State.READY, Activity.NONE
         if board == ALARM:
@@ -493,7 +508,8 @@ class StatusFolder:
             letters = AXIS_LETTERS[:count]  # the board has other axes than we expected
         return letters
 
-    def _by_axis(self, values: Tuple[float, ...]) -> Dict[str, float]:
+    def positions(self, values: Tuple[float, ...]) -> Dict[str, float]:
+        """A list of positions from the board, by axis name, in inches (degrees)."""
         return {letter.lower(): value if letter in self.profile.rotary else self._length(value)
                 for letter, value in zip(self._letters(len(values)), values)}
 

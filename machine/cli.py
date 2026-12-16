@@ -75,6 +75,18 @@ def _add_commands(commands) -> None:
                      help='Inches a minute. Default: the careful speed.')
     zero = commands.add_parser('zero', help='Here is work zero, for these axes.')
     zero.add_argument('axes', nargs='+')
+    zero_at = commands.add_parser(
+        'zero-at', help='Work zero is at this machine position. Nothing moves.')
+    zero_at.add_argument('position', nargs='+', metavar='axis=position',
+                         help='e.g. x=-12.5 y=-8 (machine position, inches)')
+    go_to = commands.add_parser(
+        'goto', help='Lift to the top, then go to this machine position.')
+    go_to.add_argument('x', type=float)
+    go_to.add_argument('y', type=float)
+    probe = commands.add_parser('probe', help='Set Z zero with the probe and its puck.')
+    probe.add_argument('height', type=float, help="The puck's height, inches.")
+    probe.add_argument('--down', type=float, default=1.0,
+                       help='The furthest down to look for it, inches. Default: 1.')
     commands.add_parser('raise', help='Lift the tool to the top of its travel.')
     spindle = commands.add_parser('spindle', help='Spindle on at a speed, or off.')
     spindle.add_argument('rpm', help='RPM, or "off".')
@@ -248,6 +260,26 @@ class Session:
         self.machine.set_work_zero(args.axes)
         return self.follow()
 
+    def _zero_at(self, args) -> int:
+        position = {}
+        for text in args.position:
+            axis, _, value = text.partition('=')
+            try:
+                position[axis] = float(value)
+            except ValueError:
+                self.say(f'Write it as axis=position, e.g. x=-12.5: not "{text}"')
+                return 1
+        self.machine.set_work_zero_at(position)
+        return self.follow()
+
+    def _goto(self, args) -> int:
+        self.machine.go_to(args.x, args.y)
+        return self.follow()
+
+    def _probe(self, args) -> int:
+        self.machine.probe_z_zero(args.height, args.down)
+        return self.follow()
+
     def _raise(self, args) -> int:
         self.machine.raise_z()
         return self.follow()
@@ -382,6 +414,7 @@ class Shell:
 
     RIG_HELP = """With a pretend machine:
   press <input> | release <input>     e.g. press e-stop, press "x/z limit"
+  puck <machine z> | puck away        the probe's puck, its top at this height
   drop | restore                      the link to the board
   fail <action>                       make the next such action fail (fail home)
   fail-line <n>                       the next program is refused at line n"""
@@ -431,6 +464,8 @@ class Shell:
                 self.rig.press(rest)
             elif command == 'release' and rest:
                 self.rig.release(rest)
+            elif command == 'puck' and rest:
+                self.rig.place_puck(None if rest == 'away' else float(rest))
             elif command == 'drop':
                 self.rig.drop_link()
             elif command == 'restore':

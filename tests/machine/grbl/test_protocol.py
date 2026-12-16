@@ -83,6 +83,17 @@ def test_command_builders():
     assert protocol.jog('x', 2.5, 300) == '$J=G91 G21 X2.5 F300'
     assert protocol.jog('a', -90, 3600.0) == '$J=G91 G21 A-90 F3600'
     assert protocol.set_work_zero(['x', 'z']) == 'G10 L20 P0 X0 Z0'
+    assert protocol.set_work_zero_at({'x': -254, 'z': -1.5}) == 'G21 G10 L2 P0 X-254 Z-1.5'
+    assert protocol.machine_move({'x': 1, 'y': 2}) == 'G21 G90 G53 G0 X1 Y2'
+    assert protocol.probe_down(-12.5, 76.2) == 'G21 G90 G38.3 Z-12.5 F76.2'
     assert protocol.spindle_on(12000) == 'M3 S12000'
     assert protocol.format_number(-0.00001) == '0'
     assert protocol.format_number(1.23456) == '1.2346'
+
+
+def test_a_probe_result_says_where_and_whether_it_touched():
+    touched = protocol.probe_result(protocol.parse_line('[PRB:0.000,1.000,-8.250,0.000:1]'))
+    assert touched == ((0.0, 1.0, -8.25, 0.0), True)
+    nothing = protocol.probe_result(protocol.parse_line('[PRB:0.000,0.000,-8.000,0.000:0]'))
+    assert nothing[1] is False
+    assert protocol.probe_result(protocol.parse_line('ok')) is None

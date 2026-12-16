@@ -32,11 +32,11 @@ def limits_of(status: MachineStatus) -> ProgramLimits:
     capabilities = status.capabilities
     table = work_zero = None
     # Machine positions mean something only once the machine has been homed
-    if status.homed and status.position_trusted:
+    zero = status.work_zero()
+    if zero is not None:
         table = {axis: tuple(edges) for axis, edges in capabilities.table.items()
                  if edges and axis in LINEAR}
-        work_zero = {axis: status.machine_position[axis] - status.position[axis]
-                     for axis in table}
+        work_zero = {axis: zero[axis] for axis in table}
     top_speeds = [value for axis, value in capabilities.top_speed.items() if axis in LINEAR]
     return ProgramLimits(
         spindle_range=tuple(capabilities.spindle_range) if capabilities.spindle_range else None,

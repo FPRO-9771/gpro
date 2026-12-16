@@ -33,6 +33,11 @@ class Rig(ABC):
         """Let go of an input."""
 
     @abstractmethod
+    def place_puck(self, top: Optional[float]) -> None:
+        """Put the probe's puck under the bit, its top at this machine Z (inches):
+        the probe touches whenever Z is there or lower. None takes it away."""
+
+    @abstractmethod
     def drop_link(self) -> None:
         """Lose the connection to the board."""
 

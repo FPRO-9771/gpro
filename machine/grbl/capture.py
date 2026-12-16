@@ -168,6 +168,11 @@ STEPS: Tuple[Step, ...] = (
          'seconds later. Does the dwell wait? What state does the board report?',
          (write('G4 P3'), poll(1.0), rt(protocol.FEED_HOLD), poll(2.0),
           rt(protocol.CYCLE_START), poll(3.0), idle(10))),
+    Step('zero_at_position', QUIET,
+         'Work zero set at a machine position, not here (G10 L2 P0). Do the saved '
+         'offsets and the next report show it? Then put back to nothing.',
+         (line('G21 G10 L2 P0 X-10 Y-5'), poll(0.5), line('$#'),
+          line('G21 G10 L2 P0 X0 Y0'), poll(0.5))),
     Step('arc_off_circle', QUIET,
          'In check mode, an arc whose end is a little off its circle.',
          (line('$C'), line('G21 G90 G17'), line('G2 X10 Y0.5 I5 J0 F100'), line(''),
@@ -266,6 +271,26 @@ STEPS: Tuple[Step, ...] = (
          'A slow move onto a limit switch, with hard limits on.',
          (by_hand('With hard limits on ($21=1), jog slowly onto the X switch. Then '
                   'unlock and jog off it.'),)),
+    # The probe (plans/machine-control/11-places-and-probe.md)
+    Step('probe_no_touch', MOTION,
+         'Feed Z down 5 mm looking for the probe, with nothing there. Is there an '
+         'alarm? Does the ok wait for the end? Then back up.',
+         (RELATIVE, write('G38.3 Z-5 F150'), idle(15), line('G0 Z5'), idle(15), ABSOLUTE)),
+    Step('probe_touches', MOTION,
+         'The puck under the bit and its clip on: feed Z down until it touches.',
+         (by_hand('Clip the lead to the bit. Lift the puck to the bit and see the probe '
+                  'input light. Put it down with the bit about 5 mm above it, a hand on '
+                  'the E-stop. From the console: G21 G91, G38.3 Z-10 F75, then G0 Z5, '
+                  'G90 and $#.'),)),
+    Step('probe_already_touching', MOTION,
+         'Ask for a probing move with the probe already touching. Is it refused, with '
+         'an alarm, with nothing moving?',
+         (by_hand('Hold the puck against the bit so that the probe input is lit. From the '
+                  'console: G21 G91, G38.3 Z-1 F75. Then let go, $X and G90.'),)),
+    Step('stop_during_probe', MOTION,
+         "A probing move (Z -10 mm, nothing there) ended with grblHAL's stop byte.",
+         (RELATIVE, write('G38.3 Z-10 F150'), poll(1.0), rt(protocol.STOP), poll(1.5),
+          line(''), ABSOLUTE, STATUS, wait(0.3))),
     Step('close_port_during_move', MOTION,
          'Close the port during a long jog, cable left in, as a stopped agent would; '
          'open it again five seconds later. Did it carry on? Did opening reset it?',

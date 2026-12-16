@@ -261,6 +261,35 @@ def set_work_zero(axes: List[str]) -> str:
     return 'G10 L20 P0 ' + ' '.join(f'{axis.upper()}0' for axis in axes)
 
 
+def set_work_zero_at(position: Dict[str, float]) -> str:
+    """Make this machine position zero, for each axis given (millimetres, or
+    degrees), in the active work coordinates."""
+    return 'G21 G10 L2 P0 ' + ' '.join(
+        f'{axis.upper()}{format_number(value)}' for axis, value in position.items())
+
+
+def machine_move(position: Dict[str, float]) -> str:
+    """A rapid to this machine position, in millimetres. Units and absolute are
+    said on the line, since a program may have left the board in inches."""
+    return 'G21 G90 G53 G0 ' + ' '.join(
+        f'{axis.upper()}{format_number(value)}' for axis, value in position.items())
+
+
+def probe_down(z: float, feed: float) -> str:
+    """Feed down to this **work** Z, in millimetres, stopping where the probe
+    touches. The answer is ``[PRB:...]``. G38.3: no alarm if nothing is touched."""
+    return f'G21 G90 G38.3 Z{format_number(z)} F{format_number(feed)}'
+
+
+def probe_result(record: 'Record') -> Optional[Tuple[Tuple[float, ...], bool]]:
+    """``[PRB:x,y,z,a:1]``: the machine position where the probe last touched, and
+    whether it did. None for any other record."""
+    if not isinstance(record, Feedback) or record.tag != 'PRB':
+        return None
+    position, _, touched = record.value.partition(':')
+    return _to_floats(position), touched.strip() == '1'
+
+
 def spindle_on(rpm: float) -> str:
     return f'M3 S{format_number(rpm)}'
 

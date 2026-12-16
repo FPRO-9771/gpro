@@ -63,7 +63,8 @@ nothing else; only `choose.py` imports both sides of the line.
   inputs.
 - **Errors:** `RefusedError` (a rule said no; `.reason` is the same text as in
   `status.actions`), and `NotConnectedError`, which is a `RefusedError`.
-- **`CONTRACT_VERSION`** grows when the contract grows. It is 0.2: the table check
+- **`CONTRACT_VERSION`** grows when the contract grows. It is 0.3: 0.3 added
+  `set_work_zero_at`, `go_to` and `probe_z_zero`, and 0.2: the table check
   the checks before a cut
   added `Program.faults` and `Capabilities.table`.
 - No grblHAL words anywhere in it.
@@ -171,7 +172,7 @@ writes everything said either way to `traffic-<time>.log`.
   for anything with more than one step: the flags a program needs (`work_zero_set`)
   start false in every new process. With a pretend machine the shell also has the
   rig: `press e-stop`, `release e-stop`, `drop`, `restore`, `fail home`,
-  `fail-line 5`.
+  `fail-line 5`, `puck -1.5` (the probe's puck, its top at that machine Z).
 - `--speed 10` runs a pretend machine ten times faster.
 - `run` first says how far the program reaches from work zero and about how long
   it takes. `run --air` then asks: no tool, work zero well above the table.
@@ -339,6 +340,9 @@ The tables it implements are in `plans/machine-control/03-mapper.md`.
 | `home` | `$HZ`, `$HX`, `$HY` in turn (the profile's order), each waiting for its `ok`, which comes when that axis is done |
 | `jog`, `jog_cancel` | `$J=G91 G21 ...` in millimetres (degrees for a rotary axis) at the speed the rules allow; the jog cancel byte |
 | `set_work_zero` | `G10 L20 P0 X0 ...` |
+| `set_work_zero_at` | `G21 G10 L2 P0 X...`: zero is at that machine position |
+| `go_to` | The `raise_z` line, then `G21 G90 G53 G0 X.. Y..`. A **sequence**: see below |
+| `probe_z_zero` | `G38.3` down, up a little, `G38.3` again slowly, `G10 L2 P0 Z`, up clear. A sequence |
 | `raise_z` | `G21 G90 G53 G0 Z-<pull-off>`: the top of Z is taken to be the homing pull-off below the switch. A guess |
 | `spindle_on`, `spindle_off` | `M3 S...`; `M5`. In an alarm nothing is sent. **While anything is moving, `spindle_off` is `stop`:** the board cannot turn the spindle off mid-move |
 | `set_override` | Steps of ten and one from the present value: the board has no "set to" |
@@ -347,6 +351,10 @@ The tables it implements are in `plans/machine-control/03-mapper.md`.
 - **Every action asks `machine/rules.py` first** (`_accept`). If the board then
   refuses what the rules allowed, nothing is raised: it is a `problem` in the
   status, gone at the next accepted action.
+- **A sequence** (`_begin_sequence`) is a plain move that takes more than one line.
+  It runs on a job's thread, as homing does: the status stays `moving` between its
+  lines, though the board says `Idle` there; a pause holds the next line back; and
+  once `stop` has been called no further line can be sent.
 - **After a G-code line is refused, an empty line is sent** (`_clear_error`), or
   the board would refuse every line after it.
 - **After each action the board is asked for its status and the answer waited
