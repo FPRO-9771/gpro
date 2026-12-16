@@ -147,10 +147,17 @@ straight move or an arc. To close the path, end on the start point.
     path**, and one radius typed there.
   - Validation says so if a radius is too big for the lines beside its corner, and the
     corner is drawn sharp until it fits.
-- **Arc** points are for curves that aren't rounded corners. They need the arc's centre,
-  which must be the same distance from both ends. The direction (clockwise or
-  counterclockwise) is worked out from the points, except for a half circle, which
-  needs it set.
+- **Arc** points are for curves that aren't rounded corners. An arc has the point it
+  ends on, a **radius**, and the way it goes round (**clockwise** or
+  **counter-clockwise**); GPRO works out its centre, and the drawing shows the arc.
+  - The radius must be at least half the distance between the arc's two ends (that
+    is a half circle). Validation gives the smallest that will do, and the arc is
+    drawn as a straight line until the radius is big enough.
+  - Changing **Line to** into **Arc to** starts with that half circle.
+  - **Long way** takes the arc that is more than half a circle.
+  - An arc saved before this by its centre is shown by its radius. Two kinds still
+    show a centre: one whose centre isn't the same distance from both ends, and a
+    half circle with no direction set.
 - **Pattern**: repeats the whole path at an even spacing.
 
 ### Tool Compensation
@@ -166,8 +173,12 @@ Circles, hexagons and lines each have a compensation setting:
 Example: to cut out a 1" square with a 1/4" end mill, draw a 1" x 1" path and choose
 **Exterior**. The finished piece is exactly 1" x 1".
 
-If an arc or a rounded corner is too small for interior compensation with the chosen
-tool (its radius is no bigger than the tool's), validation reports it.
+The tool can't cut an inside corner tighter than its own radius:
+
+- A **rounded corner** whose radius is no bigger than the tool's, with the tool on its
+  inside, is cut as tight as the tool allows: the tool turns on the spot and leaves
+  its own radius. The job still runs, with a warning that names the point.
+- An **arc** too small for the tool to run inside it is an error.
 
 ### Depth
 
@@ -231,8 +242,9 @@ the row it is about; the row is marked in red.
 | "Job has no operations" | The job needs at least one point |
 | "... exceeds machine bounds" | Move the point inside the machine's travel |
 | "... negative coordinate" / "... extends past zero" | Move it, or allow negative coordinates in General Settings |
-| Arc too small for compensation | Use a larger arc or corner radius, or a smaller tool |
+| Arc too small for compensation | Use a larger arc, or a smaller tool |
 | "... a corner radius of ... is too big" | Use a smaller radius, or move the points beside the corner further away |
+| "... the arc can't be drawn: its radius must be at least ..." | Type a radius at least that big, or move the arc's ends closer together |
 | "... can't be rounded" | A corner radius works only where two straight lines meet at an angle |
 | "... is an end of the path" | Close the path, or clear that point's corner radius |
 

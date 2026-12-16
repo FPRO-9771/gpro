@@ -10,6 +10,7 @@ from collections import defaultdict
 from typing import Dict, List, NamedTuple, Optional, Tuple
 
 from .lead_in import is_closed_path
+from .tool_compensation import CORNER_X, CORNER_Y
 
 RADIUS_KEY = 'corner_radius'
 # Two positions closer than this are one position
@@ -19,7 +20,8 @@ _SAME_PLACE = 1e-6
 class RoundedPath(NamedTuple):
     """A path with its corners rounded.
 
-    points: The path, as straight moves and arcs, without corner radii.
+    points: The path, as straight moves and arcs, without corner radii. The
+        points of a rounded corner carry the corner itself (corner_x, corner_y).
     sources: For each of those points, the index of the point it came from.
     problems: (index, message) for each corner that could not be rounded.
         Such a corner is left sharp.
@@ -163,13 +165,15 @@ def round_corners(points: List[Dict]) -> RoundedPath:
         sources.append(source)
 
     def add_corner(corner: _Corner, source: int) -> None:
+        # Both points say which corner they round, for a tool too big to follow it
+        at = {CORNER_X: plain[source]['x'], CORNER_Y: plain[source]['y']}
         # No straight move when the rounding starts where the path already is
         if math.dist((rounded[-1]['x'], rounded[-1]['y']), corner.tangent_in) > _SAME_PLACE:
-            add({'x': corner.tangent_in[0], 'y': corner.tangent_in[1], 'line_type': 'straight'}, source)
+            add({'x': corner.tangent_in[0], 'y': corner.tangent_in[1], 'line_type': 'straight', **at}, source)
         add({
             'x': corner.tangent_out[0], 'y': corner.tangent_out[1], 'line_type': 'arc',
             'arc_center_x': corner.center[0], 'arc_center_y': corner.center[1],
-            'arc_direction': corner.direction,
+            'arc_direction': corner.direction, **at,
         }, source)
 
     # A closed path with its closing corner rounded starts where that arc ends

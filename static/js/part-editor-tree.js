@@ -16,6 +16,7 @@
 const COMPENSATION_LABELS = { interior: 'Inside', exterior: 'Outside', none: 'On the line' };
 const AXIS_LABELS = { 'x+': '→ +X', 'x-': '← −X', 'y+': '↑ +Y', 'y-': '↓ −Y' };
 const LEAD_IN_LABELS = { trace: 'Trace', ramp: 'Ramp', none: 'Plunge' };
+const ARC_DIRECTION_LABELS = { cw: '↻ Clockwise', ccw: '↺ Counter-clockwise' };
 // Choosing a lead-in or a repeat adds its other settings, starting from these
 const GROUP_DEFAULTS = { lead_in: { approach_angle: 90 }, pattern: { spacing: 1, count: 2 } };
 
@@ -54,6 +55,15 @@ class PartTree {
         const first = operation.points[0];
         const last = operation.points[operation.points.length - 1];
         return operation.points.length > 2 && first.x === last.x && first.y === last.y;
+    }
+
+    /**
+     * The smallest radius an arc from one point to another can have: a half
+     * circle, rounded up so that it is enough. 1 if they are in the same place.
+     */
+    static smallestArcRadius(from, to) {
+        const half = Math.hypot(to.x - from.x, to.y - from.y) / 2;
+        return half ? Math.ceil(half * 10000 - 1e-6) / 10000 : 1;
     }
 
     static hasOverrides(operation) {
@@ -293,11 +303,7 @@ class PartTree {
                 + (!canRound ? '' : `
                 <span class="grp" title="Round this corner: type the sharp corner as X and Y, and the radius here. Leave empty for a sharp corner.">
                     ${label('round')}${this.numberHtml('corner_radius', point.corner_radius, false, 'sharp')}</span>`)
-                + (!isArc ? '' : `
-                <div class="pj-arc">${label('centre X')}${this.numberHtml('center_x', point.center_x)}
-                    ${label('Y')}${this.numberHtml('center_y', point.center_y)}
-                    ${this.selectHtml('direction', point.direction, { '': 'Shortest way', cw: 'Clockwise', ccw: 'Counter-clockwise' })}
-                </div>`);
+                + (!isArc ? '' : this.arcHtml(point, label));
         } else if (point.type === 'linear') {
             fields = `${xy}
                 <span class="grp">${this.selectHtml('axis', point.axis, AXIS_LABELS)}${label('every')}
@@ -319,6 +325,29 @@ class PartTree {
             <button type="button" class="pj-icon-btn" data-action="delete-point" title="Delete" tabindex="-1">
                 <i class="bi bi-x"></i></button>
         </div>`;
+    }
+
+    /**
+     * What an arc has besides its end: its radius and which way round it
+     * goes. An arc saved by its centre that has no radius (its centre is not
+     * the same distance from both ends, or it is a half circle with no
+     * direction) still shows its centre.
+     */
+    arcHtml(point, label) {
+        if (point.radius == null && point.center_x != null) {
+            return `
+                <div class="pj-arc">${label('centre X')}${this.numberHtml('center_x', point.center_x)}
+                    ${label('Y')}${this.numberHtml('center_y', point.center_y)}
+                    ${this.selectHtml('direction', point.direction, { '': 'Shortest way', cw: 'Clockwise', ccw: 'Counter-clockwise' })}
+                </div>`;
+        }
+        return `
+                <div class="pj-arc">${label('radius')}${this.numberHtml('radius', point.radius)}
+                    ${this.selectHtml('direction', point.direction, ARC_DIRECTION_LABELS)}
+                    <label class="lbl" title="Go the long way round the circle: more than half of it">
+                        <input type="checkbox" class="form-check-input mt-0" data-field="long_way"
+                               ${point.long_way ? 'checked' : ''}> long way</label>
+                </div>`;
     }
 
     addPointButtonsHtml(operation) {
@@ -439,14 +468,15 @@ class PartTree {
         if (!key) {
             target[field] = value;
             if (field === 'type' && value === 'arc') {
-                target.center_x ??= target.x;
-                target.center_y ??= target.y;
-                target.direction ??= null;
+                // Starts as a half circle from the point before, the smallest arc there is
+                const points = this.editor.point(target.id).operation.points;
+                Object.assign(target, {
+                    radius: PartTree.smallestArcRadius(points[points.indexOf(target) - 1], target),
+                    direction: 'cw', long_way: false,
+                });
                 delete target.corner_radius;
             } else if (field === 'type') {
-                delete target.center_x;
-                delete target.center_y;
-                delete target.direction;
+                ['radius', 'direction', 'long_way', 'center_x', 'center_y'].forEach(key => delete target[key]);
             }
         } else if (key === 'type' || key === 'axis') {
             // The field that turns a group on: "Shop default" or "Off" removes the whole group
@@ -570,7 +600,7 @@ class PartTree {
         const point = { id: PartEditor.newId('pt'), type: kind, x: last.x, y: last.y };
         if (kind === 'linear') Object.assign(point, { axis: 'x+', spacing: 0.5, count: 2 });
         if (kind === 'grid') Object.assign(point, { x_spacing: 0.5, y_spacing: 0.5, x_count: 2, y_count: 2 });
-        if (kind === 'arc') Object.assign(point, { center_x: last.x, center_y: last.y, direction: null });
+        if (kind === 'arc') Object.assign(point, { radius: 1, direction: 'cw', long_way: false });
         if (kind === 'close') Object.assign(point, { type: 'straight', x: operation.points[0].x, y: operation.points[0].y });
         operation.points.push(point);
 

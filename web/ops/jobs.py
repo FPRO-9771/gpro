@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 from web.ops.core import OpContext, OpInput, OpKind, OpNotFound, OpOutput, op, require
 from web.ops.operations import JobType, Operation, dump_operations
 from web.services.job_service import JobService
+from web.services.operation_service import OperationService
 
 TubeOrientation = Literal['wide', 'narrow']
 TubeAxis = Literal['x', 'y']
@@ -37,7 +38,8 @@ class Job(OpOutput):
     @field_validator('operations', mode='before')
     @classmethod
     def _empty_operations(cls, value):
-        return value or []
+        # Arcs saved by their centre are read as arcs by radius, as they are now saved
+        return OperationService.arcs_by_radius(value)
 
 
 class JobList(OpOutput):

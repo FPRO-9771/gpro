@@ -80,7 +80,7 @@ uses.
       {"id": "pt_7e8f9a0b", "type": "straight", "x": 0.5, "y": 0.5},
       {"id": "pt_1c2d3e4f", "type": "straight", "x": 4.5, "y": 0.5},
       {"id": "pt_5a6b7c8d", "type": "arc", "x": 4.5, "y": 3.5,
-       "center_x": 4.5, "center_y": 2.0, "direction": "ccw"}
+       "radius": 1.5, "direction": "ccw", "long_way": false}
     ]
   }
 ]
@@ -99,7 +99,7 @@ uses.
 | `linear` | `x`, `y` (the start), `axis`, `spacing`, `count` |
 | `grid` | `x`, `y` (the start), `x_spacing`, `y_spacing`, `x_count`, `y_count` |
 | `straight` | `x`, `y`, optional `corner_radius`. The first point of a path is its start. |
-| `arc` | `x`, `y` (the end), `center_x`, `center_y`, optional `direction` |
+| `arc` | `x`, `y` (the end), `radius`, `direction`, `long_way` (or, as sent or as once stored, `center_x`, `center_y`, optional `direction`) |
 
 - **`depth`** is how deep a cut goes, in inches, for a counterbore or pocket that stops
   part-way. `null` (or left out, as in operations saved before it existed) cuts through
@@ -109,8 +109,17 @@ uses.
 - **`lead_in`** is `null` for the shop default (General Settings), otherwise
   `{type, approach_angle}`. Types: `trace`, `ramp`, `none`, for every cut type.
 - **`pattern`** on a line (`{axis, spacing, count}`) repeats the whole path.
-- **Arc `direction`** is `cw` (G02) or `ccw` (G03). Leave it out to work it out from the
-  points by cross product. A half circle (180°) can't be worked out and needs it set.
+- **An arc** is stored by its `radius`, its `direction` (`cw` is G02, `ccw` is G03) and
+  `long_way` (true for the arc that is more than half a circle). Its centre is worked
+  out each time the path goes to the engine (`OperationService._rounded_path`,
+  `arc_center_from_radius` in `src/utils/arc_utils.py`), so moving either end keeps the
+  arc whole.
+  - An arc may be sent with `center_x`, `center_y` and an optional `direction` instead.
+    `OperationService.normalize` saves it by radius, and jobs saved before this are
+    read by radius (the `Job` output model, `OperationService.arcs_by_radius`).
+  - Two kinds of arc have no radius form and stay as a centre: one whose centre is
+    not the same distance from both ends (validation reports it), and a half circle
+    with no `direction` (which way it goes is not known; the engine cuts it clockwise).
 - **`corner_radius`** on a `straight` point rounds the corner there. It is stored as
   what was asked for (the sharp corner and a radius), and worked out as an arc each
   time the path goes to the engine (`OperationService._rounded_path`,

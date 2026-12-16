@@ -32,56 +32,58 @@ class Material(db.Model):
 
 
 class MachineSettings(db.Model):
-    """Machine configuration (singleton - one row)."""
+    """Machine configuration (singleton - one row). The defaults are what a
+    new installation starts with."""
 
     id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(100))
-    max_x = db.Column(db.Float)
-    max_y = db.Column(db.Float)
-    units = db.Column(db.String(10))  # 'inches' or 'mm'
-    controller_type = db.Column(db.String(20))
-    supports_subroutines = db.Column(db.Boolean)  # M98 subroutine calls
-    supports_canned_cycles = db.Column(db.Boolean)  # G83 peck drilling
-    gcode_base_path = db.Column(db.String(500))  # Where G-code directories are stored
+    name = db.Column(db.String(100), default='OMIO CNC')
+    max_x = db.Column(db.Float, default=15.0)
+    max_y = db.Column(db.Float, default=15.0)
+    units = db.Column(db.String(10), default='inches')  # 'inches' or 'mm'
+    controller_type = db.Column(db.String(20), default='mach3')
+    supports_subroutines = db.Column(db.Boolean, default=True)  # M98 subroutine calls
+    supports_canned_cycles = db.Column(db.Boolean, default=True)  # G83 peck drilling
+    gcode_base_path = db.Column(db.String(500), default='C:\\Mach3\\GCode')  # Where G-code directories are stored
 
 
 class GeneralSettings(db.Model):
-    """General G-code settings (singleton - one row)."""
+    """General G-code settings (singleton - one row). The defaults are what a
+    new installation starts with."""
 
     id = db.Column(db.Integer, primary_key=True)
-    safety_height = db.Column(db.Float)
-    travel_height = db.Column(db.Float)
-    spindle_warmup_seconds = db.Column(db.Integer)
+    safety_height = db.Column(db.Float, default=0.5)
+    travel_height = db.Column(db.Float, default=0.2)
+    spindle_warmup_seconds = db.Column(db.Integer, default=2)
 
     # Per-cut-type lead-in settings
     # Each is 'none' (plunge), 'ramp' (straight ramp from beside the cut) or
     # 'trace' (down along the line of the cut itself)
-    circle_lead_in_type = db.Column(db.String(20))
-    hexagon_lead_in_type = db.Column(db.String(20))
-    line_lead_in_type = db.Column(db.String(20))
+    circle_lead_in_type = db.Column(db.String(20), default='trace')
+    hexagon_lead_in_type = db.Column(db.String(20), default='trace')
+    line_lead_in_type = db.Column(db.String(20), default='trace')
 
     # Entry angle of a ramp and steepest slope of a trace, in degrees (2-5° recommended)
-    ramp_angle = db.Column(db.Float)
+    ramp_angle = db.Column(db.Float, default=3.0)
 
     # First pass feed reduction (reduces feed on first pass to reduce tool stress)
-    first_pass_feed_factor = db.Column(db.Float)  # 70% of normal feed
+    first_pass_feed_factor = db.Column(db.Float, default=0.7)  # 70% of normal feed
 
     # Stepdown validation (warn if pass_depth exceeds this factor of tool diameter)
-    max_stepdown_factor = db.Column(db.Float)  # 50% of tool diameter
+    max_stepdown_factor = db.Column(db.Float, default=0.5)  # 50% of tool diameter
 
     # Corner slowdown (reduce feed at sharp corners)
-    corner_slowdown_enabled = db.Column(db.Boolean)
-    corner_feed_factor = db.Column(db.Float)  # 50% of normal feed at corners
+    corner_slowdown_enabled = db.Column(db.Boolean, default=True)
+    corner_feed_factor = db.Column(db.Float, default=0.5)  # 50% of normal feed at corners
 
     # Arc slowdown (reduce feed on arc moves for improved cut quality)
-    arc_slowdown_enabled = db.Column(db.Boolean)
-    arc_feed_factor = db.Column(db.Float)  # 80% of normal feed on arcs
+    arc_slowdown_enabled = db.Column(db.Boolean, default=True)
+    arc_feed_factor = db.Column(db.Float, default=0.8)  # 80% of normal feed on arcs
 
     # Bounds validation - allow toolpaths to extend past zero (for exterior cuts at origin)
-    allow_negative_coordinates = db.Column(db.Boolean)
+    allow_negative_coordinates = db.Column(db.Boolean, default=False)
 
     # Cut-through buffer - extra Z depth for cut jobs to ensure complete separation
-    cut_through_buffer = db.Column(db.Float)
+    cut_through_buffer = db.Column(db.Float, default=0.01)
 
     # The season new parts go into and the home screen opens on
     current_season_id = db.Column(db.Integer, db.ForeignKey('season.id'), nullable=True)

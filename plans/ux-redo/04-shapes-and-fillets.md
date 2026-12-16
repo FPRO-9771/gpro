@@ -1,6 +1,6 @@
 # UX Sub-plan 4: Shapes and Corner Fillets
 
-**Status:** Corner fillets built; rounded rectangle, slot and bolt circle not started
+**Status:** Corner fillets and arcs by radius built; rounded rectangle, slot and bolt circle not started
 
 ## Goal
 
@@ -49,9 +49,9 @@ by 0.125" — and the system does the geometry. No hand math, no guess-and-check
 - [ ] Rounded-rectangle operation → line path compiler; tests.
 - [x] Per-vertex fillet field in the line editor + "apply to all" ("Round every corner").
 - [x] Preview shows the filleted geometry live.
-- [ ] Arcs that aren't corners: ask for a radius and which side it bulges, not a centre.
-- [ ] A corner radius no bigger than the tool's, cut from the inside, is an error today
-      (as for any arc). Cut it as sharp as the tool allows, with a warning, as planned above.
+- [x] Arcs that aren't corners: a radius, a direction and "long way", not a centre.
+- [x] A corner radius no bigger than the tool's, cut from the inside, is cut as sharp
+      as the tool allows, with a warning.
 - [ ] Slot and bolt-circle (if time).
 - [x] Docs: `docs/usage/README-PARTS.md` (corner radius).
 

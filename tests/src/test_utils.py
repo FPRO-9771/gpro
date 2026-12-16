@@ -16,7 +16,10 @@ from src.utils.tool_compensation import (
     calculate_path_winding,
     compensate_line_path
 )
-from src.utils.arc_utils import calculate_arc_direction, calculate_ij_offsets
+from src.utils.arc_utils import (
+    arc_as_radius, arc_center_from_radius, calculate_arc_direction, calculate_ij_offsets,
+    smallest_arc_radius,
+)
 from src.utils.gcode_format import (
     format_coordinate,
     generate_header,
@@ -731,6 +734,51 @@ class TestArcUtils:
         i, j = calculate_ij_offsets((5, 3), (2, 1))
         assert i == -3
         assert j == -2
+
+
+class TestArcByRadius:
+    """An arc given by its radius, direction and whether it goes the long way."""
+
+    @pytest.mark.parametrize('direction, long_way, center', [
+        ('ccw', False, (1, 3 ** 0.5)),    # Short way: the centre is on the left of the way travelled
+        ('cw', False, (1, -3 ** 0.5)),
+        ('ccw', True, (1, -3 ** 0.5)),
+        ('cw', True, (1, 3 ** 0.5)),
+    ])
+    def test_center_of_each_of_the_four_arcs(self, direction, long_way, center):
+        found = arc_center_from_radius((0, 0), (2, 0), 2, direction, long_way)
+
+        assert found == pytest.approx(center)
+        # And back again
+        radius, way, long = arc_as_radius((0, 0), (2, 0), found, direction)
+        assert (radius, way, long) == (pytest.approx(2), direction, long_way)
+
+    def test_half_circle(self):
+        assert arc_center_from_radius((0, 0), (2, 0), 1, 'cw') == pytest.approx((1, 0))
+        assert arc_as_radius((0, 0), (2, 0), (1, 0), 'cw') == (1, 'cw', False)
+        # With no direction there is no telling which half
+        assert arc_as_radius((0, 0), (2, 0), (1, 0)) is None
+
+    def test_direction_is_worked_out_the_short_way(self):
+        assert arc_as_radius((1, 0), (0, 1), (0, 0)) == (1, 'ccw', False)
+        assert arc_as_radius((0, 1), (1, 0), (0, 0)) == (1, 'cw', False)
+
+    def test_radius_too_small(self):
+        with pytest.raises(ValueError, match='at least 1.5"'):
+            arc_center_from_radius((0, 0), (3, 0), 1.4, 'cw')
+        with pytest.raises(ValueError, match='same place'):
+            arc_center_from_radius((1, 1), (1, 1), 1, 'cw')
+
+    def test_smallest_radius_rounds_up(self):
+        smallest = smallest_arc_radius((0, 0), (1, 1))
+
+        assert smallest == 0.7072
+        arc_center_from_radius((0, 0), (1, 1), smallest, 'cw')  # Enough: no error
+
+    def test_center_not_the_same_distance_from_both_ends(self):
+        assert arc_as_radius((0, 0), (2, 0), (1, 5), 'cw') is not None
+        assert arc_as_radius((0, 0), (2, 0), (1.5, 5), 'cw') is None
+        assert arc_as_radius((1, 0), (1, 0), (0, 0), 'cw') is None
 
 
 class TestGCodeFormat:

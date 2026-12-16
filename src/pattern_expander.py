@@ -4,6 +4,8 @@ Expands pattern definitions (linear, grid) into individual coordinates.
 """
 from typing import List, Tuple, Dict, Any
 
+from .utils.tool_compensation import CORNER_X, CORNER_Y
+
 
 def expand_linear_pattern(
     start_x: float,
@@ -252,6 +254,9 @@ def expand_line_operations(operations: List[Dict[str, Any]]) -> List[Dict[str, A
                         new_pt['arc_center_x'] = pt['arc_center_x'] + dx
                     if 'arc_center_y' in pt:
                         new_pt['arc_center_y'] = pt['arc_center_y'] + dy
+                    if CORNER_X in pt:
+                        new_pt[CORNER_X] = pt[CORNER_X] + dx
+                        new_pt[CORNER_Y] = pt[CORNER_Y] + dy
                     offset_points.append(new_pt)
                 line_cuts.append({**shared, 'points': offset_points})
 

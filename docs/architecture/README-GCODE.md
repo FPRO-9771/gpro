@@ -293,6 +293,16 @@ compensate_line_path(path, tool_diameter, compensation_type) → List[Dict]
     # Closed paths are auto-detected (first == last point)
 ```
 
+#### Rounded corners too tight for the tool
+
+The points of a rounded corner (`fillet.py`) carry the corner they round (`corner_x`,
+`corner_y`). When the tool runs on the inside of such a corner and the corner's radius
+is no bigger than the tool's, the tool can't follow the arc: `compensate_line_path`
+first makes the corner sharp again (`sharpen_tight_corners`), so the tool turns on the
+spot and leaves its own radius. `find_tight_corners` lists these corners;
+`GCodeService.get_validation_warnings` reports each as a warning. An arc that is not a
+rounded corner still raises `ValueError` when it is too small.
+
 #### Arc Segment Compensation
 ```python
 offset_arc_segment(start, end, offset, is_exterior) → Tuple[Dict, Tuple]
@@ -346,6 +356,16 @@ calculate_arc_direction(current, destination, center, direction_hint=None) → s
 
 calculate_ij_offsets(current, center) → Tuple[float, float]
     # I = center_x - current_x, J = center_y - current_y
+
+arc_center_from_radius(start, end, radius, direction, long_way=False) → (x, y)
+    # An arc is stored by its radius; this is its centre for the engine.
+    # Travelling counter-clockwise the short way, the centre is on the left.
+    # Raises ValueError if the radius is less than half the distance between the ends
+
+arc_as_radius(start, end, center, direction=None) → (radius, direction, long_way) or None
+    # The other way, for arcs sent or once stored by their centre
+
+smallest_arc_radius(start, end) → float   # A half circle, rounded up to 4 places
 ```
 
 **Arc Direction Override:**
@@ -388,7 +408,7 @@ takes `r · tan(φ/2)` from each line. The arc's direction is set explicitly: `c
 for a left turn, `cw` for a right turn.
 
 A corner is left sharp, and reported as a validation error
-(`OperationService.corner_problems`), when:
+(`OperationService.path_problems`), when:
 - it is not between two straight moves;
 - the radius takes more of a line than there is, alone or together with the rounded
   corner at the line's other end (two corners may use a whole line between them: that

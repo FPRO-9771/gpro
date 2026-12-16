@@ -413,6 +413,76 @@ def calculate_path_winding(path: List[Dict]) -> float:
     return area / 2.0
 
 
+# On both points of a rounded corner (src/utils/fillet.py): the corner it rounds
+CORNER_X, CORNER_Y = 'corner_x', 'corner_y'
+
+
+def _path_offset(path: List[Dict], tool_radius: float, compensation_type: str) -> float:
+    """
+    How far the tool runs to the left of a path as it is walked (negative: to the right).
+
+    The normal points LEFT of the walking direction. On a counter-clockwise
+    path (positive winding) left is inside; on a clockwise path it is outside.
+    """
+    counter_clockwise = calculate_path_winding(path) >= 0
+    inside_is_left = counter_clockwise == (compensation_type == 'interior')
+    return tool_radius if inside_is_left else -tool_radius
+
+
+def find_tight_corners(path: List[Dict], tool_diameter: float, compensation_type: str) -> List[int]:
+    """
+    The rounded corners of a path that the tool cannot cut as round as asked.
+
+    The tool runs on the inside of such a corner, and the corner's radius is
+    no bigger than the tool's: the tightest the tool can leave is its own
+    radius, which it does by turning on the spot.
+
+    Returns:
+        The index of each such corner's arc in the path
+    """
+    if compensation_type == 'none' or len(path) < 2:
+        return []
+    tool_radius = tool_diameter / 2.0
+    offset = _path_offset(path, tool_radius, compensation_type)
+    tight = []
+    for index, point in enumerate(path):
+        if index == 0 or point.get('line_type') != 'arc' or CORNER_X not in point:
+            continue
+        radius = math.hypot(point['x'] - point['arc_center_x'], point['y'] - point['arc_center_y'])
+        # A counter-clockwise arc has its centre on the left
+        tool_on_centre_side = (offset > 0) == (point.get('arc_direction') == 'ccw')
+        if tool_on_centre_side and radius <= tool_radius + 1e-9:
+            tight.append(index)
+    return tight
+
+
+def sharpen_tight_corners(path: List[Dict], tool_diameter: float, compensation_type: str) -> List[Dict]:
+    """
+    A path with each corner the tool can't round as asked (find_tight_corners)
+    made sharp again, so that the tool's path turns on the spot there.
+    """
+    tight = set(find_tight_corners(path, tool_diameter, compensation_type))
+    if not tight:
+        return path
+
+    def same_corner(point: Dict, other: Dict) -> bool:
+        return (point.get(CORNER_X), point.get(CORNER_Y)) == (other[CORNER_X], other[CORNER_Y])
+
+    sharpened = []
+    for index, point in enumerate(path):
+        if index not in tight:
+            sharpened.append(point)
+            continue
+        # The straight move to where the rounding began goes to the corner instead
+        if len(sharpened) > 1 and sharpened[-1].get('line_type') == 'straight' and same_corner(sharpened[-1], point):
+            sharpened.pop()
+        sharpened.append({'x': point[CORNER_X], 'y': point[CORNER_Y], 'line_type': 'straight'})
+    # A closed path whose closing corner is rounded starts where that arc ends
+    if len(path) - 1 in tight and _is_path_closed(path):
+        sharpened[0] = {**sharpened[0], 'x': path[-1][CORNER_X], 'y': path[-1][CORNER_Y]}
+    return sharpened
+
+
 def compensate_line_path(
     path: List[Dict],
     tool_diameter: float,
@@ -426,6 +496,9 @@ def compensate_line_path(
 
     Closed paths are auto-detected by checking if first and last points match.
 
+    A rounded corner too tight for the tool to follow is cut as a sharp turn
+    (see sharpen_tight_corners).
+
     Args:
         path: List of point dicts with x, y, and optional line_type, arc_center_x/y
         tool_diameter: Diameter of the cutting tool
@@ -438,6 +511,7 @@ def compensate_line_path(
         return path
 
     tool_radius = tool_diameter / 2.0
+    path = sharpen_tight_corners(path, tool_diameter, compensation_type)
 
     # Auto-detect if path is closed (first and last points at same location)
     closed = _is_path_closed(path)
@@ -446,23 +520,8 @@ def compensate_line_path(
     # This preserves arc/line_type info that would otherwise be lost
     closing_segment_data = path[-1] if closed and len(path) > 1 else None
 
-    # Determine offset direction based on path winding and compensation type
-    # Normal points LEFT of walking direction
-    # For CCW path: LEFT = inside, RIGHT = outside
-    # For CW path: LEFT = outside, RIGHT = inside
-    winding = calculate_path_winding(path)
-
-    # Determine offset: positive = left of direction, negative = right
-    if compensation_type == 'exterior':
-        # Exterior: expand outward (tool outside the path)
-        # CCW (positive winding): outside is RIGHT = negative offset
-        # CW (negative winding): outside is LEFT = positive offset
-        offset = -tool_radius if winding >= 0 else tool_radius
-    else:  # interior
-        # Interior: shrink inward (tool inside the path)
-        # CCW (positive winding): inside is LEFT = positive offset
-        # CW (negative winding): inside is RIGHT = negative offset
-        offset = tool_radius if winding >= 0 else -tool_radius
+    # Positive = left of the walking direction, negative = right
+    offset = _path_offset(path, tool_radius, compensation_type)
 
     # Process the path - for closed paths, don't process the duplicate closing point
     n = len(path) - 1 if closed else len(path)

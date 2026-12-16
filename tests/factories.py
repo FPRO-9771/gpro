@@ -32,6 +32,12 @@ def arc(x: float, y: float, center_x: float, center_y: float, direction: str = N
             'direction': direction}
 
 
+def arc_r(x: float, y: float, radius: float, direction: str, long_way: bool = False) -> Dict:
+    """An arc given by its radius, as arcs are stored."""
+    return {'type': 'arc', 'x': x, 'y': y, 'radius': radius, 'direction': direction,
+            'long_way': long_way}
+
+
 def drill(*points: Dict, **settings) -> Dict:
     return {'type': 'drill', 'points': list(points), **settings}
 

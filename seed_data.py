@@ -102,17 +102,7 @@ def seed_machine_settings():
         print("Machine settings already seeded, skipping...")
         return
 
-    settings = MachineSettings(
-        id=1,
-        name='OMIO CNC',
-        max_x=15.0,
-        max_y=15.0,
-        units='inches',
-        controller_type='mach3',
-        supports_subroutines=True,
-        supports_canned_cycles=True,
-        gcode_base_path='C:\\Mach3\\GCode'
-    )
+    settings = MachineSettings(id=1)  # The model's defaults
     db.session.add(settings)
     db.session.commit()
     print("Seeded machine settings")
@@ -124,28 +114,7 @@ def seed_general_settings():
         print("General settings already seeded, skipping...")
         return
 
-    settings = GeneralSettings(
-        id=1,
-        safety_height=0.5,
-        travel_height=0.2,
-        spindle_warmup_seconds=2,
-        # Lead-in types per cut shape
-        circle_lead_in_type='trace',
-        hexagon_lead_in_type='trace',
-        line_lead_in_type='trace',
-        # Lead-in parameters
-        ramp_angle=3.0,
-        # Safety features
-        first_pass_feed_factor=0.7,
-        max_stepdown_factor=0.5,
-        corner_slowdown_enabled=True,
-        corner_feed_factor=0.5,
-        arc_slowdown_enabled=True,
-        arc_feed_factor=0.8,
-        # Bounds
-        allow_negative_coordinates=False,
-        cut_through_buffer=0.01
-    )
+    settings = GeneralSettings(id=1)  # The model's defaults
     db.session.add(settings)
     db.session.commit()
     print("Seeded general settings")

@@ -272,7 +272,7 @@ class GCodeService:
                 problem(f'Depth {depth:g}" is deeper than the material is thick ({thickness:g}")',
                         operation)
             if kind == 'line':
-                for point_id, message in OperationService.corner_problems(operation):
+                for point_id, message in OperationService.path_problems(operation):
                     problem(message, operation, point_id)
             for point_id, shape in GCodeService.operation_shapes(operation):
                 # A ramp comes down from beside the cut: that point must be reachable too
@@ -363,6 +363,17 @@ class GCodeService:
                             params['plunge_rate']
                         )
                         warnings.extend(feed_warnings)
+
+        # A rounded corner tighter than the tool, with the tool on its inside
+        if not is_drill and job.tool:
+            for operation in (operations if operations is not None else job.operations or []):
+                if operation['type'] != 'line':
+                    continue
+                for index in OperationService.tight_corners(operation, job.tool.size):
+                    warnings.append(
+                        f"{operation.get('label') or 'Path'}, point {index + 1}: the tool can't cut "
+                        f"an inside corner as tight as {operation['points'][index]['corner_radius']:g}\". "
+                        f"It will leave its own radius there, {job.tool.size / 2:g}\"")
 
         # Warn if lead-in is disabled for profile cuts (cut jobs)
         if not is_drill:

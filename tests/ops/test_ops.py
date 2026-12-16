@@ -476,6 +476,31 @@ class TestGCodeOps:
         for point in cut.operations[1]['points']:
             assert preview.svg.count(f'data-point="{point["id"]}"') == 1
 
+    def test_arc_is_saved_and_read_by_radius(self, app, sample_part, add_job, sample_end_mill):
+        """An arc sent or stored by its centre comes back by its radius."""
+        job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [])
+        run('update_job', {'job_id': job.id, 'operations': [
+            f.line(f.straight(0, 0), f.arc(1, 1, 1, 0), f.arc_r(3, 1, 1, 'cw'))]})
+
+        by_centre, by_radius = run('get_job', {'job_id': job.id}).operations[0].points[1:]
+
+        assert (by_centre.radius, by_centre.direction, by_centre.long_way) == (1, 'cw', False)
+        assert by_centre.center_x is None
+        assert (by_radius.radius, by_radius.direction) == (1, 'cw')
+
+    @pytest.mark.parametrize('point, problem', [
+        ({'radius': 1}, 'needs a direction'),
+        ({'radius': 1, 'direction': 'cw', 'center_x': 1, 'center_y': 0}, 'not both'),
+        ({'direction': 'cw'}, 'needs a radius'),
+        ({'center_x': 1}, 'needs a radius'),
+    ])
+    def test_arc_needs_a_radius_or_a_centre(self, app, sample_part, add_job, sample_end_mill, point, problem):
+        job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [])
+
+        with pytest.raises(OpInvalid, match=problem):
+            run('update_job', {'job_id': job.id, 'operations': [
+                f.line(f.straight(0, 0), {'type': 'arc', 'x': 1, 'y': 1, **point})]})
+
     def test_preview_part_draws_rounded_corners(
             self, app, sample_part, add_job, sample_end_mill, machine_settings):
         """A rounded corner is drawn as an arc, and both its ends point at its row."""

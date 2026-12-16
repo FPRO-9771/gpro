@@ -20,7 +20,7 @@ All coordinates and sizes are in inches. This module registers no ops.
 """
 from typing import Annotated, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 JobType = Literal['drill', 'cut']
 Compensation = Literal['interior', 'exterior', 'none']
@@ -76,14 +76,38 @@ class StraightPoint(_Point):
 
 
 class ArcPoint(_Point):
-    """A path vertex reached by an arc from the previous point."""
+    """A path vertex reached by an arc from the previous point. Give its radius
+    and direction. (Its centre may be given instead; it is saved as a radius.)
+    For a rounded corner use a straight point's corner_radius instead."""
     type: Literal['arc'] = Field(description="'arc': an arc from the previous point to x, y.")
-    center_x: float = Field(description='X of the arc centre, in inches.')
-    center_y: float = Field(description='Y of the arc centre, in inches.')
+    radius: Optional[float] = Field(
+        default=None, gt=0,
+        description='Radius of the arc, in inches: at least half the distance between its '
+                    'ends. Needs direction.')
     direction: Optional[Literal['cw', 'ccw']] = Field(
         default=None,
-        description="'cw' or 'ccw'. Leave out to work it out from the points; "
-                    'a half circle needs it set.')
+        description="The way the tool travels: 'cw' (clockwise) or 'ccw'. Required with "
+                    'radius. With a centre, leave out to work it out from the points; a '
+                    'half circle needs it set.')
+    long_way: bool = Field(
+        default=False,
+        description='With radius: true for the arc that is more than half a circle.')
+    center_x: Optional[float] = Field(
+        default=None, description='Instead of radius: X of the arc centre, in inches.')
+    center_y: Optional[float] = Field(
+        default=None, description='Instead of radius: Y of the arc centre, in inches.')
+
+    @model_validator(mode='after')
+    def _radius_or_center(self):
+        has_center = self.center_x is not None and self.center_y is not None
+        if self.radius is not None:
+            if self.center_x is not None or self.center_y is not None:
+                raise ValueError('An arc has a radius or a centre, not both')
+            if self.direction is None:
+                raise ValueError("An arc with a radius needs a direction: 'cw' or 'ccw'")
+        elif not has_center:
+            raise ValueError('An arc needs a radius and direction (or center_x and center_y)')
+        return self
 
 
 DrillPoint = Annotated[

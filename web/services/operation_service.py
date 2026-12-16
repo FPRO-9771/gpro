@@ -8,7 +8,9 @@ from typing import Dict, List, Optional, Tuple
 import uuid
 
 from src.constants import OPERATION_TYPES_BY_JOB_TYPE
+from src.utils.arc_utils import arc_as_radius, arc_center_from_radius
 from src.utils.fillet import RADIUS_KEY, RoundedPath, round_corners
+from src.utils.tool_compensation import find_tight_corners
 from web.services.errors import InvalidError
 
 # How each operation type is named in the four lists the G-code engine takes
@@ -41,7 +43,8 @@ class OperationService:
         Make validated operations ready to store on a job of ``job_type``.
 
         Gives an id to every operation and point that has none (or repeats
-        one), and puts the operations in the order they run: the order given,
+        one), turns arcs given by a centre into arcs given by a radius
+        (``arcs_by_radius``), and puts the operations in the order they run: the order given,
         except that a cut job runs all circles, then hexagons, then lines.
 
         Raises InvalidError if an operation's type doesn't belong in the job.
@@ -65,10 +68,40 @@ class OperationService:
             operation['id'] = unique_id(operation.get('id'), 'op')
             for point in operation['points']:
                 point['id'] = unique_id(point.get('id'), 'pt')
-            result.append(operation)
+            result.append(OperationService._arcs_by_radius(operation))
 
         result.sort(key=lambda operation: allowed.index(operation['type']))
         return result
+
+    @staticmethod
+    def arcs_by_radius(operations: List[Dict]) -> List[Dict]:
+        """
+        Operations with every arc given by its radius, direction and long_way.
+
+        An arc used to be stored by its centre, and may still be sent that
+        way. One whose centre is not the same distance from both its ends has
+        no radius: it is left as it is, for validation to report.
+        """
+        return [OperationService._arcs_by_radius(copy.deepcopy(operation)) for operation in operations or []]
+
+    @staticmethod
+    def _arcs_by_radius(operation: Dict) -> Dict:
+        """Change the arcs of one operation, in place, to be given by radius."""
+        if operation.get('type') != 'line':
+            return operation
+        points = operation.get('points') or []
+        for previous, point in zip(points, points[1:]):
+            if point.get('type') != 'arc' or point.get('radius') is not None:
+                continue
+            if point.get('center_x') is None or point.get('center_y') is None:
+                continue
+            as_radius = arc_as_radius(
+                (previous['x'], previous['y']), (point['x'], point['y']),
+                (point['center_x'], point['center_y']), point.get('direction'))
+            if as_radius:
+                point['radius'], point['direction'], point['long_way'] = as_radius
+                point['center_x'] = point['center_y'] = None
+        return operation
 
     @staticmethod
     def copy(operations: List[Dict]) -> List[Dict]:
@@ -131,25 +164,38 @@ class OperationService:
 
     @staticmethod
     def _rounded_path(operation: Dict) -> RoundedPath:
-        """A path's points for the engine, with its rounded corners worked out as arcs."""
+        """
+        A path's points for the engine, with the centre of each arc given by
+        a radius, and each rounded corner, worked out. An arc whose radius
+        can't reach between its ends is reported and passed on as a straight move.
+        """
         points = []
+        arc_problems = []
         for index, point in enumerate(operation['points']):
-            engine_point = {'x': point['x'], 'y': point['y']}
+            engine_point = {'x': point['x'], 'y': point['y'], 'line_type': 'straight'}
             if index == 0:
                 engine_point['line_type'] = 'start'
             elif point['type'] == 'arc':
-                engine_point.update({
-                    'line_type': 'arc',
-                    'arc_center_x': point['center_x'], 'arc_center_y': point['center_y'],
-                })
-                if point.get('direction'):
-                    engine_point['arc_direction'] = point['direction']
-            else:
-                engine_point['line_type'] = 'straight'
+                center = (point.get('center_x'), point.get('center_y'))
+                if point.get('radius') is not None:
+                    previous = operation['points'][index - 1]
+                    try:
+                        center = arc_center_from_radius(
+                            (previous['x'], previous['y']), (point['x'], point['y']),
+                            point['radius'], point['direction'], point.get('long_way', False))
+                    except ValueError as error:
+                        center = None
+                        arc_problems.append((index, f"Point {index + 1}: the arc can't be drawn: {error}"))
+                if center:
+                    engine_point.update({
+                        'line_type': 'arc', 'arc_center_x': center[0], 'arc_center_y': center[1]})
+                    if point.get('direction'):
+                        engine_point['arc_direction'] = point['direction']
             if point['type'] == 'straight' and point.get(RADIUS_KEY):
                 engine_point[RADIUS_KEY] = point[RADIUS_KEY]
             points.append(engine_point)
-        return round_corners(points)
+        rounded = round_corners(points)
+        return rounded._replace(problems=sorted(arc_problems + rounded.problems))
 
     @staticmethod
     def path_point_ids(operation: Dict) -> List[Optional[str]]:
@@ -161,10 +207,24 @@ class OperationService:
                 for source in OperationService._rounded_path(operation).sources]
 
     @staticmethod
-    def corner_problems(operation: Dict) -> List[Tuple[Optional[str], str]]:
-        """(point id, message) for each corner of a path that can't be rounded as asked."""
+    def path_problems(operation: Dict) -> List[Tuple[Optional[str], str]]:
+        """(point id, message) for each arc of a path that can't be drawn, and
+        each corner that can't be rounded, as asked."""
         return [(operation['points'][index].get('id'), message)
                 for index, message in OperationService._rounded_path(operation).problems]
+
+    @staticmethod
+    def tight_corners(operation: Dict, tool_diameter: float) -> List[int]:
+        """
+        The rounded corners of a path that a tool of this size can't cut as
+        round as asked, and so cuts as a sharp turn that leaves its own radius.
+
+        Returns:
+            The position in the path's points of each such corner (0 is the first point)
+        """
+        rounded = OperationService._rounded_path(operation)
+        return [rounded.sources[index] for index in find_tight_corners(
+            rounded.points, tool_diameter, operation.get('compensation', 'none'))]
 
     @staticmethod
     def _line_to_engine(operation: Dict) -> Dict:

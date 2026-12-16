@@ -4,7 +4,7 @@ import math
 import pytest
 
 from src.utils.fillet import round_corners
-from src.utils.tool_compensation import compensate_line_path
+from src.utils.tool_compensation import compensate_line_path, find_tight_corners
 from src.utils.validators import validate_arc_geometry
 
 
@@ -114,6 +114,50 @@ class TestRoundCorners:
         assert len(arcs) == 4
         assert validate_arc_geometry(outside) == []
         assert min(point['x'] for point in outside) == pytest.approx(-0.125)
+
+    def test_corner_tighter_than_the_tool_is_cut_sharp_from_inside(self):
+        rounded = round_corners(path((0, 0), (4, 0, 0.05), (4, 3, 0.5), (0, 3, 0.5), (0, 0, 0.5)))
+
+        assert find_tight_corners(rounded.points, 0.25, 'interior') == [2]
+        assert find_tight_corners(rounded.points, 0.25, 'exterior') == []
+        assert find_tight_corners(rounded.points, 0.25, 'none') == []
+        inside = compensate_line_path(rounded.points, 0.25, 'interior')
+
+        # The tool turns on the spot, its own radius in from both edges
+        assert sum(point['line_type'] == 'arc' for point in inside) == 3
+        assert any(at(point) == (3.875, 0.125) for point in inside)
+        assert validate_arc_geometry(inside) == []
+
+    def test_radius_equal_to_the_tools_is_cut_sharp_from_inside(self):
+        rounded = round_corners(path((0, 0), (4, 0, 0.125), (4, 3), (0, 3), (0, 0)))
+
+        inside = compensate_line_path(rounded.points, 0.25, 'interior')
+
+        assert all(point['line_type'] != 'arc' for point in inside)
+        assert any(at(point) == (3.875, 0.125) for point in inside)
+
+    def test_tight_closing_corner_is_cut_sharp_from_inside(self):
+        rounded = round_corners(path((0, 0), (4, 0), (4, 3), (0, 3), (0, 0, 0.05)))
+
+        assert find_tight_corners(rounded.points, 0.25, 'interior') == [len(rounded.points) - 1]
+        inside = compensate_line_path(rounded.points, 0.25, 'interior')
+
+        assert all(point['line_type'] != 'arc' for point in inside)
+        assert at(inside[0]) == (0.125, 0.125)
+        assert at(inside[-1]) == (0.125, 0.125)
+
+    def test_tight_corner_on_a_clockwise_path(self):
+        rounded = round_corners(path((0, 0), (0, 3, 0.05), (4, 3), (4, 0), (0, 0)))
+
+        assert find_tight_corners(rounded.points, 0.25, 'interior') == [2]
+        assert find_tight_corners(rounded.points, 0.25, 'exterior') == []
+
+    def test_inward_corner_is_tight_from_outside(self):
+        # An L: the corner at (2, 2) turns the other way from the rest
+        rounded = round_corners(path((0, 0), (4, 0), (4, 2), (2, 2, 0.05), (2, 4), (0, 4), (0, 0)))
+
+        assert find_tight_corners(rounded.points, 0.25, 'interior') == []
+        assert find_tight_corners(rounded.points, 0.25, 'exterior') == [4]
 
     def test_radius_too_big_for_the_line(self):
         rounded = round_corners(path((0, 0), (1, 0, 2), (1, 5)))

@@ -122,11 +122,14 @@ class PartEditor {
                     operation.lead_in?.approach_angle, operation.pattern?.spacing, operation.pattern?.count]
                     .forEach(value => value !== undefined && check(value));
                 if (Number.isNaN(operation.depth)) complete = false;  // Empty is fine: cut through
-                operation.points.forEach(point => Object.entries(point).forEach(([field, value]) => {
-                    // An arc may have no direction, a corner no radius
-                    if (field === 'corner_radius') check(value ?? 0);
-                    else if (field !== 'direction') check(value);
-                }));
+                operation.points.forEach(point => {
+                    // A corner may have no radius. An arc has a radius, or else
+                    // a centre and perhaps no direction
+                    const optional = ['corner_radius', 'direction',
+                        ...(point.center_x == null ? ['center_x', 'center_y'] : ['radius'])];
+                    Object.entries(point).forEach(([field, value]) =>
+                        check(optional.includes(field) ? value ?? 0 : value));
+                });
             });
             const sent = {
                 job_id: job.id, name: job.name, tool_id: job.tool_id, operations: job.operations,

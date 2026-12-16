@@ -300,6 +300,20 @@ class TestValidate:
         assert 'too big' in issue['message']
         assert issue['point_id'] == job.operations[0]['points'][1]['id']
 
+    def test_corner_tighter_than_the_tool_is_a_warning(
+            self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings):
+        """From the inside the tool leaves its own radius: the job still runs."""
+        tight = sample_end_mill.size / 4
+        job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [
+            f.line(f.straight(1, 1), f.straight(5, 1, corner_radius=tight), f.straight(5, 4),
+                   f.straight(1, 4), f.straight(1, 1), compensation='interior', label='Window'),
+        ])
+
+        assert GCodeService.validate(job) == []
+        [warning] = [message for message in GCodeService.get_validation_warnings(job) if 'corner' in message]
+        assert warning.startswith('Window, point 2:')
+        assert 'G03' not in GCodeService.generate(job).main_gcode
+
     def test_validate_rounded_corners(
             self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings):
         job = add_job(sample_part, 'Cut', 'cut', sample_end_mill, [

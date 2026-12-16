@@ -146,7 +146,55 @@ class TestToEngine:
         ids = OperationService.path_point_ids(operations[0])
         assert ids[1] == ids[2] == corner_id
         assert len(ids) == 4
-        assert OperationService.corner_problems(operations[0]) == []
+        assert OperationService.path_problems(operations[0]) == []
+
+    def test_arc_by_radius_gets_its_centre(self):
+        operations = f.stored([
+            f.line(f.straight(0, 0), f.arc_r(2, 0, 1, 'cw'), f.arc_r(2, 2, 1, 'ccw'),
+                   f.arc_r(4, 2, 2, 'cw', long_way=True)),
+        ], 'cut')
+
+        [path] = OperationService.to_engine(operations)['line_cuts']
+
+        centers = [(point['arc_center_x'], point['arc_center_y']) for point in path['points'][1:]]
+        assert centers[0] == pytest.approx((1, 0))    # Half circle
+        assert centers[1] == pytest.approx((2, 1))    # Half circle
+        assert centers[2] == pytest.approx((3, 2 + 3 ** 0.5))  # Clockwise the long way: centre on the left
+        assert [point['arc_direction'] for point in path['points'][1:]] == ['cw', 'ccw', 'cw']
+        assert OperationService.path_problems(operations[0]) == []
+
+    def test_arc_radius_too_small_is_reported_and_drawn_straight(self):
+        operations = f.stored([f.line(f.straight(0, 0), f.arc_r(3, 0, 1, 'cw'))], 'cut')
+
+        [path] = OperationService.to_engine(operations)['line_cuts']
+        [(point_id, message)] = OperationService.path_problems(operations[0])
+
+        assert path['points'][1]['line_type'] == 'straight'
+        assert point_id == operations[0]['points'][1]['id']
+        assert 'at least 1.5"' in message
+
+    def test_arc_by_centre_is_saved_by_radius(self):
+        [operation] = f.stored([
+            f.line(f.straight(0, 0), f.arc(1, 1, 1, 0), f.arc(3, 1, 2, 1, 'ccw'), f.arc(5, 1, 4.5, 5)),
+        ], 'cut')
+
+        quarter, half, bad = operation['points'][1:]
+        assert (quarter['radius'], quarter['direction'], quarter['long_way']) == (1, 'cw', False)
+        assert (half['radius'], half['direction'], half['long_way']) == (1, 'ccw', False)
+        assert quarter['center_x'] is None and half['center_y'] is None
+        # Its centre is not the same distance from both ends: left for validation to report
+        assert (bad['center_x'], bad['center_y'], bad.get('radius')) == (4.5, 5, None)
+
+    def test_arcs_by_radius_leaves_what_it_is_given_alone(self):
+        stored = [{'type': 'line', 'points': [
+            {'type': 'straight', 'x': 0, 'y': 0},
+            {'type': 'arc', 'x': 1, 'y': 1, 'center_x': 1, 'center_y': 0, 'direction': None}]}]
+
+        converted = OperationService.arcs_by_radius(stored)
+
+        assert converted[0]['points'][1]['radius'] == 1
+        assert stored[0]['points'][1]['center_x'] == 1
+        assert OperationService.arcs_by_radius(None) == []
 
     def test_corner_that_cannot_be_rounded_is_reported_and_left_sharp(self):
         operations = f.stored([
@@ -154,7 +202,7 @@ class TestToEngine:
         ], 'cut')
 
         [path] = OperationService.to_engine(operations)['line_cuts']
-        [(point_id, message)] = OperationService.corner_problems(operations[0])
+        [(point_id, message)] = OperationService.path_problems(operations[0])
 
         assert len(path['points']) == 3
         assert point_id == operations[0]['points'][1]['id']
@@ -265,8 +313,14 @@ class TestFromEngine:
 
         assert [p['type'] for p in path['points']] == [
             'straight', 'arc', 'straight', 'arc', 'straight']
-        assert (path['points'][1]['center_x'], path['points'][1]['direction']) == (5, 'cw')
-        assert path['points'][3]['direction'] is None
+        # An arc is kept by its radius: this one goes the long way round its centre
+        first = path['points'][1]
+        assert (first['radius'], first['direction'], first['long_way']) == (pytest.approx(10 ** 0.5), 'cw', True)
+        assert first['center_x'] is None
+        # A half circle with no direction can't be: which way it goes is not known
+        second = path['points'][3]
+        assert (second['center_x'], second['center_y'], second['direction']) == (5, 3, None)
+        assert second.get('radius') is None
         assert path['pattern'] is None
         assert row['pattern'] == {'axis': 'y-', 'spacing': 0.5, 'count': 3}
         assert row['hold_time'] == 10
