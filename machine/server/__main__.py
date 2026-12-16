@@ -134,7 +134,7 @@ def run(args, home: platform.Platform, folder: Path) -> int:
     else:
         machine = MACHINES[name](args)
 
-    agent = Agent(machine, settings)
+    agent = Agent(machine, settings, folder=folder)
     _log_to(log_dir, args.verbose, agent.recent_log)
     agent.start()
     api = LocalApi(agent)

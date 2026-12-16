@@ -44,14 +44,14 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
-def _stored(moment: datetime) -> datetime:
+def stored_time(moment: datetime) -> datetime:
     """As the database keeps times: UTC, with no zone."""
     if moment.tzinfo is not None:
         moment = moment.astimezone(UTC)
     return moment.replace(tzinfo=None)
 
 
-def _read(moment: Optional[datetime]) -> Optional[datetime]:
+def read_time(moment: Optional[datetime]) -> Optional[datetime]:
     """A time from the database, said to be UTC."""
     return moment.replace(tzinfo=UTC) if moment is not None else None
 
@@ -131,7 +131,7 @@ class MachineService:
             part_id=part_id if db.session.get(Part, part_id) else None,
             job_id=job_id if db.session.get(Job, job_id) else None,
             part_name=part_name, job_name=job_name, tool=tool, agent_id=agent_id,
-            started_at=_stored(started_at),
+            started_at=stored_time(started_at),
         )
         db.session.add(run)
         db.session.commit()
@@ -147,7 +147,7 @@ class MachineService:
             raise InvalidError(f"A cut ends as one of: {', '.join(ENDINGS)}")
         if run.outcome is None:
             run.outcome = outcome
-            run.finished_at = _stored(finished_at)
+            run.finished_at = stored_time(finished_at)
             db.session.commit()
         return run
 
@@ -174,6 +174,6 @@ class MachineService:
         return {
             'run_id': run.id, 'part_id': run.part_id, 'job_id': run.job_id,
             'part_name': run.part_name, 'job_name': run.job_name, 'tool': run.tool,
-            'started_at': _read(run.started_at), 'finished_at': _read(run.finished_at),
+            'started_at': read_time(run.started_at), 'finished_at': read_time(run.finished_at),
             'state': state,
         }

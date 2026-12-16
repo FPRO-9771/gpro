@@ -6,8 +6,6 @@ from flask_migrate import downgrade, upgrade
 from app import create_app
 from tests.conftest import TestConfig
 from web.extensions import db
-from web.models import MachineRun
-from web.services.machine_service import MachineService
 
 BEFORE = 'c7a1d93e5f20'
 AFTER = 'd9b3f6a1c2e4'
@@ -35,8 +33,10 @@ def old_database(tmp_path):
 def test_machine_control_is_off_after_the_migration(old_database):
     upgrade(revision=AFTER)
 
-    assert MachineService.control() == 'off'
-    assert MachineRun.query.count() == 0
+    # Read as the tables are at this revision: the models have gained columns since
+    read = lambda query: db.session.execute(sa.text(query)).scalar_one()
+    assert read('SELECT machine_control FROM general_settings') == 'off'
+    assert read('SELECT COUNT(*) FROM machine_run') == 0
 
 
 def test_it_can_be_undone(old_database):

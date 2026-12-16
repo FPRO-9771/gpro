@@ -12,8 +12,8 @@ proving the G-code cannot start without is now built.** On 15 December 2026 the
 GPRO site (05) and the manual CNC screen (06) were built against made-up reports
 and the fake machine. Of the eight build units only 08, the Cut button, is not
 started; a ninth, 11 (work zero: saved places, the record of zeros, the probe),
-was designed on 15 December 2026 and is built before it; its first session of three
-is done (16 December 2026). Nothing has met the board. Parts are arriving; the swap is about a week
+was designed on 15 December 2026 and is built before it; two of its three
+sessions are done (16 December 2026). Nothing has met the board. Parts are arriving; the swap is about a week
 away. · **Priority:** 5
 
 ## Goal
@@ -36,7 +36,7 @@ zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D p
 | 04 The GPRO half | **Built,** both sessions: the local API on the fake machine, joined to the mapper on the simulated board; and living on the laptop (install line, start at login, kept awake, published under `/agent/`). The fifteen points of the first session are confirmed; fifteen of the second wait for Brian's yes ([04](04-gpro-half.md), "Built: living on the laptop"). The install line has run in a sandbox, **not yet on the shop laptop** |
 | 05 The GPRO site | **Built** (15 December 2026): the machine-control switch, the machine key, the ops that receive status and cut history, the CNC menu item and pop-ups, the read-only CNC page, marking the shop laptop's browser, the how-to page, last cut on the part screen, a script of made-up reports. The real agent's reports reach a local copy of the site. Two things wait on others: the job's drawing on the CNC page (unit 08) and the how-to page's pictures and the browser's exact words (the trial). Thirty-four points wait for Brian's yes ([05](05-gpro-site.md), "Built so far") |
 | 06 The CNC screen, manual | **Built** (15 December 2026) against the fake machine: the status bar with Stop, position and zeroing, jogging by steps, by a held button and by keyboard, the map, the spindle, the inputs, and the Diagnostics, Settings, Log and Console tabs. About half the states have been walked through in a browser; the rest, and twenty-one points for Brian's yes, are listed in [06](06-cnc-screen.md), "Built: what it found" |
-| 11 Work zero: saved places, the record and the probe | **Session 1 of three built** (16 December 2026): the three contract actions on the fake machine, the mapper and grblHAL's own firmware on a desk. Next: session 2, the records. **The one home for everything about work zero.** Named fence positions and a tool change place in machine coordinates; every zero recorded against its part and offered again after an E-stop and a home; Z zero by a guided probe. Three new contract actions, and a short list of shared pieces each built once. Three sessions. Needs a machine that homes ([11](11-places-and-probe.md)) |
+| 11 Work zero: saved places, the record and the probe | **Sessions 1 and 2 of three built** (16 December 2026): the three contract actions on the fake machine, the mapper and grblHAL's own firmware on a desk; the record of zeros, from the agent to the site, and saved places. Next: session 3, the screen, which starts with sketches to agree. **The one home for everything about work zero.** Named fence positions and a tool change place in machine coordinates; every zero recorded against its part and offered again after an E-stop and a home; Z zero by a guided probe. Three new contract actions, and a short list of shared pieces each built once. Three sessions. Needs a machine that homes ([11](11-places-and-probe.md)) |
 | 08 | Not started. **Next: the rest of 11, then 08,** the Cut button, whose Prepare step is made of 11 |
 | The three no-code tasks ("Order", step 0) | Still to do, by Brian: the browser trial, what the E-stop cuts, and the simulator on the shop laptop (`scripts/grblhal_sim.sh build`) |
 

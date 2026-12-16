@@ -6,10 +6,12 @@ from flask_migrate import downgrade, upgrade
 from app import create_app
 from tests.conftest import TestConfig
 from web.extensions import db
-from web.services.settings_service import SettingsService
 
 BEFORE = 'b7e41f0a93c5'
 AFTER = 'c7a1d93e5f20'
+# As this migration wrote them
+PLACEHOLDERS = {'max_z': 4.0, 'max_feed': 200.0, 'spindle_min_rpm': 0.0,
+                'spindle_max_rpm': 24000.0}
 
 
 @pytest.fixture
@@ -36,11 +38,10 @@ def old_database(tmp_path):
 def test_existing_settings_get_the_placeholders(old_database):
     upgrade(revision=AFTER)
 
-    machine = SettingsService.get_machine_settings()
-    # Read as the table is at this revision: the model has gained columns since
+    # Read as the tables are at this revision: the models have gained columns since
+    machine = db.session.execute(sa.text('SELECT * FROM machine_settings')).one()
     general = db.session.execute(sa.text('SELECT * FROM general_settings')).one()
-    assert {name: getattr(machine, name) for name in SettingsService.MACHINE_PLACEHOLDERS} \
-        == SettingsService.MACHINE_PLACEHOLDERS
+    assert {name: getattr(machine, name) for name in PLACEHOLDERS} == PLACEHOLDERS
     assert (machine.name, machine.max_x, machine.controller_type) == ('OMIO CNC', 22.0, 'mach3')
     # Rapids go to the surface as they always have, until a clearance is chosen
     assert general.rapid_clearance == 0.0

@@ -10,7 +10,7 @@ Imports: the contract, pydantic and the standard library. No serial port, no
 board.
 """
 from datetime import datetime, timedelta
-from typing import Optional
+from typing import Dict, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -22,6 +22,7 @@ from machine.contract import (
 # How a report reaches the site: the op it is posted to, and the header that
 # carries the machine key
 REPORT_OP = 'report_machine_status'
+WORK_ZERO_OP = 'record_work_zero'
 KEY_HEADER = 'X-Machine-Key'
 
 
@@ -48,6 +49,35 @@ class ReportJob(_Shape):
     tool: Optional[str] = Field(default=None, description='The tool the job uses.')
 
 
+BY_EYE, BY_PROBE = 'by eye', 'probe'
+
+
+class WorkZero(_Shape):
+    """One record of where work zero is: written each time any of it is set, and
+    never changed. Positions are the machine's own, in inches, so on a machine
+    that has been homed again the same numbers are the same spot on the table.
+    An axis with no zero set is left out (None)."""
+    id: str = Field(min_length=8, max_length=36, description='An id the agent makes.')
+    agent_id: str = Field(max_length=64, description='Which agent set it.')
+    set_at: datetime = Field(description="When, by the agent's clock.")
+    x: Optional[float] = Field(default=None, description='Machine X of work zero.')
+    y: Optional[float] = Field(default=None, description='Machine Y of work zero.')
+    z: Optional[float] = Field(default=None, description='Machine Z of work zero.')
+    xy_from: Optional[str] = Field(
+        default=None, max_length=200,
+        description='Where X and Y came from, for a person: "by eye", or a place\'s name.')
+    z_from: Optional[str] = Field(
+        default=None, max_length=200, description='Where Z came from: "by eye" or "probe".')
+    z_tool: Optional[str] = Field(
+        default=None, max_length=100,
+        description='The tool Z was set with, when a job was loaded. Z is only right '
+                    'for that tool.')
+    part_id: Optional[str] = Field(
+        default=None, max_length=36, description='The part, when a job of it was loaded.')
+    job_id: Optional[str] = Field(
+        default=None, max_length=36, description='The job, when one was loaded.')
+
+
 class StatusReport(_Shape):
     """What the machine is doing, as of ``sent_at``."""
     agent: AgentIdentity = Field(description='Which agent is reporting.')
@@ -71,12 +101,28 @@ class StatusReport(_Shape):
         default=None, description='Time left in the program, when it is known.')
     expected_finish: Optional[datetime] = Field(
         default=None, description='When the program should end, when it is known.')
+    work_zero: Optional[Dict[str, float]] = Field(
+        default=None,
+        description='The machine position of work zero, for each axis that has one set. '
+                    'Left out while the machine does not know where it is.')
+    last_zero: Optional[WorkZero] = Field(
+        default=None,
+        description='The last zero that was set, whether or not the machine still has '
+                    'it: what can be offered after the position was lost.')
     sent_at: datetime = Field(description="When this was sent, by the agent's clock.")
+
+
+def zeros_set(status: MachineStatus) -> Dict[str, float]:
+    """The machine position of work zero, for each axis that has one set. Empty
+    while the machine does not know where it is."""
+    return {axis: value for axis, value in (status.work_zero() or {}).items()
+            if status.work_zero_set.get(axis)}
 
 
 def build_report(status: MachineStatus, agent: AgentIdentity, now: datetime,
                  job: Optional[ReportJob] = None, operation: Optional[str] = None,
-                 seconds_remaining: Optional[float] = None) -> StatusReport:
+                 seconds_remaining: Optional[float] = None,
+                 last_zero: Optional[WorkZero] = None) -> StatusReport:
     """The report for this status. The job, its operation and the time left are
     what the caller knows beyond the contract; without them they are left out."""
     program = status.program
@@ -98,5 +144,7 @@ def build_report(status: MachineStatus, agent: AgentIdentity, now: datetime,
         percent_done=percent,
         seconds_remaining=remaining,
         expected_finish=now + timedelta(seconds=remaining) if remaining is not None else None,
+        work_zero=zeros_set(status) or None,
+        last_zero=last_zero,
         sent_at=now,
     )

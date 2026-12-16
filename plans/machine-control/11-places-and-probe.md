@@ -2,7 +2,7 @@
 
 **Status:** Designed with Brian, 15 December 2026; reorganised the same day so
 that everything about work zero is in this one plan, built from a few shared
-pieces ("One of each"). Session 1 of three is built (16 December 2026). **Numbered 11 because it was added after the
+pieces ("One of each"). Sessions 1 and 2 of three are built (16 December 2026). **Numbered 11 because it was added after the
 others; it is built before [08](08-cut-button.md),** whose Prepare step is made of
 it · Part of [machine-control](README.md) · Builds on 01, 03, 04, 05 and 06
 
@@ -322,22 +322,24 @@ built"). Below and at the contract; nothing on the site.
 - [x] The mapper and the simulator; a capture step for each guess; `zero-at`,
       `goto` and `probe` on the command line; the three local ops
 
-**Session 2: the records.** The site and the GPRO half; no screen.
+**Session 2: the records. Built, 16 December 2026** (see "Session 2: what was
+built"). The site and the GPRO half; no screen.
 
-- [ ] `WorkZero` in `machine/report.py`; the recorder; the outbox; where work
-      zero is, and the newest record, in the status report
-- [ ] The ops end in the recorder; tests on the fake machine: every way of setting zero
-      leaves a record; a record made with the site away is sent when it is back,
-      and once
-- [ ] On the site, one migration: `WorkZero` and `MachinePlace`;
-      `MachineRun.work_zero_id` (empty until 08). One service, one ops module:
-      `record_work_zero`, the part's zero, places. Tests in `tests/ops/`
-- [ ] The puck's height and the longest distance down in machine settings
-- [ ] Docs: `README-DATA.md`, `README-OPS.md`, `README-MACHINE.md`
+- [x] `WorkZero` in `machine/report.py`; the recorder (`machine/server/zeros.py`);
+      the outbox (`machine/server/outbox.py`); where work zero is, and the newest
+      record, in the status report
+- [x] The ops end in the recorder, every way of setting zero; a record made with
+      the site away is sent when it is back, and once
+- [x] On the site, one migration: `WorkZero`, `MachinePlace`,
+      `MachineRun.work_zero_id`. One service, one ops module
+- [x] The puck's height and the longest distance down in machine settings
+- [x] Docs
 
 **Session 3: the screen.**
 
 - [ ] The stepper; the probe dialogue on it
+- [ ] "Save this place" is offered only on a real machine, or on a local copy of the
+      site: a fake machine's numbers must not become a place on the live one
 - [ ] The Zero panel and the place button; the map reads work zero from the
       report and draws the places
 - [ ] The walk through "Done when", in a browser, on the fake machine
@@ -367,6 +369,22 @@ down".
   have one.
 - **The map (`controls.js`) still works out work zero for itself.** It changes in
   session 3, once the report carries it (session 2).
+
+## Session 2: what was built
+
+16 December 2026. How it works: `docs/architecture/README-MACHINE.md`, "The record of
+work zero"; `README-DATA.md`; `README-OPS.md`.
+
+- **Tried as a whole:** the agent and the site running together on a Postgres
+  database. A zero set with the site down arrived by itself when it came back.
+- **A record is read back from the machine** after the action, so it cannot say
+  anything the machine did not do, and carrying the other axes needs no code.
+- **On a machine that has not been homed nothing is recorded:** the numbers would
+  mean nothing next time. [08](08-cut-button.md) has to ask for Z zero for itself
+  there, since there is no record to say which tool it was set with.
+- **A record outlives its part,** as cut history does, with the part left blank.
+- **Any signed-in user can change the puck's height,** as they can every machine
+  setting. A wrong one is a wrong depth on every cut. For Brian: mentors only?
 
 ## Done when
 

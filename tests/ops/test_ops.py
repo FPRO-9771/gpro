@@ -1082,6 +1082,7 @@ class TestSettingsOps:
         values = {
             'name': 'New CNC', 'max_x': 24.0, 'max_y': 12.0, 'max_z': 3.5, 'max_feed': 150.0,
             'spindle_min_rpm': 6000.0, 'spindle_max_rpm': 20000.0, 'units': 'mm',
+            'probe_height': 0.75, 'probe_max_travel': 1.5,
             'controller_type': 'grbl', 'supports_subroutines': False,
             'supports_canned_cycles': False, 'gcode_base_path': 'D:\\GCode',
         }

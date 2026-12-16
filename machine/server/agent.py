@@ -18,6 +18,7 @@ What neither covers is the time with no agent at all. That is the E-stop's.
 """
 from datetime import datetime, timezone
 import json
+from pathlib import Path
 import threading
 from typing import Callable, Optional
 
@@ -26,13 +27,17 @@ import logging
 from machine.contract import (
     CONTRACT_VERSION, Machine, MachineError, MachineStatus, State,
 )
-from machine.report import AgentIdentity, ReportJob, StatusReport, build_report
+from machine.report import (
+    WORK_ZERO_OP, AgentIdentity, ReportJob, StatusReport, WorkZero, build_report,
+)
 from machine.server import AGENT_VERSION, DEV_VERSION
 from machine.server.diagnostics import RecentLog
 from machine.server.drive import Control, JogHold
 from machine.server.events import Hub
 from machine.server.ops import AgentInfo, Diagnostics, build_registry
+from machine.server.outbox import Outbox, may_report
 from machine.server.settings import AgentSettings
+from machine.server.zeros import ZeroRecorder
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +58,9 @@ AGENT_EVENT = 'agent'     # who this agent is and who is driving: an AgentInfo
 class Agent:
 
     def __init__(self, machine: Machine, settings: AgentSettings,
-                 version: str = AGENT_VERSION):
+                 version: str = AGENT_VERSION, folder: Optional[Path] = None):
+        """``folder`` is where it keeps what must outlive it: the last zero, and
+        what the site has not been told. Without one, they are in memory only."""
         self.machine = machine
         self.settings = settings
         self.version = version
@@ -62,6 +69,9 @@ class Agent:
         self.hold = JogHold(machine)
         # The job being cut, when a cut was started from a job (unit 08 sets it)
         self.job: Optional[ReportJob] = None
+        self.outbox = Outbox(folder)
+        self.zeros = ZeroRecorder(settings.agent_id, send=self._tell_site_of_zero,
+                                  job=lambda: self.job, folder=folder)
         # The version of the agent the site has, once it has been asked (updates.py)
         self.latest_version: Optional[str] = None
         # What was logged lately; whoever starts the agent attaches it to the logging
@@ -168,12 +178,18 @@ class Agent:
     def report(self, now: Optional[datetime] = None) -> StatusReport:
         """The status report for the site, as of now."""
         return build_report(self.machine.status(), self.identity(),
-                            now or datetime.now(timezone.utc), job=self.job)
+                            now or datetime.now(timezone.utc), job=self.job,
+                            last_zero=self.zeros.latest)
+
+    def _tell_site_of_zero(self, zero: WorkZero) -> None:
+        if may_report(self.machine.status().board.kind, self.settings.site):
+            self.outbox.add(self.settings.site, WORK_ZERO_OP, zero.model_dump(mode='json'))
 
     # --- Telling the streams ---
 
     def _tell_status(self, status: MachineStatus) -> None:
         self._look(status)
+        self.zeros.hear(status)
         self.hub.publish(STATUS_EVENT, status.model_dump_json())
 
     def _tell_agent(self) -> None:

@@ -13,6 +13,9 @@ The reports go with the **machine key**, which lets its holder post status
 and nothing else. The site never sends anything back but "received": there is
 no way for it to send a command.
 
+The same thread sends what is in the outbox (``outbox.py``): records that are
+kept until the site has them, unlike a report.
+
 A fake or simulated machine never reports to the live site: only to a copy of
 the site on this computer.
 """
@@ -20,42 +23,42 @@ import json
 import logging
 import threading
 import time
-from typing import Callable, Optional, Tuple
+from typing import Any, Callable, Dict, Optional, Tuple
 from urllib import error, request
-from urllib.parse import urlsplit
 
-from machine.contract import MachineKind, MachineStatus, State
+from machine.contract import MachineStatus, State
 from machine.report import KEY_HEADER, REPORT_OP, StatusReport  # noqa: F401
 from machine.server.agent import Agent
+from machine.server.outbox import Call, may_report
 
 log = logging.getLogger(__name__)
 
 BUSY_SECONDS = 2.5    # between reports while a program runs or is paused
 IDLE_SECONDS = 30.0   # between reports otherwise
 SEND_TIMEOUT = 5.0
-LOCAL_HOSTS = ('localhost', '127.0.0.1')
+RETRY_SECONDS = 30.0  # before records the site did not take are tried again
 
 # Sends one report; raises OSError when it could not be sent.
 Post = Callable[[StatusReport], None]
 
 
-def may_report(kind: MachineKind, site: str) -> bool:
-    """Only a real machine reports to a site that is not on this computer."""
-    return kind == MachineKind.REAL or urlsplit(site).hostname in LOCAL_HOSTS
+def http_call(site: str, key: str) -> Call:
+    """Run one of the site's ops, with the machine key."""
+
+    def call(op: str, data: Dict[str, Any]) -> None:
+        sent = request.Request(
+            f"{site.rstrip('/')}/api/ops/{op}", data=json.dumps(data).encode(),
+            method='POST', headers={'Content-Type': 'application/json', KEY_HEADER: key})
+        with request.urlopen(sent, timeout=SEND_TIMEOUT) as response:
+            response.read()
+
+    return call
 
 
 def http_post(site: str, key: str) -> Post:
     """Post a report to the site's op, with the machine key."""
-    url = f"{site.rstrip('/')}/api/ops/{REPORT_OP}"
-
-    def post(report: StatusReport) -> None:
-        body = json.dumps(report.model_dump(mode='json')).encode()
-        call = request.Request(url, data=body, method='POST', headers={
-            'Content-Type': 'application/json', KEY_HEADER: key})
-        with request.urlopen(call, timeout=SEND_TIMEOUT) as response:
-            response.read()
-
-    return post
+    call = http_call(site, key)
+    return lambda report: call(REPORT_OP, report.model_dump(mode='json'))
 
 
 def _doing(status: MachineStatus) -> Tuple:
@@ -69,15 +72,18 @@ def _doing(status: MachineStatus) -> Tuple:
 class ReportSender:
 
     def __init__(self, agent: Agent, post: Optional[Post] = None,
-                 clock: Callable[[], float] = time.monotonic):
-        """Without ``post``, reports go to the agent's site with its machine
+                 clock: Callable[[], float] = time.monotonic, call: Optional[Call] = None):
+        """Without ``post``, reports (and, without ``call``, records) go to the agent's site with its machine
         key; with no key there is nothing to send them with, and none are sent."""
         self._agent = agent
         self._clock = clock
         settings = agent.settings
         if post is None and settings.machine_key:
             post = http_post(settings.site, settings.machine_key)
+            call = call or http_call(settings.site, settings.machine_key)
         self._post = post
+        self._call = call
+        self._records_at: Optional[float] = None  # not before this, after a failure
         self._wake = threading.Condition()
         self._closing = False
         self._last_sent: Optional[float] = None
@@ -120,6 +126,16 @@ class ReportSender:
             self._failing = False
         return True
 
+    def send_records(self) -> None:
+        """Send what the site has not been told, unless it was tried just now."""
+        site, now = self._agent.settings.site, self._clock()
+        if (self._call is None or not self.enabled
+                or (self._records_at is not None and now < self._records_at)
+                or not self._agent.outbox.waiting(site)):
+            return
+        sent = self._agent.outbox.send(site, self._call)
+        self._records_at = None if sent else now + RETRY_SECONDS
+
     # --- Running ---
 
     def start(self) -> 'ReportSender':
@@ -148,6 +164,7 @@ class ReportSender:
     def _keep(self) -> None:
         while True:
             self.step()
+            self.send_records()
             with self._wake:
                 if self._closing:
                     return

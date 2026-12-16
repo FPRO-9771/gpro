@@ -46,6 +46,9 @@ class MachineSettings(db.Model):
     max_feed = db.Column(db.Float)         # Top speed, inches a minute
     spindle_min_rpm = db.Column(db.Float)  # Slowest the spindle runs
     spindle_max_rpm = db.Column(db.Float)  # Fastest
+    # The probe. The puck's height is null until measured: Probe Z is refused till then
+    probe_height = db.Column(db.Float)       # inches
+    probe_max_travel = db.Column(db.Float)   # how far down to go looking for it, inches
     units = db.Column(db.String(10))  # 'inches' or 'mm'
     controller_type = db.Column(db.String(20))
     supports_subroutines = db.Column(db.Boolean)  # M98 subroutine calls
@@ -271,3 +274,45 @@ class MachineRun(db.Model):
     finished_at = db.Column(db.DateTime, nullable=True)               # UTC
     # The contract's outcome: 'finished', 'stopped' or 'failed'. Null until it ends
     outcome = db.Column(db.String(20), nullable=True)
+    # The zero it was cut at. Written with the Cut button (unit 08)
+    work_zero_id = db.Column(
+        db.String(36), db.ForeignKey('work_zero.id', ondelete='SET NULL'), nullable=True)
+
+
+class WorkZero(db.Model):
+    """One record of where work zero was set on the machine. Never changed.
+
+    Written by the machine agent each time any axis is zeroed
+    (``machine/report.py``, ``WorkZero``). Positions are the machine's own, in
+    inches. The newest for a part is "the part's zero": what its next job, or a
+    fresh start after an E-stop, can be cut from if the stock has not moved.
+    """
+
+    id = db.Column(db.String(36), primary_key=True)     # made by the agent
+    part_id = db.Column(
+        db.String(36), db.ForeignKey('part.id', ondelete='SET NULL'), nullable=True, index=True)
+    job_id = db.Column(
+        db.String(36), db.ForeignKey('job.id', ondelete='SET NULL'), nullable=True)
+    agent_id = db.Column(db.String(64), nullable=False)
+    set_at = db.Column(db.DateTime, nullable=False)     # UTC
+    # Null: that axis had no zero
+    x = db.Column(db.Float, nullable=True)
+    y = db.Column(db.Float, nullable=True)
+    z = db.Column(db.Float, nullable=True)
+    xy_from = db.Column(db.String(200), nullable=True)  # 'by eye', or a place's name
+    z_from = db.Column(db.String(200), nullable=True)   # 'by eye' or 'probe'
+    z_tool = db.Column(db.String(100), nullable=True)   # Z is only right for this tool
+
+
+class MachinePlace(db.Model):
+    """A named spot on the machine's table, in the machine's own coordinates."""
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(100), nullable=False, unique=True)
+    # 'zero': a corner of stock sits here. 'tool_change' and 'check': one of each
+    kind = db.Column(db.String(20), nullable=False)
+    x = db.Column(db.Float, nullable=False)     # inches
+    y = db.Column(db.Float, nullable=False)
+    saved_at = db.Column(db.DateTime, nullable=False)            # UTC
+    saved_by = db.Column(db.String(100), nullable=True)          # a name, as it was
+    agent_id = db.Column(db.String(64), nullable=True)           # measured on its machine

@@ -52,7 +52,8 @@ class TestWhoMayRunWhat:
 
     def test_the_machine_key_opens_exactly_these(self):
         assert MACHINE_KEY_OPS == {
-            'report_machine_status', 'start_machine_run', 'finish_machine_run'}
+            'report_machine_status', 'start_machine_run', 'finish_machine_run',
+            'record_work_zero'}
         assert {o.name for o in all_ops() if is_allowed(o.name, SOURCE_MACHINE_KEY)} \
             == MACHINE_KEY_OPS
 

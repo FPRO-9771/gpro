@@ -255,6 +255,8 @@ class MachineSettings(db.Model):
     max_feed = db.Column(db.Float)         # Top speed, inches a minute
     spindle_min_rpm = db.Column(db.Float)
     spindle_max_rpm = db.Column(db.Float)
+    probe_height = db.Column(db.Float)      # the puck; null until measured
+    probe_max_travel = db.Column(db.Float)  # how far down to look for it
 
     # Units
     units = db.Column(db.String(10), default='inches')  # 'inches' or 'mm'
@@ -354,6 +356,34 @@ its end.
 was never reported. The machine's live status is not in the database at all: the latest
 report is kept in the server's memory.
 
+`work_zero_id` points at the zero the cut was made at. Nothing fills it in until the
+Cut button is built.
+
+### WorkZero
+
+Where work zero was set on the machine: one row each time any axis is zeroed, never
+changed (`WorkZeroService`). Written by the agent; its shape is `WorkZero` in
+`machine/report.py`.
+
+| Column | Notes |
+|--------|-------|
+| `id` | Made by the agent, so a record received twice is kept once |
+| `part_id`, `job_id` | The job that was loaded, if one was. Null once deleted |
+| `x`, `y`, `z` | Machine positions, inches. Null for an axis with no zero |
+| `xy_from`, `z_from` | Words: "by eye", "probe", or a place's name |
+| `z_tool` | The tool Z was set with: Z is only right for that tool |
+| `set_at`, `agent_id` | When, by the agent's clock (UTC); which agent |
+
+**"The part's zero" is the newest row for the part, by `set_at`.** It is not a column
+on `Part`: setting zero does not edit the part, so its version and modified date stay.
+
+### MachinePlace
+
+A named spot on the table, in machine coordinates: `name` (unique, whatever the case),
+`kind`, `x`, `y`, `saved_at`, `saved_by` (a name, as it was), `agent_id`. Kinds: `zero`
+(any number: the corner of a piece of stock sits here), `tool_change` and `check` (one
+of each; saving again moves it).
+
 ## Entity Relationships
 
 ```
@@ -368,7 +398,10 @@ MachineSettings (singleton, id=1)
 
 GeneralSettings (singleton, id=1) ──> Season (current)
 
-MachineRun ··> Part, Job (kept when they are deleted)
+MachineRun ··> Part, Job, WorkZero (kept when they are deleted)
+WorkZero ··> Part, Job (kept when they are deleted)
+
+MachinePlace
 ```
 
 ## Database Migrations

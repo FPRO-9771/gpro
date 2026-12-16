@@ -73,7 +73,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `web_adapter.py` - `run_web_op`, `flash_op`, `form_data` for routes
    - `operations.py` - The shape of a job's operations (type, shared settings, points)
    - `machine_key_ops.py` - Which ops the machine agent's key opens (and nobody else runs)
-   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `users.py`, `machine.py` - The ops
+   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `users.py`, `machine.py`, `work_zero.py` - The ops
 
 3. **Check for existing patterns** in services:
    - `web/services/part_service.py` - Part CRUD, duplicate, version bump (`touch`)

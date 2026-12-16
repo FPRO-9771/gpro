@@ -130,6 +130,7 @@ def machine_save():
     """Save machine settings."""
     data = form_data(
         ['name', 'max_x', 'max_y', 'max_z', 'max_feed', 'spindle_min_rpm', 'spindle_max_rpm',
+         'probe_height', 'probe_max_travel',
          'units', 'controller_type', 'gcode_base_path'],
         checkboxes=['supports_subroutines', 'supports_canned_cycles'],
     )

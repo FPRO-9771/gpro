@@ -179,6 +179,7 @@ class SettingsService:
     # not to describe the OMIO: the spindle's lowest speed is not known, so 0
     MACHINE_PLACEHOLDERS = {
         'max_z': 4.0, 'max_feed': 200.0, 'spindle_min_rpm': 0.0, 'spindle_max_rpm': 24000.0,
+        'probe_max_travel': 1.0,
     }
 
     @staticmethod
@@ -202,7 +203,8 @@ class SettingsService:
             settings.max_x = float(data['max_x'])
         if 'max_y' in data:
             settings.max_y = float(data['max_y'])
-        for name in SettingsService.MACHINE_PLACEHOLDERS:
+        # The puck's height has no placeholder: a made-up one is a wrong depth
+        for name in (*SettingsService.MACHINE_PLACEHOLDERS, 'probe_height'):
             if name in data:
                 setattr(settings, name, float(data[name]))
         if 'units' in data:

@@ -21,6 +21,7 @@ web/ops/
 ├── core.py          # The site's registry: its policy check, and service errors as op errors
 ├── mcp_allowlist.py # The one place that says what AI may do
 ├── machine_key_ops.py # The one place that says what the machine key opens
+├── work_zero.py     # where work zero was set, and saved places
 ├── web_adapter.py   # How Flask routes call ops (run_web_op, flash_op, form_data)
 ├── operations.py    # The shape of a job's operations (models only, no ops)
 ├── parts.py         # seasons, categories; list/get/create/update/duplicate/delete part
@@ -307,6 +308,10 @@ machine is doing; every page reads that back (`web/ops/machine.py`,
 | `report_machine_status` | write | machine key | The agent's `StatusReport` (`machine/report.py`), kept **in memory** as the latest. No database write |
 | `get_machine_status` | read | anyone signed in | The switch, the latest report, when it arrived, its age, and `fresh` (false with no report for 60 seconds, or never one) |
 | `start_machine_run`, `finish_machine_run` | write | machine key | Cut history, one `MachineRun` a job cut. The agent makes the `run_id`, so either can arrive twice, or late, and change nothing: the first ending stands |
+| `record_work_zero` | write | machine key | One `WorkZero` each time any axis is zeroed. Safe to send twice, or late |
+| `get_part_zero` | read | any user | The part's zero: the newest set with a job of it loaded, or none |
+| `list_machine_places` | read | any user | Saved places: fence zeros, the tool change place, the check mark |
+| `save_machine_place`, `rename_machine_place`, `delete_machine_place` | write | mentors | Saving with `place_id` measures a place again. The numbers come from the machine's status, through the page |
 | `list_machine_runs` | read | anyone signed in | Newest first, for one part or all. Each has a `state`: `finished`, `stopped`, `failed`; `cutting` only while the status says the machine is on that job; otherwise `not_reported` |
 
 **The machine key.** The agent has no user. It sends `X-Machine-Key` (`MACHINE_KEY` on

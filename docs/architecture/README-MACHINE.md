@@ -447,6 +447,8 @@ that run.
 | `events.py` | `Hub` and `Mailbox`: each new status, handed to every open stream |
 | `api.py` | `LocalApi`: the HTTP server, and who may call it |
 | `sender.py` | `ReportSender`: status reports to the site |
+| `outbox.py` | `Outbox`: records the site has not been told, kept in `outbox.json` until it has; `may_report`. Cuts will use it too |
+| `zeros.py` | `ZeroRecorder`: every way of setting zero ends in it. Keeps the newest in `work_zero.json` |
 | `settings.py` | `AgentSettings`: what an install remembers (id, name, site, machine key, port) |
 | `awake.py` | `KeepAwake`: the laptop kept awake while a program runs or is paused |
 | `updates.py` | `UpdateCheck`: asks the site which agent version it has |
@@ -529,6 +531,24 @@ every 2.5 while a program runs or is paused, and at once when what the machine i
 doing changes. A report that cannot be sent is dropped. A fake or simulated machine
 reports only to a copy of the site on this computer. The site's side is
 `web/ops/machine.py` (`README-OPS.md`, "The machine on the site").
+
+### The record of work zero
+
+- The funnel in `ops.py` calls the recorder after `machine_set_work_zero`,
+  `machine_set_work_zero_at` (with `came_from`, words for a person) and, when it has
+  ended, `machine_probe_z_zero`.
+- **A record is read back from the machine,** not built from what was asked: where
+  zero now is for each axis that has one (`zeros_set` in `machine/report.py`). An axis
+  that was not touched is carried along, with where it came from.
+- **None is made while the machine does not know where it is,** by a refused action,
+  or by a probe that touched nothing or was stopped before it set Z.
+- The status report carries `work_zero` (now) and `last_zero` (the newest record,
+  whether or not the machine still has it: what to offer after an E-stop and a home).
+- **The outbox** sends in order on the report sender's thread, and tries again after 30
+  seconds. The site being away, or refusing the key, keeps a record; an op the site does
+  not have yet is passed over for now; a record the site will never take (400, 409, 422)
+  is dropped and logged. Each is for the site it was made for, so what a pretend machine
+  did at a local copy of the site never reaches the live one.
 
 ### Living on the laptop
 

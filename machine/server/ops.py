@@ -22,7 +22,7 @@ from machine.contract import (
     MachineStatus, NotConnectedError, OverrideRequest, ProbeRequest, Program, RawRequest, RefusedError, SpindleRequest,
     WorkZeroAtRequest, WorkZeroRequest,
 )
-from machine.report import AgentIdentity, StatusReport
+from machine.report import BY_EYE, AgentIdentity, StatusReport
 from opcore import (
     NoInput, OpContext, OpError, OpInput, OpInvalid, OpKind, OpOutput, Registry,
 )
@@ -82,7 +82,10 @@ class WorkZeroInput(WorkZeroRequest, OpInput):
 
 
 class WorkZeroAtInput(WorkZeroAtRequest, OpInput):
-    pass
+    came_from: str = Field(
+        default='a machine position', min_length=1, max_length=200,
+        description='Where this position came from, in words a person will be shown '
+                    'with the record of it: the name of a saved place, say.')
 
 
 class GoToInput(GoToRequest, OpInput):
@@ -237,8 +240,22 @@ def build_registry(agent: 'Agent') -> Registry:
             drive(action, ctx)
             if action in (Action.STOP, Action.JOG_CANCEL):
                 agent.hold.release()
-            call(machine, params)
-            return machine.status()
+            if action == Action.STOP:
+                agent.zeros.stop_pressed()
+            if action == Action.PROBE_Z_ZERO:
+                agent.zeros.probe_starting(machine.status())
+            try:
+                call(machine, params)
+            except MachineError:
+                if action == Action.PROBE_Z_ZERO:
+                    agent.zeros.probe_refused()
+                raise
+            status = machine.status()
+            if action == Action.SET_WORK_ZERO:
+                agent.zeros.was_set(params.axes, status, BY_EYE)
+            elif action == Action.SET_WORK_ZERO_AT:
+                agent.zeros.was_set(params.position, status, params.came_from)
+            return status
 
     for action, (input_model, description, call) in _ACTIONS.items():
         register_action(action, input_model, description, call)

@@ -34,6 +34,14 @@ class MachineSettingsFields(BaseModel):
     spindle_max_rpm: Optional[float] = Field(
         default=None, gt=0,
         description='Fastest the spindle runs, RPM. A placeholder until measured.')
+    probe_height: Optional[float] = Field(
+        default=None, ge=0, le=4,
+        description="The height of the probe's puck, in inches. Not set until it has "
+                    'been measured; Z cannot be probed until then. A wrong height is a '
+                    'wrong depth on every cut.')
+    probe_max_travel: Optional[float] = Field(
+        default=None, gt=0, le=4,
+        description='How far down to go looking for the puck, in inches.')
     units: Optional[str] = Field(default=None, description="'inches' or 'mm'.")
     controller_type: Optional[str] = Field(
         default=None,
