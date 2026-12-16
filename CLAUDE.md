@@ -82,6 +82,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `web/services/errors.py` - `NotFoundError`, `InvalidError`, `ConflictError`; raise these, the op funnel reports them
    - `web/services/settings_service.py` - Settings, materials, tools, seasons, categories
    - `web/services/machine_service.py` - The CNC as the site knows it: the machine-control switch, the latest status report (in memory), cut history
+   - `web/services/work_zero_service.py` - Where work zero was set ("the part's zero" is the newest), and saved places on the table
    - `web/services/user_service.py` - Who may sign in, passwords; `web/auth.py` - `current_user()`, `login_required`, `mentor_required`
    - `web/services/gcode_service.py` - G-code orchestration, validation (`validate_issues`), part preview
    - `web/services/preview_service.py` - SVG drawing of one or more jobs, with ids on every shape

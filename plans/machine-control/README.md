@@ -22,7 +22,24 @@ GPRO talks to the CNC directly. First as a **bring-up tool** for the day the new
 controller is wired in, then as the lasting **CNC screen**: manual control (jog, home,
 zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D printer.
 
-## Where we are (15 December 2026)
+## Where we are (16 December 2026)
+
+**Picking this up again.** Everything built is committed and pushed on
+`machine-control-plans`. Nothing is half done.
+
+1. **Next to build: session 3 of [11](11-places-and-probe.md), the screen.** It starts
+   with sketches of the Zero panel and the probe dialogue, for Brian to agree before
+   either is built. Draw them to match the mockup's "CNC screen, manual controls"
+   artboard, which has neither. Then [08](08-cut-button.md), the Cut button.
+2. **Brian to say, whenever:** where the tool change place is; whether a tube fence has
+   one zero or one for each end. Neither holds up the sketches.
+3. **At the machine, when Brian is next there:** the puck (is there a clip or a second
+   wire; does the button press down) and what is behind the Probe port
+   ([00](00-hardware.md), "Before swap day"); and the three no-code tasks in the table.
+   **Of those the browser trial matters most:** it decides whether the page these
+   controls are on can be on the site at all.
+4. **Before a local site is run from this branch:** `flask db upgrade`. The migration
+   of 16 December (`e5b2c8d4f611`) has only been run on throwaway databases.
 
 | Unit | State |
 |------|-------|
@@ -40,7 +57,7 @@ zero, spindle) and, last, cutting a part's jobs with one Cut button, like a 3D p
 | 08 | Not started. **Next: the rest of 11, then 08,** the Cut button, whose Prepare step is made of 11 |
 | The three no-code tasks ("Order", step 0) | Still to do, by Brian: the browser trial, what the E-stop cuts, and the simulator on the shop laptop (`scripts/grblhal_sim.sh build`) |
 
-### Things to know (15 December 2026)
+### Things to know (from building 05 and 06, 15 December 2026)
 
 What came up in building 05 and 06 that is easy to miss. Each unit's own plan has
 the full list under "Built".
@@ -109,7 +126,6 @@ the full list under "Built".
   Both are described in `docs/architecture/README-OPS.md` and `README-UI.md`.
 - **Flask keeps templates in memory** outside debug mode: restart the local site
   after changing one.
-- **Units 05 and 06 are committed** on `machine-control-plans`. Nothing is pushed.
 
 - **Where the work lives:** branch `machine-control-plans`, in its own worktree
   (`../generate-g-code-machine-control`), apart from everyday work on the site. It

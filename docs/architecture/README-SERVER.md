@@ -60,6 +60,7 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     │   ├── user_service.py      # Who may sign in; checking a password
     │   ├── google_service.py    # Google sign-in: who came back
     │   ├── machine_service.py   # The machine-control switch, the latest report (in memory), cut history
+    │   ├── work_zero_service.py # Where work zero was set, for which part; saved places on the table
     │   ├── gcode_service.py
     │   └── preview_service.py
     └── utils/
