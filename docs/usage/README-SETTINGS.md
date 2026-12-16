@@ -200,8 +200,8 @@ Configure your CNC machine's capabilities and limits.
 | Max Z Travel | The most the tool may rise and fall in one job | 4.0" (placeholder) |
 | Top Speed | No feed may be above it | 200 in/min (placeholder) |
 | Slowest / Fastest Spindle Speed | The range the spindle runs at | 0 / 24000 RPM (placeholder) |
-| Probe Puck Height | Measured with the probe at the machine. Z cannot be probed until it is set; a wrong height is a wrong depth on every cut | Not set |
-| Probe Reach | How far down to go looking for the puck | 1.0 in |
+| Probe: Puck Height | Mentors only. Measured with the probe at the machine. Z cannot be probed until it is set; a wrong height is a wrong depth on every cut | Not set |
+| Probe: Reach | Mentors only. How far down to go looking for the puck | 1.0 in |
 | Units | Working units | inches |
 | Controller Type | CNC controller software | mach3 |
 | Supports Subroutines | M98 support | Yes |

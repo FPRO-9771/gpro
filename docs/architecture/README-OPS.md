@@ -113,6 +113,10 @@ everything the MCP server uses (`web/mcp/protocol.py`, `README-MCP.md`).
 (their name) and `mentor`. `run_web_op` fills these from the session (`web/auth.py`), so
 a handler never reads the session itself.
 
+**To keep one field of an open op for mentors, give it an op of its own**
+(`set_machine_control`, `update_probe_settings`): who may do a thing is said once, on
+the op, never by a check inside a handler.
+
 An op registered with `mentor_only=True` is refused unless `ctx.mentor` is true. The
 user ops are the only ones so far:
 
@@ -309,6 +313,7 @@ machine is doing; every page reads that back (`web/ops/machine.py`,
 | `get_machine_status` | read | anyone signed in | The switch, the latest report, when it arrived, its age, and `fresh` (false with no report for 60 seconds, or never one) |
 | `start_machine_run`, `finish_machine_run` | write | machine key | Cut history, one `MachineRun` a job cut. The agent makes the `run_id`, so either can arrive twice, or late, and change nothing: the first ending stands |
 | `record_work_zero` | write | machine key | One `WorkZero` each time any axis is zeroed. Safe to send twice, or late |
+| `update_probe_settings` | write | mentors | The puck's height and the probe's reach. Read with `get_machine_settings`; not part of `update_machine_settings`, which is open |
 | `get_part_zero` | read | any user | The part's zero: the newest set with a job of it loaded, or none |
 | `list_machine_places` | read | any user | Saved places: fence zeros, the tool change place, the check mark |
 | `save_machine_place`, `rename_machine_place`, `delete_machine_place` | write | mentors | Saving with `place_id` measures a place again. The numbers come from the machine's status, through the page |

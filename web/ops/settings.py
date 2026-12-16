@@ -34,14 +34,6 @@ class MachineSettingsFields(BaseModel):
     spindle_max_rpm: Optional[float] = Field(
         default=None, gt=0,
         description='Fastest the spindle runs, RPM. A placeholder until measured.')
-    probe_height: Optional[float] = Field(
-        default=None, ge=0, le=4,
-        description="The height of the probe's puck, in inches. Not set until it has "
-                    'been measured; Z cannot be probed until then. A wrong height is a '
-                    'wrong depth on every cut.')
-    probe_max_travel: Optional[float] = Field(
-        default=None, gt=0, le=4,
-        description='How far down to go looking for the puck, in inches.')
     units: Optional[str] = Field(default=None, description="'inches' or 'mm'.")
     controller_type: Optional[str] = Field(
         default=None,
@@ -57,11 +49,26 @@ class MachineSettingsFields(BaseModel):
         description='Folder on the machine PC where G-code is stored (used in M98 paths).')
 
 
-class MachineSettings(MachineSettingsFields, OpOutput):
+class ProbeSettingsFields(BaseModel):
+    probe_height: Optional[float] = Field(
+        default=None, ge=0, le=4,
+        description="The height of the probe's puck, in inches. Not set until it has "
+                    'been measured; Z cannot be probed until then. A wrong height is a '
+                    'wrong depth on every cut.')
+    probe_max_travel: Optional[float] = Field(
+        default=None, gt=0, le=4,
+        description='How far down to go looking for the puck, in inches.')
+
+
+class MachineSettings(ProbeSettingsFields, MachineSettingsFields, OpOutput):
     pass
 
 
 class UpdateMachineSettingsInput(MachineSettingsFields, OpInput):
+    """Only the fields that are sent are changed."""
+
+
+class UpdateProbeSettingsInput(ProbeSettingsFields, OpInput):
     """Only the fields that are sent are changed."""
 
 
@@ -149,6 +156,19 @@ def get_machine_settings(params: NoInput, ctx: OpContext):
     output=MachineSettings,
 )
 def update_machine_settings(params: UpdateMachineSettingsInput, ctx: OpContext):
+    return SettingsService.update_machine_settings(_changes(params))
+
+
+@op(
+    name='update_probe_settings',
+    description="Change the probe's settings: the height of its puck and how far down to "
+                'look for it. Only the fields sent are changed.',
+    kind=OpKind.WRITE,
+    input=UpdateProbeSettingsInput,
+    output=MachineSettings,
+    mentor_only=True,
+)
+def update_probe_settings(params: UpdateProbeSettingsInput, ctx: OpContext):
     return SettingsService.update_machine_settings(_changes(params))
 
 

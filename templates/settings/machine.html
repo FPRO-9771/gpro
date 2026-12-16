@@ -86,22 +86,6 @@
                         <input type="number" class="form-control" name="spindle_max_rpm" step="100" min="1" value="{{ settings.spindle_max_rpm if settings.spindle_max_rpm is not none }}">
                         <span class="input-group-text">RPM</span>
                     </div>
-                <div class="col-md-3">
-                    <label class="form-label">Probe Puck Height</label>
-                    <div class="input-group">
-                        <input type="number" class="form-control" name="probe_height" step="0.0001" min="0" max="4" value="{{ settings.probe_height if settings.probe_height is not none }}">
-                        <span class="input-group-text">in</span>
-                    </div>
-                    <div class="form-text">Measured, not guessed: an error here is an error in every depth. Z cannot be probed until it is set</div>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label">Probe Reach</label>
-                    <div class="input-group">
-                        <input type="number" class="form-control" name="probe_max_travel" step="0.1" min="0.1" max="4" value="{{ settings.probe_max_travel if settings.probe_max_travel is not none }}">
-                        <span class="input-group-text">in</span>
-                    </div>
-                    <div class="form-text">How far down to go looking for the puck</div>
-                </div>
                 </div>
             </div>
 
@@ -144,4 +128,38 @@
         </div>
     </div>
 </form>
+
+{% if current_user and current_user.is_mentor %}
+<form action="{{ url_for('settings.save_probe') }}" method="POST" class="mt-4">
+    <div class="card">
+        <div class="card-body">
+            <h5>Probe</h5>
+            <p class="text-muted">For setting Z zero with the probe's puck. Mentors only</p>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label" for="probeHeight">Puck Height</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" name="probe_height" id="probeHeight" step="0.0001" min="0" max="4" value="{{ settings.probe_height if settings.probe_height is not none }}">
+                        <span class="input-group-text">in</span>
+                    </div>
+                    <div class="form-text">Measured, not guessed: an error here is an error in every depth. Z cannot be probed until it is set</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="probeReach">Reach</label>
+                    <div class="input-group">
+                        <input type="number" class="form-control" name="probe_max_travel" id="probeReach" step="0.1" min="0.1" max="4" value="{{ settings.probe_max_travel if settings.probe_max_travel is not none }}">
+                        <span class="input-group-text">in</span>
+                    </div>
+                    <div class="form-text">How far down to go looking for the puck</div>
+                </div>
+            </div>
+        </div>
+        <div class="card-footer">
+            <button type="submit" class="btn btn-primary">
+                <i class="bi bi-check-lg"></i> Save Probe
+            </button>
+        </div>
+    </div>
+</form>
+{% endif %}
 {% endblock %}

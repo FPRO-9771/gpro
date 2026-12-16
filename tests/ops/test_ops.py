@@ -1082,13 +1082,21 @@ class TestSettingsOps:
         values = {
             'name': 'New CNC', 'max_x': 24.0, 'max_y': 12.0, 'max_z': 3.5, 'max_feed': 150.0,
             'spindle_min_rpm': 6000.0, 'spindle_max_rpm': 20000.0, 'units': 'mm',
-            'probe_height': 0.75, 'probe_max_travel': 1.5,
             'controller_type': 'grbl', 'supports_subroutines': False,
             'supports_canned_cycles': False, 'gcode_base_path': 'D:\\GCode',
         }
-        assert set(values) == set(run('get_machine_settings').model_dump())
+        probe = {'probe_height': 0.75, 'probe_max_travel': 1.5}
+        assert set(values) | set(probe) == set(run('get_machine_settings').model_dump())
         run('update_machine_settings', values)
-        assert run('get_machine_settings').model_dump() == values
+        run_op('update_probe_settings', probe, OpContext(source=SOURCE_WEB, mentor=True))
+        assert run('get_machine_settings').model_dump() == {**values, **probe}
+
+    def test_the_probe_is_for_mentors_and_not_by_way_of_the_machine(self, app, machine_settings):
+        with pytest.raises(OpDenied, match='mentor'):
+            run_op('update_probe_settings', {'probe_height': 0.5}, OpContext(source=SOURCE_WEB))
+        with pytest.raises(OpInvalid):
+            run('update_machine_settings', {'probe_height': 0.5})
+        assert run('get_machine_settings').probe_height is None
 
 
 class TestUserOps:

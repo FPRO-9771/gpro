@@ -383,8 +383,9 @@ work zero"; `README-DATA.md`; `README-OPS.md`.
   mean nothing next time. [08](08-cut-button.md) has to ask for Z zero for itself
   there, since there is no record to say which tool it was set with.
 - **A record outlives its part,** as cut history does, with the part left blank.
-- **Any signed-in user can change the puck's height,** as they can every machine
-  setting. A wrong one is a wrong depth on every cut. For Brian: mentors only?
+- **The probe's settings are for mentors** (Brian, 16 December 2026), as an op of
+  their own, `update_probe_settings`, marked `mentor_only` like any other. Not part
+  of `update_machine_settings`, which is open to every user.
 
 ## Done when
 

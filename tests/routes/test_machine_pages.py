@@ -164,3 +164,18 @@ class TestTheScripts:
             fake.close()
         assert len(asked) > 12
         assert asked <= known, asked - known
+
+
+class TestTheProbesSettings:
+
+    def test_a_mentor_sets_them_and_saving_the_machine_leaves_them_alone(self, client, machine_settings):
+        assert 'Puck Height' in client.get('/settings/machine').get_data(as_text=True)
+        client.post('/settings/machine/probe', data={'probe_height': '0.7625',
+                                                     'probe_max_travel': '1.5'})
+        client.post('/settings/machine/save', data={'name': 'OMIO', 'max_x': '22'})
+        assert 'value="0.7625"' in client.get('/settings/machine').get_data(as_text=True)
+
+    def test_a_student_neither_sees_nor_changes_them(self, student, machine_settings):
+        assert 'Puck Height' not in student.get('/settings/machine').get_data(as_text=True)
+        student.post('/settings/machine/probe', data={'probe_height': '0.1'})
+        assert machine_settings.probe_height is None
