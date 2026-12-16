@@ -24,7 +24,7 @@ v1 still has a bit-breaking bug.
 | [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | **Op registry done** (`web/ops/`); server and auth still to do; Part and Job ops arrive with ux-redo | 3 |
 | [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF into a Part's jobs | After the part screen | 4 |
 | [check-messages.md](check-messages.md) | The checks before a cut point at the operation and point they are about, in the part screen's words; then explore catching a fault as it is typed | **Proposed** 14 December 2026. On the `machine-control-plans` branch | With machine control |
-| [machine-control/](machine-control/README.md) | GPRO talks to the CNC through a small program on the shop laptop. Built around a contract ([contract.md](machine-control/contract.md)) between the code that knows GPRO and the code that knows the controller: everything is built first against a fake machine and a simulated board, then verified at the machine, with the fixes kept below the contract | **Built but for the Cut button** (15 December 2026): seven of the eight build units, against a fake machine and a simulated board. Nothing has met the real controller; the swap, bring-up and proving the G-code are still to come. On the `machine-control-plans` branch | 5 |
+| [machine-control/](machine-control/README.md) | GPRO talks to the CNC through a small program on the shop laptop. Built around a contract ([contract.md](machine-control/contract.md)) between the code that knows GPRO and the code that knows the controller: everything is built first against a fake machine and a simulated board, then verified at the machine, with the fixes kept below the contract | **Built but for work zero and the Cut button** (15 December 2026): seven of nine build units, against a fake machine and a simulated board. The two left are [work zero](machine-control/11-places-and-probe.md) (saved places, the record of zeros, the probe; designed 15 December 2026) and then the Cut button. Nothing has met the real controller; the swap, bring-up and proving the G-code are still to come. On the `machine-control-plans` branch | 5 |
 
 The engine track (lead-ins that cut through material being kept) is done and its plan
 removed; see "Done so far" and "Engine: what is left".
@@ -45,8 +45,8 @@ removed; see "Done so far" and "Engine: what is left".
      any time after step 1.
   5. **UX: inline tool panel, shapes & fillets.** Build on the part screen.
   6. **DXF import.** Produces a Part with jobs in the same schema.
-  7. **Machine control** ([machine-control/](machine-control/README.md)). Eight build
-     units in the week before the machine can be reached, then bring-up and proving
+  7. **Machine control** ([machine-control/](machine-control/README.md)). Nine build
+     units, most in the week before the machine can be reached, then bring-up and proving
      the G-code, done by Brian at the machine before students use any of it.
 
 ## Done so far

@@ -139,6 +139,11 @@ core, not the PicoBOB's build, so every row is still run on the board.
 | The stop byte turns the spindle off | `stop_byte_with_spindle`, `stop_byte_move_and_spindle` | E | Seen, both | `machine.py`, `come_to_rest` (its `M5` is the fallback) |
 | The spindle can be stopped during a pause and comes back on resume | `spindle_off_while_held` | E | Seen: `[MSG:Restoring spindle]`, on before the move | The `spindle_off` question ([03](03-mapper.md), "To settle at the machine") |
 | In an alarm the board has stopped the spindle, and takes no `M5` | `spindle_in_alarm` | E | Could not be tried | `machine.py`, `spindle_off` |
+| **Unit [11](11-places-and-probe.md):** a zero set at a machine position (`G10 L2`) reads back as that position | `zero_at_position` (it leaves X and Y zero at 0) | A; again homed (H) | Seen, 16 December 2026 | `protocol.py`; `machine.py`, `set_work_zero_at` |
+| A probing move that touches stops there and says where | `probe_touches` (by hand) | H | Could not be tried: nothing to touch | `machine.py`, `probe_z_zero` |
+| A probing move that touches nothing ends with no alarm (`G38.3`) | `probe_no_touch` | A (nothing wired), H | Seen, and its `ok` waits for the end | `machine.py`, `probe_z_zero`; `profile.py`, `alarms` |
+| A probing move is refused when the probe is already touching | `probe_already_touching` (by hand) | A (jumper), H | Could not be tried | `machine.py`, `probe_z_zero` |
+| The stop byte stops a probing move like any other | `stop_during_probe` | H | Seen | `machine.py`, `stop` |
 
 **Not a question for the board,** so not a capture step: how slow the careful
 speed feels on the A axis. Try `python -m machine jog a 90` at stage D, before
@@ -308,6 +313,45 @@ The first time anything above the contract runs on the real board. Brian alone.
 **Exit:** the screen and `python -m machine status` agree at every moment, and a
 person can do a full manual session from the screen.
 
+### H. Work zero: places, the record and the probe
+
+Added 15 December 2026, for [11](11-places-and-probe.md). After G, and only once
+homing works. Stage D's exit asks only that home repeats; this is where it is
+measured. Everything in unit 11 rests on one number, found first.
+
+- **How well does home repeat?** Fix a dial indicator to the table against the
+  spindle, in X. Home, `go_to` a spot against the indicator, note the reading.
+  Home again, go there again. Ten times; then the same in Y and in Z. The spread
+  is how exactly a saved place or a recorded zero comes back. Write it in
+  [00-hardware.md](00-hardware.md). A few thousandths is good. Much more, and the
+  switches are the thing to fix before students rely on this.
+- **The same, across a power cycle** of the control box, and again the next day.
+- **The probe's input.** Before this stage, at B: the capture's `input_probe` step,
+  with the real probe plugged in. Is it lit when touched, or when not (the board's
+  probe-invert setting)? Set `has_probe` in the profile.
+- **The capture steps for unit 11's guesses,** the last five rows of "One step
+  for each guess".
+- **The first probing move is made onto something soft,** with a hand on the
+  E-stop: the puck on a block of foam. Then on the table.
+- **How well does the probe repeat?** Probe the same spot ten times; note the
+  spread in the Z it sets.
+- **The puck's height.** Probe on the bare spoilboard with a height of 0 entered.
+  Without moving X or Y, take the puck away and jog Z down until the bit just
+  grips a sheet of paper on the spoilboard. The work Z shown, less the paper
+  (0.004 in), is the puck's height as a negative number. Enter it; probe again;
+  the bit should now grip the paper at Z 0.004.
+- **Probing speeds:** raise the first touch from the placeholder only if the probe
+  has travel to spare (a puck with a switch does; a solid plate does not).
+- **Save the places:** the tool change place; each fence position, with a piece of
+  stock against the fence; the check mark, if one is drilled.
+- **The whole story, once:** pick a place, probe, cut a proving program in air;
+  press the E-stop part way; unlock, home, choose the last zero, probe, and run it
+  again. It must trace the same path (`compare`).
+
+**Exit:** the spread of homing and of the probe are written down, the puck's
+height is entered, the places are saved, and a cut interrupted by the E-stop has
+been started again on the same zero.
+
 ## Numbers GPRO is waiting for
 
 Built with placeholders on 14 December 2026, so the checks could be made before the
@@ -325,6 +369,9 @@ mistake.** Fill them in at the stage named, then tick the row.
 | [ ] | **Depth allowance** (Settings > General) | 0.1 in | B or D | It is how far below the underside of the stock a tool may go. Measure what is under the stock: the spoilboard's thickness, less what is already cut into it. The allowance must be less than that, and more than the cut-through buffer plus the longest drill tip in the tool library (Settings > Tools, "tip compensation"), or drill jobs will be refused |
 | [ ] | **Rapid clearance** (Settings > General) | 0 (rapids go to the surface, as today) | Before unit 10's air runs | Not measured, chosen: how far above the surface every rapid stops, the tool being fed the rest of the way. 0.05 in is a sensible value. **Setting it changes every program, in both dialects** (two more lines per cut, and the header lifts before it moves over work zero), so set it before the proving set is air-cut, and the programs proved are the programs cut |
 | [ ] | **The edges of the table** (`machine/mapper/status.py`, `table`; no site setting) | A guess: machine positions run from minus the travel up to 0 on each axis | D | After homing, `python -m machine status` and read the **machine** line. Then jog each axis to its far end and read it again. If home is not 0, or travel does not run negative from it, change `table` in `StatusFolder` and its test. Then try the table check: `zero x y z` an inch from the right-hand end of X, and `run` any proving program wider than an inch. It must be refused, naming the right edge and by how much, with nothing moving |
+| [ ] | **The puck's height** (Settings > Machine; unit [11](11-places-and-probe.md)) | Not set: Probe Z is refused until it is | H | Stage H, "The puck's height" |
+| [ ] | **Longest distance down when probing** (Settings > Machine; unit 11) | 1.0 in | H | Chosen, not measured: far enough that a student need not jog close, short enough that a missed puck stops well above the table |
+| [ ] | **Probing speeds and lifts** (`machine/mapper/profile.py`; unit 11) | 3 then 1 in/min; lifts of 0.08 and 0.5 in | H | Stage H, "Probing speeds" |
 | [ ] | **Mach3's dwell unit** (nothing to set) | | Before the swap | In Mach3: Config > General Config, "Dwell in ms". If it is ticked, every spindle warm-up has been 2 milliseconds, not 2 seconds ([07](07-gcode.md), "Background") |
 
 - **The agent makes the same checks with the board's own numbers** when a cut
@@ -353,7 +400,9 @@ mistake.** Fill them in at the stage named, then tick the row.
 - The CNC screen drives the real machine with no change above the contract, or the
   changes that were needed are written down.
 
-Only then does [10-proving-gcode.md](10-proving-gcode.md) start.
+Only then does [10-proving-gcode.md](10-proving-gcode.md) start. **Stage H does
+not hold it up:** proving the G-code needs none of unit 11, and H can be done
+before, during or after it.
 
 ## Tasks
 
@@ -366,6 +415,8 @@ Only then does [10-proving-gcode.md](10-proving-gcode.md) start.
       written
 - [ ] Every row of "Numbers GPRO is waiting for" measured and entered
 - [ ] Stage G: the screen on the real machine
+- [ ] Stage H: homing's spread measured, the probe proven, the puck's height
+      entered, the places saved ([11](11-places-and-probe.md))
 
 ## Open questions
 

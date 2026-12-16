@@ -155,6 +155,8 @@ the **raw text** from the board for the log.
 | `link_lost` | The connection to the control box dropped. **The machine may still be moving and the spindle may still be on. Use the E-stop** |
 | `program_error` | The machine refused line 214 of the program |
 | `refused` | The machine refused that command |
+| `probe_no_touch` | The probe touched nothing in 1.00 inches. Nothing was set |
+| `probe_touching` | The probe is already touching something |
 | `unknown` | The machine reported something GPRO does not recognise (raw text shown) |
 
 `unknown` is expected to be used. It is how an alarm we have never seen still reaches
@@ -176,6 +178,9 @@ the same reason is already in `status.actions`.
 | `jog` (axis, distance, speed) | One move by a distance. (Holding a jog button is a run of short jogs, each asked for while the button is still held, ended by `jog_cancel`. Never one long jog: see "How actions behave") | `ready`, or `moving` while jogging. If the position is not trusted: limited as the policy says (see Policy) |
 | `jog_cancel` | Ends a jog now | Always |
 | `set_work_zero` (axes) | Here is zero | `ready` |
+| `set_work_zero_at` (machine position, per axis) | Zero is there, wherever the tool is now. Nothing moves | `ready`; homed and position trusted; the position on the table |
+| `go_to` (machine X and Y) | Lifts Z to the top, then travels. Z stays at the top | `ready`; homed and position trusted; spindle off; the place on the table |
+| `probe_z_zero` (height of the puck, longest distance down) | Feeds down until the probe touches, again slowly, sets Z work zero that height below the touch, lifts clear. If nothing is touched: nothing set, and back up to where it began | `ready`; has a probe, not already touching; spindle off. Homing is not needed |
 | `raise_z` | Lifts the tool to the top of its travel | `ready`, homed and position trusted (it needs the machine's own coordinates, so this one is not policy) |
 | `spindle_on` (rpm) | Starts the spindle | `ready`; speed within the machine's range |
 | `spindle_off` | Stops it | Always, unless disconnected |
@@ -390,7 +395,8 @@ why its fixes are made to the simulator as well as the mapper.
 - Anything about GPRO: parts, jobs, operations, ops, HTTP, the machine key.
 - How the board is spoken to.
 - Tool changes, probing routines, resuming a program part way. Not in scope; each
-  would be an addition.
+  would be an addition. (One has been made: probing Z, with going to a place and
+  setting zero at one. See "Zero at a known place", at the end.)
 
 ## Agreed, and still open
 
@@ -478,5 +484,22 @@ An addition to the contract, made on purpose (rule 7). `CONTRACT_VERSION` is 0.2
   bring-up ([09](09-bring-up.md), "Numbers GPRO is waiting for").
 - It strengthens the case for the stricter policy value "a program needs the machine
   homed", to be weighed at the end of bring-up.
+
+### Zero at a known place, going to a place, probing Z (built, 16 December 2026)
+
+An addition made on purpose (rule 7), designed with Brian on 15 December 2026.
+`CONTRACT_VERSION` is 0.3. The actions are in the tables above; why they are shaped
+as they are is in [11](11-places-and-probe.md), "The contract: three actions".
+
+- Two new problems: `probe_no_touch`, `probe_touching`.
+- `status.knows_position` (homed, and the position trusted) and `status.work_zero()`
+  (where work zero is, as a machine position; none until it knows) are worked out
+  from the status, not new fields in it. Everything that needs either uses these.
+- A probe never looks lower than the end of Z travel, however far it is asked to,
+  once the machine knows where that is.
+- "Tool changes, probing routines" stay out ("What is not in the contract"). A
+  change of tool is a person's work at a place the machine was sent to; probing is
+  this one action. Saved places, which place is for what, and the record of zeros
+  are GPRO's knowledge, above the line.
 
 Still open: the policy values themselves (by design), and whether a probe is wired.

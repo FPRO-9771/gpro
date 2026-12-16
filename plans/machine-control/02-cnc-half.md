@@ -127,7 +127,9 @@ checked, not as finished work.
   | Rotary axes | `$376` marks them; they are then "not scaled in imperial mode" |
 - Facts from [00-hardware.md](00-hardware.md):
   - X and Z limit switches share one input; Y has its own; A has none.
-  - Five inputs in all, so a probe may not be wired.
+  - Five inputs in all, so a probe may not be wired. (There is a probe, a puck:
+    15 December 2026. Wiring it and using it is unit
+    [11](11-places-and-probe.md).)
   - The E-stop input only tells grblHAL to stop.
   - The limit switches are not yet known to work, so the board starts with homing and
     limits turned off.

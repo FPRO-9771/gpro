@@ -109,6 +109,12 @@ All ordered 8 December 2026 except the power converter. Full list with part numb
 - [ ] Find a flat spot near the old card for the new boards
 - [ ] Note which header the green/yellow E-stop pair uses and whether the E-stop also
       cuts motor power; read the sixth label on the LIMIT header
+- [ ] **The probe** (a puck: black base, silver button). The makers say it plugs into
+      the Probe port on the front of the box, with a clip that goes on the bit.
+      Check both. Inside the box, follow the port's wires to the old card: which
+      header, how many pins? **It is an eighth adapter,** to the breakout board's
+      probe input; the seven above do not include it
+      ([11](11-places-and-probe.md), "Background")
 - [ ] **What the E-stop cuts, found out now, on the machine as it is** (it decides
       whether a part must be ordered, and nothing may move on the new controller
       until it is known). The button reaches the old card as a two-wire signal, which

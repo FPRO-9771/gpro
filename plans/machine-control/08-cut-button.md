@@ -2,7 +2,8 @@
 
 **Status:** Not started. **Not switched on for students until
 [10-proving-gcode.md](10-proving-gcode.md) is done** · Part of
-[machine-control](README.md) · Builds on 04, 05, 06 and 07
+[machine-control](README.md) · Builds on 04, 05, 06, 07 and
+[11](11-places-and-probe.md), which is built first
 
 ## Where this sits
 
@@ -36,8 +37,9 @@ the same action from the command line ([10](10-proving-gcode.md)).
 In: the ops that load and run a job, job mode on the CNC screen, the live Cut button,
 progress in status reports, writing cut history, time shown on the part screen.
 
-Out: tool changes within a job (a job is one tool), probing, resuming a job part way
-through after a stop.
+Out: tool changes within a job (a job is one tool), resuming a job part way
+through after a stop. (Probing Z, saved places and the record of zeros are unit
+[11](11-places-and-probe.md), built before this one.)
 
 ## Approach
 
@@ -58,8 +60,9 @@ through after a stop.
 - Every program passes the accepted-codes check from 07 before it is loaded, and
   carries its dialect; the machine refuses one written for another controller.
 - **Cut history is sent when it can be.** `start_machine_run` and
-  `finish_machine_run` are kept on the laptop until the site has taken them, and
-  sent again after a failure, so a cut that ends with the internet down is still
+  `finish_machine_run` go through the outbox that unit
+  [11](11-places-and-probe.md) built for zero records: kept on the laptop until
+  the site has taken them, and sent again after a failure, so a cut that ends with the internet down is still
   recorded ([05](05-gpro-site.md)).
 - The line reached is the line being carried out, not the last one handed over
   ([contract.md](contract.md), "Running a program"). Where the status marks it
@@ -74,12 +77,22 @@ The manual screen ([06](06-cnc-screen.md)) plus:
 
 - **Steps rail:** Load → Prepare (tool, clamps, set zero) → Air cut (optional) → Cut →
   Done. Each is confirmed by a person.
-- **Prepare asks for Z zero afresh whenever the tool is not the one last zeroed
-  with.** The contract's `work_zero_set` only knows that zero was set since the
-  position was lost; it cannot know a longer bit is now in the spindle. This half
-  remembers which tool Z was last zeroed for, and for job 2 of a part says "New
-  tool: set Z zero again" and will not go on until it has been. X and Y carry over.
-  (GPRO's knowledge, above the line; not a contract rule.)
+- **Prepare is unit [11](11-places-and-probe.md)'s pieces, in order** (15
+  December 2026; 11 is built first, and is the one home for everything about
+  work zero). Nothing about zero is built here. On 11's stepper, each step
+  confirmed by a person:
+  1. **The tool.** "This job needs the 1/4 inch end mill." The Change tool
+     button.
+  2. **X and Y zero.** The Zero panel, handed one more choice: the part's zero,
+     first in the list when there is one.
+  3. **Z zero.** The probe dialogue. Asked for whenever the current zero record's
+     Z tool is not this job's tool, or Z is not set. By eye if the machine has no
+     probe.
+  4. **Look.** Go to work zero.
+- **What this unit adds to zero:** the loaded job gives the recorder its part,
+  job and tool, and `start_machine_run` carries the id of the zero record the cut
+  was made at (`MachineRun.work_zero_id`, which 11 added empty). So the part
+  screen can say "Job 1 cut today at 3:42 pm, at Tube fence, left".
 - **Toolpath** in place of the map: the job's drawing, finished cuts filled in,
   still-to-cut dashed, the current operation highlighted, the tool live. Beside it the
   job's operations with Done / Cutting / Next.
@@ -106,7 +119,11 @@ any other browser: "Cut from the shop laptop".
 ## Tasks
 
 - [ ] Job ops in `machine/server/`; tests against the fake machine
-- [ ] Z zero asked for again on a change of tool; cut history kept and re-sent
+- [ ] Cut history through unit 11's outbox
+- [ ] Prepare, on unit 11's stepper: Change tool, the Zero panel with the part's
+      zero, the probe dialogue when the tool has changed, Go to work zero
+- [ ] The loaded job's part, job and tool given to the zero recorder;
+      `start_machine_run` carries `work_zero_id`
 - [ ] Line-to-operation map from the engine
 - [ ] Job mode: steps rail, toolpath with progress, operations list, overrides, locked
       jog, next job

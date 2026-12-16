@@ -171,7 +171,7 @@ Decided in building it. Each is for Brian to confirm or change:
 | Steps | 0.001, 0.01, 0.1, 1 and "Hold to move". The same numbers are degrees on the rotary axis |
 | Jog speed | One slider, 1 up to the slowest axis's top speed, starting at 40. Before the position is trusted the contract's rule refuses a speed above its careful speed and says why; the slider does not second-guess it |
 | Keyboard jogging | Off until ticked. Arrows for X and Y, Page Up and Page Down for Z. Never while typing in a box. A held key is one press |
-| "Go to work zero" in the mockup | Left out: the contract has no such action. It would be a contract change |
+| "Go to work zero" in the mockup | Left out: the contract has no such action. It would be a contract change. **That change is now planned:** unit [11](11-places-and-probe.md) adds it to this screen, with saved places, the record of zeros, Change tool and the probe |
 | The map | The table from `capabilities.table`, else from travel; the tool at its machine position; work zero where the two positions say it is, once X and Y are zeroed. Dimmed, with a line saying why, until homed |
 | Inputs | On the Controls tab, as in the mockup, not on Diagnostics |
 | The Console, and saving the board's settings | **Mentors only,** and the Console asks once before its first line. This is the page's doing: the agent does not know who is signed in, so it is a courtesy, not a lock |

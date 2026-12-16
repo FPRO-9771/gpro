@@ -82,6 +82,8 @@ up before anything is shown.
 
 ### Cut history
 
+- (Unit [11](11-places-and-probe.md) later adds two tables, for saved places and
+  for zero records, and a pointer from each cut to its zero.)
 - The one database addition: a `MachineRun` row per job cut (part, job, started,
   finished, outcome), written at start and end. The outcome is the contract's
   (`status.program.outcome`: finished, stopped or failed), not worked out here.
