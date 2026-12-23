@@ -15,11 +15,21 @@
     {% endif %}
 </div>
 
+{% if document.gpro_parts %}
+<div class="alert alert-success d-flex flex-wrap align-items-center gap-2">
+    <span><i class="bi bi-check-circle"></i> Already in GPRO:</span>
+    {% for part in document.gpro_parts %}
+    <a class="btn btn-sm btn-outline-success" href="{{ url_for('parts.view', part_id=part.id) }}">{{ part.name }}</a>
+    {% endfor %}
+</div>
+{% endif %}
+
 {% if not document.loaded_at %}
 <div class="empty-state">
     <i class="bi bi-cloud-download"></i>
-    <h4>These parts aren't in GPRO yet</h4>
-    <p>Loading takes a few seconds, or over a minute for a whole robot. It only happens once.</p>
+    <h4>GPRO hasn't looked inside this document yet</h4>
+    <p>Load it to see every part it holds and bring them into GPRO. That takes a few seconds, or
+        over a minute for a whole robot, and only happens once.</p>
     <button type="button" class="btn btn-primary" data-onshape-op="load_onshape_document"
             data-id="{{ document.id }}" data-busy="Loading parts...">
         Load Parts

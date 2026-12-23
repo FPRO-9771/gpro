@@ -4,7 +4,7 @@ import math
 import pytest
 
 from src.onshape_geometry import as_circle, flat_faces, read_face
-from web.models import Part, Tool
+from web.models import OnshapeLink, Part, Tool
 from web.extensions import db
 from web.ops import run_op
 from web.ops.core import SOURCE_WEB, OpContext
@@ -145,6 +145,32 @@ def test_an_imported_part_is_linked_to_where_it_came_from(library):
         assert not link.changed_in_gpro
     check = run_op('check_onshape_upload', {'part_id': first.id}, web)
     assert not check.can_upload and 'already in Onshape' in check.problems[0].message
+
+
+def test_the_library_shows_what_is_already_in_gpro(library, client, monkeypatch):
+    web = OpContext(source=SOURCE_WEB)
+    run_op('create_season', {'name': '2027'}, web)
+    pages = '/onshape/document?id=d', '/onshape/?q=side', '/onshape/part?id=e.JHD'
+    assert not any(b'n GPRO</span>' in client.get(url).data or b'Already in GPRO' in client.get(url).data
+                   for url in pages)
+
+    part = OnshapeService.create_part('e.JHD', 'Left plate', 'Shooter', 'test_aluminum_0125')
+    document, search, plan = (client.get(url).data.decode() for url in pages)
+    assert 'Already in GPRO' in document and f'/parts/{part.id}' in document and 'Left plate' in document
+    assert 'In GPRO</span>' in document and 'In GPRO</span>' in search
+    assert f'/parts/{part.id}' in plan and 'Create Another' in plan
+
+
+def test_a_document_not_loaded_still_shows_its_gpro_parts(library, client):
+    """As after an upload into a new document: nothing has been listed, but the part is known."""
+    run_op('create_season', {'name': '2027'}, OpContext(source=SOURCE_WEB))
+    part = PartService.create({'name': 'Uploaded', 'category': 'Shooter'})
+    db.session.add(OnshapeLink(part_id=part.id, document_id='d', workspace_id='w', element_id='new',
+                               onshape_part_id='JHD'))
+    db.session.commit()
+    (OnshapeLibrary.folder / 'document-d.json').unlink()
+    html = client.get('/onshape/document?id=d').data.decode()
+    assert 'Load Parts' in html and f'/parts/{part.id}' in html
 
 
 def test_an_import_that_fails_leaves_nothing(library, monkeypatch):

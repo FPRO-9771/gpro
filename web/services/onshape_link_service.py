@@ -3,10 +3,10 @@
 Never calls Onshape, and knows nothing of how a part is uploaded
 (onshape_export_service.py) or imported (onshape_service.py).
 """
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 from web.extensions import db
-from web.models import OnshapeLink
+from web.models import OnshapeLink, Part
 from web.services.errors import NotFoundError
 from web.services.part_service import PartService
 
@@ -16,6 +16,22 @@ class OnshapeLinkService:
     @staticmethod
     def get(part_id: str) -> Optional[OnshapeLink]:
         return PartService.require(part_id).onshape_link
+
+    @staticmethod
+    def in_document(document_id: str) -> List[Part]:
+        """The GPRO parts linked to anything in an Onshape document, by name."""
+        return Part.query.join(OnshapeLink).filter(
+            OnshapeLink.document_id == document_id).order_by(db.func.lower(Part.name)).all()
+
+    @staticmethod
+    def with_gpro_parts(entries: List[Dict]) -> List[Dict]:
+        """Entries of the Onshape library, each with the GPRO parts linked to it ('gpro_parts')."""
+        linked = {}
+        for link in OnshapeLink.query.filter(
+                OnshapeLink.document_id.in_({entry['document_id'] for entry in entries})):
+            linked.setdefault((link.element_id, link.onshape_part_id), []).append(link.part)
+        return [{**entry, 'gpro_parts': linked.get((entry['element_id'], entry['part_id']), [])}
+                for entry in entries]
 
     @staticmethod
     def link_import(part_id: str, entry: Dict, linked_by: Optional[str] = None) -> OnshapeLink:

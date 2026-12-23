@@ -251,7 +251,9 @@ Tried for real on 23 December 2026, from the button too: linked on the first upl
 refused on the second.
 
 An **imported** part is linked too, to the part it came from, so it doesn't offer to
-upload itself again. Parts imported before this have no link.
+upload itself again. The Onshape Library uses the links the other way: a document
+lists the GPRO parts linked to it, even before its parts are loaded, and a part that is
+already in GPRO says so before it is imported again. Parts imported before this have no link.
 
 ### The button
 

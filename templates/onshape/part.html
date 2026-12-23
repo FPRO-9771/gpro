@@ -9,6 +9,14 @@
 <p class="text-muted">{{ plan.part.studio }} &middot; {{ plan.part.name }} &middot;
     {{ '%.3f' | format(plan.width) }}" &times; {{ '%.3f' | format(plan.height) }}", {{ '%.3f' | format(plan.thickness) }}" thick</p>
 
+{% if plan.part.gpro_parts %}
+<div class="alert alert-success">
+    <i class="bi bi-check-circle"></i> Already in GPRO:
+    {% for part in plan.part.gpro_parts %}<a class="alert-link" href="{{ url_for('parts.view', part_id=part.id) }}">{{ part.name }}</a>{{ ', ' if not loop.last }}{% endfor %}.
+    Creating it again makes a separate part.
+</div>
+{% endif %}
+
 <div class="row g-4">
     <div class="col-md-5">
         {% if plan.part.has_thumbnail %}
@@ -35,7 +43,7 @@
                 </select>
                 <div class="form-text">Only sheets of this thickness are listed. Tools change with the material.</div>
             </div>
-            <button class="btn btn-primary"><i class="bi bi-plus-lg"></i> Create Part</button>
+            <button class="btn {{ 'btn-outline-primary' if plan.part.gpro_parts else 'btn-primary' }}"><i class="bi bi-plus-lg"></i> Create {{ 'Another' if plan.part.gpro_parts else 'Part' }}</button>
         </form>
         {% endif %}
     </div>

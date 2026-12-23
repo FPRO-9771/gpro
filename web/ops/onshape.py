@@ -13,11 +13,18 @@ from web.ops.library import Material
 from web.ops.operations import Operation
 from web.ops.parts import Part
 from web.services.onshape_library import OnshapeLibrary
+from web.services.onshape_link_service import OnshapeLinkService
 from web.services.onshape_service import OnshapeService
 
 
+class GproPart(OpOutput):
+    id: str
+    name: str
+
+
 class OnshapePart(OpOutput):
-    """``title`` is the name to show: the tab's, or the document's if the tab has no real name."""
+    """``title`` is the name to show: the tab's, or the document's if the tab has no real name.
+    ``gpro_parts`` is the GPRO parts already linked to it."""
     id: str
     title: str
     document: str
@@ -26,6 +33,7 @@ class OnshapePart(OpOutput):
     name: str
     material: Optional[str] = None
     has_thumbnail: bool = False
+    gpro_parts: List[GproPart] = Field(default_factory=list)
 
 
 class OnshapeFolder(OpOutput):
@@ -53,10 +61,13 @@ class OnshapeListing(OpOutput):
 
 
 class OnshapeDocument(OpOutput):
+    """``loaded_at`` is null until its parts have been listed. ``gpro_parts`` is every
+    GPRO part linked to something in it, listed or not."""
     id: str
     name: str
     trail: List[OnshapeFolder]
     loaded_at: Optional[str] = None
+    gpro_parts: List[GproPart]
     parts: List[OnshapePart]
 
 
@@ -136,7 +147,14 @@ class ImportOnshapePartInput(OpInput):
     output=OnshapeListing,
 )
 def browse_onshape(params: BrowseOnshapeInput, ctx: OpContext):
-    return OnshapeLibrary.browse(params.folder_id, params.query, params.everywhere, ctx.mentor)
+    listing = OnshapeLibrary.browse(params.folder_id, params.query, params.everywhere, ctx.mentor)
+    return {**listing, 'parts': OnshapeLinkService.with_gpro_parts(listing['parts'])}
+
+
+def _linked(document):
+    """A document of the library, with the GPRO parts linked to it."""
+    return {**document, 'gpro_parts': OnshapeLinkService.in_document(document['id']),
+            'parts': OnshapeLinkService.with_gpro_parts(document['parts'])}
 
 
 @op(
@@ -148,7 +166,7 @@ def browse_onshape(params: BrowseOnshapeInput, ctx: OpContext):
     output=OnshapeDocument,
 )
 def get_onshape_document(params: OnshapeDocumentRef, ctx: OpContext):
-    return OnshapeLibrary.document(params.id, ctx.mentor)
+    return _linked(OnshapeLibrary.document(params.id, ctx.mentor))
 
 
 @op(
@@ -160,7 +178,7 @@ def get_onshape_document(params: OnshapeDocumentRef, ctx: OpContext):
     output=OnshapeDocument,
 )
 def load_onshape_document(params: LoadOnshapeDocumentInput, ctx: OpContext):
-    return OnshapeLibrary.load_document(params.id, params.refresh, ctx.mentor)
+    return _linked(OnshapeLibrary.load_document(params.id, params.refresh, ctx.mentor))
 
 
 @op(
@@ -212,7 +230,8 @@ def get_onshape_picture(params: OnshapePartRef, ctx: OpContext):
     output=OnshapePlan,
 )
 def read_onshape_part(params: ReadOnshapePartInput, ctx: OpContext):
-    return OnshapeService.read(params.id, params.material_id, ctx.mentor)
+    plan = OnshapeService.read(params.id, params.material_id, ctx.mentor)
+    return {**plan, 'part': OnshapeLinkService.with_gpro_parts([plan['part']])[0]}
 
 
 @op(
