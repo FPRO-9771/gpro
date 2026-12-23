@@ -1,7 +1,7 @@
 # Making Onshape Parts
 
-**Status:** JSON through the API and by hand in Chrome both work, 23 December 2026 ·
-Next: try starting from a GPRO part
+**Status:** All three ways work, 23 December 2026. From a GPRO part it is a script, for
+flat plates only · Next: save the link on the part, then an Upload button
 
 Getting shapes **into** Onshape. The other direction, Onshape to G-code, is
 [onshape-import.md](../onshape-import.md).
@@ -12,9 +12,9 @@ Getting shapes **into** Onshape. The other direction, Onshape to G-code, is
 |---|---|---|
 | **A. JSON through the API** | Exact or repeated geometry: many holes, tubes, brackets | 1 a feature |
 | **B. By hand in Chrome** | Looking, measuring, naming, folders, drawings, checking fit | 0 |
-| **C. From a GPRO part** | **Not tried.** Perhaps flat plates that also have to be cut | 1 a feature, probably |
+| **C. From a GPRO part** | Flat plates that also have to be cut | 3 for a plate with holes, 2 more for each depth of pocket |
 
-A and B mix well. The chassis below used A for the holes and B for nearly everything else.
+They mix well. The chassis below used A for the holes and B for nearly everything else.
 
 ## What we built
 
@@ -58,10 +58,10 @@ feature, and the result is an ordinary sketch and extrude in the feature list.
 
 | File | What |
 |---|---|
-| `shapes.py` | Lines, arcs, circles, polygons, sketches and extrudes, in inches |
+| `onshape_export/features.py` | Lines, arcs, circles, polygons, sketches and extrudes, in inches |
 | `make_plate.py`, `make_tubes.py` | The shapes above. Copy one to start a new shape |
 | `make_chassis.py` | Places the tubes and modules in an assembly |
-| `send.py` | Sends any of their files, and logs each call with GPRO's |
+| `send.py` | Sends any of their files, using `onshape_export/sender.py` |
 
 ```bash
 cd plans/onshape-json
@@ -139,16 +139,77 @@ What an AI needs to know to drive it:
   views follow.
 - **Read the screen after each step.** One missed click puts every later one out.
 
-## C. From a GPRO part (idea, not tried)
+## C. From a GPRO part
 
-Make the shape in GPRO through its MCP, turn the part's data into the JSON above, and
-send it. It might be quicker for plates that will be cut anyway, because GPRO's
-operations already describe holes, rows, grids, bores, hexagons and rounded outlines.
+Design the plate in GPRO as if for the CNC, by hand or through its MCP. Its jobs already
+hold the holes, rows, grids, bores, hexagons and outline, and its material the
+thickness, so `onshape_export/` turns them into the JSON above.
 
-Already there to build on: `OperationService.to_engine` and `expand_all_operations`
-flatten a job's operations into plain points, circles and arcs, with rounded corners
-worked out. To settle: how to tell the outline from the cutouts, how to show a cut that
-stops part-way, and what to do with open paths.
+```bash
+python -m onshape_export part.json                        # check only, sends nothing
+python -m onshape_export part.json --to "<document URL>"  # into a new tab
+```
+
+The file is what three ops return: `{"part": get_part, "material": get_material,
+"tools": list_tools}`.
+
+**Tried 23 December 2026:** an 8 x 4 plate made through MCP, with drilled grids and rows,
+two drill sizes, a bore with a step round it, hexagons, a slot, and rounded and angled
+corners. It took 5 calls and 4 seconds, and every loop read back the same size, in the
+same place and at the same depth.
+
+### How a part is read
+
+- **The outline** is the one closed cut that goes all the way through with the tool on
+  the outside. Every other cut is a hole, or a pocket if it stops part-way.
+- **Shapes are sent as designed.** Tool size, lead-ins and passes play no part, so a
+  corner the tool leaves rounded is sharp in Onshape.
+- **The plate's bottom left corner is at 0,0,** wherever it was in GPRO, and its top face
+  is on the Top plane.
+- **Cuts that overlap** go in separate sketches, because in one they would leave pieces
+  standing.
+
+### Guards
+
+`onshape_export/guards.py` is the list of what a part must pass, and it is meant to grow:
+write a function, mark it `@guard`, and test it. All of them run each time, so everything
+there is to fix is shown at once. They are **about Onshape only** and never stop anyone
+getting G-code. Problems have the same fields as GPRO's validation issues.
+
+They block: no material or thickness, tubes, no outline or several, an outside cut that
+stops part-way, no drill chosen, an open or self-crossing path, a cut on the line, an arc
+or corner that can't be drawn, and a cut that touches or is outside the outline. Cuts that
+overlap are only a warning.
+
+On the first try they caught a hole placed exactly on the plate's edge, which GPRO's own
+validation had passed.
+
+### The wall
+
+The exporter is kept apart so that it can't disturb the rest of GPRO.
+`tests/onshape_export/test_wall.py` enforces it:
+
+- It may use GPRO's code; nothing in `src/` or `web/` may import it.
+- It is handed plain data and never touches the database.
+- Only `sender.py` talks to Onshape.
+
+It does use GPRO's own code for rows, grids, arcs and rounded corners, on purpose, so the
+Onshape part and the G-code can't disagree.
+
+### Next
+
+- [ ] **The link,** in a table of its own: document, workspace, tab and part ids, the
+      Onshape state and GPRO version at upload, who and when. One link for both
+      directions, shared with the import. Add a guard for a part that already has one.
+- [ ] **The button:** one op as the only doorway, a preview with the problems, and a
+      document picker (the import's folder browser). The op is the one exception the wall
+      will need.
+- [ ] Name the Onshape part after the GPRO part. It arrives as "Part 1"; only the tab is
+      named.
+- [ ] Set the part's material in Onshape.
+- [ ] Tubes.
+
+Placing it in an assembly is left to the person: GPRO doesn't know where it belongs.
 
 ## Keeping API calls down
 
@@ -163,8 +224,8 @@ locally first, and look at the result in Chrome.
 - [x] Repeat it from a local machine, and read it back through GPRO
 - [x] Rectangular tube, with holes in its faces
 - [x] Drawings, and an assembly with parts from another document
-- [ ] A GPRO part made through MCP, turned into JSON and sent
-- [ ] Partial-depth pocket
+- [x] A GPRO part made through MCP, turned into JSON and sent
+- [x] Partial-depth pocket
 - [ ] Change a sent part in place, and see whether an assembly mate survives
 
 ## Open questions

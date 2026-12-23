@@ -1,0 +1,228 @@
+"""A part's jobs as a plain shape: closed loops, each with a depth.
+
+GPRO stores cuts, not a solid. This reads them as the geometry they leave
+behind, as designed: tool compensation, lead-ins and passes play no part.
+Rows, grids, arcs and rounded corners are worked out by the code that makes the
+G-code, so the two can't disagree.
+
+Reading never fails on a bad part. What could not be read is left for the
+guards (guards.py) to report.
+"""
+import math
+from functools import cached_property
+from typing import Dict, List, NamedTuple, Optional, Tuple
+
+import numpy as np
+
+from src.constants import JOB_TYPE_DRILL
+from src.hexagon_generator import calculate_hexagon_vertices
+from src.pattern_expander import expand_all_operations
+from src.utils.arc_utils import calculate_arc_direction
+from src.utils.lead_in import is_closed_path
+from src.utils.units import mm_to_inches
+from web.services.operation_service import OperationService
+
+XY = Tuple[float, float]
+SAME_PLACE = 0.0001             # inches
+_ARC_STEP = math.radians(3)     # how finely an arc is followed when comparing loops
+
+
+class Edge(NamedTuple):
+    """A straight side, or an arc if it has a centre."""
+    start: XY
+    end: XY
+    center: Optional[XY] = None
+    clockwise: bool = False
+
+    def points(self) -> List[XY]:
+        """Places along it, from its start up to but not including its end."""
+        if not self.center:
+            return [self.start]
+        (cx, cy), radius = self.center, math.dist(self.start, self.center)
+        first, last = (math.atan2(y - cy, x - cx) for x, y in (self.start, self.end))
+        sweep = (first - last if self.clockwise else last - first) % math.tau
+        steps = max(1, math.ceil(sweep / _ARC_STEP))
+        turn = (-sweep if self.clockwise else sweep) / steps
+        return [(cx + radius * math.cos(first + turn * i), cy + radius * math.sin(first + turn * i))
+                for i in range(steps)]
+
+
+class Cut:
+    """One loop that is cut: a hole, pocket or outside edge."""
+
+    def __init__(self, job: Dict, operation: Dict, side: str, depth: Optional[float],
+                 edges: Optional[List[Edge]] = None, center: Optional[XY] = None,
+                 diameter: Optional[float] = None, closed: bool = True):
+        self.job = job
+        self.operation = operation
+        self.side = side            # 'interior', 'exterior' or 'none' (on the line)
+        self.depth = depth          # None goes all the way through
+        self.edges = edges          # A path or hexagon; None for a circle
+        self.center = center        # A circle
+        self.diameter = diameter    # None if it isn't known (a drill job with no drill)
+        self.closed = closed
+
+    @property
+    def outside(self) -> bool:
+        """Cut round the outside, all the way through: the edge of the part."""
+        return self.side == 'exterior' and self.depth is None
+
+    @cached_property
+    def polygon(self) -> Optional[np.ndarray]:
+        """The loop as many short straight sides, or None if there is no loop."""
+        if self.edges is None:
+            if not self.diameter:
+                return None
+            angles = np.arange(0, math.tau, _ARC_STEP)
+            return np.array(self.center) + self.diameter / 2 * np.column_stack(
+                (np.cos(angles), np.sin(angles)))
+        if not self.closed or len(self.edges) < 2:
+            return None
+        points = np.array([point for edge in self.edges for point in edge.points()])
+        x, y = (points - points[0]).T
+        area = abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) / 2
+        crossed = _crossings(points, points).any()
+        return points if area > 1e-6 or crossed else None
+
+
+class Shape(NamedTuple):
+    part: Dict
+    material: Optional[Dict]
+    thickness: Optional[float]
+    cuts: List[Cut]
+    path_problems: List[Tuple[Dict, Dict, Optional[str], str]]  # job, operation, point id, message
+
+    @property
+    def outlines(self) -> List[Cut]:
+        return [cut for cut in self.cuts if cut.outside]
+
+    @property
+    def holes(self) -> List[Cut]:
+        """Holes and pockets that are closed loops of a known size."""
+        return [cut for cut in self.cuts if not cut.outside and cut.polygon is not None]
+
+
+# --- Reading a part ---
+
+def read_shape(part: Dict, material: Optional[Dict], tools: List[Dict]) -> Shape:
+    thickness = (material or {}).get('thickness')
+    sizes = {tool['id']: mm_to_inches(tool['size']) if tool.get('size_unit') == 'mm' else tool['size']
+             for tool in tools}
+    cuts, path_problems = [], []
+    for job in part['jobs']:
+        for operation in job['operations']:
+            cuts += _read_operation(job, operation, thickness, sizes.get(job.get('tool_id')))
+            if operation['type'] == 'line':
+                path_problems += [(job, operation, point_id, message) for point_id, message
+                                  in OperationService.path_problems(operation)]
+    return Shape(part, material, thickness, cuts, path_problems)
+
+
+def _read_operation(job: Dict, operation: Dict, thickness: Optional[float],
+                    tool_size: Optional[float]) -> List[Cut]:
+    """Every loop an operation cuts, with rows and grids spread out."""
+    found = expand_all_operations(OperationService.to_engine([operation]))
+    if job['job_type'] == JOB_TYPE_DRILL:
+        return [Cut(job, operation, 'interior', None, center=point, diameter=tool_size)
+                for point in found['drill_points']]
+
+    depth = operation.get('depth')
+    if depth and thickness and depth > thickness - SAME_PLACE:
+        depth = None
+    common = (job, operation, operation['compensation'], depth or None)
+    return (
+        [Cut(*common, center=(c['center_x'], c['center_y']), diameter=c['diameter'])
+         for c in found['circular_cuts']]
+        + [Cut(*common, edges=_sides(calculate_hexagon_vertices(
+            h['center_x'], h['center_y'], h['flat_to_flat']))) for h in found['hexagonal_cuts']]
+        + [Cut(*common, edges=_path(cut['points']), closed=is_closed_path(cut['points'], SAME_PLACE))
+           for cut in found['line_cuts'] if cut['points']])
+
+
+def _sides(corners: List[XY]) -> List[Edge]:
+    return [Edge(corner, corners[(i + 1) % len(corners)]) for i, corner in enumerate(corners)]
+
+
+def _path(points: List[Dict]) -> List[Edge]:
+    """A path as the engine takes it, as edges that meet exactly."""
+    places = [(point['x'], point['y']) for point in points]
+    if is_closed_path(points, SAME_PLACE):
+        places[-1] = places[0]
+    edges = []
+    for start, end, point in zip(places, places[1:], points[1:]):
+        if math.dist(start, end) < SAME_PLACE:
+            continue
+        if point.get('line_type') == 'arc':
+            center = (point['arc_center_x'], point['arc_center_y'])
+            clockwise = calculate_arc_direction(start, end, center, point.get('arc_direction')) == 'G02'
+            edges.append(Edge(start, end, center, clockwise))
+        else:
+            edges.append(Edge(start, end))
+    return edges
+
+
+# --- Comparing loops ---
+
+def _corners(polygon: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    return polygon, np.roll(polygon, -1, axis=0)
+
+
+def _side_of(a, b, points):
+    """Which side of each line a-b each point is on: positive for the left."""
+    return ((b - a)[:, None, 0] * (points[None, :, 1] - a[:, None, 1])
+            - (b - a)[:, None, 1] * (points[None, :, 0] - a[:, None, 0]))
+
+
+def _crossings(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+    a, b = _corners(first)
+    c, d = _corners(second)
+    apart = _side_of(a, b, c) * _side_of(a, b, d) < 0
+    return apart & (_side_of(c, d, a) * _side_of(c, d, b) < 0).T
+
+
+def crosses(one: Cut, other: Cut) -> bool:
+    # A hair's shift, so that edges lying exactly on each other count as crossing
+    return bool(_crossings(one.polygon, other.polygon + (2.3e-5, 1.7e-5)).any())
+
+
+def touches(one: Cut, other: Cut) -> bool:
+    """Whether any corner of one is on the edge of the other."""
+    return any(_nearest(a.polygon, b.polygon) < SAME_PLACE for a, b in ((one, other), (other, one)))
+
+
+def _nearest(points: np.ndarray, polygon: np.ndarray) -> float:
+    a, b = _corners(polygon)
+    along = b - a
+    offset = points[:, None] - a[None]
+    share = np.clip((offset * along).sum(axis=2) / (along ** 2).sum(axis=1), 0, 1)
+    return float(np.linalg.norm(offset - share[..., None] * along, axis=2).min())
+
+
+def crosses_itself(cut: Cut) -> bool:
+    return bool(_crossings(cut.polygon, cut.polygon).any())
+
+
+def inside(one: Cut, other: Cut) -> bool:
+    """Whether ``one`` is within ``other``, given that they don't cross."""
+    x, y = one.polygon[0]
+    a, b = _corners(other.polygon)
+    spans = (a[:, 1] > y) != (b[:, 1] > y)
+    a, b = a[spans], b[spans]
+    at = a[:, 0] + (y - a[:, 1]) / (b[:, 1] - a[:, 1]) * (b[:, 0] - a[:, 0])
+    return bool((at > x).sum() % 2)
+
+
+def overlapping(cuts: List[Cut]) -> List[Tuple[int, int]]:
+    """The pairs of cuts, by position in the list, that share any of the material."""
+    if not cuts:
+        return []
+    low = np.array([cut.polygon.min(axis=0) for cut in cuts])
+    high = np.array([cut.polygon.max(axis=0) for cut in cuts])
+    pairs = []
+    for i, cut in enumerate(cuts):
+        near = np.all((low[i + 1:] < high[i]) & (high[i + 1:] > low[i]), axis=1)
+        for j in np.flatnonzero(near) + i + 1:
+            other = cuts[j]
+            if crosses(cut, other) or inside(cut, other) or inside(other, cut):
+                pairs.append((i, int(j)))
+    return pairs

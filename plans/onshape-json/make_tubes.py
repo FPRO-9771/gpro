@@ -5,7 +5,8 @@ three at each end of the narrow faces are #10 clearance for the swerve modules.
 """
 import math
 
-from shapes import FRONT, RIGHT, TOP, circle, extrude, polygon, save, sketch
+from send import save
+from onshape_export.features import FRONT, RIGHT, TOP, circle, extrude, polygon, sketch
 
 WIDTH, HEIGHT, WALL = 1.0, 2.0, 0.125
 TAP, CLEAR = 0.159, 0.201       # #10-32 tap drill; #10 free fit

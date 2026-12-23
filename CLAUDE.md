@@ -36,6 +36,7 @@ This project has comprehensive documentation. Reading it first will save time an
 | Sign-in, users, mentors | `docs/architecture/README-SERVER.md` ("Signing in"), `docs/deploy.md` ("Sign-in") |
 | MCP / AI access | `docs/architecture/README-MCP.md`, `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Machine control, the CNC screen, the shop-laptop agent | `plans/machine-control/README.md` and its sub-plans |
+| Sending parts to Onshape | `plans/onshape-json/README.md` |
 | Frontend/template issue | `docs/architecture/README-UI.md` |
 | Database/model change | `docs/architecture/README-DATA.md` |
 | Deploy, production data, backups | `docs/deploy.md` |
@@ -127,6 +128,8 @@ web/                    # Flask application
 ├── mcp/                # /mcp endpoint for Claude: protocol, OAuth sign-in
 ├── routes/             # Blueprints (main, parts, settings, api)
 └── services/           # Business logic layer
+
+onshape_export/         # GPRO part → Onshape. Walled off: nothing in src/ or web/ may import it
 ```
 
 ### Key Patterns

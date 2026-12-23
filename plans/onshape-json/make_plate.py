@@ -1,7 +1,8 @@
 """Writes test_plate.json: a 6 x 4 x 1/4 in plate with holes, a bore and a hexagon."""
 import math
 
-from shapes import TOP, arc, circle, extrude, line, polygon, save, sketch
+from send import save
+from onshape_export.features import TOP, arc, circle, extrude, line, polygon, sketch
 
 W, H, T, R = 6.0, 4.0, 0.25, 0.5
 HOLES = [(0.5, 0.5), (5.5, 0.5), (5.5, 3.5), (0.5, 3.5)]

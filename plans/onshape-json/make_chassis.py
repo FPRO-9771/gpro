@@ -9,8 +9,8 @@ in the assembly's own document. The modules come from WCP's public one.
 import argparse
 import json
 
-from send import TAB_URL
-from shapes import INCH
+from send import Tab
+from onshape_export.features import INCH
 
 # WCP's "Swerve X2S" document, version V5. The styles are options of its one assembly
 MODULE = {'documentId': '239aac9f60909c31b7ba2e71', 'versionId': '2dd666bf1c7c7b023c01e18b',
@@ -28,9 +28,9 @@ def place(instance, x, y, z=0.0, turn=0):
 
 
 def tube(url):
-    document, _, element = TAB_URL.match(url).groups()
+    tab = Tab.from_url(url)
     # JHD is the id Onshape gives the first part made in a tab by a sketch and an extrude
-    return {'documentId': document, 'elementId': element, 'partId': 'JHD',
+    return {'documentId': tab.document_id, 'elementId': tab.element_id, 'partId': 'JHD',
             'isAssembly': False, 'isWholePartStudio': False}
 
 
