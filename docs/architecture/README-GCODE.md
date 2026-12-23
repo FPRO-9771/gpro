@@ -152,6 +152,21 @@ expand_hexagonal_operations(operations) → List[Dict]
 expand_all_operations(operations) → Dict  # All types combined
 ```
 
+### Finding Patterns
+```python
+find_patterns(points) → List[Dict]  # 'single', 'linear' and 'grid' points, as a drill operation stores them
+```
+The reverse: describes a list of holes with as few rows and grids as is practical, so
+they are easy to edit and are drilled by a loop. Used by the Onshape import.
+
+- Takes the biggest row or grid, then the biggest of what is left. At least 3 holes in a row.
+- A pattern only covers places that have a hole, and no hole is in two patterns. The
+  result is checked hole by hole; if anything differs, every hole is left as a single.
+- A loop repeats the spacing as G-code writes it (4 decimals), so a long row with an odd
+  spacing, such as 5 mm, is split to keep each hole within `PATTERN_TOLERANCE` (0.002").
+- Two rows further apart than they are long stay two rows, not a grid.
+- Only straight rows along X or Y: bolt circles stay single holes.
+
 ## Hexagon Geometry (`src/hexagon_generator.py`)
 
 Calculates vertices for **point-up** hexagons (vertices at top/bottom, flats on left/right sides).

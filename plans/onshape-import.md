@@ -69,6 +69,14 @@ settings are in GPRO. What we learned:
 - **Only FPro's documents.** Documents owned by anyone else are never kept, and a
   student can only open what is in the copy.
 
+### Hole patterns (23 December 2026)
+
+The import groups drilled holes into rows and grids (`find_patterns` in
+`src/pattern_expander.py`), which are easier to edit and are drilled by a loop. The
+Baseplate went from 1,178 holes listed one by one to 33 rows, and its drill program from
+11,789 lines to about 1,000, with the same holes at the same depths. Bolt circles
+stay single holes, and so do milled circles. Not tried on the machine yet.
+
 ### The folder view (23 December 2026)
 
 The library now opens on FPro's top level and is browsed like Onshape: folders, then

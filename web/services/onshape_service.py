@@ -9,6 +9,7 @@ from typing import Dict, List, Optional, Tuple
 
 from src.onshape_geometry import (
     TOLERANCE, as_circle, as_hexagon, flat_faces, read_face, unsupported_edges)
+from src.pattern_expander import find_patterns
 from web.services.errors import InvalidError, NotFoundError
 from web.services.gcode_service import GCodeService
 from web.services.job_service import JobService
@@ -153,7 +154,9 @@ class OnshapeService:
                 f'Drill {_size_in(drill):g}"' if drill else f'Drill {diameter:g}" (choose a drill)',
                 'drill', drill, []))
             job['operations'].append({
-                'type': 'drill', 'label': f'{diameter:g}" holes', 'points': points(places)})
+                'type': 'drill', 'label': f'{diameter:g}" holes',
+                'points': find_patterns([(float(x) + STOCK_BORDER, float(y) + STOCK_BORDER)
+                                         for x, y in places])})
             if not drill:
                 notes.append(f'No drill in GPRO suits the {diameter:g}" holes. Choose one on the '
                              'part screen, or add the right size under Settings > Tools.')

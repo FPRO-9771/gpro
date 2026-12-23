@@ -3,6 +3,7 @@
 {% block title %}{{ plan.part.title }} - Onshape - GPRO{% endblock %}
 
 {% block content %}
+{% macro hole_count(points) %}{% set total = namespace(value=0) %}{% for point in points %}{% set total.value = total.value + (point.count if point.type == 'linear' else point.x_count * point.y_count if point.type == 'grid' else 1) %}{% endfor %}{{ total.value }}{% endmacro %}
 <a href="{{ url_for('onshape.document', id=plan.part.document_id) }}"><i class="bi bi-arrow-left"></i> {{ plan.part.document }}</a>
 <h1 class="mt-2">{{ plan.part.title }}</h1>
 <p class="text-muted">{{ plan.part.studio }} &middot; {{ plan.part.name }} &middot;
@@ -50,7 +51,7 @@
                 {% for operation in job.operations %}
                 <li class="list-group-item d-flex justify-content-between">
                     <span>{{ operation.label }}{% if operation.type != 'drill' and operation.depth %}, {{ operation.depth }}" deep{% endif %}</span>
-                    <span class="text-muted">{% if operation.type == 'line' %}path, {{ operation.compensation }}{% else %}{{ operation.type }} &times; {{ operation.points | length }}{% endif %}</span>
+                    <span class="text-muted">{% if operation.type == 'line' %}path, {{ operation.compensation }}{% else %}{{ operation.type }} &times; {{ hole_count(operation.points) }}{% endif %}</span>
                 </li>
                 {% endfor %}
             </ul>

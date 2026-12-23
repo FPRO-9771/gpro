@@ -2,6 +2,8 @@
 import pytest
 
 from src.pattern_expander import (
+    expand_pattern,
+    find_patterns,
     expand_linear_pattern,
     expand_grid_pattern,
     expand_drill_operations,
@@ -256,3 +258,69 @@ class TestExpandAllOperations:
         }
         result = expand_all_operations(operations)
         assert result['line_cuts'] == [line_cut]
+
+
+def grid(x, y, dx, dy, columns, rows):
+    return [(x + c * dx, y + r * dy) for r in range(rows) for c in range(columns)]
+
+
+def made(found):
+    return sorted((round(x, 3), round(y, 3)) for point in found for x, y in expand_pattern(point))
+
+
+class TestFindPatterns:
+
+    def test_a_full_grid_is_one_pattern(self):
+        assert find_patterns(grid(1, 2, .5, .75, 6, 4)) == [{
+            'type': 'grid', 'x': 1, 'y': 2, 'x_spacing': .5, 'y_spacing': .75,
+            'x_count': 6, 'y_count': 4}]
+
+    @pytest.mark.parametrize('columns, rows, axis, spacing', [(5, 1, 'x+', .5), (1, 3, 'y+', .75)])
+    def test_a_row_either_way(self, columns, rows, axis, spacing):
+        assert find_patterns(grid(1, 2, .5, .75, columns, rows)) == [{
+            'type': 'linear', 'x': 1, 'y': 2, 'axis': axis, 'spacing': spacing,
+            'count': max(columns, rows)}]
+
+    def test_four_corner_holes_and_odd_ones_stay_single(self):
+        points = [(1, 1), (6, 1), (6, 4), (1, 4), (2.2, 3.1)]
+        assert {point['type'] for point in find_patterns(points)} == {'single'}
+
+    def test_a_grid_with_a_cutout_never_drills_the_cutout(self):
+        points = [(x, y) for x, y in grid(1, 1, .5, .5, 20, 20)
+                  if not (4 < x < 7 and 3 < y < 8)]
+        found = find_patterns(points)
+        assert made(found) == sorted(points)
+        assert len(found) == 4
+
+    def test_two_grids_of_different_spacing(self):
+        points = grid(1, 1, .5, .5, 5, 5) + grid(10, 1.1, .3, .7, 4, 6)
+        found = find_patterns(points)
+        assert sorted((p['x_spacing'], p['y_spacing']) for p in found) == [(.3, .7), (.5, .5)]
+
+    def test_rows_at_opposite_ends_of_a_plate_are_separate(self):
+        found = find_patterns(grid(1, 1, .5, 20, 4, 2))
+        assert [(p['type'], p['y'], p['count']) for p in found] == [('linear', 1, 4), ('linear', 21, 4)]
+
+    def test_metric_rows_do_not_creep(self):
+        """5 mm is 0.19685": a loop repeats 0.1969" (or 0.1968"), so a long row is split."""
+        points = grid(1, 1, 5 / 25.4, 1, 100, 1)
+        found = find_patterns(points)
+        assert 1 < len(found) < 10
+        places = sorted(place for point in found for place in expand_pattern(point))
+        assert max(abs(a[0] - b[0]) for a, b in zip(places, points)) <= .0022
+
+    def test_random_holes_are_all_kept_once(self):
+        import random
+        for seed in range(30):
+            chance = random.Random(seed)
+            points = [(c * .5 + 1, r * .5 + 1) for c in range(12) for r in range(12)
+                      if chance.random() < .7]
+            chance.shuffle(points)
+            assert made(find_patterns(points)) == sorted(points)
+
+    def test_two_holes_in_one_place_are_left_as_they_are(self):
+        points = grid(1, 1, .5, .5, 5, 1) + [(1, 1)]
+        assert len(find_patterns(points)) == 6
+
+    def test_no_holes(self):
+        assert find_patterns([]) == []

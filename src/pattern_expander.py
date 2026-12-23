@@ -1,8 +1,10 @@
 """Pattern expansion utilities for G-code generation.
 
-Expands pattern definitions (linear, grid) into individual coordinates.
+Expands pattern definitions (linear, grid) into individual coordinates, and
+finds the patterns in a list of coordinates.
 """
-from typing import List, Tuple, Dict, Any
+from collections import Counter
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from .utils.tool_compensation import CORNER_X, CORNER_Y
 
@@ -284,3 +286,177 @@ def expand_all_operations(operations: Dict[str, List]) -> Dict[str, List]:
         'hexagonal_cuts': expand_hexagonal_operations(operations.get('hexagonal_cuts', [])),
         'line_cuts': expand_line_operations(operations.get('line_cuts', []))
     }
+
+
+# --- Finding patterns ---
+
+SAME_PLACE = 0.0002         # inches: coordinates this close are one row or column
+PATTERN_TOLERANCE = 0.002   # inches: how far a pattern may put a hole from where it was
+MIN_IN_A_ROW = 3            # fewer evenly spaced holes than this are not a pattern
+_SPACINGS_TRIED = 4         # the most common spacings each way
+
+# A pattern found: its columns and rows, as indexes, and the spacings
+_Found = Tuple[List[int], List[int], Optional[float], Optional[float]]
+
+
+def find_patterns(points: List[Tuple[float, float]]) -> List[Dict[str, Any]]:
+    """
+    Describe holes with as few rows and grids as is practical.
+
+    Takes the biggest pattern, then the biggest of what is left, and so on. A
+    pattern covers only places that have a hole, and no hole is in two.
+
+    Returns:
+        A list of dicts, patterns first, in the shape a drill operation's points
+        are stored in: 'single' (x, y), 'linear' (x, y, axis, spacing, count)
+        or 'grid' (x, y, x_spacing, y_spacing, x_count, y_count)
+    """
+    singles = [{'type': 'single', 'x': round(x, 4), 'y': round(y, 4)} for x, y in points]
+    xs, ys = _lines([x for x, _ in points]), _lines([y for _, y in points])
+    cells = {(_line_at(xs, x), _line_at(ys, y)): i for i, (x, y) in enumerate(points)}
+    if len(cells) != len(points):
+        return singles   # two holes in one place: leave them for a person to see
+
+    left, found = dict(cells), []
+    while True:
+        best = _biggest_pattern(left, xs, ys)
+        if best is None:
+            break
+        columns, rows, x_spacing, y_spacing = best
+        for column in columns:
+            for row in rows:
+                del left[column, row]
+        at = {'x': round(xs[columns[0]], 4), 'y': round(ys[rows[0]], 4)}
+        if len(rows) == 1:
+            found.append({'type': 'linear', **at, 'axis': 'x+',
+                          'spacing': x_spacing, 'count': len(columns)})
+        elif len(columns) == 1:
+            found.append({'type': 'linear', **at, 'axis': 'y+',
+                          'spacing': y_spacing, 'count': len(rows)})
+        else:
+            found.append({'type': 'grid', **at, 'x_spacing': x_spacing, 'y_spacing': y_spacing,
+                          'x_count': len(columns), 'y_count': len(rows)})
+    found += [singles[i] for i in sorted(left.values())]
+    return found if _same_holes(found, points) else singles
+
+
+def expand_pattern(point: Dict[str, Any]) -> List[Tuple[float, float]]:
+    """The places one of find_patterns' results covers."""
+    if point['type'] == 'linear':
+        return expand_linear_pattern(
+            point['x'], point['y'], point['axis'], point['spacing'], point['count'])
+    if point['type'] == 'grid':
+        return expand_grid_pattern(point['x'], point['y'], point['x_spacing'],
+                                   point['y_spacing'], point['x_count'], point['y_count'])
+    return [(point['x'], point['y'])]
+
+
+def _lines(values: List[float]) -> List[float]:
+    """The distinct values, in order."""
+    lines: List[float] = []
+    for value in sorted(values):
+        if not lines or value - lines[-1] > SAME_PLACE:
+            lines.append(value)
+    return lines
+
+
+def _line_at(lines: List[float], value: float) -> int:
+    return min(range(len(lines)), key=lambda i: abs(lines[i] - value))
+
+
+def _spacings(cells, lines: List[float], along: int) -> List[float]:
+    """The most common distances between neighbours. Rounded as G-code writes
+    them, since a loop repeats the rounded distance."""
+    ordered = sorted(cells, key=lambda cell: (cell[1 - along], cell[along]))
+    gaps = Counter(
+        round(lines[b[along]] - lines[a[along]], 4)
+        for a, b in zip(ordered, ordered[1:]) if a[1 - along] == b[1 - along])
+    return [gap for gap, _ in gaps.most_common(_SPACINGS_TRIED)]
+
+
+def _runs(lines: List[float], spacing: Optional[float]) -> List[List[int]]:
+    """The lines split into evenly spaced runs. Each stays within half the
+    tolerance of even, so any part of it is within the tolerance."""
+    if spacing is None:
+        return [[i] for i in range(len(lines))]
+    runs, used = [], set()
+    for first in range(len(lines)):
+        if first in used:
+            continue
+        run, i = [first], first + 1
+        while i < len(lines):
+            off = lines[i] - (lines[first] + len(run) * spacing)
+            if off > PATTERN_TOLERANCE / 2:
+                break
+            if abs(off) <= PATTERN_TOLERANCE / 2 and i not in used:
+                run.append(i)
+            i += 1
+        used.update(run)
+        runs.append(run)
+    return runs
+
+
+def _biggest_pattern(cells, xs: List[float], ys: List[float]) -> Optional[_Found]:
+    """The row or grid with the most holes, or None if no pattern is left."""
+    best, most = None, 0
+    for x_spacing in _spacings(cells, xs, 0) + [None]:
+        column_runs = _runs(xs, x_spacing)
+        for y_spacing in _spacings(cells, ys, 1) + [None]:
+            for columns in column_runs:
+                for rows in _runs(ys, y_spacing):
+                    if len(columns) * len(rows) <= most:
+                        continue
+                    for left, right, top, bottom in _full_blocks(cells, columns, rows):
+                        wide, tall = right - left, bottom - top
+                        if wide * tall > most and max(wide, tall) >= MIN_IN_A_ROW \
+                                and not _far_apart(wide, x_spacing, tall, y_spacing):
+                            most = wide * tall
+                            best = (columns[left:right], rows[top:bottom], x_spacing, y_spacing)
+    return best
+
+
+def _far_apart(wide: int, x_spacing: Optional[float],
+               tall: int, y_spacing: Optional[float]) -> bool:
+    """Whether a block is only two rows (or columns) further apart than they are
+    long. Those are easier to understand, and to edit, as two separate rows."""
+    return (tall == 2 and wide > 1 and y_spacing > (wide - 1) * x_spacing
+            or wide == 2 and tall > 1 and x_spacing > (tall - 1) * y_spacing)
+
+
+def _full_blocks(cells, columns: List[int], rows: List[int]) -> Iterator[Tuple[int, int, int, int]]:
+    """Every block with a hole in all its places that can't be made any bigger, as
+    (left, right, top, bottom). The usual largest-rectangle-in-a-histogram walk."""
+    heights = [0] * len(columns)
+    for r, row in enumerate(rows):
+        open_blocks: List[Tuple[int, int]] = []   # (left edge, height), getting taller
+        for c in range(len(columns) + 1):
+            if c < len(columns):
+                heights[c] = heights[c] + 1 if (columns[c], row) in cells else 0
+            height = heights[c] if c < len(columns) else 0
+            left = c
+            while open_blocks and open_blocks[-1][1] >= height:
+                left, tall = open_blocks.pop()
+                if tall:
+                    yield left, c, r + 1 - tall, r + 1
+            open_blocks.append((left, height))
+
+
+def _same_holes(found: List[Dict[str, Any]], points: List[Tuple[float, float]]) -> bool:
+    """Whether the patterns make exactly these holes: none missing, extra or twice."""
+    made = [place for point in found for place in expand_pattern(point)]
+    if len(made) != len(points):
+        return False
+    reach = PATTERN_TOLERANCE + SAME_PLACE
+    near: Dict[Tuple[int, int], List[Tuple[float, float]]] = {}
+    for x, y in points:
+        near.setdefault((round(x / 0.01), round(y / 0.01)), []).append((x, y))
+    for x, y in made:
+        column, row = round(x / 0.01), round(y / 0.01)
+        match = next((
+            (cell, hole) for cell in ((column + i, row + j) for i in (-1, 0, 1) for j in (-1, 0, 1))
+            for hole in near.get(cell, ())
+            if abs(hole[0] - x) <= reach and abs(hole[1] - y) <= reach), None)
+        if match is None:
+            return False
+        near[match[0]].remove(match[1])
+    return True
