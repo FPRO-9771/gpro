@@ -126,6 +126,15 @@ def test_search_covers_a_folder_and_below_or_everywhere(copied):
     assert names(Library.browse('f26', 'loose 03', everywhere=True)['documents']) == ['Loose 03']
 
 
+def test_a_document_opens_to_a_row_for_each_tab_with_bought_ones_apart(copied, client):
+    copied.parts = [part('t1', 'A', 'Left'), part('t1', 'B', 'Right'), part('t2', 'C', 'WCP-0990')]
+    Library.load_document('robot')
+    assert b'data-from="/onshape/document?id=robot&amp;fragment=1"' in client.get('/onshape/?folder=f26').data
+    page = client.get('/onshape/?folder=f26&open=robot&open=nope').data.decode()
+    assert 'data-from' not in page and '1 bought item' in page
+    assert page.index('2 parts') < page.index('Left') < page.index('Right') < page.index('id="bought-robot"') < page.index('WCP-0990')
+
+
 def test_a_hidden_folder_hides_all_below_it_from_all_but_mentors(copied):
     Library.load_document('hood')
     Library.set_hidden('f26', True)
@@ -147,11 +156,13 @@ def test_pages_for_a_student_and_a_mentor(app, copied, client, add_user):
     sign_in(student, add_user('Student', email='s@example.com'))
     assert b'Refresh Folders' in client.get('/onshape/').data
     assert b'Refresh Folders' not in student.get('/onshape/').data
-    assert b'Load Parts' in student.get('/onshape/document?id=robot').data
+    assert b'Load Parts' in student.get('/onshape/?folder=f26').data
     assert student.post('/api/ops/refresh_onshape_folders', json={}).status_code == 403
     assert student.post('/api/ops/hide_onshape_folder',
                         json={'id': 'f26', 'hidden': True}).status_code == 403
     client.post('/api/ops/hide_onshape_folder', json={'id': 'f26', 'hidden': True})
+    assert b'2026</a>' in client.get('/onshape/').data
     assert b'2026</a>' not in student.get('/onshape/').data
+    assert b'Robot 2026' not in student.get('/search?q=robot&fragment=1').data
     assert student.get('/onshape/?folder=f26').status_code == 302
     assert client.get('/onshape/?folder=f26').status_code == 200

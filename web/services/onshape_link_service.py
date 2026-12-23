@@ -42,19 +42,15 @@ class OnshapeLinkService:
     @staticmethod
     def with_documents_parts(documents: List[Dict]) -> List[Dict]:
         """Documents of the Onshape library, each with the GPRO parts linked to anything in
-        it ('gpro_parts'), and the one it 'opens': set if that is all the document holds."""
+        it ('gpro_parts'); its 'only_part', if it has one, gets its own as well."""
         linked = {}
         for link in OnshapeLink.query.options(joinedload(OnshapeLink.part)).filter(
                 OnshapeLink.document_id.in_({document['id'] for document in documents})):
-            linked.setdefault(link.document_id, []).append(link)
-        found = []
-        for document in documents:
-            links = linked.get(document['id'], [])
-            only = len(links) == 1 and document['only_part'] == (
-                links[0].element_id, links[0].onshape_part_id)
-            found.append({**document, 'gpro_parts': [link.part for link in links],
-                          'opens': links[0].part if only else None})
-        return found
+            linked.setdefault(link.document_id, []).append(link.part)
+        only = {part['document_id']: part for part in OnshapeLinkService.with_gpro_parts(
+            [document['only_part'] for document in documents if document['only_part']])}
+        return [{**document, 'gpro_parts': linked.get(document['id'], []),
+                 'only_part': only.get(document['id'])} for document in documents]
 
     @staticmethod
     def link_import(part_id: str, entry: Dict, linked_by: Optional[str] = None) -> OnshapeLink:

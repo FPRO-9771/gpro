@@ -101,6 +101,11 @@ documents, then parts, with a trail back up and a search over a folder or everyt
   list** (`/globaltreenodes/folder/{id}`). Without it, only the names are lost.
 - A folder with no documents in it, at any depth, doesn't show.
 
+**Now a tab of the Parts page** (later the same day), not a page of its own: GPRO and Onshape
+look alike, in two colours, with one search over both. Lists stay apart because Onshape's
+would bury GPRO's: `Robot 2026` alone has 425 parts, 320 of them bought. Those are folded
+away by name, and a Part Studio with several parts is one row.
+
 The rough code: `src/onshape_geometry.py`; `onshape_client.py`, `onshape_library.py` (the
 copy) and `onshape_service.py` (part to jobs) in `web/services/`; `web/ops/onshape.py`;
 `web/routes/onshape.py`; `templates/onshape/`; `static/js/onshape.js`. Before real use it

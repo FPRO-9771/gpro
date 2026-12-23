@@ -98,7 +98,7 @@ class PartOnshape {
             <nav aria-label="Folders"><ol class="breadcrumb mb-2">${trail}</ol></nav>
             <div class="list-group">${newRow}${rows}</div>
             <p class="text-muted small mt-3 mb-0">Not listed? A mentor can refresh the folders in the
-                <a href="/onshape/">Onshape Library</a>.</p>`;
+                <a href="/onshape/">In Onshape tab</a> of the Parts page.</p>`;
         this.showConfirm();
     }
 

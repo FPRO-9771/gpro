@@ -38,6 +38,11 @@ def _now() -> str:
     return datetime.now().strftime('%d %B %Y, %H:%M')
 
 
+def _is_bought(part: Dict) -> bool:
+    """Named like something from WCP, REV or AndyMark, so not a part the team makes."""
+    return bool(_BOUGHT.search(f'{part["studio"]} {part["name"]}'))
+
+
 class OnshapeLibrary:
 
     # Where the copy is kept (tests use another folder)
@@ -131,8 +136,8 @@ class OnshapeLibrary:
         for document in documents:
             contents = OnshapeLibrary._contents(document['id'])
             document['part_count'] = len(contents['parts']) if contents['loaded_at'] else None
-            only = contents['parts'][0] if len(contents['parts']) == 1 else None
-            document['only_part'] = (only['element_id'], only['part_id']) if only else None
+            document['only_part'] = (OnshapeLibrary._shown(contents['parts'][0])
+                                     if len(contents['parts']) == 1 else None)
         return {
             'refreshed_at': tree['refreshed_at'], 'trail': OnshapeLibrary._trail(tree, folder_id),
             'folders': sorted(folders, key=lambda folder: folder['name'].lower()),
@@ -207,9 +212,10 @@ class OnshapeLibrary:
 
     @staticmethod
     def _shown(part: Dict) -> Dict:
-        """A part with its title: its tab's name, or its document's if the tab was never named."""
+        """A part with its title (its tab's name, or its document's if the tab was never named)
+        and whether it looks bought."""
         title = part['document'] if _UNNAMED.match(part['studio']) else part['studio']
-        return {**part, 'title': title,
+        return {**part, 'title': title, 'bought': _is_bought(part),
                 'has_thumbnail': OnshapeLibrary.picture_path(part['id']).exists()}
 
     # --- Copying from Onshape ---
@@ -320,7 +326,7 @@ class OnshapeLibrary:
             OnshapeLibrary.picture_path(part['id']).exists()
             and had.get(part['id']) == part['picture_url'])]
         # What the team makes first: bought parts are the ones to go without
-        wanted.sort(key=lambda part: bool(_BOUGHT.search(f'{part["studio"]} {part["name"]}')))
+        wanted.sort(key=_is_bought)
 
         def fetch(part):
             try:

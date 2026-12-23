@@ -175,7 +175,7 @@ def test_a_document_made_for_a_part_opens_that_part(plate, onshape):
     """GPRO knows what it put in it, so nothing has to be loaded."""
     upload_new(plate)
     made = documents()['Arm 2027']
-    assert (made.part_count, made.opens.id, made.opens.name) == (1, plate.id, 'Plate')
+    assert made.part_count == 1 and [p.id for p in made.only_part.gpro_parts] == [plate.id]
     document = run_op('get_onshape_document', {'id': NEW_ID}, WEB)
     assert document.loaded_at and [p.gpro_parts[0].id for p in document.parts] == [plate.id]
 
@@ -186,14 +186,14 @@ def test_a_document_with_other_parts_opens_its_list(plate, onshape):
     OnshapeLibrary._save(f'document-{DOCUMENT_ID}.json', {'loaded_at': 'today', 'parts': [other]})
     upload(plate)
     robot = documents()['Robot']
-    assert robot.part_count == 2 and robot.opens is None
+    assert robot.part_count == 2 and robot.only_part is None
     assert [part.id for part in robot.gpro_parts] == [plate.id]
 
 
 def test_a_document_never_loaded_is_not_taken_to_hold_only_the_upload(plate, onshape):
     upload(plate)
     robot = documents()['Robot']
-    assert robot.part_count is None and robot.opens is None and robot.gpro_parts
+    assert robot.part_count is None and robot.only_part is None and robot.gpro_parts
 
 
 def test_two_clicks_make_one_new_document(plate, onshape):

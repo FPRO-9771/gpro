@@ -1,49 +1,64 @@
-"""Main routes - the home page."""
-from itertools import groupby
-
-from flask import Blueprint, make_response, render_template, request
+"""Main routes - the parts page's In GPRO tab, and its search."""
+from flask import Blueprint, make_response, redirect, render_template, request, url_for
 
 from web.auth import login_required
 from web.ops.web_adapter import run_web_op
+from web.routes.parts_page import (
+    SEASON_COOKIE, by_category, onshape_tabs, onshape_urls, page_frame
+)
 
 main_bp = Blueprint('main', __name__)
 
-# Remembers which season the home screen was last switched to
-SEASON_COOKIE = 'season'
 SEASON_COOKIE_AGE = 60 * 60 * 24 * 365
-
-
-def _selected_season(seasons):
-    """The season to show: the one asked for, else the one last chosen, else the current one."""
-    known = {season.id for season in seasons.seasons}
-    for choice in (request.args.get('season'), request.cookies.get(SEASON_COOKIE)):
-        if choice and choice.isdigit() and int(choice) in known:
-            return int(choice)
-    return seasons.current_season_id
+MOST_ONSHAPE_RESULTS = 50
 
 
 @main_bp.route('/')
 @login_required
 def index():
     """Home page - the parts of one season, grouped by category."""
-    seasons = run_web_op('list_seasons')
-    season_id = _selected_season(seasons)
-    parts = run_web_op('list_parts', {'season_id': season_id}).parts if season_id else []
-
+    frame = page_frame()
     response = make_response(render_template(
-        'index.html',
-        seasons=seasons.seasons,
-        season=next((season for season in seasons.seasons if season.id == season_id), None),
-        # list_parts orders by category, so each category's parts are together
-        categories=[(category, list(group))
-                    for category, group in groupby(parts, key=lambda part: part.category.name)],
-        all_categories=run_web_op('list_categories').categories,
-        materials=run_web_op('list_materials').materials,
-        onshape_urls={link.part_id: link.url for link in run_web_op('list_onshape_links').links
-                      if link.finished},
-    ))
-    if request.args.get('season') and season_id:
-        response.set_cookie(SEASON_COOKIE, str(season_id), max_age=SEASON_COOKIE_AGE,
+        'index.html', **frame, categories=by_category(frame['parts']),
+        onshape_urls=onshape_urls()))
+    if request.args.get('season') and frame['season']:
+        response.set_cookie(SEASON_COOKIE, str(frame['season'].id), max_age=SEASON_COOKIE_AGE,
                             samesite='Lax')
     return response
 
+
+@main_bp.route('/search')
+@login_required
+def search():
+    """Parts in GPRO, of any season, and in Onshape that match every word. With ``fragment``,
+    only the results, for the box to show while someone types."""
+    query = request.args.get('q', '').strip()[:200]
+    if not query:
+        return redirect(url_for('main.index'))
+    frame = page_frame()
+    listing = run_web_op('browse_onshape', {'query': query})
+
+    # A part that is in both is shown once, in GPRO, whichever of its names matched
+    linked = {part.id for found in listing.parts for part in found.gpro_parts}
+    words = query.lower().split()
+    shown = frame['season']
+    seasons = []
+    for season in sorted(frame['seasons'], key=lambda season: season != shown):
+        parts = (frame['parts'] if season == shown
+                 else run_web_op('list_parts', {'season_id': season.id}).parts)
+        parts = [part for part in parts if part.id in linked
+                 or all(word in part.name.lower() for word in words)]
+        if parts:
+            seasons.append((season, by_category(parts)))
+
+    tabs = onshape_tabs([part for part in listing.parts if not part.gpro_parts])
+    tabs.sort(key=lambda tab: tab['bought'])
+    results = {
+        'query': query, 'found_seasons': seasons, 'onshape_urls': onshape_urls(),
+        'gpro_count': sum(len(parts) for _, groups in seasons for _, parts in groups),
+        'tabs': tabs[:MOST_ONSHAPE_RESULTS], 'more_tabs': len(tabs[MOST_ONSHAPE_RESULTS:]),
+        # A document with one part is that part's row
+        'documents': [document for document in listing.documents if document.part_count != 1],
+    }
+    template = '_search_results.html' if 'fragment' in request.args else 'search.html'
+    return render_template(template, **{**frame, **results})

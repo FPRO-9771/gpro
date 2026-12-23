@@ -20,10 +20,15 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 │   ├── login.html              # Sign in with Google, or a username and password (extends bare.html)
 │   ├── oauth/                  # Connecting an AI app to /mcp: the Allow page, and "can't connect" (extend bare.html)
 │   ├── account.html            # Who you are signed in as; change your own password; how to add GPRO to Claude
-│   ├── index.html              # Parts home: one season's parts, grouped by category
+│   ├── parts_base.html         # Parts page frame: heading, search, the In GPRO and In Onshape tabs
+│   ├── index.html              # Parts page, In GPRO tab: one season's parts, grouped by category
+│   ├── search.html             # Parts page, search results (_search_results.html is the results alone)
+│   ├── onshape/                # Parts page, In Onshape tab (library.html, _document.html, _rows.html); importing a part (part.html)
 │   ├── partials/               # Reusable components
 │   │   ├── modal_footer.html   # Modal buttons
 │   │   ├── unsaved_indicator.html # Floating Unsaved changes / Save / Discard box
+│   │   ├── part_cards.html     # GPRO's parts: a card per category, a row per part
+│   │   ├── onshape_logo.html, gpro_mark.html # The two tools' logos
 │   │   └── part_form_modal.html # New Part / Edit Part form
 │   ├── part/
 │   │   └── view.html           # Part screen: jobs, operations and points beside one drawing
@@ -46,7 +51,8 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
     └── js/
         ├── notify.js           # Notifications (toasts), used by every page
         ├── api.js              # API utilities
-        ├── parts.js            # Parts home and part form behaviours
+        ├── parts.js            # Parts page search and part form behaviours
+        ├── onshape.js          # Parts page: buttons that copy from Onshape, opening a document
         ├── part-editor.js      # Part screen: state, saving, job actions
         ├── part-editor-tree.js # Part screen: the accordion and editing in it
         ├── part-editor-preview.js # Part screen: the drawing, validation, pointing
@@ -167,19 +173,36 @@ the template or the JS.
 The per-material page (`settings/material_edit.html`) builds its cutting parameter tabs
 from the same op output (`tool_types`), with one loop instead of a block per tool type.
 
-### Parts Home (`index.html`)
+### Parts Page (`parts_base.html`)
 
-The parts of one season, with a card for each category and a compact row for each part
-(name, material, job count, modified date, **Open**, **Download**).
+One page for every part, in GPRO or in Onshape. The frame has the heading, **New Part**, one
+search box and two tabs; the pages below extend it and set `tab`. What they share on the
+server is in `web/routes/parts_page.py` (`page_frame()`).
 
-- **Season selector**: a `GET` form whose select has `data-auto-submit`. The route
-  takes the season from `?season=`, then from the `season` cookie (set whenever
-  `?season=` is used), then the current season.
-- **Filter box** (`#part-filter`): `parts.js` hides rows whose `data-name` doesn't
-  contain the text, and cards left with no rows.
-- **New Part** opens the part form modal for the season being shown.
-- Columns have fixed widths (`.part-table`) so they line up from card to card.
-- Empty states: no seasons at all (links to Settings), and no parts in the season.
+Both tabs are cards with compact rows (`.part-table`, fixed column widths, so they line up from
+card to card). Colour says where a part is: GPRO purple (`.gpro-card`, **Open**), Onshape green
+(`.onshape-card`, `.btn-outline-onshape`, **Import**). A part in both carries the other's logo.
+
+**In GPRO (`index.html`, `/`).** One season's parts, a card per category (`partials/part_cards.html`).
+The season comes from `?season=`, then the `season` cookie (set whenever `?season=` is used), then
+the current season. Empty states: no seasons at all, and no parts in the season.
+
+**In Onshape (`onshape/library.html`, `/onshape/?folder=`).** One folder of GPRO's saved copy:
+
+| A document with | Is shown as |
+|---|---|
+| Several parts | A card that opens in place. Its parts are fetched then (`_document.html`), one row per tab (Part Studio) |
+| One part | A row under Single parts |
+| Parts never loaded | A row under Not loaded yet, with **Load Parts** |
+| No solid parts | A row in a card of its own |
+
+- Tabs whose parts are all named like bought ones (`bought`) are folded away under "Show bought items".
+- Open documents are in the address (`?open=`), so Back shows them open. `/onshape/document?id=`
+  goes to a document wherever it is filed.
+
+**Search (`search.html`, `/search?q=`).** GPRO's parts of every season, then Onshape's. A part that
+is in both is shown once, under GPRO, whichever of its two names matched. `parts.js` asks for
+the results alone (`&fragment=1`) while someone types.
 
 ### Part Screen (`part/view.html`)
 
@@ -304,13 +327,13 @@ of a page of raw error text:
 
 ### Parts (`static/js/parts.js`)
 
-Small behaviours for the parts home and the part form. `Parts.init()` runs each one
+Small behaviours for the parts page and the part form. `Parts.init()` runs each one
 only if the page has the element it works on:
 
 | Method | Works on | Does |
 |--------|----------|------|
 | `initAutoSubmit` | `select[data-auto-submit]` | Submits its form on change (season selector) |
-| `initFilter` | `#part-filter` | Filters part rows by name; hides empty category cards |
+| `initSearch` | `#part-search` | Shows what matches in GPRO and Onshape in place of the page, while typing |
 | `initTubeLength` | `select[data-part-material]` | Shows `[data-tube-only]` when the material is a tube |
 
 ### Part Editor (`part-editor.js`, `part-editor-tree.js`, `part-editor-preview.js`)

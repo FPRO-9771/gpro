@@ -27,18 +27,34 @@ first, then hexagons, then paths.
 
 ## The Parts Page
 
-The home page lists the parts of one season, with a card for each category.
+The home page has every part, in two tabs. Purple is GPRO, green is Onshape.
 
-- **Season selector** (top right): switches season. Your choice is remembered. It
-  starts on the current season.
-- **Filter box**: type part of a name to narrow the list. Categories with no matching
-  part are hidden.
+**Search** looks in both at once, and in every season. A part that is in both is listed once,
+under GPRO.
+
+### In GPRO
+
+The parts of one season, with a card for each category that has any.
+
+- **Season selector**: switches season. Your choice is remembered. It starts on the
+  current season.
 - **Open**: goes to the part's page.
 - **Download**: the G-code for every job of the part, as one ZIP.
 - **New Part**: name, category, material. For the category, pick one from the list or
   type a new name to create it. The part is created in the season being shown.
+- The **Onshape logo** by a part's name opens it in Onshape.
 
-A category only appears when it has parts in the season being shown.
+### In Onshape
+
+The team's Onshape folders, from a copy GPRO keeps.
+
+- A document with several parts is a card: click it to see them. Parts that look bought
+  (WCP, REV, AndyMark) are hidden at the bottom of the card.
+- **Import**: shows what GPRO makes of the part, and creates it.
+- **Open** and the GPRO logo: the part is in GPRO already.
+- **Load Parts**: a document GPRO hasn't looked inside yet. Its parts can't be found by
+  searching until someone loads it.
+- **Refresh Folders**, **Refresh Parts** and hiding a folder from students are for mentors.
 
 ## The Part Screen
 

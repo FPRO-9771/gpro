@@ -24,8 +24,10 @@ class GproPart(OpOutput):
 
 class OnshapePart(OpOutput):
     """``title`` is the name to show: the tab's, or the document's if the tab has no real name.
-    ``gpro_parts`` is the GPRO parts already linked to it."""
+    ``element_id`` is its tab. ``bought`` is a guess from its name. ``gpro_parts`` is the
+    GPRO parts already linked to it."""
     id: str
+    element_id: str
     title: str
     document: str
     document_id: str
@@ -33,6 +35,7 @@ class OnshapePart(OpOutput):
     name: str
     material: Optional[str] = None
     has_thumbnail: bool = False
+    bought: bool = False
     gpro_parts: List[GproPart] = Field(default_factory=list)
 
 
@@ -44,13 +47,13 @@ class OnshapeFolder(OpOutput):
 
 class OnshapeDocumentSummary(OpOutput):
     """``part_count`` is null until the document's parts have been loaded. ``gpro_parts`` is
-    the GPRO parts linked to it, and ``opens`` the one it opens, if it holds nothing else."""
+    the GPRO parts linked to it, and ``only_part`` its part, if it holds just one."""
     id: str
     name: str
     modified_at: Optional[datetime] = None
     part_count: Optional[int] = None
     gpro_parts: List[GproPart] = Field(default_factory=list)
-    opens: Optional[GproPart] = None
+    only_part: Optional[OnshapePart] = None
 
 
 class OnshapeListing(OpOutput):

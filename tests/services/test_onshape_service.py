@@ -150,16 +150,15 @@ def test_an_imported_part_is_linked_to_where_it_came_from(library):
 def test_the_library_shows_what_is_already_in_gpro(library, client, monkeypatch):
     web = OpContext(source=SOURCE_WEB)
     run_op('create_season', {'name': '2027'}, web)
-    pages = '/onshape/document?id=d', '/onshape/?q=side', '/onshape/part?id=e.JHD'
-    assert not any(b'gpro-mark' in client.get(url).data for url in pages)
+    pages = '/onshape/document?id=d&fragment=1', '/onshape/', '/onshape/part?id=e.JHD'
+    assert not any(b'In GPRO: ' in client.get(url).data for url in pages)
 
     part = OnshapeService.create_part('e.JHD', 'Left plate', 'Shooter', 'test_aluminum_0125')
     opens = f'href="/parts/{part.id}"'
-    document, search, plan = (client.get(url).data.decode() for url in pages)
-    assert opens in document and 'gpro-mark' in document and '/onshape/part?' not in document
-    assert opens in search and 'gpro-mark' in search
+    document, folder, plan = (client.get(url).data.decode() for url in pages)
+    assert opens in document and 'In GPRO: ' in document and '/onshape/part?' not in document
+    assert opens in folder and '/onshape/part?' not in folder      # Robot holds only this part
     assert opens in plan and 'Create Another' in plan
-    assert opens in client.get('/onshape/').data.decode()      # Robot holds only this part
     assert 'https://cad.onshape.com/documents/d/w/w/e/e' in client.get('/').data.decode()
 
     OnshapeService.create_part('e.JHD', 'Right plate', 'Shooter', 'test_aluminum_0125')
@@ -167,16 +166,42 @@ def test_the_library_shows_what_is_already_in_gpro(library, client, monkeypatch)
 
 
 def test_a_document_not_loaded_still_shows_its_gpro_parts(library, client):
-    """And never the screen that invites loading it from scratch."""
     run_op('create_season', {'name': '2027'}, OpContext(source=SOURCE_WEB))
     (OnshapeLibrary.folder / 'document-d.json').unlink()
-    assert 'looked inside' in client.get('/onshape/document?id=d').data.decode()
     part = PartService.create({'name': 'Uploaded', 'category': 'Shooter'})
     db.session.add(OnshapeLink(part_id=part.id, document_id='d', workspace_id='w', element_id='new',
                                onshape_part_id='JHD'))
     db.session.commit()
-    html = client.get('/onshape/document?id=d').data.decode()
-    assert f'href="/parts/{part.id}"' in html and 'Load Parts' in html and 'looked inside' not in html
+    html = client.get('/onshape/').data.decode()
+    assert 'Not loaded yet' in html and f'href="/parts/{part.id}"' in html and 'Load Parts' in html
+
+
+def test_a_linked_part_missing_from_the_copy_is_still_in_its_document(library, client):
+    run_op('create_season', {'name': '2027'}, OpContext(source=SOURCE_WEB))
+    part = PartService.create({'name': 'Uploaded', 'category': 'Shooter'})
+    db.session.add(OnshapeLink(part_id=part.id, document_id='d', workspace_id='w', element_id='new',
+                               onshape_part_id='JHD'))
+    db.session.commit()
+    html = client.get('/onshape/?open=d').data.decode()
+    assert f'href="/parts/{part.id}"' in html and '/onshape/part?' in html
+
+
+def test_search_covers_both_and_shows_a_part_in_both_once(library, client):
+    web = OpContext(source=SOURCE_WEB)
+    run_op('create_season', {'name': '2026'}, web)
+    PartService.create({'name': 'Old side plate', 'category': 'Arm'})
+    run_op('create_season', {'name': '2027'}, web)
+    client.get(f"/?season={run_op('list_seasons', {}, web).seasons[0].id}")
+    found = client.get('/search?q=side plate').data.decode()
+    assert 'Old side plate' in found and '/onshape/part?' in found and 'id="part-search"' in found
+    piece = client.get('/search?q=side plate&fragment=1').data.decode()
+    assert '/onshape/part?' in piece and 'id="part-search"' not in piece
+
+    # Found by its name in Onshape, though GPRO calls it something else
+    part = OnshapeService.create_part('e.JHD', 'Left', 'Shooter', 'test_aluminum_0125')
+    found = client.get('/search?q=side plate&fragment=1').data.decode()
+    assert f'href="/parts/{part.id}"' in found and '/onshape/part?' not in found
+    assert client.get('/search?q= ').headers['Location'] == '/'
 
 
 def test_an_import_that_fails_leaves_nothing(library, monkeypatch):
@@ -196,8 +221,10 @@ def test_a_curve_gpro_cannot_cut_is_reported(library):
 
 def test_pages(library, client, anon_client):
     assert b'Robot' in client.get('/onshape/').data
-    assert b'Side Plate' in client.get('/onshape/document?id=d').data
-    assert b'Side Plate' in client.get('/onshape/?q=side').data
+    assert b'Side Plate' in client.get('/onshape/document?id=d&fragment=1').data
+    assert client.get('/onshape/document?id=d').headers['Location'] == '/onshape/?open=d#document-d'
+    assert client.get('/onshape/document?id=nope&fragment=1').status_code == 404
+    assert anon_client.get('/search?q=side').status_code == 302
     assert b'GPRO will make' in client.get('/onshape/part?id=e.JHD').data
     assert client.get('/onshape/part?id=nope').status_code == 302
     assert client.get('/api/ops/get_onshape_picture?id=../../.env').status_code == 404

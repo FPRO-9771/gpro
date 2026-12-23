@@ -1,0 +1,28 @@
+{# What a search found, GPRO's parts first. Expects what main.search gives. #}
+<h5 class="mb-2"><span class="gpro-mark brand-logo">GPRO</span> In GPRO <small class="text-muted">{{ gpro_count }}</small></h5>
+{% for found_season, categories in found_seasons %}
+{% if found_season != season %}<h6 class="text-muted">{{ found_season.name }}</h6>{% endif %}
+{% include 'partials/part_cards.html' %}
+{% else %}
+<p class="text-muted">No parts match.</p>
+{% endfor %}
+
+{% import 'onshape/_rows.html' as rows %}
+<h5 class="mt-4 mb-2">{% include 'partials/onshape_logo.html' %} In Onshape</h5>
+{% if tabs or documents %}
+<div class="card mb-3 onshape-card">
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle part-table mb-0">
+            <tbody>
+                {% for document in documents if document.part_count is not none %}{{ rows.document(document) }}{% endfor %}
+                {% for tab in tabs %}{{ rows.tab(tab, tab.document) }}{% endfor %}
+                {% for document in documents if document.part_count is none %}{{ rows.document(document) }}{% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% if more_tabs %}<p class="text-muted">And {{ more_tabs }} more. Add a word to narrow it down.</p>{% endif %}
+{% else %}
+<p class="text-muted">Nothing matches that isn't in GPRO already.</p>
+{% endif %}
+<p class="text-muted small">Onshape parts are only found in documents that have been loaded.</p>

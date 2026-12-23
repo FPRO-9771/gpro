@@ -1,20 +1,11 @@
-{% extends "base.html" %}
+{% extends "parts_base.html" %}
+{% set tab = 'onshape' %}
 
-{% block title %}Onshape Library - GPRO{% endblock %}
+{% block title %}Parts in Onshape - GPRO{% endblock %}
 
-{% block content %}
+{% block parts %}
+{% import 'onshape/_rows.html' as rows %}
 {% set mentor = current_user and current_user.is_mentor %}
-{% set folder = listing.trail | last if listing.trail else none %}
-<div class="d-flex justify-content-between align-items-center mb-3">
-    <h1>{% include 'partials/onshape_logo.html' %} Onshape Library</h1>
-    {% if mentor and listing.refreshed_at %}
-    <button type="button" class="btn btn-outline-primary text-nowrap" data-onshape-op="refresh_onshape_folders"
-            data-busy="Copying folders..." title="Copy the folders and list of documents from Onshape again. Last copied {{ listing.refreshed_at }}">
-        <i class="bi bi-arrow-clockwise"></i> Refresh Folders
-    </button>
-    {% endif %}
-</div>
-
 {% if not listing.refreshed_at %}
 <div class="empty-state">
     <i class="bi bi-boxes"></i>
@@ -28,85 +19,93 @@
     {% endif %}
 </div>
 {% else %}
-{% with trail = listing.trail, here = none %}{% include 'onshape/_trail.html' %}{% endwith %}
-
-<form class="row g-2 align-items-center mb-3" method="GET">
-    {% if folder %}<input type="hidden" name="folder" value="{{ folder.id }}">{% endif %}
-    <div class="col"><input type="search" class="form-control" name="q" value="{{ query }}" aria-label="Search"
-        placeholder="Search {{ folder.name if folder else 'all documents and loaded parts' }}"></div>
-    {% if folder %}
-    <div class="col-auto form-check ms-2">
-        <input class="form-check-input" type="checkbox" id="everywhere" name="everywhere" {% if everywhere %}checked{% endif %}>
-        <label class="form-check-label" for="everywhere">Everywhere</label>
-    </div>
+<div class="d-flex justify-content-between align-items-center mb-3">
+    {% with trail = listing.trail %}{% include 'onshape/_trail.html' %}{% endwith %}
+    {% if mentor %}
+    <button type="button" class="btn btn-sm btn-outline-onshape text-nowrap" data-onshape-op="refresh_onshape_folders"
+            data-busy="Copying folders..." title="Copy the folders and list of documents from Onshape again. Last copied {{ listing.refreshed_at }}">
+        <i class="bi bi-arrow-clockwise"></i> Refresh Folders
+    </button>
     {% endif %}
-    <div class="col-auto"><button class="btn btn-primary">Search</button></div>
-</form>
-{% if query %}
-<p>Results for <strong>{{ query }}</strong>.
-    <a href="{{ url_for('onshape.library', folder=folder.id if folder else none) }}">Clear search</a></p>
-{% endif %}
+</div>
 
 {% if listing.folders %}
-<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-2 mb-4">
+<div class="d-flex flex-wrap gap-2 mb-3">
     {% for item in listing.folders %}
-    <div class="col">
-        <div class="card h-100 {% if item.hidden %}opacity-50{% endif %}">
-            <div class="card-body p-2 d-flex align-items-center gap-2">
-                <i class="bi bi-folder"></i>
-                <a class="stretched-link text-decoration-none flex-grow-1" href="{{ url_for('onshape.library', folder=item.id) }}">{{ item.name }}</a>
-                {% if mentor %}
-                <button type="button" class="btn btn-sm btn-link text-muted p-0 position-relative z-2"
-                        data-onshape-op="hide_onshape_folder" data-id="{{ item.id }}" data-hidden="{{ 'false' if item.hidden else 'true' }}"
-                        aria-label="{{ 'Show' if item.hidden else 'Hide' }} {{ item.name }}"
-                        title="{{ 'Hidden from students. Click to show it.' if item.hidden else 'Hide from students' }}">
-                    <i class="bi {{ 'bi-eye-slash' if item.hidden else 'bi-eye' }}"></i>
-                </button>
-                {% endif %}
-            </div>
-        </div>
+    <div class="btn-group {% if item.hidden %}opacity-50{% endif %}">
+        <a class="btn btn-outline-onshape" href="{{ url_for('onshape.library', folder=item.id) }}"><i class="bi bi-folder-fill"></i> {{ item.name }}</a>
+        {% if mentor %}
+        <button type="button" class="btn btn-outline-onshape"
+                data-onshape-op="hide_onshape_folder" data-id="{{ item.id }}" data-hidden="{{ 'false' if item.hidden else 'true' }}"
+                aria-label="{{ 'Show' if item.hidden else 'Hide' }} {{ item.name }}"
+                title="{{ 'Hidden from students. Click to show it.' if item.hidden else 'Hide from students' }}">
+            <i class="bi {{ 'bi-eye-slash' if item.hidden else 'bi-eye' }}"></i>
+        </button>
+        {% endif %}
     </div>
     {% endfor %}
 </div>
 {% endif %}
 
-{% if listing.documents %}
-<div class="card mb-4 table-responsive">
-    <table class="table table-hover align-middle mb-0">
-        <thead><tr><th>Document</th><th>Changed</th><th>Parts</th></tr></thead>
-        <tbody>
-            {% for document in listing.documents %}
-            <tr>
-                <td>
-                    {# A document that is only a part GPRO has opens that part #}
-                    <a href="{{ url_for('parts.view', part_id=document.opens.id) if document.opens else url_for('onshape.document', id=document.id) }}"><i class="bi bi-file-earmark"></i> {{ document.name }}</a>
-                    {% if document.gpro_parts %}
-                    <span class="gpro-mark brand-logo ms-1" title="In GPRO: {{ document.gpro_parts | map(attribute='name') | join(', ') }}">GPRO</span>
-                    {% endif %}
-                </td>
-                <td class="text-muted text-nowrap">{{ document.modified_at.strftime('%b %d, %Y') if document.modified_at else '' }}</td>
-                <td class="text-nowrap"><a class="text-muted" href="{{ url_for('onshape.document', id=document.id) }}">{{ document.part_count if document.part_count is not none else 'Not loaded' }}</a></td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+{# A document that is only one part is a row. One with several is a card like a GPRO category's #}
+{% set ns = namespace(single=[], many=[], unloaded=[], empty=[]) %}
+{% for document in listing.documents %}
+{% if document.part_count is none %}{% set ns.unloaded = ns.unloaded + [document] %}
+{% elif document.only_part and document.only_part.gpro_parts | length == document.gpro_parts | length %}{% set ns.single = ns.single + [document] %}
+{% elif document.part_count or document.gpro_parts %}{% set ns.many = ns.many + [document] %}
+{% else %}{% set ns.empty = ns.empty + [document] %}
+{% endif %}
+{% endfor %}
+
+{% for document in ns.many %}
+{% set contents = opened.get(document.id) %}
+<div class="card mb-3 onshape-card" id="document-{{ document.id }}">
+    <a class="card-header d-flex justify-content-between align-items-center {% if not contents %}collapsed{% endif %}" role="button"
+       href="#contents-{{ document.id }}" data-bs-toggle="collapse" aria-expanded="{{ 'true' if contents else 'false' }}" aria-controls="contents-{{ document.id }}">
+        <span class="h5 mb-0"><i class="bi bi-collection"></i> {{ document.name }}
+            {%- if document.gpro_parts %}{% with gpro_parts = document.gpro_parts %}{% include 'partials/gpro_mark.html' %}{% endwith %}{% endif %}</span>
+        <span class="text-muted small text-nowrap">{{ document.part_count }} part{{ 's' if document.part_count != 1 }}
+            {%- if document.modified_at %} &middot; {{ document.modified_at.strftime('%b %d, %Y') }}{% endif %}
+            <i class="bi bi-chevron-down ms-1"></i></span>
+    </a>
+    <div class="collapse {% if contents %}show{% endif %}" id="contents-{{ document.id }}" data-document="{{ document.id }}"
+         {% if not contents %}data-from="{{ url_for('onshape.document', id=document.id, fragment=1) }}"{% endif %}>
+        {% if contents %}
+        {% with document = contents.document, tabs = contents.tabs, unlisted = contents.unlisted %}{% include 'onshape/_document.html' %}{% endwith %}
+        {% else %}
+        <p class="text-muted px-3 py-2 mb-0"><span class="spinner-border spinner-border-sm"></span> Loading...</p>
+        {% endif %}
+    </div>
 </div>
+{% endfor %}
+
+{% macro card(icon, title, documents, noun) %}
+<div class="card mb-3 onshape-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="bi {{ icon }}"></i> {{ title }}</h5>
+        <span class="text-muted small">{{ documents | length }} {{ noun }}{{ 's' if documents | length != 1 }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle part-table mb-0">
+            <tbody>{{ caller() }}</tbody>
+        </table>
+    </div>
+</div>
+{% endmacro %}
+{% if ns.single %}
+{% call card('bi-box', 'Single parts', ns.single, 'part') %}
+{% for document in ns.single %}{{ rows.part(document.only_part, document.name, modified_at=document.modified_at) }}{% endfor %}
+{% endcall %}
+{% endif %}
+{% if ns.unloaded %}
+{% call card('bi-cloud', 'Not loaded yet', ns.unloaded, 'document') %}{% for document in ns.unloaded %}{{ rows.document(document, say_state=false) }}{% endfor %}{% endcall %}
+{% endif %}
+{% if ns.empty %}
+{% call card('bi-file-earmark', 'No solid parts', ns.empty, 'document') %}{% for document in ns.empty %}{{ rows.document(document, say_state=false) }}{% endfor %}{% endcall %}
 {% endif %}
 
-{% if listing.parts %}
-<h5>Parts</h5>
-{% with parts = listing.parts, show_document = true %}{% include 'onshape/_parts.html' %}{% endwith %}
-{% endif %}
-
-{% if query %}
-{% if not listing.documents and not listing.parts %}<p>Nothing matches that.</p>{% endif %}
-<p class="text-muted small mt-3">Parts are only found in documents that have been loaded.</p>
-{% elif not listing.folders and not listing.documents %}
+{% if not listing.folders and not listing.documents %}
 <p class="text-muted">This folder is empty.</p>
 {% endif %}
 {% endif %}
-{% endblock %}
-
-{% block scripts %}
-<script src="{{ url_for('static', filename='js/onshape.js') }}"></script>
 {% endblock %}

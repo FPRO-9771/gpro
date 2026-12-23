@@ -85,12 +85,15 @@ This project has comprehensive documentation. Reading it first will save time an
 4. **Check for existing UI components** in templates:
    - `templates/partials/modal_footer.html` - Modal buttons
    - `templates/partials/unsaved_indicator.html` - Floating Unsaved changes / Save / Discard box
+   - `templates/parts_base.html` - Frame of the parts page: search, In GPRO and In Onshape tabs
+   - `templates/partials/part_cards.html` - GPRO parts as category cards; `templates/onshape/_rows.html` for Onshape's
    - `templates/partials/part_form_modal.html` - New Part / Edit Part form
 
 5. **Check for existing JS utilities** in static:
    - `static/js/notify.js` - Notifications and confirmations: `Notify.success/error/warning/info(message)`, `await Notify.confirm(message, options)`, `data-confirm` on forms; never `alert()`, `confirm()` or inline alert markup
    - `static/js/api.js` - API communication (`API.op(name, params)`)
-   - `static/js/parts.js` - Parts home screen and the part form (filter, season selector, tube length)
+   - `static/js/parts.js` - Parts page and the part form (search, season selector, tube length)
+   - `static/js/onshape.js` - Parts page: buttons that copy from Onshape, opening a document
    - `static/js/part-editor.js` - Part screen: state, saving, job actions (`PartEditor`)
    - `static/js/part-editor-tree.js` - Part screen: the accordion of jobs, operations and points (`PartTree`)
    - `static/js/part-editor-preview.js` - Part screen: live drawing, zoom, validation list, pointing (`PartPreview`)
