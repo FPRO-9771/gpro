@@ -4,7 +4,8 @@
 whole path runs locally: browse the team's parts in GPRO, click one, get jobs and
 G-code. Nothing has been cut from it. Not yet tried: pockets, tubes, splines.
 
-This is the only Onshape plan. On 22 December 2026 it replaced two that overlapped:
+This is the only plan for Onshape to G-code; [onshape-json/](onshape-json/README.md) goes
+the other way. On 22 December 2026 it replaced two that overlapped:
 `onshape-to-gcode.md` (branch `claude/compassionate-ritchie-qui9gg`, never merged) and
 the earlier version of this file. [dxf-import.md](dxf-import.md) is the fallback.
 
@@ -30,7 +31,9 @@ Onshape part ──► A. get the data ──► B. turn it into ──► C. im
 
 - [x] Read Onshape's API guides and its published specification.
 - [x] `scripts/onshape_probe.py`: Onshape link in, geometry and likely operations out.
-- [x] Read-only API key in `.env` (`ONSHAPE_ACCESS_KEY`, `ONSHAPE_SECRET_KEY`).
+- [x] API key in `.env` (`ONSHAPE_ACCESS_KEY`, `ONSHAPE_SECRET_KEY`). It was meant to be
+      read-only but **can also write** (found 23 December 2026). Make a read-only one
+      before this is deployed.
 - [x] Run it on real plates.
 - [x] Rough test of the whole idea, from library to G-code (below).
 - [ ] Look over the imported parts with someone who knows them, then **cut one in scrap**.
