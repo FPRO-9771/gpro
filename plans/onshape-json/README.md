@@ -234,7 +234,7 @@ kept off the part's own table, so nothing about parts depends on Onshape.
 |---|---|
 | `check_onshape_upload` | Everything in the way, and the link if there is one. No calls |
 | `get_onshape_link` | The link, if there is one. No calls |
-| `upload_part_to_onshape` | Uploads into a new tab and saves the link. 6 calls for a plate with one pocket depth |
+| `upload_part_to_onshape` | Uploads into a new tab, of a document in the library or a new one, and saves the link. 6 calls for a plate with one pocket depth |
 | `unlink_onshape_part` | Forgets the link. Changes nothing in Onshape |
 
 None is offered over MCP: an upload writes to the team's Onshape and spends calls.
@@ -260,13 +260,17 @@ upload itself again. Parts imported before this have no link.
 
 - **Not linked:** opens a window with what to fix, or else a picker of FPro's documents.
   Anything in the way shows only there: the part may be fine to cut.
+- **New document here,** at the top of each folder's list, makes a document for the part
+  in that folder: FPro's, not public, one call more. It is added to GPRO's saved copy, so
+  it is listed at once. Onshape also puts an empty Part Studio and Assembly in it. If the
+  upload fails, the message says to delete the document.
 - **Linked:** a menu with who and when, Open in Onshape, and Unlink.
 - **An upload that didn't finish:** says what to do about it.
 - It uploads the saved part, so it asks to save first.
 - **The picker reads GPRO's saved copy** of the folders, which only ever holds FPro's own
   documents and respects hidden folders. The op takes an id from that copy, not a link, so
-  nothing can go into a personal document. A document made since the last copy needs a
-  mentor to refresh the folders.
+  nothing can go into a personal document. A document made in Onshape since the last
+  copy needs a mentor to refresh the folders.
 
 ### The wall
 

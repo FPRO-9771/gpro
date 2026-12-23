@@ -7,12 +7,13 @@ from web.extensions import db
 from web.models import OnshapeLink, Part
 from web.ops import SOURCE_WEB, OpConflict, OpContext, OpInvalid, OpNotFound, run_op
 from web.services.errors import ConflictError
-from web.services.onshape_library import OnshapeLibrary
+from web.services.onshape_library import TEAM_ID, OnshapeLibrary
 from web.services.part_service import PartService
 
 WEB = OpContext(source=SOURCE_WEB, actor='Sam')
 DOCUMENT_ID = 'a' * 24
 DOCUMENT = f'https://cad.onshape.com/documents/{DOCUMENT_ID}/w/{"b" * 24}'
+NEW_ID = '9' * 24
 TAB = 'c' * 24
 
 
@@ -33,6 +34,7 @@ def onshape(monkeypatch, tmp_path):
         calls, fail, during = [], None, None
 
     state = Onshape()
+    state.owner = TEAM_ID
     monkeypatch.setattr(OnshapeLibrary, 'folder', tmp_path)
     OnshapeLibrary._save('tree.json', {
         'refreshed_at': 'now', 'hidden': ['secret'], 'folders': {'secret': {'name': 'Secret', 'parent': None}},
@@ -41,13 +43,17 @@ def onshape(monkeypatch, tmp_path):
     state.calls = []
 
     def call(method, path, body=None):
-        step = 'features' if path.endswith('/features') else 'tab' if method == 'POST' else 'find'
+        step = ('features' if path.endswith('/features') else 'document' if path == '/documents'
+                else 'tab' if method == 'POST' else 'find')
         state.calls.append(step)
+        if step == 'document':
+            state.made = body
         if state.during:
             state.during()
         if step == state.fail:
             raise ConflictError('Onshape said no.')
         return {'features': {'feature': {'featureId': 'F'}, 'featureState': {'featureStatus': 'OK'}},
+                'document': {'id': NEW_ID, 'defaultWorkspace': {'id': 'b' * 24}, 'owner': {'id': state.owner}},
                 'tab': {'id': TAB}, 'find': [{'partId': 'JHD', 'microversionId': 'd' * 24}]}[step]
     monkeypatch.setattr(sender, 'call', call)
     return state
@@ -136,6 +142,71 @@ def test_only_documents_the_user_can_see_in_the_library(plate, onshape, document
 
 def test_a_mentor_can_use_a_hidden_folder(plate, onshape):
     assert upload(plate, 'e' * 24, OpContext(source=SOURCE_WEB, mentor=True)).finished
+
+
+def upload_new(part, name='Arm 2027', folder_id=None, ctx=WEB):
+    return run_op('upload_part_to_onshape', {
+        'part_id': part.id, 'new_document': {'name': name, 'folder_id': folder_id}}, ctx)
+
+
+@pytest.mark.parametrize('folder_id', [None, 'arm'])
+def test_upload_into_a_new_document(plate, onshape, folder_id):
+    """It is FPro's, not public, in the folder asked for, and listed at once."""
+    tree = OnshapeLibrary._tree()
+    tree['folders']['arm'] = {'name': 'Arm', 'parent': None}
+    OnshapeLibrary._save('tree.json', tree)
+    link = upload_new(plate, folder_id=folder_id)
+    assert onshape.calls == ['document', 'tab', 'features', 'features', 'find']
+    assert onshape.made == {'name': 'Arm 2027', 'isPublic': False, 'ownerId': TEAM_ID, 'ownerType': 1,
+                            **({'parentId': 'arm'} if folder_id else {})}
+    assert link.finished and link.document_id == NEW_ID and link.url.endswith(f'/e/{TAB}')
+    listed = {d['id']: d['name'] for d in OnshapeLibrary.browse(folder_id)['documents']}
+    assert listed[NEW_ID] == 'Arm 2027'
+    assert OnshapeLibrary.place(NEW_ID)['workspace_id'] == 'b' * 24
+
+
+def test_two_clicks_make_one_new_document(plate, onshape):
+    refused = []
+
+    def again():
+        onshape.during = None
+        assert check(plate).link.url is None        # There is no document yet
+        with pytest.raises(OpConflict) as error:
+            upload_new(plate)
+        refused.append(error.value.message)
+    onshape.during = again
+    assert upload_new(plate).finished
+    assert 'has not finished' in refused[0] and 'None' not in refused[0]
+    assert onshape.calls.count('document') == 1
+
+
+@pytest.mark.parametrize('step, left', [('document', False), ('tab', True), ('features', True)])
+def test_a_failed_new_document_says_to_delete_it(plate, onshape, step, left):
+    onshape.fail = step
+    with pytest.raises(OpConflict) as error:
+        upload_new(plate)
+    assert (f'Delete this unfinished document before trying again: https://cad.onshape.com/documents/{NEW_ID}'
+            in error.value.message) == left
+    assert OnshapeLink.query.count() == 0
+    assert NEW_ID not in OnshapeLibrary._tree()['documents']
+
+
+def test_a_new_document_that_is_not_fpros_is_refused(plate, onshape):
+    onshape.owner = 'someone'
+    with pytest.raises(OpConflict, match='somewhere else. Delete it'):
+        upload_new(plate)
+    assert onshape.calls == ['document'] and OnshapeLink.query.count() == 0
+
+
+def test_new_documents_only_go_where_the_user_can_see(plate, onshape):
+    for folder_id in ('secret', 'nowhere'):
+        with pytest.raises(OpNotFound):
+            upload_new(plate, folder_id=folder_id)
+    for place in ({}, {'document_id': DOCUMENT_ID, 'new_document': {'name': 'Both'}},
+                  {'new_document': {'name': ''}}):
+        with pytest.raises(OpInvalid):
+            run_op('upload_part_to_onshape', {'part_id': plate.id, **place}, WEB)
+    assert onshape.calls == []
 
 
 def test_the_link_knows_the_gpro_part_has_changed(plate, onshape):

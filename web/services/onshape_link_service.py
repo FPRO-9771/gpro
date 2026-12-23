@@ -45,5 +45,6 @@ class OnshapeLinkService:
         """Why a part with this link can't be uploaded."""
         if link.finished:
             return f'This part is already in Onshape: {link.url}'
+        left = f'delete what it left ({link.url}) and ' if link.url else ''
         return ('An upload of this part was started and has not finished. If it is not still '
-                f'running, delete what it left ({link.url}) and unlink the part.')
+                f'running, {left}unlink the part.')

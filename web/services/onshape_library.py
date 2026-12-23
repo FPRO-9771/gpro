@@ -16,7 +16,7 @@ import json
 import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -102,10 +102,8 @@ class OnshapeLibrary:
                mentor: bool = False) -> Dict:
         """What is in a folder (None is the top); or, with ``query``, the documents and
         loaded parts that match every word, in the folder and below, or everywhere."""
+        OnshapeLibrary.check_folder(folder_id, mentor)
         tree = OnshapeLibrary._tree()
-        if folder_id and (folder_id not in tree['folders']
-                          or not OnshapeLibrary._visible(tree, folder_id, mentor)):
-            raise NotFoundError('Onshape folder')
 
         documents = [{'id': key, **value} for key, value in tree['documents'].items()
                      if OnshapeLibrary._visible(tree, value['parent'], mentor)]
@@ -155,6 +153,24 @@ class OnshapeLibrary:
         """A document's 'id', 'name' and 'workspace_id', to put a part in. Only the team's
         own documents are in the library, so nothing can be put anywhere else."""
         return OnshapeLibrary._document(OnshapeLibrary._tree(), document_id, mentor)
+
+    @staticmethod
+    def check_folder(folder_id: Optional[str], mentor: bool = False) -> None:
+        """Raise NotFoundError unless this is a folder the user can see (None is the top)."""
+        tree = OnshapeLibrary._tree()
+        if folder_id and (folder_id not in tree['folders']
+                          or not OnshapeLibrary._visible(tree, folder_id, mentor)):
+            raise NotFoundError('Onshape folder')
+
+    @staticmethod
+    def add_document(document_id: str, workspace_id: str, name: str,
+                     folder_id: Optional[str]) -> None:
+        """Add a document GPRO has just made, so it is listed without copying the folders again."""
+        tree = OnshapeLibrary._tree()
+        tree['documents'][document_id] = {
+            'name': name, 'parent': folder_id, 'workspace_id': workspace_id,
+            'modified_at': datetime.now(timezone.utc).isoformat()}
+        OnshapeLibrary._save('tree.json', tree)
 
     @staticmethod
     def part(part_id: str, mentor: bool = False) -> Dict:

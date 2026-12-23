@@ -25,12 +25,14 @@ Expects part and onshape_link (null if there is none). Behaviour: static/js/part
             {%- if onshape_link.created_at %}, {{ onshape_link.created_at.strftime('%b %d, %Y') }}{% endif %}
             {% else %}
             An upload was started and has not finished. Give it a minute. If it is still like
-            this, delete the unfinished tab in Onshape, then unlink the part here.
+            this, delete what it left in Onshape, then unlink the part here.
             {% endif %}
         </div>
+        {% if onshape_link.url %}
         <a class="dropdown-item" href="{{ onshape_link.url }}" target="_blank" rel="noopener">
             <i class="bi bi-box-arrow-up-right"></i> Open in Onshape
         </a>
+        {% endif %}
         <button type="button" class="dropdown-item" id="onshapeUnlink">
             <i class="bi bi-link-45deg"></i> Unlink
         </button>

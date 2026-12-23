@@ -6,7 +6,7 @@ calls from its yearly allowance.
 from datetime import datetime
 from typing import List, Optional
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from web.ops.core import OpContext, OpInput, OpKind, OpOutput, op
 from web.ops.gcode import ValidationIssue
@@ -20,11 +20,11 @@ class OnshapeLink(OpOutput):
     'onshape' if it was imported. ``finished`` is false while it is being uploaded."""
     part_id: str
     made_in: str
-    url: str
+    url: Optional[str] = None
     finished: bool
     changed_in_gpro: bool
-    document_id: str
-    workspace_id: str
+    document_id: Optional[str] = None
+    workspace_id: Optional[str] = None
     element_id: Optional[str] = None
     onshape_part_id: Optional[str] = None
     microversion: Optional[str] = None
@@ -54,9 +54,24 @@ class OnshapeUnlinked(OpOutput):
     unlinked: bool = True
 
 
+class NewDocument(OpInput):
+    name: str = Field(min_length=1, max_length=200, description='Name for the document.')
+    folder_id: Optional[str] = Field(
+        default=None, description='Folder to make it in, from browse_onshape. Leave out for the top.')
+
+
 class UploadPartInput(PartRef):
-    document_id: str = Field(
-        description='Id of the Onshape document to put the part in, from browse_onshape.')
+    """Give a document_id, or a new_document to make for the part."""
+    document_id: Optional[str] = Field(
+        default=None, description='Id of the Onshape document to put the part in, from browse_onshape.')
+    new_document: Optional[NewDocument] = Field(
+        default=None, description='Make a new document for the part instead.')
+
+    @model_validator(mode='after')
+    def _one_place(self):
+        if bool(self.document_id) == bool(self.new_document):
+            raise ValueError('Give a document_id or a new_document, and not both')
+        return self
 
 
 @op(
@@ -84,14 +99,16 @@ def check_onshape_upload(params: PartRef, ctx: OpContext):
 
 @op(
     name='upload_part_to_onshape',
-    description='Make a flat part in a new tab of an Onshape document and link the two. Refused '
-                'if the part is already linked. Spends about 6 Onshape calls.',
+    description='Make a flat part in a new tab of an Onshape document, or of a new one, and link the '
+                'two. Refused if the part is already linked. Spends about 6 Onshape calls.',
     kind=OpKind.WRITE,
     input=UploadPartInput,
     output=OnshapeLink,
 )
 def upload_part_to_onshape(params: UploadPartInput, ctx: OpContext):
-    return OnshapeExportService.upload(params.part_id, params.document_id, ctx.mentor, ctx.actor)
+    return OnshapeExportService.upload(
+        params.part_id, params.document_id,
+        params.new_document.model_dump() if params.new_document else None, ctx.mentor, ctx.actor)
 
 
 @op(

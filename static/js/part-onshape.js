@@ -13,6 +13,7 @@ class PartOnshape {
         this.body = document.getElementById('onshapeBody');
         this.confirm = document.getElementById('onshapeConfirm');
         this.document = null;    // The one chosen: {id, name}
+        this.folder = null;      // The one shown: {id, name}; its id is empty at the top
 
         document.getElementById('onshapeUpload')?.addEventListener('click', () => this.start());
         document.getElementById('onshapeUnlink')?.addEventListener('click', () => this.unlink());
@@ -22,6 +23,15 @@ class PartOnshape {
             const chosen = event.target.closest('[data-document]');
             if (folder) this.browse(folder.dataset.folder || null);
             if (chosen) this.choose(chosen);
+            if (event.target.closest('[data-new-document]')) this.nameNew();
+        });
+        // Going back to the name box un-chooses a document clicked since
+        ['focusin', 'input'].forEach(type => this.body.addEventListener(type, event => {
+            if (event.target.id === 'onshapeNewName') this.unchoose();
+        }));
+        this.body.addEventListener('submit', event => {     // Enter in the name box
+            event.preventDefault();
+            if (!this.confirm.disabled) this.upload();
         });
     }
 
@@ -35,7 +45,6 @@ class PartOnshape {
         try {
             const check = await API.op('check_onshape_upload', this.params);
             this.document = null;
-            this.showConfirm();
             this.confirm.hidden = !check.can_upload;
             if (check.can_upload) {
                 this.warnings = this.list(check.problems, 'warning', 'Worth checking first');
@@ -67,7 +76,7 @@ class PartOnshape {
             .catch(error => { Notify.error(error.message); return null; });
         if (!listing) return;
         this.document = null;
-        this.showConfirm();
+        this.folder = listing.trail.at(-1) || { id: '', name: 'FPro' };
 
         const row = (attribute, item, icon) => `
             <button type="button" class="list-group-item list-group-item-action" ${attribute}="${API.escapeHtml(item.id)}">
@@ -80,12 +89,40 @@ class PartOnshape {
                 ? `<li class="breadcrumb-item active" aria-current="page">${API.escapeHtml(folder.name)}</li>`
                 : `<li class="breadcrumb-item"><button type="button" class="btn btn-link p-0 align-baseline"
                     data-folder="${API.escapeHtml(folder.id)}">${API.escapeHtml(folder.name)}</button></li>`)).join('');
+        const newRow = `
+            <button type="button" class="list-group-item list-group-item-action" data-new-document>
+                <i class="bi bi-file-earmark-plus"></i> New document here
+            </button>`;
         this.body.innerHTML = `${this.warnings}
             <p>Choose the document to put it in. The part gets a new tab there.</p>
             <nav aria-label="Folders"><ol class="breadcrumb mb-2">${trail}</ol></nav>
-            <div class="list-group">${rows || '<div class="list-group-item text-muted">Nothing here.</div>'}</div>
+            <div class="list-group">${newRow}${rows}</div>
             <p class="text-muted small mt-3 mb-0">Not listed? A mentor can refresh the folders in the
                 <a href="/onshape/">Onshape Library</a>.</p>`;
+        this.showConfirm();
+    }
+
+    /** Turn the "New document here" row into a box for its name. */
+    nameNew() {
+        const form = document.createElement('form');
+        form.className = 'list-group-item';
+        form.innerHTML = `
+            <label class="form-label" for="onshapeNewName">Name of the new document in ${API.escapeHtml(this.folder.name)}</label>
+            <input type="text" class="form-control" id="onshapeNewName" maxlength="200" autocomplete="off">
+            <div class="form-text">Best for a new robot or mechanism. Parts that go together are easier to
+                assemble in one document.</div>`;
+        this.body.querySelector('[data-new-document]').replaceWith(form);
+        const name = form.querySelector('input');
+        name.value = this.editor.part.name;
+        name.select();
+        name.focus();
+        this.unchoose();
+    }
+
+    /** The name typed for a new document, or null if none is being named. */
+    get newName() {
+        const box = document.getElementById('onshapeNewName');
+        return box && !this.document ? box.value.trim() : null;
     }
 
     choose(row) {
@@ -95,25 +132,35 @@ class PartOnshape {
         this.showConfirm();
     }
 
+    unchoose() {
+        this.document = null;
+        this.body.querySelectorAll('[data-document]').forEach(row => row.classList.remove('active'));
+        this.showConfirm();
+    }
+
     showConfirm() {
-        this.confirm.disabled = !this.document;
-        this.confirm.textContent = this.document ? `Upload to ${this.document.name}` : 'Upload';
+        const naming = this.newName !== null;
+        this.confirm.disabled = !this.document && !this.newName;
+        this.confirm.textContent = this.document ? `Upload to ${this.document.name}`
+            : naming ? 'Create and upload' : 'Upload';
     }
 
     // --- Uploading and unlinking ---
 
     async upload() {
+        const where = this.document ? { document_id: this.document.id }
+            : { new_document: { name: this.newName, folder_id: this.folder.id || null } };
         const modal = document.getElementById('onshapeModal');
-        const buttons = modal.querySelectorAll('button');
+        const buttons = modal.querySelectorAll('button, input');
         const stay = event => event.preventDefault();   // Leaving would hide how it went
         buttons.forEach(button => { button.disabled = true; });
         modal.addEventListener('hide.bs.modal', stay);
         this.confirm.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Uploading...';
         try {
-            await API.op('upload_part_to_onshape', { ...this.params, document_id: this.document.id });
+            await API.op('upload_part_to_onshape', { ...this.params, ...where });
             window.location.reload();
         } catch (error) {
-            // Kept on the page, not in a toast: it may name a tab to delete
+            // Kept on the page, not in a toast: it may name something to delete
             modal.removeEventListener('hide.bs.modal', stay);
             buttons.forEach(button => { button.disabled = false; });
             this.body.innerHTML = `<div class="alert alert-danger mb-0">${this.withLinks(error.message)}</div>`;

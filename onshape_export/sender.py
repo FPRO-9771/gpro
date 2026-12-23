@@ -1,4 +1,4 @@
-"""The only file that talks to Onshape: makes tabs, sends features and places parts.
+"""The only file that talks to Onshape: makes documents and tabs, sends features, places parts.
 
 Needs an API key that can write. Every call comes off the yearly allowance and
 is logged with the import's, in output/onshape/calls.log.
@@ -7,7 +7,7 @@ import json
 import os
 import re
 import time
-from typing import Dict, List, NamedTuple, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 import requests
 from dotenv import load_dotenv
@@ -24,7 +24,7 @@ class Tab(NamedTuple):
     """A place in Onshape: a document's workspace and one of its tabs."""
     document_id: str
     workspace_id: str
-    element_id: str = None
+    element_id: Optional[str] = None
 
     @classmethod
     def from_url(cls, url: str) -> 'Tab':
@@ -39,7 +39,8 @@ class Tab(NamedTuple):
 
     @property
     def url(self) -> str:
-        return f'{SITE}/documents/{self.document_id}/w/{self.workspace_id}/e/{self.element_id}'
+        tab = f'/e/{self.element_id}' if self.element_id else ''
+        return f'{SITE}/documents/{self.document_id}/w/{self.workspace_id}{tab}'
 
 
 def call(method: str, path: str, body: Dict = None) -> Dict:
@@ -59,6 +60,18 @@ def call(method: str, path: str, body: Dict = None) -> Dict:
         reason = ERRORS.get(response.status_code, f'Onshape refused the request ({response.status_code}).')
         raise ConflictError(f'{reason} {response.text[:500]}')
     return response.json()
+
+
+def create_document(name: str, owner_id: str, folder_id: Optional[str] = None) -> Tab:
+    """A new document, not public, owned by a company, in one of its folders or at the
+    top. One call. Onshape puts an empty Part Studio and Assembly in it."""
+    made = call('POST', '/documents', {
+        'name': name, 'isPublic': False, 'ownerId': owner_id, 'ownerType': 1,
+        **({'parentId': folder_id} if folder_id else {})})
+    tab = Tab(made['id'], made['defaultWorkspace']['id'])
+    if (made.get('owner') or {}).get('id') != owner_id:
+        raise ConflictError(f'Onshape put the new document somewhere else. Delete it: {tab.url}')
+    return tab
 
 
 def create_tab(tab: Tab, name: str) -> Tab:

@@ -1,4 +1,5 @@
 from datetime import datetime, UTC
+from typing import Optional
 import uuid
 
 from web.extensions import db
@@ -247,8 +248,9 @@ class OnshapeLink(db.Model):
     # Which side the part came from: 'gpro' (it was uploaded) or 'onshape' (imported)
     made_in = db.Column(db.String(10), nullable=False, default='gpro')
 
-    document_id = db.Column(db.String(24), nullable=False)
-    workspace_id = db.Column(db.String(24), nullable=False)
+    # Empty only for the moment an upload takes to make a new document
+    document_id = db.Column(db.String(24), nullable=True)
+    workspace_id = db.Column(db.String(24), nullable=True)
     element_id = db.Column(db.String(24), nullable=True)  # The tab
 
     # These three are empty until an upload has finished. The part's id can
@@ -265,8 +267,10 @@ class OnshapeLink(db.Model):
         return self.onshape_part_id is not None
 
     @property
-    def url(self) -> str:
-        """The part's tab in Onshape, or its document if there is no tab yet."""
+    def url(self) -> Optional[str]:
+        """The part's tab in Onshape, or its document if there is no tab yet, if that."""
+        if not self.document_id:
+            return None
         tab = f'/e/{self.element_id}' if self.element_id else ''
         return f'https://cad.onshape.com/documents/{self.document_id}/w/{self.workspace_id}{tab}'
 
