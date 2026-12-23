@@ -14,7 +14,40 @@ Getting shapes **into** Onshape. The other direction, Onshape to G-code, is
 | **B. By hand in Chrome** | Looking, measuring, naming, folders, drawings, checking fit | 0 |
 | **C. From a GPRO part** | Flat plates that also have to be cut | 3 for a plate with holes, 2 more for each depth of pocket |
 
-They mix well. The chassis below used A for the holes and B for nearly everything else.
+**For a flat plate, start in GPRO** (or send JSON): see "The comparison" below. They mix
+well. The chassis below used A for the holes and B for nearly everything else.
+
+## The comparison
+
+The same plate made twice by Claude on 23 December 2026: 6 x 4 x 1/4 in, rounded
+corners, nine 0.201 holes, a bore with a step round it, a hexagon and a slot. Read back
+from Onshape, the two are identical: 13 shapes, same sizes, places and depths. Figures
+are from the session's own log.
+
+| | GPRO, then upload | By hand in Chrome |
+|---|---|---|
+| Time | **13 seconds** | 7 min 55 s |
+| Tokens written | **1,005** | 27,773 |
+| New tokens read | **352** | 88,866 |
+| Turns | **1** | 30 |
+| API calls | 6 | **0** |
+| Also gives | The CNC jobs | A sketch with every dimension |
+
+What the figures leave out:
+
+- **Chrome could do better.** It was the first plate drawn that way, and roughly a third to
+  a half of it went on mistakes: a document in millimetres, letters taken as shortcuts,
+  finding the right zoom. Even at half the cost it is far behind.
+- **GPRO had help.** The exporter took a morning to build, and Claude already knew GPRO's
+  format. An AI meeting it fresh first reads the tool descriptions, an estimated 29,000 tokens,
+  once a session.
+- **One plate, one try each.** More holes widen the gap: a row or grid is one line in
+  GPRO, however many it has.
+- **6 calls a plate** is about 400 plates from a 2,500-call year.
+
+**When Chrome is still the way:** anything not flat, drawings, assemblies, measuring,
+small changes to a part already in Onshape, or when a person will go on editing the
+sketch by its dimensions.
 
 ## What we built
 
@@ -137,6 +170,13 @@ What an AI needs to know to drive it:
   time** with a pause, use `shift+Return` for a new line, and finish with the green tick.
 - **View scale:** right-click a view, View properties, and type it (`1:2`). The other
   views follow.
+- **Check the units first.** A document may be in millimetres; "6" is then 6 mm. Type the
+  unit every time: `6 in`.
+- **Only type into an open box.** With none open, letters are shortcuts: "in" turns the
+  view round. Onshape opens a size box by itself for the first shape of a sketch only.
+  After that use `d`, click the shape, click a place, wait 2 seconds, type.
+- **Sketching that works:** draw everything roughly, make like holes equal (`e`), then
+  dimension. Hide the default planes (`p`) so that `f` fits the part.
 - **Read the screen after each step.** One missed click puts every later one out.
 
 ## C. From a GPRO part
