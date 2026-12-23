@@ -110,6 +110,15 @@ is being worked on.
   wider than the tool's path keeps an island in the middle. Add passes that clear the
   inside, for circles, hexagons and closed paths, with the preview showing them. Wanted
   for [onshape-import.md](onshape-import.md), but doesn't block it.
+- **Pointed corners between two arcs are cut a little too deep.** Where two arcs meet at
+  a point, the tool goes straight from the end of one to the start of the next
+  (`compensate_line_path`, "Arc to arc"). With a 1/4" tool that takes about 0.04" off
+  the points of the Baseplate's cutouts, and 0.09" at the ends of a lens-shaped hole.
+  Go round the point on an arc of the tool's radius, or stop where the two offset arcs
+  cross, whichever the corner needs. Arcs that meet smoothly are not affected.
+- **Validation does not check which side the tool is on.** A cutout made of two arcs was
+  cut 1/8" outside its line for a clockwise path (fixed 23 December 2026) and nothing
+  flagged it. Compare the tool path with the outline: right side, and one radius away.
 - **Ramp on an interior circle or hexagon still crosses material that is kept.** The
   ramp starts outside the shape whichever side is kept, one ramp length away (1.29" at
   a 0.0675" pass and 3 degrees). Ramp was kept as it is by decision (8 December 2026);

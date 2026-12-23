@@ -19,6 +19,7 @@ import math
 from typing import Tuple, List, Optional
 
 from .gcode_format import format_coordinate
+from .tool_compensation import calculate_path_winding
 
 
 def _user_angle_to_math_angle(user_angle: float) -> float:
@@ -176,32 +177,6 @@ def calculate_hexagon_lead_in_point(
     return (lead_in_x, lead_in_y)
 
 
-def _calculate_path_winding(path: List[dict]) -> float:
-    """
-    Calculate the winding number (signed area) of a path.
-
-    Positive = counter-clockwise, Negative = clockwise.
-
-    Args:
-        path: List of path points with 'x' and 'y' keys
-
-    Returns:
-        Signed area (positive = CCW, negative = CW)
-    """
-    if len(path) < 3:
-        return 0.0
-
-    area = 0.0
-    n = len(path)
-
-    for i in range(n):
-        j = (i + 1) % n
-        area += path[i].get('x', 0) * path[j].get('y', 0)
-        area -= path[j].get('x', 0) * path[i].get('y', 0)
-
-    return area / 2.0
-
-
 def calculate_line_lead_in_point(
     path: List[dict],
     lead_in_distance: float,
@@ -273,7 +248,7 @@ def calculate_line_lead_in_point(
         ny = dx
 
         # Determine which way is "inside" based on path winding
-        winding = _calculate_path_winding(path)
+        winding = calculate_path_winding(path)
 
         # For CCW (positive winding): LEFT is inside
         # For CW (negative winding): LEFT is outside (RIGHT is inside)

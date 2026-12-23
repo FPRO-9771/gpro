@@ -391,10 +391,12 @@ def calculate_path_winding(path: List[Dict]) -> float:
     """
     Calculate the winding number (signed area) of a path.
 
-    Positive = counter-clockwise, Negative = clockwise.
+    Positive = counter-clockwise, Negative = clockwise. An arc counts by its true
+    curve, not the straight line between its ends: a shape made of two arcs has
+    no area at all between its points, and would be cut on the wrong side.
 
     Args:
-        path: List of point dicts with x, y
+        path: List of point dicts with x, y, and for an arc its centre and direction
 
     Returns:
         Signed area (positive = CCW, negative = CW)
@@ -409,8 +411,25 @@ def calculate_path_winding(path: List[Dict]) -> float:
         j = (i + 1) % n
         area += path[i]['x'] * path[j]['y']
         area -= path[j]['x'] * path[i]['y']
+        if path[j].get('line_type') == 'arc':
+            area += 2 * _arc_bulge_area(path[i], path[j])
 
     return area / 2.0
+
+
+def _arc_bulge_area(start: Dict, end: Dict) -> float:
+    """The area between an arc and the straight line joining its ends. Positive
+    if the arc is counter-clockwise, negative if clockwise."""
+    center_x, center_y = end.get('arc_center_x'), end.get('arc_center_y')
+    direction = (end.get('arc_direction') or '').lower()
+    if center_x is None or center_y is None or direction not in ('cw', 'ccw'):
+        return 0.0
+    from_x, from_y = start['x'] - center_x, start['y'] - center_y
+    to_x, to_y = end['x'] - center_x, end['y'] - center_y
+    turn = (math.atan2(to_y, to_x) - math.atan2(from_y, from_x)) % (2 * math.pi)
+    if direction == 'cw':
+        turn -= 2 * math.pi
+    return (from_x ** 2 + from_y ** 2) / 2 * (turn - math.sin(turn))
 
 
 # On both points of a rounded corner (src/utils/fillet.py): the corner it rounds
