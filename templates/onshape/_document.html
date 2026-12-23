@@ -24,7 +24,6 @@
 <div class="collapse" id="bought-{{ document.id }}">{{ table(bought) }}</div>
 {% endif %}
 {% set mentor = current_user and current_user.is_mentor %}
-{% if bought or mentor %}
 <div class="d-flex justify-content-between align-items-center px-3 py-2 small">
     <span>
         {% if bought %}
@@ -33,6 +32,7 @@
         <span class="text-muted">named like WCP, REV or AndyMark parts</span>
         {% endif %}
     </span>
+    <span class="d-flex gap-2">
     {% if mentor %}
     <button type="button" class="btn btn-sm btn-outline-onshape text-nowrap" data-onshape-op="load_onshape_document"
             data-id="{{ document.id }}" data-refresh="true" data-busy="Loading parts..." data-then="{{ url_for('onshape.document', id=document.id) }}"
@@ -40,5 +40,6 @@
         <i class="bi bi-arrow-clockwise"></i> Refresh Parts
     </button>
     {% endif %}
+    {{ rows.onshape_link(document.url, document.name) }}
+    </span>
 </div>
-{% endif %}

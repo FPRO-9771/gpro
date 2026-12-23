@@ -122,6 +122,26 @@ def flat_faces(body):
                   key=lambda face: -face.get('area', 0))
 
 
+def outside_faces(body):
+    """The flat faces with nothing of the part in front of them, largest first."""
+    points = np.array([point for edge in body['edges'] for point in edge_points(edge)])
+    found = []
+    for face in flat_faces(body):
+        origin, normal = inches(face['surface']['origin']), unit(face['surface']['normal'])
+        ahead = (points - origin) @ normal
+        if ahead.max() < TOLERANCE or ahead.min() > -TOLERANCE:
+            found.append(face)
+    return found
+
+
+def part_size(body):
+    """The sides of the box the part fits in, longest first."""
+    corners = [inches(face['box'][corner]) for face in body['faces'] if face.get('box')
+               for corner in ('minCorner', 'maxCorner')]
+    points = corners or [point for edge in body['edges'] for point in edge_points(edge)]
+    return sorted(np.ptp(np.array(points), axis=0).tolist(), reverse=True)
+
+
 def read_face(body, face):
     """
     A flat face as closed loops, with 0,0 at the bottom left of its outline.
@@ -137,12 +157,16 @@ def read_face(body, face):
     outline = np.array([point for loop in face['loops']
                         for edge in flat_loop(loop, edges, flat)[0] for point in edge['points']])
     flat.shift = outline.min(axis=0)
+    walls_at = {}   # each edge's faces
+    for other in body['faces']:
+        for loop in other.get('loops', []):
+            for coedge in loop['coedges']:
+                walls_at.setdefault(coedge['edgeId'], {})[id(other)] = other
     loops = []
     for loop in face['loops']:
         path, joined = flat_loop(loop, edges, flat)
-        ids = {coedge['edgeId'] for coedge in loop['coedges']}
-        walls = [other for other in body['faces'] if other is not face and any(
-            coedge['edgeId'] in ids for wall in other.get('loops', []) for coedge in wall['coedges'])]
+        walls = {key: wall for coedge in loop['coedges']
+                 for key, wall in walls_at[coedge['edgeId']].items() if wall is not face}.values()
         loops.append({
             'outer': bool(loop.get('isOuter')), 'path': path, 'joined': joined,
             'depth': max((flat.depth(point) for wall in walls
@@ -182,3 +206,28 @@ def unsupported_edges(path):
     """The kinds of edge in a loop that are neither lines nor arcs, e.g. splines."""
     return sorted({edge['type'] for edge in path
                    if edge['type'] != 'LINE' and 'center' not in edge})
+
+
+def svg_path(path, height):
+    """A loop as SVG path data, with Y turned to run down from ``height``. A curve that
+    is neither a line nor an arc is drawn through the points Onshape gives."""
+    def at(point):
+        return f'{point[0]:.4f} {height - point[1]:.4f}'
+
+    parts = [f'M {at(path[0]["start"])}']
+    for edge in path:
+        if 'center' in edge:
+            radius, turn = edge['radius'], 0 if edge['direction'] == 'ccw' else 1
+            if edge['sweep'] >= math.tau - 0.001:   # SVG can't draw a whole circle in one
+                across = 2 * edge['center'] - edge['start']
+                parts += [f'A {radius:.4f} {radius:.4f} 0 0 {turn} {at(point)}'
+                          for point in (across, edge['end'])]
+            else:
+                parts.append(f'A {radius:.4f} {radius:.4f} 0 {int(edge["sweep"] > math.pi)} '
+                             f'{turn} {at(edge["end"])}')
+        else:
+            points = edge['points'] if edge['type'] != 'LINE' else []
+            if points and np.linalg.norm(points[0] - edge['start']) > TOLERANCE:
+                points = points[::-1]
+            parts += [f'L {at(point)}' for point in [*points[1:-1], edge['end']]]
+    return ' '.join(parts + ['Z'])

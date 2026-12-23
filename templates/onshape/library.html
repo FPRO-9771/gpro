@@ -21,12 +21,15 @@
 {% else %}
 <div class="d-flex justify-content-between align-items-center mb-3">
     {% with trail = listing.trail %}{% include 'onshape/_trail.html' %}{% endwith %}
+    <span class="d-flex gap-2">
     {% if mentor %}
     <button type="button" class="btn btn-sm btn-outline-onshape text-nowrap" data-onshape-op="refresh_onshape_folders"
             data-busy="Copying folders..." title="Copy the folders and list of documents from Onshape again. Last copied {{ listing.refreshed_at }}">
         <i class="bi bi-arrow-clockwise"></i> Refresh Folders
     </button>
     {% endif %}
+    {% if listing.trail %}{{ rows.onshape_link((listing.trail | last).url, (listing.trail | last).name) }}{% endif %}
+    </span>
 </div>
 
 {% if listing.folders %}

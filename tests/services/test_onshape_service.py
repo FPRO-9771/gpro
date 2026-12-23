@@ -213,6 +213,41 @@ def test_an_import_that_fails_leaves_nothing(library, monkeypatch):
     assert Part.query.count() == 0
 
 
+def test_a_part_shows_its_size_faces_and_holes(library):
+    """The holes through both faces, and the counterbore in one, so the faces differ."""
+    plan = run_op('read_onshape_part', {'id': 'e.JHD'}, OpContext(source=SOURCE_WEB))
+    assert plan.size == pytest.approx([3 + 1.18757, 2 * 1.18757, .125], abs=.001)
+    top, bottom = plan.faces
+    assert [(f.kind, f.size, f.depth, f.count, f.drill) for f in top.features] == [
+        ('hole', .125, None, 1, '1/8" drill'), ('hole', .2, .06, 1, None), ('hole', .5, None, 1, None)]
+    assert len(bottom.features) == 2 and not top.both_sides
+    assert top.drawing.count('M ') == 4 and top.drawing.count('A ') == 7    # The end, and two a hole
+
+
+def test_opposite_faces_that_match_are_shown_once(library):
+    library['bodies'][0] = (body := Body()).build(slot_end_plate(body), [((1, 1), .125, None)])
+    faces = OnshapeService.read('e.JHD')['faces']
+    assert [face['both_sides'] for face in faces] == [True]
+
+
+def test_a_part_gpro_cannot_import_still_shows_what_it_is(library, client):
+    library['bodies'][0] = (body := Body(1.7)).build(slot_end_plate(body), [((1, 1), .5, None)])
+    html = client.get('/onshape/part?id=e.JHD').data.decode()
+    assert "can't import this yet" in html and '1.700"' in html and 'face-drawing' in html
+    for face in library['bodies'][0]['faces']:
+        face['surface']['type'] = 'CYLINDER'
+    html = client.get('/onshape/part?id=e.JHD').data.decode()
+    assert 'no flat face' in html and 'face-drawing' not in html and '4.188"' in html
+
+
+def test_pages_link_to_onshape(library, client):
+    tab, document = 'https://cad.onshape.com/documents/d/w/w/e/e', 'https://cad.onshape.com/documents/d/w/w"'
+    assert tab in client.get('/onshape/part?id=e.JHD').data.decode()
+    assert tab in client.get('/onshape/').data.decode()
+    (OnshapeLibrary.folder / 'document-d.json').unlink()
+    assert document in client.get('/onshape/').data.decode()
+
+
 def test_a_curve_gpro_cannot_cut_is_reported(library):
     outline = library['bodies'][0]['faces'][1 + 3]['loops'][0]['coedges'][0]['edgeId']
     next(e for e in library['bodies'][0]['edges'] if e['id'] == outline)['curve']['type'] = 'BCURVE'

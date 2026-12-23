@@ -4,7 +4,7 @@ ROUGH TEST (plans/onshape-import.md). Not on the MCP allow list: opening a part
 can spend a call from the team's yearly Onshape allowance.
 """
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import Field
 
@@ -27,6 +27,7 @@ class OnshapePart(OpOutput):
     ``element_id`` is its tab. ``bought`` is a guess from its name. ``gpro_parts`` is the
     GPRO parts already linked to it."""
     id: str
+    url: str
     element_id: str
     title: str
     document: str
@@ -41,6 +42,7 @@ class OnshapePart(OpOutput):
 
 class OnshapeFolder(OpOutput):
     id: str
+    url: str
     name: str
     hidden: bool = False
 
@@ -49,6 +51,7 @@ class OnshapeDocumentSummary(OpOutput):
     """``part_count`` is null until the document's parts have been loaded. ``gpro_parts`` is
     the GPRO parts linked to it, and ``only_part`` its part, if it holds just one."""
     id: str
+    url: str
     name: str
     modified_at: Optional[datetime] = None
     part_count: Optional[int] = None
@@ -70,6 +73,7 @@ class OnshapeDocument(OpOutput):
     """``loaded_at`` is null until its parts have been listed. ``gpro_parts`` is every
     GPRO part linked to something in it, listed or not."""
     id: str
+    url: str
     name: str
     trail: List[OnshapeFolder]
     loaded_at: Optional[str] = None
@@ -112,12 +116,32 @@ class PlannedJob(OpOutput):
     operations: List[Operation]
 
 
-class OnshapePlan(OpOutput):
-    """What GPRO would make of an Onshape part. Sizes are in inches."""
-    part: OnshapePart
+class OnshapeFeature(OpOutput):
+    """Holes, hexagons or cutouts that are alike. ``depth`` is null if they go right through;
+    ``drill`` is the one in GPRO that suits a hole small enough to drill."""
+    kind: Literal['hole', 'hexagon', 'cutout']
+    size: Optional[float] = None
+    depth: Optional[float] = None
+    count: int
+    drill: Optional[str] = None
+
+
+class OnshapeFace(OpOutput):
+    """A flat face seen from outside. ``drawing`` is SVG path data, in a box of its size."""
     width: float
     height: float
-    thickness: float
+    both_sides: bool = Field(description='True if the opposite face is the same.')
+    drawing: str
+    features: List[OnshapeFeature]
+
+
+class OnshapePlan(OpOutput):
+    """An Onshape part, and what GPRO would make of it. Sizes are in inches. ``size`` is the
+    box it fits in, longest side first. ``modified_at`` is when its document last changed."""
+    part: OnshapePart
+    size: List[float]
+    modified_at: Optional[datetime] = None
+    faces: List[OnshapeFace]
     materials: List[Material]
     material_id: Optional[str] = None
     can_create: bool

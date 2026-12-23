@@ -1,0 +1,3 @@
+{# A button that opens something in Onshape. Expects url and what (its name). label: words to show beside the logo #}
+<a href="{{ url }}" class="btn {{ 'btn-sm' if not label }} btn-outline-onshape text-nowrap" target="_blank" rel="noopener"
+   title="Open in Onshape" {% if not label %}aria-label="Open {{ what }} in Onshape"{% endif %}>{% include 'partials/onshape_logo.html' %}{% if label %} {{ label }} <i class="bi bi-box-arrow-up-right small" aria-hidden="true"></i>{% endif %}</a>

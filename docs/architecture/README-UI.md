@@ -200,6 +200,14 @@ the current season. Empty states: no seasons at all, and no parts in the season.
 - Open documents are in the address (`?open=`), so Back shows them open. `/onshape/document?id=`
   goes to a document wherever it is filed.
 
+- Everything has a button to open it in Onshape (`partials/onshape_link.html`; the addresses come
+  from `web/onshape_url.py`).
+
+**A part (`onshape/part.html`, `/onshape/part?id=`).** What it is, whether or not GPRO can import it:
+size, material, each different flat face drawn from its geometry, and what is cut into the face.
+Then the import form and the jobs GPRO would make, or why it can't. All from `read_onshape_part`,
+which spends one Onshape call the first time a Part Studio is read.
+
 **Search (`search.html`, `/search?q=`).** GPRO's parts of every season, then Onshape's. A part that
 is in both is shown once, under GPRO, whichever of its two names matched. `parts.js` asks for
 the results alone (`&fragment=1`) while someone types.

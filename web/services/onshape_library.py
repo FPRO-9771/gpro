@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from web.onshape_url import document_url, folder_url
 from web.services.errors import ConflictError, InvalidError, NotFoundError, ServiceError
 from web.services.onshape_client import SAVE_DIR, OnshapeClient
 
@@ -85,6 +86,7 @@ class OnshapeLibrary:
         trail = []
         while folder_id in tree['folders'] and len(trail) < 50:
             trail.insert(0, {'id': folder_id, 'name': tree['folders'][folder_id]['name'],
+                             'url': folder_url(folder_id),
                              'hidden': folder_id in tree['hidden']})
             folder_id = tree['folders'][folder_id]['parent']
         return trail
@@ -98,7 +100,8 @@ class OnshapeLibrary:
         document = tree['documents'].get(document_id)
         if not document or not OnshapeLibrary._visible(tree, document['parent'], mentor):
             raise NotFoundError('Onshape document')
-        return {'id': document_id, **document}
+        return {'id': document_id, **document,
+                'url': document_url(document_id, document['workspace_id'])}
 
     # --- Browsing ---
 
@@ -110,7 +113,8 @@ class OnshapeLibrary:
         OnshapeLibrary.check_folder(folder_id, mentor)
         tree = OnshapeLibrary._tree()
 
-        documents = [{'id': key, **value} for key, value in tree['documents'].items()
+        documents = [{'id': key, **value, 'url': document_url(key, value['workspace_id'])}
+                     for key, value in tree['documents'].items()
                      if OnshapeLibrary._visible(tree, value['parent'], mentor)]
         words, folders, parts = query.lower().split(), [], []
         if words:
@@ -129,7 +133,8 @@ class OnshapeLibrary:
             documents = [document for document in documents if matches(document['name'])]
         else:
             documents = [document for document in documents if document['parent'] == folder_id]
-            folders = [{'id': key, 'name': value['name'], 'hidden': key in tree['hidden']}
+            folders = [{'id': key, 'name': value['name'], 'url': folder_url(key),
+                        'hidden': key in tree['hidden']}
                        for key, value in tree['folders'].items() if value['parent'] == folder_id
                        and OnshapeLibrary._visible(tree, key, mentor)]
 
@@ -216,6 +221,7 @@ class OnshapeLibrary:
         and whether it looks bought."""
         title = part['document'] if _UNNAMED.match(part['studio']) else part['studio']
         return {**part, 'title': title, 'bought': _is_bought(part),
+                'url': document_url(part['document_id'], part['workspace_id'], part['element_id']),
                 'has_thumbnail': OnshapeLibrary.picture_path(part['id']).exists()}
 
     # --- Copying from Onshape ---
@@ -270,7 +276,8 @@ class OnshapeLibrary:
             raise NotFoundError('Onshape folder')
         tree['hidden'] = sorted(set(tree['hidden']) - {folder_id} | ({folder_id} if hidden else set()))
         OnshapeLibrary._save('tree.json', tree)
-        return {'id': folder_id, 'name': tree['folders'][folder_id]['name'], 'hidden': hidden}
+        return {'id': folder_id, 'name': tree['folders'][folder_id]['name'],
+                'url': folder_url(folder_id), 'hidden': hidden}
 
     @staticmethod
     def load_document(document_id: str, refresh: bool = False, mentor: bool = False) -> Dict:

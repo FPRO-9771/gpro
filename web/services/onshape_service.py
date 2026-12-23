@@ -8,7 +8,8 @@ import math
 from typing import Dict, List, Optional, Tuple
 
 from src.onshape_geometry import (
-    TOLERANCE, as_circle, as_hexagon, flat_faces, read_face, unsupported_edges)
+    TOLERANCE, as_circle, as_hexagon, flat_faces, outside_faces, part_size, read_face, svg_path,
+    unsupported_edges)
 from src.pattern_expander import find_patterns
 from web.services.errors import InvalidError, NotFoundError
 from web.services.gcode_service import GCodeService
@@ -25,6 +26,7 @@ MILL_FIT = 0.8           # an end mill is at most this much of the hole it cuts:
 DRILLED_UP_TO = 0.27     # inches: a round hole through the part up to this size is drilled
 DRILL_OVER = 0.01        # inches: how much bigger than the hole its drill may be...
 DRILL_UNDER = 0.003      # ...and how much smaller, so a bolt still fits
+MOST_FACES = 6           # drawn on a part's page
 THICKNESS_MATCH = 0.01   # inches: a sheet this close to the part's thickness fits it
 
 
@@ -41,22 +43,76 @@ class OnshapeService:
     # --- Reading one part ---
 
     @staticmethod
-    def _face(entry: Dict) -> Dict:
+    def _body(entry: Dict) -> Dict:
         data = OnshapeClient.body_details(
             entry['document_id'], 'w', entry['workspace_id'], entry['element_id'])
         body = next((body for body in data['bodies'] if body['id'] == entry['part_id']), None)
         if not body:
             raise NotFoundError('That part in its Onshape Part Studio')
-        faces = flat_faces(body)
-        if not faces:
-            raise InvalidError('This part has no flat face, so GPRO cannot cut it.')
-        return read_face(body, faces[0])
+        return body
+
+    @staticmethod
+    def _faces(body: Dict) -> List[Dict]:
+        """The flat faces to show: the largest, and the others with something in them. Two
+        opposite faces that match are given once."""
+        outside = outside_faces(body)
+        drills = [tool for tool in SettingsService.get_all_tools() if tool.tool_type == 'drill']
+        shown = []
+        for face in outside[:1] + [face for face in outside[1:] if not all(
+                loop.get('isOuter') for loop in face['loops'])]:
+            read = read_face(body, face)
+            found = {
+                'width': _r(read['size'][0]), 'height': _r(read['size'][1]),
+                'features': OnshapeService._features(read, drills), 'both_sides': False,
+                'drawing': ' '.join(svg_path(loop['path'], read['size'][1])
+                                    for loop in read['loops']),
+            }
+            normal = read['flat'].normal
+            twin = next((other for opposite, other in shown if normal @ opposite < -0.999 and all(
+                found[key] == other[key] for key in ('width', 'height', 'features'))), None)
+            if twin:
+                twin['both_sides'] = True
+            elif len(shown) < MOST_FACES:
+                shown.append((normal, found))
+        return [found for _, found in shown]
+
+    @staticmethod
+    def _features(face: Dict, drills: List) -> List[Dict]:
+        """What is cut into a face: each size of hole and hexagon, and other cutouts, counted."""
+        counts = {}
+        for loop in face['loops']:
+            if loop['outer']:
+                continue
+            circle, hexagon = as_circle(loop['path']), as_hexagon(loop['path'])
+            kind, size = (('hole', _r(circle[1])) if circle
+                          else ('hexagon', _r(hexagon[1])) if hexagon else ('cutout', None))
+            through = loop['depth'] >= face['thickness'] - TOLERANCE
+            key = kind, size, None if through else _r(loop['depth'])
+            counts[key] = counts.get(key, 0) + 1
+        found = []
+        for (kind, size, depth), count in sorted(
+                counts.items(), key=lambda item: (item[0][0] != 'hole', item[0][0], item[0][1] or 0,
+                                                  item[0][2] or 0)):
+            drill = (OnshapeService._drill_for(size, drills)
+                     if kind == 'hole' and size <= DRILLED_UP_TO else None)
+            found.append({'kind': kind, 'size': size, 'depth': depth, 'count': count,
+                          'drill': drill.description if drill else None})
+        return found
 
     @staticmethod
     def read(part_id: str, material_id: Optional[str] = None, mentor: bool = False) -> Dict:
         """What GPRO would make of a part, before anything is created."""
         entry = OnshapeLibrary.part(part_id, mentor)
-        face = OnshapeService._face(entry)
+        body = OnshapeService._body(entry)
+        about = {
+            'part': entry, 'size': [_r(side) for side in part_size(body)],
+            'modified_at': OnshapeLibrary.place(entry['document_id'], mentor)['modified_at'],
+            'faces': OnshapeService._faces(body)}
+        flat = flat_faces(body)
+        if not flat:
+            return {**about, 'materials': [], 'material_id': None, 'can_create': False, 'jobs': [],
+                    'notes': ['This part has no flat face, so GPRO cannot cut it.']}
+        face = read_face(body, flat[0])
         sheets = [material for material in SettingsService.get_all_materials()
                   if material.form == 'sheet' and material.thickness
                   and abs(material.thickness - face['thickness']) <= THICKNESS_MATCH]
@@ -67,8 +123,7 @@ class OnshapeService:
             notes.insert(0, f'No sheet in GPRO is {face["thickness"]:.3f}" thick. This may not be '
                             'a flat plate, or its stock needs adding under Settings > Materials.')
         return {
-            'part': entry, 'width': _r(face['size'][0]), 'height': _r(face['size'][1]),
-            'thickness': _r(face['thickness']), 'materials': sheets,
+            **about, 'materials': sheets,
             'material_id': material.id if material else None,
             'can_create': bool(material and jobs), 'jobs': jobs, 'notes': notes,
         }

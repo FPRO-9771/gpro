@@ -50,7 +50,9 @@ The team's Onshape folders, from a copy GPRO keeps.
 
 - A document with several parts is a card: click it to see them. Parts that look bought
   (WCP, REV, AndyMark) are hidden at the bottom of the card.
-- **Import**: shows what GPRO makes of the part, and creates it.
+- **A part's name** or **Import**: shows its size, its flat faces, and the holes in them with the
+  drill in GPRO that suits. If GPRO can import it, this is where you do. If not, it says why.
+- **Onshape's logo** on a button opens that part, document or folder in Onshape.
 - **Open** and the GPRO logo: the part is in GPRO already.
 - **Load Parts**: a document GPRO hasn't looked inside yet. Its parts can't be found by
   searching until someone loads it.

@@ -3,6 +3,7 @@ from typing import Optional
 import uuid
 
 from web.extensions import db
+from web.onshape_url import document_url
 
 
 class Material(db.Model):
@@ -271,8 +272,7 @@ class OnshapeLink(db.Model):
         """The part's tab in Onshape, or its document if there is no tab yet, if that."""
         if not self.document_id:
             return None
-        tab = f'/e/{self.element_id}' if self.element_id else ''
-        return f'https://cad.onshape.com/documents/{self.document_id}/w/{self.workspace_id}{tab}'
+        return document_url(self.document_id, self.workspace_id, self.element_id)
 
     @property
     def changed_in_gpro(self) -> bool:

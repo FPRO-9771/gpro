@@ -106,6 +106,9 @@ look alike, in two colours, with one search over both. Lists stay apart because 
 would bury GPRO's: `Robot 2026` alone has 425 parts, 320 of them bought. Those are folded
 away by name, and a Part Studio with several parts is one row.
 
+**A part's page says what the part is** even if GPRO can't import it: size, a drawing of each
+flat face, and its holes. It comes from the geometry already read, so it costs no more calls.
+
 The rough code: `src/onshape_geometry.py`; `onshape_client.py`, `onshape_library.py` (the
 copy) and `onshape_service.py` (part to jobs) in `web/services/`; `web/ops/onshape.py`;
 `web/routes/onshape.py`; `templates/onshape/`; `static/js/onshape.js`. Before real use it

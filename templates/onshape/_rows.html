@@ -11,6 +11,8 @@
 {# The way into a part: GPRO's if it is there, else importing it #}
 {% macro part_url(part) %}{{ url_for('parts.view', part_id=part.gpro_parts[0].id) if part.gpro_parts | length == 1 else url_for('onshape.part', id=part.id) }}{% endmacro %}
 
+{% macro onshape_link(url, what) %}{% include 'partials/onshape_link.html' %}{% endmacro %}
+
 {# One part. detail is what the second column says; inside is the id of the tab row it belongs under #}
 {% macro part(part, title, detail='', modified_at=none, inside=none) %}
 <tr {% if inside %}class="collapse tab-parts tab-{{ inside }}"{% endif %}>
@@ -26,6 +28,7 @@
         {% else %}
         <a href="{{ part_url(part) }}" class="btn btn-sm btn-outline-onshape" aria-label="Import {{ title }}"><i class="bi bi-arrow-right"></i> Import</a>
         {% endif %}
+        {{ onshape_link(part.url, title) }}
     </td>
 </tr>
 {% endmacro %}
@@ -67,6 +70,7 @@
                 data-busy="Loading parts..." data-then="{{ url }}" aria-label="Load parts of {{ document.name }}"
                 title="Copy its parts into GPRO. Takes a few seconds, or over a minute for a whole robot, and only happens once">Load Parts</button>
         {% endif %}
+        {{ onshape_link(document.url, document.name) }}
     </td>
 </tr>
 {% endmacro %}
