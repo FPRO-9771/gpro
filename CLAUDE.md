@@ -129,7 +129,7 @@ web/                    # Flask application
 ├── routes/             # Blueprints (main, parts, settings, api)
 └── services/           # Business logic layer
 
-onshape_export/         # GPRO part → Onshape. Walled off: nothing in src/ or web/ may import it
+onshape_export/         # GPRO part → Onshape. Walled off: only web/services/onshape_export_service.py may import it
 ```
 
 ### Key Patterns

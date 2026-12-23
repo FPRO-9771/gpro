@@ -33,7 +33,8 @@ def main():
         try:
             tab = create_tab(Tab.from_url(args.to), data['part']['name'])
             print(tab.url)
-            print(f'Sent. Onshape state {send_features(tab, features)}')
+            send_features(tab, features)
+            print('Sent. GPRO has not recorded a link: use the upload_part_to_onshape op for that')
         except ServiceError as error:
             sys.exit(error.message)
 

@@ -15,7 +15,7 @@ def onshape(monkeypatch):
     def call(method, path, body=None):
         calls.append((method, path, body))
         if path.endswith('/features'):
-            return {'feature': {'featureId': f'F{len(calls)}'}, 'sourceMicroversion': f'state{len(calls)}',
+            return {'feature': {'featureId': f'F{len(calls)}'},
                     'featureState': {'featureStatus': onshape_status.get(len(calls), 'OK')}}
         return {'id': 'e' * 24}
     onshape_status = {}
@@ -27,7 +27,7 @@ def onshape(monkeypatch):
 def test_a_tab_is_made_and_the_sketch_id_filled_in(onshape):
     tab = sender.create_tab(sender.Tab.from_url(DOCUMENT + f'/e/{"c" * 24}?x=1'), 'Plate')
     assert tab.url == f'{DOCUMENT}/e/{"e" * 24}'
-    assert sender.send_features(tab, export(cuts(outline())).features) == 'state3'
+    sender.send_features(tab, export(cuts(outline())).features)
     assert onshape.calls[0][2] == {'name': 'Plate'}
     assert '"F2"' in __import__('json').dumps(onshape.calls[2][2])
 

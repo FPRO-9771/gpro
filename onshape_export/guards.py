@@ -63,6 +63,14 @@ def _one_each(cuts: List[Cut]) -> List[Cut]:
     return list(first.values())
 
 
+# --- The part ---
+
+@guard
+def is_not_in_onshape_already(shape):
+    if shape.linked_to:
+        yield Problem(shape.linked_to)
+
+
 # --- The stock ---
 
 @guard

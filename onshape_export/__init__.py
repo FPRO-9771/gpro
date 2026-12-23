@@ -7,7 +7,8 @@
 
 The wall, which tests/onshape_export/test_wall.py enforces:
 
-- This package may use GPRO's code. GPRO's code may not import this package.
+- This package may use GPRO's code. GPRO's code may not import this package,
+  except through one doorway, web/services/onshape_export_service.py.
 - It is handed a part as plain data (what the ``get_part`` op returns) and never
   touches the database, so it cannot change a part.
 
@@ -27,7 +28,8 @@ class Export(NamedTuple):
     features: Optional[List[Dict]]
 
 
-def export_part(part: Dict, material: Optional[Dict], tools: List[Dict]) -> Export:
+def export_part(part: Dict, material: Optional[Dict], tools: List[Dict],
+                linked_to: Optional[str] = None) -> Export:
     """
     Turn a part into Onshape features.
 
@@ -35,7 +37,8 @@ def export_part(part: Dict, material: Optional[Dict], tools: List[Dict]) -> Expo
         part: The part with its jobs, as the ``get_part`` op returns it
         material: Its material, as ``get_material`` returns it, or None
         tools: The tool library, as ``list_tools`` returns it
+        linked_to: If the part is already in Onshape, words that say where
     """
-    shape = read_shape(part, material, tools)
+    shape = read_shape(part, material, tools, linked_to)
     problems = check(shape)
     return Export(problems, None if blocks(problems) else plate_features(shape))

@@ -225,3 +225,52 @@ class User(db.Model):
     @property
     def has_password(self) -> bool:
         return bool(self.username and self.password_hash)
+
+
+class OnshapeLink(db.Model):
+    """Which part in Onshape a GPRO part is the same thing as. At most one each.
+
+    Kept out of ``Part`` so that nothing about parts depends on Onshape. Made
+    by an upload (web/services/onshape_export_service.py); the row is there from
+    before the first call to Onshape, so a part can't be uploaded twice at once.
+    """
+
+    id = db.Column(db.Integer, primary_key=True)
+    part_id = db.Column(
+        db.String(36), db.ForeignKey('part.id', ondelete='CASCADE'), nullable=False, unique=True
+    )
+    # Deleting a part forgets its link. What is in Onshape stays there
+    part = db.relationship('Part', backref=db.backref(
+        'onshape_link', uselist=False, cascade='all, delete-orphan'))
+
+    # Which side the part came from: 'gpro' if it was uploaded. ('onshape', for
+    # an imported one, is planned.)
+    made_in = db.Column(db.String(10), nullable=False, default='gpro')
+
+    document_id = db.Column(db.String(24), nullable=False)
+    workspace_id = db.Column(db.String(24), nullable=False)
+    element_id = db.Column(db.String(24), nullable=True)  # The tab
+
+    # These three are empty until an upload has finished. The part's id can
+    # change when the part is edited in Onshape; the tab's does not.
+    onshape_part_id = db.Column(db.String(50), nullable=True)
+    microversion = db.Column(db.String(24), nullable=True)  # Onshape's state then
+    part_version = db.Column(db.Integer, nullable=True)     # Part.version then
+
+    linked_by = db.Column(db.String(100), nullable=True)    # A name: it outlives the user
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
+
+    @property
+    def finished(self) -> bool:
+        return self.onshape_part_id is not None
+
+    @property
+    def url(self) -> str:
+        """The part's tab in Onshape, or its document if there is no tab yet."""
+        tab = f'/e/{self.element_id}' if self.element_id else ''
+        return f'https://cad.onshape.com/documents/{self.document_id}/w/{self.workspace_id}{tab}'
+
+    @property
+    def changed_in_gpro(self) -> bool:
+        """Whether the GPRO part has been changed since the two were the same."""
+        return self.finished and self.part.version != self.part_version

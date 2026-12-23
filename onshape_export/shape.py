@@ -91,6 +91,7 @@ class Shape(NamedTuple):
     thickness: Optional[float]
     cuts: List[Cut]
     path_problems: List[Tuple[Dict, Dict, Optional[str], str]]  # job, operation, point id, message
+    linked_to: Optional[str] = None     # Where in Onshape it already is, in words
 
     @property
     def outlines(self) -> List[Cut]:
@@ -104,7 +105,8 @@ class Shape(NamedTuple):
 
 # --- Reading a part ---
 
-def read_shape(part: Dict, material: Optional[Dict], tools: List[Dict]) -> Shape:
+def read_shape(part: Dict, material: Optional[Dict], tools: List[Dict],
+               linked_to: Optional[str] = None) -> Shape:
     thickness = (material or {}).get('thickness')
     sizes = {tool['id']: mm_to_inches(tool['size']) if tool.get('size_unit') == 'mm' else tool['size']
              for tool in tools}
@@ -115,7 +117,7 @@ def read_shape(part: Dict, material: Optional[Dict], tools: List[Dict]) -> Shape
             if operation['type'] == 'line':
                 path_problems += [(job, operation, point_id, message) for point_id, message
                                   in OperationService.path_problems(operation)]
-    return Shape(part, material, thickness, cuts, path_problems)
+    return Shape(part, material, thickness, cuts, path_problems, linked_to)
 
 
 def _read_operation(job: Dict, operation: Dict, thickness: Optional[float],

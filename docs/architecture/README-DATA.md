@@ -6,8 +6,8 @@ This document describes the database models, schemas, and data conventions in GP
 
 GPRO uses SQLAlchemy ORM with Flask-Migrate for database management. The data layer includes:
 
-- Eight SQLAlchemy models: `Season`, `Category`, `Part`, `Job`, `Material`, `Tool`,
-  `MachineSettings`, `GeneralSettings`
+- SQLAlchemy models: `Season`, `Category`, `Part`, `Job`, `Material`, `Tool`,
+  `MachineSettings`, `GeneralSettings`, `User`, `OnshapeLink`
 - JSON fields for nested data (a job's operations, a material's cutting parameters)
 - Singleton pattern for settings
 - UUID-based part and job identification
@@ -319,6 +319,14 @@ class GeneralSettings(db.Model):
 **Height Definitions:**
 - `safety_height`: Z position for safe moves (clears all clamps/fixtures)
 - `travel_height`: Z position during rapid moves between operations
+
+### OnshapeLink
+
+Which Onshape part a GPRO part is the same thing as, at most one each (`part_id` is
+unique). Written by an upload (`web/services/onshape_export_service.py`), before its first
+call to Onshape. Until the upload finishes, `onshape_part_id`, `microversion` and
+`part_version` are empty. Deleted with its part, and not copied with it. Why it is a table
+of its own is in `plans/onshape-json/README.md`.
 
 ### User
 

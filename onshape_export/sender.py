@@ -7,7 +7,7 @@ import json
 import os
 import re
 import time
-from typing import Dict, List, NamedTuple
+from typing import Dict, List, NamedTuple, Tuple
 
 import requests
 from dotenv import load_dotenv
@@ -67,17 +67,14 @@ def create_tab(tab: Tab, name: str) -> Tab:
     return tab._replace(element_id=made['id'])
 
 
-def send_features(tab: Tab, features: List[Dict]) -> str:
+def send_features(tab: Tab, features: List[Dict]) -> None:
     """
     Add features to a Part Studio, in order. One call each.
-
-    Returns:
-        The state (microversion) Onshape was left in
 
     Raises:
         ConflictError: If Onshape can't build one. It, and those before it, stay in the tab
     """
-    ids, state = {}, None
+    ids = {}
     for feature in features:
         text = json.dumps(feature)
         for name, feature_id in ids.items():
@@ -87,8 +84,14 @@ def send_features(tab: Tab, features: List[Dict]) -> str:
         if status != 'OK':
             raise ConflictError(f'Onshape could not build "{name}" ({status}). Look at {tab.url}')
         ids[name] = result['feature']['featureId']
-        state = result.get('sourceMicroversion')
-    return state
+
+
+def find_part(tab: Tab) -> Tuple[str, str]:
+    """The id of the one part in a tab, and the state (microversion) it was read in. One call."""
+    parts = call('GET', f'/parts{tab.path}')
+    if len(parts) != 1:
+        raise ConflictError(f'Onshape made {len(parts)} parts where there should be one.')
+    return parts[0]['partId'], parts[0]['microversionId']
 
 
 def place_parts(tab: Tab, groups: List[Dict]) -> None:

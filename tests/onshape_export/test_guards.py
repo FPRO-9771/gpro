@@ -1,7 +1,8 @@
 """Each guard, on a part that trips it, and that a good part trips none."""
+from onshape_export import export_part
 from onshape_export.guards import GUARDS, WARNING
 from tests import factories as f
-from tests.onshape_export.parts import SHEET, cuts, drills, export, found, job, outline
+from tests.onshape_export.parts import SHEET, TOOLS, cuts, drills, export, found, outline, part
 
 HOLE = f.circle(1.0, f.single(3.5, 2.5))
 
@@ -19,6 +20,13 @@ def test_every_problem_is_found_at_once_and_blocks():
 def test_every_guard_is_tested():
     source = open(__file__).read()
     assert [g.__name__ for g in GUARDS if f"'{g.__name__}'" not in source] == []
+
+
+def test_a_part_already_in_onshape():
+    result = export_part(part(cuts(outline())), SHEET, TOOLS, linked_to='Already there: link')
+    assert [(p.guard, p.message) for p in result.problems] == [
+        ('is_not_in_onshape_already', 'Already there: link')]
+    assert result.features is None
 
 
 def test_material():

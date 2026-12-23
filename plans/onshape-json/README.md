@@ -1,7 +1,7 @@
 # Making Onshape Parts
 
 **Status:** All three ways work, 23 December 2026. From a GPRO part it is a script, for
-flat plates only · Next: save the link on the part, then an Upload button
+flat plates only, and GPRO remembers the link · Next: an Upload button
 
 Getting shapes **into** Onshape. The other direction, Onshape to G-code, is
 [onshape-import.md](../onshape-import.md).
@@ -184,12 +184,38 @@ overlap are only a warning.
 On the first try they caught a hole placed exactly on the plate's edge, which GPRO's own
 validation had passed.
 
+### The link
+
+Table `onshape_link`, one row a part at most. It holds the document, workspace, tab and
+part ids, Onshape's state and the GPRO part's version at the upload, who and when. It is
+kept off the part's own table, so nothing about parts depends on Onshape.
+
+| Op | What |
+|---|---|
+| `check_onshape_upload` | Everything in the way, and the link if there is one. No calls |
+| `upload_part_to_onshape` | Uploads into a new tab and saves the link. 6 calls for a plate with one pocket depth |
+| `unlink_onshape_part` | Forgets the link. Changes nothing in Onshape |
+
+None is offered over MCP: an upload writes to the team's Onshape and spends calls.
+
+- **No duplicates.** A linked part is refused before any call. The link is taken *before*
+  Onshape is asked for anything, so a double click is refused too.
+- **A failed upload** leaves no link, and the message names the unfinished tab to delete.
+  If GPRO itself is stopped half-way, the link stays, marked unfinished, until someone
+  unlinks the part.
+- **Copying** a part doesn't copy its link. **Deleting** one forgets it and leaves
+  Onshape alone.
+
+Tried for real on 23 December 2026: linked on the first upload, refused on the second.
+
 ### The wall
 
 The exporter is kept apart so that it can't disturb the rest of GPRO.
 `tests/onshape_export/test_wall.py` enforces it:
 
-- It may use GPRO's code; nothing in `src/` or `web/` may import it.
+- It may use GPRO's code. Nothing in `src/` or `web/` may import it, except one doorway,
+  `web/services/onshape_export_service.py`, and that only when an upload is asked for, so
+  a fault in the exporter can't stop GPRO from starting.
 - It is handed plain data and never touches the database.
 - Only `sender.py` talks to Onshape.
 
@@ -198,12 +224,13 @@ Onshape part and the G-code can't disagree.
 
 ### Next
 
-- [ ] **The link,** in a table of its own: document, workspace, tab and part ids, the
-      Onshape state and GPRO version at upload, who and when. One link for both
-      directions, shared with the import. Add a guard for a part that already has one.
-- [ ] **The button:** one op as the only doorway, a preview with the problems, and a
-      document picker (the import's folder browser). The op is the one exception the wall
-      will need.
+- [ ] **The button:** a preview with the problems, and a document picker (the import's
+      folder browser). The ops are ready. The picker must offer only FPro's documents: the
+      op takes any document the key can write to, personal ones included.
+- [ ] **Links from the import.** `onshape_link` has room for a part that came from Onshape
+      (`made_in`), but the import doesn't save one yet.
+- [ ] **Staying in sync:** the link already knows when the GPRO part has changed since. The
+      other half is asking Onshape whether its side has, and what to do about it.
 - [ ] Name the Onshape part after the GPRO part. It arrives as "Part 1"; only the tab is
       named.
 - [ ] Set the part's material in Onshape.
