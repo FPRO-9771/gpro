@@ -8,7 +8,7 @@ from typing import List, Optional
 
 from pydantic import Field, model_validator
 
-from web.ops.core import OpContext, OpInput, OpKind, OpOutput, op
+from web.ops.core import NoInput, OpContext, OpInput, OpKind, OpOutput, op
 from web.ops.gcode import ValidationIssue
 from web.ops.parts import PartRef
 from web.services.onshape_export_service import OnshapeExportService
@@ -49,6 +49,10 @@ class PartOnshapeLink(OpOutput):
     link: Optional[OnshapeLink] = None
 
 
+class OnshapeLinkList(OpOutput):
+    links: List[OnshapeLink]
+
+
 class OnshapeUnlinked(OpOutput):
     part_id: str
     unlinked: bool = True
@@ -83,6 +87,17 @@ class UploadPartInput(PartRef):
 )
 def get_onshape_link(params: PartRef, ctx: OpContext):
     return {'part_id': params.part_id, 'link': OnshapeLinkService.get(params.part_id)}
+
+
+@op(
+    name='list_onshape_links',
+    description='Every part that is linked to Onshape, and to what. Does not call Onshape.',
+    kind=OpKind.READ,
+    input=NoInput,
+    output=OnshapeLinkList,
+)
+def list_onshape_links(params: NoInput, ctx: OpContext):
+    return {'links': OnshapeLinkService.get_all()}
 
 
 @op(

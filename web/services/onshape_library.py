@@ -131,6 +131,8 @@ class OnshapeLibrary:
         for document in documents:
             contents = OnshapeLibrary._contents(document['id'])
             document['part_count'] = len(contents['parts']) if contents['loaded_at'] else None
+            only = contents['parts'][0] if len(contents['parts']) == 1 else None
+            document['only_part'] = (only['element_id'], only['part_id']) if only else None
         return {
             'refreshed_at': tree['refreshed_at'], 'trail': OnshapeLibrary._trail(tree, folder_id),
             'folders': sorted(folders, key=lambda folder: folder['name'].lower()),
@@ -171,6 +173,20 @@ class OnshapeLibrary:
             'name': name, 'parent': folder_id, 'workspace_id': workspace_id,
             'modified_at': datetime.now(timezone.utc).isoformat()}
         OnshapeLibrary._save('tree.json', tree)
+
+    @staticmethod
+    def add_part(document_id: str, tab_name: str, raw: Dict, new_document: bool = False) -> None:
+        """Add a part GPRO has just made to its document's copy. A new document holds nothing
+        else, so its copy is then complete; one never loaded is left to be loaded."""
+        contents = OnshapeLibrary._contents(document_id)
+        if not contents['loaded_at'] and not new_document:
+            return
+        tree = OnshapeLibrary._tree()
+        entries = OnshapeLibrary.entries(
+            document_id, tree['documents'][document_id],
+            [{'id': raw['elementId'], 'name': tab_name}], [raw])
+        OnshapeLibrary._save(f'document-{document_id}.json', {
+            'loaded_at': contents['loaded_at'] or _now(), 'parts': contents['parts'] + entries})
 
     @staticmethod
     def part(part_id: str, mentor: bool = False) -> Dict:

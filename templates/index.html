@@ -47,6 +47,9 @@
                 <tr class="part-row" data-name="{{ part.name | lower }}">
                     <td class="part-name">
                         <a href="{{ url_for('parts.view', part_id=part.id) }}">{{ part.name }}</a>
+                        {% if part.id in onshape_urls %}
+                        <a href="{{ onshape_urls[part.id] }}" class="ms-1" target="_blank" rel="noopener" title="Open in Onshape" aria-label="Open {{ part.name }} in Onshape">{% include 'partials/onshape_logo.html' %}</a>
+                        {% endif %}
                     </td>
                     <td class="part-material text-muted">
                         {% set material = materials | selectattr('id', 'equalto', part.material_id) | first %}

@@ -39,6 +39,8 @@ def index():
                     for category, group in groupby(parts, key=lambda part: part.category.name)],
         all_categories=run_web_op('list_categories').categories,
         materials=run_web_op('list_materials').materials,
+        onshape_urls={link.part_id: link.url for link in run_web_op('list_onshape_links').links
+                      if link.finished},
     ))
     if request.args.get('season') and season_id:
         response.set_cookie(SEASON_COOKIE, str(season_id), max_age=SEASON_COOKIE_AGE,

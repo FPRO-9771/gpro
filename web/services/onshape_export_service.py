@@ -87,7 +87,8 @@ class OnshapeExportService:
             link.element_id = tab.element_id
             db.session.commit()
             sender.send_features(tab, features)
-            link.onshape_part_id, link.microversion = sender.find_part(tab)
+            made = sender.find_part(tab)
+            link.onshape_part_id, link.microversion = made['partId'], made['microversionId']
             link.part_version = version
             db.session.commit()
         except Exception as error:
@@ -102,6 +103,7 @@ class OnshapeExportService:
             OnshapeLibrary.add_document(
                 document.document_id, document.workspace_id, new_document['name'],
                 new_document['folder_id'])
+        OnshapeLibrary.add_part(document.document_id, name, made, bool(new_document))
         return link
 
     @staticmethod

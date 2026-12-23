@@ -876,3 +876,26 @@ a:hover {
 #onshapeModal .btn-link {
     color: var(--bs-primary);
 }
+
+/* The two tools' logos, marking a part that is in the other one */
+.onshape-logo {
+    height: 1.15em;
+    width: auto;
+    vertical-align: -0.2em;
+}
+
+.btn .onshape-logo path,
+.nav-link .onshape-logo path {
+    fill: currentColor;
+}
+
+.gpro-mark {
+    display: inline-block;
+    padding: 0.15em 0.45em 0.1em;
+    border-radius: 0.25rem;
+    background: var(--bs-primary);
+    color: #fff;
+    font-size: 0.7rem;
+    line-height: 1.2;
+    vertical-align: 0.1em;
+}

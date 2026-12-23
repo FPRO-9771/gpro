@@ -7,7 +7,7 @@ import json
 import os
 import re
 import time
-from typing import Dict, List, NamedTuple, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional
 
 import requests
 from dotenv import load_dotenv
@@ -99,12 +99,13 @@ def send_features(tab: Tab, features: List[Dict]) -> None:
         ids[name] = result['feature']['featureId']
 
 
-def find_part(tab: Tab) -> Tuple[str, str]:
-    """The id of the one part in a tab, and the state (microversion) it was read in. One call."""
+def find_part(tab: Tab) -> Dict:
+    """The one part in a tab, as Onshape lists it: 'partId', 'microversionId' (the state it
+    was read in) and more. One call."""
     parts = call('GET', f'/parts{tab.path}')
     if len(parts) != 1:
         raise ConflictError(f'Onshape made {len(parts)} parts where there should be one.')
-    return parts[0]['partId'], parts[0]['microversionId']
+    return parts[0]
 
 
 def place_parts(tab: Tab, groups: List[Dict]) -> None:

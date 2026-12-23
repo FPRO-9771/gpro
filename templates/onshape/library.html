@@ -6,7 +6,7 @@
 {% set mentor = current_user and current_user.is_mentor %}
 {% set folder = listing.trail | last if listing.trail else none %}
 <div class="d-flex justify-content-between align-items-center mb-3">
-    <h1><i class="bi bi-boxes"></i> Onshape Library</h1>
+    <h1>{% include 'partials/onshape_logo.html' %} Onshape Library</h1>
     {% if mentor and listing.refreshed_at %}
     <button type="button" class="btn btn-outline-primary text-nowrap" data-onshape-op="refresh_onshape_folders"
             data-busy="Copying folders..." title="Copy the folders and list of documents from Onshape again. Last copied {{ listing.refreshed_at }}">
@@ -77,9 +77,15 @@
         <tbody>
             {% for document in listing.documents %}
             <tr>
-                <td><a href="{{ url_for('onshape.document', id=document.id) }}"><i class="bi bi-file-earmark"></i> {{ document.name }}</a></td>
+                <td>
+                    {# A document that is only a part GPRO has opens that part #}
+                    <a href="{{ url_for('parts.view', part_id=document.opens.id) if document.opens else url_for('onshape.document', id=document.id) }}"><i class="bi bi-file-earmark"></i> {{ document.name }}</a>
+                    {% if document.gpro_parts %}
+                    <span class="gpro-mark brand-logo ms-1" title="In GPRO: {{ document.gpro_parts | map(attribute='name') | join(', ') }}">GPRO</span>
+                    {% endif %}
+                </td>
                 <td class="text-muted text-nowrap">{{ document.modified_at.strftime('%b %d, %Y') if document.modified_at else '' }}</td>
-                <td class="text-muted text-nowrap">{{ document.part_count if document.part_count is not none else 'Not loaded' }}</td>
+                <td class="text-nowrap"><a class="text-muted" href="{{ url_for('onshape.document', id=document.id) }}">{{ document.part_count if document.part_count is not none else 'Not loaded' }}</a></td>
             </tr>
             {% endfor %}
         </tbody>

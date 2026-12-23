@@ -54,7 +54,8 @@ def onshape(monkeypatch, tmp_path):
             raise ConflictError('Onshape said no.')
         return {'features': {'feature': {'featureId': 'F'}, 'featureState': {'featureStatus': 'OK'}},
                 'document': {'id': NEW_ID, 'defaultWorkspace': {'id': 'b' * 24}, 'owner': {'id': state.owner}},
-                'tab': {'id': TAB}, 'find': [{'partId': 'JHD', 'microversionId': 'd' * 24}]}[step]
+                'tab': {'id': TAB}, 'find': [{'partId': 'JHD', 'microversionId': 'd' * 24, 'elementId': TAB,
+                          'name': 'Part 1', 'bodyType': 'solid'}]}[step]
     monkeypatch.setattr(sender, 'call', call)
     return state
 
@@ -163,6 +164,36 @@ def test_upload_into_a_new_document(plate, onshape, folder_id):
     listed = {d['id']: d['name'] for d in OnshapeLibrary.browse(folder_id)['documents']}
     assert listed[NEW_ID] == 'Arm 2027'
     assert OnshapeLibrary.place(NEW_ID)['workspace_id'] == 'b' * 24
+
+
+def documents(folder_id=None):
+    listing = run_op('browse_onshape', {'folder_id': folder_id}, WEB)
+    return {document.name: document for document in listing.documents}
+
+
+def test_a_document_made_for_a_part_opens_that_part(plate, onshape):
+    """GPRO knows what it put in it, so nothing has to be loaded."""
+    upload_new(plate)
+    made = documents()['Arm 2027']
+    assert (made.part_count, made.opens.id, made.opens.name) == (1, plate.id, 'Plate')
+    document = run_op('get_onshape_document', {'id': NEW_ID}, WEB)
+    assert document.loaded_at and [p.gpro_parts[0].id for p in document.parts] == [plate.id]
+
+
+def test_a_document_with_other_parts_opens_its_list(plate, onshape):
+    other = {'id': 'x.JHD', 'document': 'Robot', 'document_id': DOCUMENT_ID, 'workspace_id': 'b' * 24,
+             'element_id': 'x', 'part_id': 'JHD', 'studio': 'Arm', 'name': 'Part 1'}
+    OnshapeLibrary._save(f'document-{DOCUMENT_ID}.json', {'loaded_at': 'today', 'parts': [other]})
+    upload(plate)
+    robot = documents()['Robot']
+    assert robot.part_count == 2 and robot.opens is None
+    assert [part.id for part in robot.gpro_parts] == [plate.id]
+
+
+def test_a_document_never_loaded_is_not_taken_to_hold_only_the_upload(plate, onshape):
+    upload(plate)
+    robot = documents()['Robot']
+    assert robot.part_count is None and robot.opens is None and robot.gpro_parts
 
 
 def test_two_clicks_make_one_new_document(plate, onshape):

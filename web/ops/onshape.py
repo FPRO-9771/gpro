@@ -43,11 +43,14 @@ class OnshapeFolder(OpOutput):
 
 
 class OnshapeDocumentSummary(OpOutput):
-    """``part_count`` is null until the document's parts have been loaded."""
+    """``part_count`` is null until the document's parts have been loaded. ``gpro_parts`` is
+    the GPRO parts linked to it, and ``opens`` the one it opens, if it holds nothing else."""
     id: str
     name: str
     modified_at: Optional[datetime] = None
     part_count: Optional[int] = None
+    gpro_parts: List[GproPart] = Field(default_factory=list)
+    opens: Optional[GproPart] = None
 
 
 class OnshapeListing(OpOutput):
@@ -148,7 +151,8 @@ class ImportOnshapePartInput(OpInput):
 )
 def browse_onshape(params: BrowseOnshapeInput, ctx: OpContext):
     listing = OnshapeLibrary.browse(params.folder_id, params.query, params.everywhere, ctx.mentor)
-    return {**listing, 'parts': OnshapeLinkService.with_gpro_parts(listing['parts'])}
+    return {**listing, 'parts': OnshapeLinkService.with_gpro_parts(listing['parts']),
+            'documents': OnshapeLinkService.with_documents_parts(listing['documents'])}
 
 
 def _linked(document):

@@ -151,26 +151,32 @@ def test_the_library_shows_what_is_already_in_gpro(library, client, monkeypatch)
     web = OpContext(source=SOURCE_WEB)
     run_op('create_season', {'name': '2027'}, web)
     pages = '/onshape/document?id=d', '/onshape/?q=side', '/onshape/part?id=e.JHD'
-    assert not any(b'n GPRO</span>' in client.get(url).data or b'Already in GPRO' in client.get(url).data
-                   for url in pages)
+    assert not any(b'gpro-mark' in client.get(url).data for url in pages)
 
     part = OnshapeService.create_part('e.JHD', 'Left plate', 'Shooter', 'test_aluminum_0125')
+    opens = f'href="/parts/{part.id}"'
     document, search, plan = (client.get(url).data.decode() for url in pages)
-    assert 'Already in GPRO' in document and f'/parts/{part.id}' in document and 'Left plate' in document
-    assert 'In GPRO</span>' in document and 'In GPRO</span>' in search
-    assert f'/parts/{part.id}' in plan and 'Create Another' in plan
+    assert opens in document and 'gpro-mark' in document and '/onshape/part?' not in document
+    assert opens in search and 'gpro-mark' in search
+    assert opens in plan and 'Create Another' in plan
+    assert opens in client.get('/onshape/').data.decode()      # Robot holds only this part
+    assert 'https://cad.onshape.com/documents/d/w/w/e/e' in client.get('/').data.decode()
+
+    OnshapeService.create_part('e.JHD', 'Right plate', 'Shooter', 'test_aluminum_0125')
+    assert '/onshape/part?' in client.get(pages[0]).data.decode()       # Two: it says which
 
 
 def test_a_document_not_loaded_still_shows_its_gpro_parts(library, client):
-    """As after an upload into a new document: nothing has been listed, but the part is known."""
+    """And never the screen that invites loading it from scratch."""
     run_op('create_season', {'name': '2027'}, OpContext(source=SOURCE_WEB))
+    (OnshapeLibrary.folder / 'document-d.json').unlink()
+    assert 'looked inside' in client.get('/onshape/document?id=d').data.decode()
     part = PartService.create({'name': 'Uploaded', 'category': 'Shooter'})
     db.session.add(OnshapeLink(part_id=part.id, document_id='d', workspace_id='w', element_id='new',
                                onshape_part_id='JHD'))
     db.session.commit()
-    (OnshapeLibrary.folder / 'document-d.json').unlink()
     html = client.get('/onshape/document?id=d').data.decode()
-    assert 'Load Parts' in html and f'/parts/{part.id}' in html
+    assert f'href="/parts/{part.id}"' in html and 'Load Parts' in html and 'looked inside' not in html
 
 
 def test_an_import_that_fails_leaves_nothing(library, monkeypatch):

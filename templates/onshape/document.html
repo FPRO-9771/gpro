@@ -15,25 +15,39 @@
     {% endif %}
 </div>
 
-{% if document.gpro_parts %}
-<div class="alert alert-success d-flex flex-wrap align-items-center gap-2">
-    <span><i class="bi bi-check-circle"></i> Already in GPRO:</span>
-    {% for part in document.gpro_parts %}
-    <a class="btn btn-sm btn-outline-success" href="{{ url_for('parts.view', part_id=part.id) }}">{{ part.name }}</a>
+{# GPRO parts linked to something here that isn't among the parts listed below #}
+{% set listed = document.parts | map(attribute='gpro_parts') | sum(start=[]) | map(attribute='id') | list %}
+{% set unlisted = document.gpro_parts | rejectattr('id', 'in', listed) | list %}
+{% if unlisted %}
+<div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3 mb-3">
+    {% for part in unlisted %}
+    <div class="col">
+        <a class="card h-100 text-decoration-none" href="{{ url_for('parts.view', part_id=part.id) }}">
+            <div class="card-body p-2">
+                <span class="gpro-mark brand-logo float-end">GPRO</span>
+                <div class="fw-semibold">{{ part.name }}</div>
+            </div>
+        </a>
+    </div>
     {% endfor %}
 </div>
 {% endif %}
 
-{% if not document.loaded_at %}
+{% macro load_button(style) %}
+<button type="button" class="btn {{ style }}" data-onshape-op="load_onshape_document"
+        data-id="{{ document.id }}" data-busy="Loading parts...">
+    Load Parts
+</button>
+{% endmacro %}
+{% if not document.loaded_at and unlisted %}
+<p class="text-muted">This document may hold other parts too. {{ load_button('btn-sm btn-outline-primary ms-1') }}</p>
+{% elif not document.loaded_at %}
 <div class="empty-state">
     <i class="bi bi-cloud-download"></i>
     <h4>GPRO hasn't looked inside this document yet</h4>
-    <p>Load it to see every part it holds and bring them into GPRO. That takes a few seconds, or
-        over a minute for a whole robot, and only happens once.</p>
-    <button type="button" class="btn btn-primary" data-onshape-op="load_onshape_document"
-            data-id="{{ document.id }}" data-busy="Loading parts...">
-        Load Parts
-    </button>
+    <p>Load it to see the parts it holds. That takes a few seconds, or over a minute for a whole robot,
+        and only happens once.</p>
+    {{ load_button('btn-primary') }}
 </div>
 {% elif document.parts %}
 <input type="search" id="library-filter" class="form-control mb-3" aria-label="Filter parts"

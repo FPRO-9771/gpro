@@ -4,17 +4,17 @@ Expects part and onshape_link (null if there is none). Behaviour: static/js/part
 #}
 {% if not onshape_link %}
 <button type="button" class="btn btn-sm btn-outline-primary" id="onshapeUpload">
-    <i class="bi bi-boxes"></i> Onshape
+    {% include 'partials/onshape_logo.html' %} Onshape
 </button>
 {% else %}
 <div class="dropdown">
     {% if onshape_link.finished %}
     <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="dropdown" title="Linked to a part in Onshape">
-        <i class="bi bi-boxes"></i> Onshape <i class="bi bi-check-lg" aria-hidden="true"></i>
+        {% include 'partials/onshape_logo.html' %} Onshape <i class="bi bi-check-lg" aria-hidden="true"></i>
     </button>
     {% else %}
     <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="dropdown" title="An upload did not finish">
-        <i class="bi bi-boxes"></i> Onshape <i class="bi bi-exclamation-lg" aria-hidden="true"></i>
+        {% include 'partials/onshape_logo.html' %} Onshape <i class="bi bi-exclamation-lg" aria-hidden="true"></i>
     </button>
     {% endif %}
     <div class="dropdown-menu dropdown-menu-end onshape-menu">

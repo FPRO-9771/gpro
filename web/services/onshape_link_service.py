@@ -5,6 +5,8 @@ Never calls Onshape, and knows nothing of how a part is uploaded
 """
 from typing import Dict, List, Optional
 
+from sqlalchemy.orm import joinedload
+
 from web.extensions import db
 from web.models import OnshapeLink, Part
 from web.services.errors import NotFoundError
@@ -16,6 +18,10 @@ class OnshapeLinkService:
     @staticmethod
     def get(part_id: str) -> Optional[OnshapeLink]:
         return PartService.require(part_id).onshape_link
+
+    @staticmethod
+    def get_all() -> List[OnshapeLink]:
+        return OnshapeLink.query.options(joinedload(OnshapeLink.part)).all()
 
     @staticmethod
     def in_document(document_id: str) -> List[Part]:
@@ -32,6 +38,23 @@ class OnshapeLinkService:
             linked.setdefault((link.element_id, link.onshape_part_id), []).append(link.part)
         return [{**entry, 'gpro_parts': linked.get((entry['element_id'], entry['part_id']), [])}
                 for entry in entries]
+
+    @staticmethod
+    def with_documents_parts(documents: List[Dict]) -> List[Dict]:
+        """Documents of the Onshape library, each with the GPRO parts linked to anything in
+        it ('gpro_parts'), and the one it 'opens': set if that is all the document holds."""
+        linked = {}
+        for link in OnshapeLink.query.options(joinedload(OnshapeLink.part)).filter(
+                OnshapeLink.document_id.in_({document['id'] for document in documents})):
+            linked.setdefault(link.document_id, []).append(link)
+        found = []
+        for document in documents:
+            links = linked.get(document['id'], [])
+            only = len(links) == 1 and document['only_part'] == (
+                links[0].element_id, links[0].onshape_part_id)
+            found.append({**document, 'gpro_parts': [link.part for link in links],
+                          'opens': links[0].part if only else None})
+        return found
 
     @staticmethod
     def link_import(part_id: str, entry: Dict, linked_by: Optional[str] = None) -> OnshapeLink:
