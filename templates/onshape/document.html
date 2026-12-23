@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+
+{% block title %}{{ document.name }} - Onshape - GPRO{% endblock %}
+
+{% block content %}
+{% with trail = document.trail, here = document.name %}{% include 'onshape/_trail.html' %}{% endwith %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1>{{ document.name }}</h1>
+    {% if document.loaded_at and current_user and current_user.is_mentor %}
+    <button type="button" class="btn btn-outline-primary text-nowrap" data-onshape-op="load_onshape_document"
+            data-id="{{ document.id }}" data-refresh="true" data-busy="Loading parts..."
+            title="Copy the parts from Onshape again. Last copied {{ document.loaded_at }}">
+        <i class="bi bi-arrow-clockwise"></i> Refresh Parts
+    </button>
+    {% endif %}
+</div>
+
+{% if not document.loaded_at %}
+<div class="empty-state">
+    <i class="bi bi-cloud-download"></i>
+    <h4>These parts aren't in GPRO yet</h4>
+    <p>Loading takes a few seconds, or over a minute for a whole robot. It only happens once.</p>
+    <button type="button" class="btn btn-primary" data-onshape-op="load_onshape_document"
+            data-id="{{ document.id }}" data-busy="Loading parts...">
+        Load Parts
+    </button>
+</div>
+{% elif document.parts %}
+<input type="search" id="library-filter" class="form-control mb-3" aria-label="Filter parts"
+       placeholder="Filter {{ document.parts | length }} part{{ 's' if document.parts | length != 1 }}, e.g. side plate">
+{% with parts = document.parts, show_document = false %}{% include 'onshape/_parts.html' %}{% endwith %}
+<p class="text-muted d-none" id="library-empty">No parts match that.</p>
+{% else %}
+<p class="text-muted">This document has no solid parts.</p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/onshape.js') }}"></script>
+{% endblock %}

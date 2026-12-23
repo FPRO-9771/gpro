@@ -24,7 +24,7 @@ Onshape part ──► A. get the data ──► B. turn it into ──► C. im
 | **A** | Read a part's geometry from an Onshape link | Works on flat plates; pockets, tubes and splines to check |
 | **B** | Work out how real parts become jobs and operations | Rough rules work on 11 real parts |
 | **C** | Pick a part in GPRO, answer only the open questions, get a Part | Rough: one page, asks name, category and material |
-| **D** | An Onshape Library that browses the team's parts inside GPRO | Rough version works, from saved files; **now the main way in**, ahead of pasting a link |
+| **D** | An Onshape Library that browses the team's parts inside GPRO | Rough version works: folders like Onshape's, from saved files. **Now the main way in**, ahead of pasting a link |
 
 ## Where we are
 
@@ -66,15 +66,31 @@ settings are in GPRO. What we learned:
   until G-code is made, then fails. To fix in GPRO generally.
 - **An end mill needs room.** One nearly as wide as the hole just plunges, so the import
   uses a mill at most 80% of the hole.
-- **Only FPro's documents.** The copy script ignores documents owned by anyone else, and
-  a student can only open what is on the list.
+- **Only FPro's documents.** Documents owned by anyone else are never kept, and a
+  student can only open what is in the copy.
 
-The rough code: `scripts/onshape_library.py` (makes the copy), `src/onshape_geometry.py`,
-`web/services/onshape_client.py`, `web/services/onshape_service.py`, `web/ops/onshape.py`,
-`web/routes/onshape.py`, `templates/onshape/`, `tests/services/test_onshape_service.py`.
-Before real use it needs: tables in the database in place of files under `output/`
-(they don't last on Cloud Run), signed requests, a refresh button for mentors, and a
-limit on who can spend calls.
+### The folder view (23 December 2026)
+
+The library now opens on FPro's top level and is browsed like Onshape: folders, then
+documents, then parts, with a trail back up and a search over a folder or everything.
+
+- **Copying all of FPro's folders took 10 calls** and about five seconds: 97 documents in
+  4 folders. It is a button for mentors.
+- **A document's parts load the first time someone presses Load Parts,** then stay. Only
+  a mentor can refresh them. If the document changed, geometry read before is dropped.
+- **At most 40 new pictures per load,** the team's own parts before bought ones.
+- **Hiding a folder** hides everything in it from everyone but mentors, by any route. A
+  document that is not in a folder can't be hidden: move it into one in Onshape.
+- **Folder names come from a call that Onshape's site uses but its published API doesn't
+  list** (`/globaltreenodes/folder/{id}`). Without it, only the names are lost.
+- A folder with no documents in it, at any depth, doesn't show.
+
+The rough code: `src/onshape_geometry.py`; `onshape_client.py`, `onshape_library.py` (the
+copy) and `onshape_service.py` (part to jobs) in `web/services/`; `web/ops/onshape.py`;
+`web/routes/onshape.py`; `templates/onshape/`; `static/js/onshape.js`. Before real use it
+needs: tables in the database in place of files under `output/` (they don't last on
+Cloud Run), signed requests, a longer way to load big documents than one web request,
+and a limit on who can spend calls.
 
 ## Decisions
 

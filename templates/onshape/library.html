@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block title %}Onshape Library - GPRO{% endblock %}
+
+{% block content %}
+{% set mentor = current_user and current_user.is_mentor %}
+{% set folder = listing.trail | last if listing.trail else none %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1><i class="bi bi-boxes"></i> Onshape Library</h1>
+    {% if mentor and listing.refreshed_at %}
+    <button type="button" class="btn btn-outline-primary text-nowrap" data-onshape-op="refresh_onshape_folders"
+            data-busy="Copying folders..." title="Copy the folders and list of documents from Onshape again. Last copied {{ listing.refreshed_at }}">
+        <i class="bi bi-arrow-clockwise"></i> Refresh Folders
+    </button>
+    {% endif %}
+</div>
+
+{% if not listing.refreshed_at %}
+<div class="empty-state">
+    <i class="bi bi-boxes"></i>
+    <h4>Nothing copied from Onshape yet</h4>
+    {% if mentor %}
+    <button type="button" class="btn btn-primary" data-onshape-op="refresh_onshape_folders" data-busy="Copying folders...">
+        Copy FPro's Folders
+    </button>
+    {% else %}
+    <p>Ask a mentor to copy FPro's folders.</p>
+    {% endif %}
+</div>
+{% else %}
+{% with trail = listing.trail, here = none %}{% include 'onshape/_trail.html' %}{% endwith %}
+
+<form class="row g-2 align-items-center mb-3" method="GET">
+    {% if folder %}<input type="hidden" name="folder" value="{{ folder.id }}">{% endif %}
+    <div class="col"><input type="search" class="form-control" name="q" value="{{ query }}" aria-label="Search"
+        placeholder="Search {{ folder.name if folder else 'all documents and loaded parts' }}"></div>
+    {% if folder %}
+    <div class="col-auto form-check ms-2">
+        <input class="form-check-input" type="checkbox" id="everywhere" name="everywhere" {% if everywhere %}checked{% endif %}>
+        <label class="form-check-label" for="everywhere">Everywhere</label>
+    </div>
+    {% endif %}
+    <div class="col-auto"><button class="btn btn-primary">Search</button></div>
+</form>
+{% if query %}
+<p>Results for <strong>{{ query }}</strong>.
+    <a href="{{ url_for('onshape.library', folder=folder.id if folder else none) }}">Clear search</a></p>
+{% endif %}
+
+{% if listing.folders %}
+<div class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-2 mb-4">
+    {% for item in listing.folders %}
+    <div class="col">
+        <div class="card h-100 {% if item.hidden %}opacity-50{% endif %}">
+            <div class="card-body p-2 d-flex align-items-center gap-2">
+                <i class="bi bi-folder"></i>
+                <a class="stretched-link text-decoration-none flex-grow-1" href="{{ url_for('onshape.library', folder=item.id) }}">{{ item.name }}</a>
+                {% if mentor %}
+                <button type="button" class="btn btn-sm btn-link text-muted p-0 position-relative z-2"
+                        data-onshape-op="hide_onshape_folder" data-id="{{ item.id }}" data-hidden="{{ 'false' if item.hidden else 'true' }}"
+                        aria-label="{{ 'Show' if item.hidden else 'Hide' }} {{ item.name }}"
+                        title="{{ 'Hidden from students. Click to show it.' if item.hidden else 'Hide from students' }}">
+                    <i class="bi {{ 'bi-eye-slash' if item.hidden else 'bi-eye' }}"></i>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{% if listing.documents %}
+<div class="card mb-4 table-responsive">
+    <table class="table table-hover align-middle mb-0">
+        <thead><tr><th>Document</th><th>Changed</th><th>Parts</th></tr></thead>
+        <tbody>
+            {% for document in listing.documents %}
+            <tr>
+                <td><a href="{{ url_for('onshape.document', id=document.id) }}"><i class="bi bi-file-earmark"></i> {{ document.name }}</a></td>
+                <td class="text-muted text-nowrap">{{ document.modified_at.strftime('%b %d, %Y') if document.modified_at else '' }}</td>
+                <td class="text-muted text-nowrap">{{ document.part_count if document.part_count is not none else 'Not loaded' }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endif %}
+
+{% if listing.parts %}
+<h5>Parts</h5>
+{% with parts = listing.parts, show_document = true %}{% include 'onshape/_parts.html' %}{% endwith %}
+{% endif %}
+
+{% if query %}
+{% if not listing.documents and not listing.parts %}<p>Nothing matches that.</p>{% endif %}
+<p class="text-muted small mt-3">Parts are only found in documents that have been loaded.</p>
+{% elif not listing.folders and not listing.documents %}
+<p class="text-muted">This folder is empty.</p>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/onshape.js') }}"></script>
+{% endblock %}

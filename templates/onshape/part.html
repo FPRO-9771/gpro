@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+
+{% block title %}{{ plan.part.title }} - Onshape - GPRO{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('onshape.document', id=plan.part.document_id) }}"><i class="bi bi-arrow-left"></i> {{ plan.part.document }}</a>
+<h1 class="mt-2">{{ plan.part.title }}</h1>
+<p class="text-muted">{{ plan.part.studio }} &middot; {{ plan.part.name }} &middot;
+    {{ '%.3f' | format(plan.width) }}" &times; {{ '%.3f' | format(plan.height) }}", {{ '%.3f' | format(plan.thickness) }}" thick</p>
+
+<div class="row g-4">
+    <div class="col-md-5">
+        {% if plan.part.has_thumbnail %}
+        <img class="img-fluid border rounded bg-white mb-3" src="{{ url_for('api.call_op', name='get_onshape_picture', id=plan.part.id) }}" alt="">
+        {% endif %}
+        {% if plan.can_create %}
+        <form method="POST" action="{{ url_for('onshape.import_part') }}">
+            <input type="hidden" name="id" value="{{ plan.part.id }}">
+            <div class="mb-3">
+                <label class="form-label" for="name">Name</label>
+                <input class="form-control" id="name" name="name" required maxlength="200" value="{{ plan.part.title }}">
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="category">Category</label>
+                <input class="form-control" id="category" name="category" required maxlength="100" list="categories" autocomplete="off" placeholder="e.g., Shooter">
+                <datalist id="categories">{% for category in categories %}<option value="{{ category.name }}">{% endfor %}</datalist>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="material">Material</label>
+                <select class="form-select" id="material" name="material_id">
+                    {% for material in plan.materials %}
+                    <option value="{{ material.id }}" {% if material.id == plan.material_id %}selected{% endif %}>{{ material.display_name }}</option>
+                    {% endfor %}
+                </select>
+                <div class="form-text">Only sheets of this thickness are listed. Tools change with the material.</div>
+            </div>
+            <button class="btn btn-primary"><i class="bi bi-plus-lg"></i> Create Part</button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="col-md-7">
+        {% for note in plan.notes %}
+        <p class="mb-2"><i class="bi bi-exclamation-triangle text-warning"></i> {{ note }}</p>
+        {% endfor %}
+        {% if plan.jobs %}<h5>GPRO will make</h5>{% endif %}
+        {% for job in plan.jobs %}
+        <div class="card mb-2">
+            <div class="card-header d-flex justify-content-between"><span>{{ loop.index }}. {{ job.name }}</span><span class="text-muted small">{{ job.tool or 'No drill chosen' }}</span></div>
+            <ul class="list-group list-group-flush">
+                {% for operation in job.operations %}
+                <li class="list-group-item d-flex justify-content-between">
+                    <span>{{ operation.label }}{% if operation.type != 'drill' and operation.depth %}, {{ operation.depth }}" deep{% endif %}</span>
+                    <span class="text-muted">{% if operation.type == 'line' %}path, {{ operation.compensation }}{% else %}{{ operation.type }} &times; {{ operation.points | length }}{% endif %}</span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Another material can mean other tools: plan again
+    document.getElementById('material')?.addEventListener('change', (event) => {
+        const url = new URL(window.location);
+        url.searchParams.set('material_id', event.target.value);
+        window.location = url;
+    });
+</script>
+{% endblock %}
