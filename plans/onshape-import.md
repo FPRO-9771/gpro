@@ -80,6 +80,11 @@ Baseplate went from 1,178 holes listed one by one to 33 rows, and its drill prog
 11,789 lines to about 1,000, with the same holes at the same depths. Bolt circles
 stay single holes, and so do milled circles. Not tried on the machine yet.
 
+Re-importing the Baseplate also showed an engine bug, now fixed: a path made mostly of
+arcs and drawn clockwise was cut on the wrong side of its line. Parts typed in by hand
+could have it too. Every part read from Onshape so far has since been measured, tool
+path against outline.
+
 ### The folder view (23 December 2026)
 
 The library now opens on FPro's top level and is browsed like Onshape: folders, then

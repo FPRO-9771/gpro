@@ -215,8 +215,12 @@ class OnshapeService:
     def _way(path) -> str:
         """The way a loop runs round. An arc turning the same way bulges out of
         the shape; one turning the other way bulges into it."""
-        area = sum(edge['start'][0] * edge['end'][1] - edge['end'][0] * edge['start'][1]
-                   for edge in path)
+        area = 0
+        for edge in path:
+            area += edge['start'][0] * edge['end'][1] - edge['end'][0] * edge['start'][1]
+            if 'center' in edge:   # and what the arc adds beyond a straight line
+                bulge = edge['radius'] ** 2 * (edge['sweep'] - math.sin(edge['sweep']))
+                area += bulge if edge['direction'] == 'ccw' else -bulge
         return 'ccw' if area > 0 else 'cw'
 
     @staticmethod
