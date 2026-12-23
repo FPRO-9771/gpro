@@ -35,6 +35,7 @@ def view(part_id):
         'part/view.html',
         part=part,
         material=material,
+        onshape_link=run_web_op('get_onshape_link', {'part_id': part_id}).link,
         materials=materials,
         categories=run_web_op('list_categories').categories,
         drills=[tool for tool in tools if tool.tool_type == 'drill'],

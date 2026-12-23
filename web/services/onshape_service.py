@@ -15,6 +15,7 @@ from web.services.gcode_service import GCodeService
 from web.services.job_service import JobService
 from web.services.onshape_client import OnshapeClient
 from web.services.onshape_library import OnshapeLibrary
+from web.services.onshape_link_service import OnshapeLinkService
 from web.services.part_service import PartService
 from web.services.settings_service import SettingsService
 
@@ -74,8 +75,8 @@ class OnshapeService:
 
     @staticmethod
     def create_part(part_id: str, name: str, category: str, material_id: str,
-                    mentor: bool = False):
-        """Make the GPRO part, with its jobs."""
+                    mentor: bool = False, linked_by: Optional[str] = None):
+        """Make the GPRO part, with its jobs, linked to the Onshape part it came from."""
         plan = OnshapeService.read(part_id, material_id, mentor)
         if not plan['can_create'] or plan['material_id'] != material_id:
             raise InvalidError("That material doesn't fit this part.")
@@ -86,6 +87,7 @@ class OnshapeService:
                 created = JobService.create(part.id, {
                     key: job[key] for key in ('name', 'job_type', 'tool_id')})
                 JobService.update(created.id, {'operations': job['operations']})
+            OnshapeLinkService.link_import(part.id, plan['part'], linked_by)
         except Exception:
             PartService.delete(part.id)   # not half a part
             raise

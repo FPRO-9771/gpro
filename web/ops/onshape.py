@@ -224,4 +224,4 @@ def read_onshape_part(params: ReadOnshapePartInput, ctx: OpContext):
 )
 def import_onshape_part(params: ImportOnshapePartInput, ctx: OpContext):
     return OnshapeService.create_part(
-        params.id, params.name, params.category, params.material_id, ctx.mentor)
+        params.id, params.name, params.category, params.material_id, ctx.mentor, ctx.actor)

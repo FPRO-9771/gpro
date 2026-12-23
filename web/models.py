@@ -231,8 +231,9 @@ class OnshapeLink(db.Model):
     """Which part in Onshape a GPRO part is the same thing as. At most one each.
 
     Kept out of ``Part`` so that nothing about parts depends on Onshape. Made
-    by an upload (web/services/onshape_export_service.py); the row is there from
-    before the first call to Onshape, so a part can't be uploaded twice at once.
+    by an upload or an import (web/services/onshape_link_service.py). An upload
+    makes the row before its first call to Onshape, so a part can't be uploaded
+    twice at once.
     """
 
     id = db.Column(db.Integer, primary_key=True)
@@ -243,8 +244,7 @@ class OnshapeLink(db.Model):
     part = db.relationship('Part', backref=db.backref(
         'onshape_link', uselist=False, cascade='all, delete-orphan'))
 
-    # Which side the part came from: 'gpro' if it was uploaded. ('onshape', for
-    # an imported one, is planned.)
+    # Which side the part came from: 'gpro' (it was uploaded) or 'onshape' (imported)
     made_in = db.Column(db.String(10), nullable=False, default='gpro')
 
     document_id = db.Column(db.String(24), nullable=False)

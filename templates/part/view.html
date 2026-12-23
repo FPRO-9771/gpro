@@ -27,6 +27,7 @@
         <a href="{{ url_for('api.call_op', name='download_part', part_id=part.id) }}" class="btn btn-sm btn-outline-success" data-download>
             <i class="bi bi-download"></i> Download
         </a>
+        {% include 'part/_onshape.html' %}
         <div class="dropdown">
             <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-label="More actions">
                 <i class="bi bi-three-dots"></i>
@@ -167,6 +168,8 @@
 
 {% set form_part = part %}
 {% set form_categories = categories %}
+{% include 'part/_onshape_modal.html' %}
+
 {% include 'partials/part_form_modal.html' %}
 
 {% set controller = 'partEditor' %}
@@ -185,4 +188,5 @@
 <script src="{{ url_for('static', filename='js/part-editor-tree.js') }}"></script>
 <script src="{{ url_for('static', filename='js/part-editor-preview.js') }}"></script>
 <script src="{{ url_for('static', filename='js/part-editor.js') }}"></script>
+<script src="{{ url_for('static', filename='js/part-onshape.js') }}"></script>
 {% endblock %}

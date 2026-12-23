@@ -1,7 +1,7 @@
 # Making Onshape Parts
 
-**Status:** All three ways work, 23 December 2026. From a GPRO part it is a script, for
-flat plates only, and GPRO remembers the link · Next: an Upload button
+**Status:** All three ways work, 23 December 2026. A flat GPRO part goes to Onshape from a
+button on the part screen, and GPRO remembers the link. Not merged or deployed
 
 Getting shapes **into** Onshape. The other direction, Onshape to G-code, is
 [onshape-import.md](../onshape-import.md).
@@ -233,6 +233,7 @@ kept off the part's own table, so nothing about parts depends on Onshape.
 | Op | What |
 |---|---|
 | `check_onshape_upload` | Everything in the way, and the link if there is one. No calls |
+| `get_onshape_link` | The link, if there is one. No calls |
 | `upload_part_to_onshape` | Uploads into a new tab and saves the link. 6 calls for a plate with one pocket depth |
 | `unlink_onshape_part` | Forgets the link. Changes nothing in Onshape |
 
@@ -246,7 +247,26 @@ None is offered over MCP: an upload writes to the team's Onshape and spends call
 - **Copying** a part doesn't copy its link. **Deleting** one forgets it and leaves
   Onshape alone.
 
-Tried for real on 23 December 2026: linked on the first upload, refused on the second.
+Tried for real on 23 December 2026, from the button too: linked on the first upload,
+refused on the second.
+
+An **imported** part is linked too, to the part it came from, so it doesn't offer to
+upload itself again. Parts imported before this have no link.
+
+### The button
+
+**Onshape,** on the part screen after Download (`templates/part/_onshape.html`,
+`_onshape_modal.html`, `static/js/part-onshape.js`).
+
+- **Not linked:** opens a window with what to fix, or else a picker of FPro's documents.
+  Anything in the way shows only there: the part may be fine to cut.
+- **Linked:** a menu with who and when, Open in Onshape, and Unlink.
+- **An upload that didn't finish:** says what to do about it.
+- It uploads the saved part, so it asks to save first.
+- **The picker reads GPRO's saved copy** of the folders, which only ever holds FPro's own
+  documents and respects hidden folders. The op takes an id from that copy, not a link, so
+  nothing can go into a personal document. A document made since the last copy needs a
+  mentor to refresh the folders.
 
 ### The wall
 
@@ -264,18 +284,6 @@ Onshape part and the G-code can't disagree.
 
 ### Next
 
-- [ ] **Links from the import,** before the button: otherwise a part that came from
-      Onshape would offer to upload itself again. `onshape_link` has room for it
-      (`made_in`).
-- [ ] **The button,** on the part screen's header, after Download. Kept simple:
-  - Not linked: opens a window with the problems to fix, or else a document picker.
-  - Uploading: busy.
-  - Linked: opens a small menu with Open in Onshape, who and when, and Unlink.
-  - An upload that didn't finish: says what to delete, then Unlink.
-  - Problems show in the window, never on the button: the part may be fine to cut.
-  - It uploads the saved part, so it asks for unsaved changes to be saved first.
-  - The picker (the import's folder browser) offers only FPro's documents. The op itself
-    takes any document the key can write to, personal ones included.
 - [ ] Name the Onshape part after the GPRO part. It arrives as "Part 1"; only the tab is
       named.
 - [ ] Set the part's material in Onshape.

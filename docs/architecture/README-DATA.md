@@ -323,8 +323,9 @@ class GeneralSettings(db.Model):
 ### OnshapeLink
 
 Which Onshape part a GPRO part is the same thing as, at most one each (`part_id` is
-unique). Written by an upload (`web/services/onshape_export_service.py`), before its first
-call to Onshape. Until the upload finishes, `onshape_part_id`, `microversion` and
+unique). Read and forgotten through `web/services/onshape_link_service.py`. An import
+writes it once the part is made (`made_in` is `onshape`). An upload (`gpro`) writes it
+before its first call to Onshape. Until the upload finishes, `onshape_part_id`, `microversion` and
 `part_version` are empty. Deleted with its part, and not copied with it. Why it is a table
 of its own is in `plans/onshape-json/README.md`.
 

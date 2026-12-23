@@ -7,10 +7,12 @@ from web.extensions import db
 from web.models import OnshapeLink, Part
 from web.ops import SOURCE_WEB, OpConflict, OpContext, OpInvalid, OpNotFound, run_op
 from web.services.errors import ConflictError
+from web.services.onshape_library import OnshapeLibrary
 from web.services.part_service import PartService
 
 WEB = OpContext(source=SOURCE_WEB, actor='Sam')
-DOCUMENT = f'https://cad.onshape.com/documents/{"a" * 24}/w/{"b" * 24}'
+DOCUMENT_ID = 'a' * 24
+DOCUMENT = f'https://cad.onshape.com/documents/{DOCUMENT_ID}/w/{"b" * 24}'
 TAB = 'c' * 24
 
 
@@ -25,12 +27,17 @@ def plate(add_part, add_job, sample_material, sample_end_mill):
 
 
 @pytest.fixture
-def onshape(monkeypatch):
-    """Answers as Onshape would. Set ``fail`` to a step, or ``during`` to run something mid-way."""
+def onshape(monkeypatch, tmp_path):
+    """Answers as Onshape would, with one document in the library, and one in a hidden folder. Set ``fail`` to a step, or ``during`` to run something mid-way."""
     class Onshape:
         calls, fail, during = [], None, None
 
     state = Onshape()
+    monkeypatch.setattr(OnshapeLibrary, 'folder', tmp_path)
+    OnshapeLibrary._save('tree.json', {
+        'refreshed_at': 'now', 'hidden': ['secret'], 'folders': {'secret': {'name': 'Secret', 'parent': None}},
+        'documents': {DOCUMENT_ID: {'name': 'Robot', 'parent': None, 'workspace_id': 'b' * 24},
+                      'e' * 24: {'name': 'Hidden', 'parent': 'secret', 'workspace_id': 'b' * 24}}})
     state.calls = []
 
     def call(method, path, body=None):
@@ -46,8 +53,8 @@ def onshape(monkeypatch):
     return state
 
 
-def upload(part, url=DOCUMENT):
-    return run_op('upload_part_to_onshape', {'part_id': part.id, 'document_url': url}, WEB)
+def upload(part, document_id=DOCUMENT_ID, ctx=WEB):
+    return run_op('upload_part_to_onshape', {'part_id': part.id, 'document_id': document_id}, ctx)
 
 
 def check(part):
@@ -61,6 +68,8 @@ def test_upload_saves_the_link(plate, onshape):
     assert link.url == f'{DOCUMENT}/e/{TAB}'
     assert (link.onshape_part_id, link.microversion) == ('JHD', 'd' * 24)
     assert (link.linked_by, link.finished, link.changed_in_gpro) == ('Sam', True, False)
+    assert link.made_in == 'gpro'
+    assert run_op('get_onshape_link', {'part_id': plate.id}, WEB).link == link
     assert db.session.get(Part, plate.id).version == before == link.part_version
 
 
@@ -117,10 +126,16 @@ def test_a_blocked_part_costs_no_calls(sample_part, sample_job, onshape):
     assert result.problems[0].severity == 'error'
 
 
-def test_a_link_to_somewhere_else_is_refused(plate, onshape):
-    with pytest.raises(OpInvalid):
-        upload(plate, 'https://example.com/documents/x')
-    assert onshape.calls == []
+@pytest.mark.parametrize('document_id', ['f' * 24, 'e' * 24])
+def test_only_documents_the_user_can_see_in_the_library(plate, onshape, document_id):
+    """One that isn't FPro's is never in the library; one in a hidden folder is for mentors."""
+    with pytest.raises(OpNotFound):
+        upload(plate, document_id)
+    assert onshape.calls == [] and OnshapeLink.query.count() == 0
+
+
+def test_a_mentor_can_use_a_hidden_folder(plate, onshape):
+    assert upload(plate, 'e' * 24, OpContext(source=SOURCE_WEB, mentor=True)).finished
 
 
 def test_the_link_knows_the_gpro_part_has_changed(plate, onshape):

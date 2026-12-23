@@ -4,13 +4,14 @@ import math
 import pytest
 
 from src.onshape_geometry import as_circle, flat_faces, read_face
-from web.models import Tool
+from web.models import Part, Tool
 from web.extensions import db
 from web.ops import run_op
 from web.ops.core import SOURCE_WEB, OpContext
 from web.services.gcode_service import GCodeService
 from web.services.onshape_client import OnshapeClient
 from web.services.onshape_library import OnshapeLibrary
+from web.services.onshape_link_service import OnshapeLinkService
 from web.services.onshape_service import OnshapeService
 from web.services.part_service import PartService
 
@@ -130,6 +131,29 @@ def test_imported_part_generates_gcode(library):
     jobs = PartService.get(part.id).jobs
     assert all(result['valid'] for result in GCodeService.validate_part(jobs))
     assert all(GCodeService.generate(job).main_gcode for job in jobs)
+
+
+def test_an_imported_part_is_linked_to_where_it_came_from(library):
+    web = OpContext(source=SOURCE_WEB, actor='Sam')
+    run_op('create_season', {'name': '2027'}, web)
+    wanted = {'id': 'e.JHD', 'name': 'Plate', 'category': 'Shooter', 'material_id': 'test_aluminum_0125'}
+    first, again = (run_op('import_onshape_part', wanted, web) for _ in range(2))
+    for part in (first, again):     # The same Onshape part may be imported twice
+        link = run_op('get_onshape_link', {'part_id': part.id}, web).link
+        assert (link.made_in, link.linked_by, link.finished) == ('onshape', 'Sam', True)
+        assert link.url.endswith('/documents/d/w/w/e/e') and link.onshape_part_id == 'JHD'
+        assert not link.changed_in_gpro
+    check = run_op('check_onshape_upload', {'part_id': first.id}, web)
+    assert not check.can_upload and 'already in Onshape' in check.problems[0].message
+
+
+def test_an_import_that_fails_leaves_nothing(library, monkeypatch):
+    web = OpContext(source=SOURCE_WEB)
+    run_op('create_season', {'name': '2027'}, web)
+    monkeypatch.setattr(OnshapeLinkService, 'link_import', staticmethod(lambda *a: 1 / 0))
+    with pytest.raises(ZeroDivisionError):
+        OnshapeService.create_part('e.JHD', 'Plate', 'Shooter', 'test_aluminum_0125')
+    assert Part.query.count() == 0
 
 
 def test_a_curve_gpro_cannot_cut_is_reported(library):

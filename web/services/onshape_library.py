@@ -151,6 +151,12 @@ class OnshapeLibrary:
                 'parts': [OnshapeLibrary._shown(part) for part in contents['parts']]}
 
     @staticmethod
+    def place(document_id: str, mentor: bool = False) -> Dict:
+        """A document's 'id', 'name' and 'workspace_id', to put a part in. Only the team's
+        own documents are in the library, so nothing can be put anywhere else."""
+        return OnshapeLibrary._document(OnshapeLibrary._tree(), document_id, mentor)
+
+    @staticmethod
     def part(part_id: str, mentor: bool = False) -> Dict:
         """One part of a document that can be seen."""
         tree = OnshapeLibrary._tree()

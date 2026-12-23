@@ -861,3 +861,18 @@ a:hover {
 .pv-issue-link:hover {
     text-decoration: underline;
 }
+
+/* The Onshape button's menu on the part screen: wide enough for who linked it and when */
+.onshape-menu {
+    width: 17rem;
+}
+
+/* The upload window's document picker, in GPRO's colours */
+#onshapeModal .list-group {
+    --bs-list-group-active-bg: var(--bs-primary);
+    --bs-list-group-active-border-color: var(--bs-primary);
+}
+
+#onshapeModal .btn-link {
+    color: var(--bs-primary);
+}

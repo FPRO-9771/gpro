@@ -1,0 +1,49 @@
+"""Which Onshape part each GPRO part is: reading, making and forgetting the link.
+
+Never calls Onshape, and knows nothing of how a part is uploaded
+(onshape_export_service.py) or imported (onshape_service.py).
+"""
+from typing import Dict, Optional
+
+from web.extensions import db
+from web.models import OnshapeLink
+from web.services.errors import NotFoundError
+from web.services.part_service import PartService
+
+
+class OnshapeLinkService:
+
+    @staticmethod
+    def get(part_id: str) -> Optional[OnshapeLink]:
+        return PartService.require(part_id).onshape_link
+
+    @staticmethod
+    def link_import(part_id: str, entry: Dict, linked_by: Optional[str] = None) -> OnshapeLink:
+        """Link a part just made from an entry of the Onshape library. One Onshape part
+        may be imported more than once, and each GPRO part is linked to it."""
+        part = PartService.require(part_id)
+        link = OnshapeLink(
+            part_id=part.id, made_in='onshape', document_id=entry['document_id'],
+            workspace_id=entry['workspace_id'], element_id=entry['element_id'],
+            onshape_part_id=entry['part_id'], microversion=entry.get('version'),
+            part_version=part.version, linked_by=linked_by)
+        db.session.add(link)
+        db.session.commit()
+        return link
+
+    @staticmethod
+    def unlink(part_id: str) -> None:
+        """Forget which Onshape part this is. Nothing in Onshape is touched."""
+        link = OnshapeLinkService.get(part_id)
+        if not link:
+            raise NotFoundError('Onshape link')
+        db.session.delete(link)
+        db.session.commit()
+
+    @staticmethod
+    def describe(link: OnshapeLink) -> str:
+        """Why a part with this link can't be uploaded."""
+        if link.finished:
+            return f'This part is already in Onshape: {link.url}'
+        return ('An upload of this part was started and has not finished. If it is not still '
+                f'running, delete what it left ({link.url}) and unlink the part.')

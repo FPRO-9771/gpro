@@ -1,4 +1,4 @@
-"""Uploading a part to Onshape, and the link that remembers it was.
+"""Uploading a part to Onshape.
 
 The one doorway to ``onshape_export``, which is otherwise walled off from GPRO
 (tests/onshape_export/test_wall.py). That package is only imported when it is
@@ -10,7 +10,9 @@ from sqlalchemy.exc import IntegrityError
 
 from web.extensions import db
 from web.models import OnshapeLink, Part
-from web.services.errors import ConflictError, InvalidError, NotFoundError, ServiceError
+from web.services.errors import ConflictError, InvalidError, ServiceError
+from web.services.onshape_library import OnshapeLibrary
+from web.services.onshape_link_service import OnshapeLinkService
 from web.services.operation_service import OperationService
 from web.services.part_service import PartService
 from web.services.settings_service import SettingsService
@@ -27,21 +29,24 @@ class OnshapeExportService:
                 'problems': [problem._asdict() for problem in problems], 'link': part.onshape_link}
 
     @staticmethod
-    def upload(part_id: str, document_url: str, linked_by: Optional[str] = None) -> OnshapeLink:
+    def upload(part_id: str, document_id: str, mentor: bool = False,
+               linked_by: Optional[str] = None) -> OnshapeLink:
         """
-        Make a part in a new tab of an Onshape document, and link the two.
+        Make a part in a new tab of one of the library's Onshape documents, and link the two.
 
         Raises:
-            InvalidError: If a guard blocks the part, or the link isn't to a document
+            NotFoundError: If the document isn't in the library, or is hidden from this user
+            InvalidError: If a guard blocks the part
             ConflictError: If it is already linked, or Onshape refuses. Then
                 there is no link, so it can be tried again
         """
         from onshape_export import sender
 
-        document = sender.Tab.from_url(document_url)
+        place = OnshapeLibrary.place(document_id, mentor)
+        document = sender.Tab(place['id'], place['workspace_id'])
         part = PartService.require(part_id)
         if part.onshape_link:
-            raise ConflictError(OnshapeExportService._already(part.onshape_link))
+            raise ConflictError(OnshapeLinkService.describe(part.onshape_link))
         version = part.version
         name = part.name
         problems, features = OnshapeExportService._export(part)
@@ -79,22 +84,6 @@ class OnshapeExportService:
         return link
 
     @staticmethod
-    def unlink(part_id: str) -> None:
-        """Forget which Onshape part this is. Nothing in Onshape is touched."""
-        link = PartService.require(part_id).onshape_link
-        if not link:
-            raise NotFoundError('Onshape link')
-        db.session.delete(link)
-        db.session.commit()
-
-    @staticmethod
-    def _already(link: OnshapeLink) -> str:
-        if link.finished:
-            return f'This part is already in Onshape: {link.url}'
-        return ('An upload of this part was started and has not finished. If it is not still '
-                f'running, delete what it left ({link.url}) and unlink the part.')
-
-    @staticmethod
     def _export(part: Part):
         """The part as plain data, through the guards: (problems, features or None)."""
         from onshape_export import export_part
@@ -110,4 +99,4 @@ class OnshapeExportService:
              'thickness': material.thickness} if material else None,
             [{'id': tool.id, 'size': tool.size, 'size_unit': tool.size_unit}
              for tool in SettingsService.get_all_tools()],
-            linked_to=OnshapeExportService._already(part.onshape_link) if part.onshape_link else None)
+            linked_to=OnshapeLinkService.describe(part.onshape_link) if part.onshape_link else None)
