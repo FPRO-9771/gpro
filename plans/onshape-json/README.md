@@ -224,17 +224,24 @@ Onshape part and the G-code can't disagree.
 
 ### Next
 
-- [ ] **The button:** a preview with the problems, and a document picker (the import's
-      folder browser). The ops are ready. The picker must offer only FPro's documents: the
-      op takes any document the key can write to, personal ones included.
-- [ ] **Links from the import.** `onshape_link` has room for a part that came from Onshape
-      (`made_in`), but the import doesn't save one yet.
-- [ ] **Staying in sync:** the link already knows when the GPRO part has changed since. The
-      other half is asking Onshape whether its side has, and what to do about it.
+- [ ] **Links from the import,** before the button: otherwise a part that came from
+      Onshape would offer to upload itself again. `onshape_link` has room for it
+      (`made_in`).
+- [ ] **The button,** on the part screen's header, after Download. Kept simple:
+  - Not linked: opens a window with the problems to fix, or else a document picker.
+  - Uploading: busy.
+  - Linked: opens a small menu with Open in Onshape, who and when, and Unlink.
+  - An upload that didn't finish: says what to delete, then Unlink.
+  - Problems show in the window, never on the button: the part may be fine to cut.
+  - It uploads the saved part, so it asks for unsaved changes to be saved first.
+  - The picker (the import's folder browser) offers only FPro's documents. The op itself
+    takes any document the key can write to, personal ones included.
 - [ ] Name the Onshape part after the GPRO part. It arrives as "Part 1"; only the tab is
       named.
 - [ ] Set the part's material in Onshape.
 - [ ] Tubes.
+
+Keeping the two sides the same afterwards is for later: [sync.md](sync.md).
 
 Placing it in an assembly is left to the person: GPRO doesn't know where it belongs.
 
