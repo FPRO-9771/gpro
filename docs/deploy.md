@@ -130,6 +130,8 @@ Environment variables on the service:
 | `SECRET_KEY` | Random; signs login sessions |
 | `DATABASE_URL` | `sqlite:////tmp/gpro.db` |
 | `DB_SAVE_PATH` | `/mnt/gprodb/gpro.db` |
+| `ONSHAPE_ACCESS_KEY`, `ONSHAPE_SECRET_KEY` | Secret: the Onshape API key. Without them nothing can be read from Onshape |
+| `ONSHAPE_SAVE_DIR` | A folder on the mounted bucket, e.g. `/mnt/gprodb/onshape`. The copy of Onshape is kept here; without it every restart loses it and spends calls copying it again |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Secret: the FPRO sites' shared OAuth client for Google sign-in |
 
 Change one with (this restarts the site):

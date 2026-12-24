@@ -16,7 +16,11 @@ from dotenv import load_dotenv
 from web.services.errors import ConflictError, InvalidError
 
 API = 'https://cad.onshape.com/api/v17'
-SAVE_DIR = Path(__file__).resolve().parents[2] / 'output' / 'onshape'
+load_dotenv()
+# Where everything read is kept. On a host whose disk doesn't last (Cloud Run) it has to be
+# somewhere that does, or every restart spends the calls again.
+SAVE_DIR = Path(os.environ.get('ONSHAPE_SAVE_DIR')
+                or Path(__file__).resolve().parents[2] / 'output' / 'onshape')
 
 ERRORS = {
     401: 'Onshape did not accept the API key.',
