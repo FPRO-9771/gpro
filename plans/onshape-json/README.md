@@ -1,7 +1,7 @@
 # Making Onshape Parts
 
 **Status:** All three ways work, 23 December 2026. A flat GPRO part goes to Onshape from a
-button on the part screen, and GPRO remembers the link. Not merged or deployed
+button on the part screen, and GPRO remembers the link. Merged to main; not deployed
 
 Getting shapes **into** Onshape. The other direction, Onshape to G-code, is
 [onshape-import.md](../onshape-import.md).

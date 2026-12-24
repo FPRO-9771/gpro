@@ -1,6 +1,6 @@
 # Plan: Tubes
 
-**Status:** Built 23 December 2026, both ways with Onshape. Not cut, not committed. Tried on the three chassis tubes read from Onshape and one test part.
+**Status:** Built 23 December 2026, both ways with Onshape. Merged to main; not cut or deployed. Tried on the three chassis tubes read from Onshape and one test part.
 
 ## Goal
 

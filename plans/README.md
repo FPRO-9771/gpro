@@ -21,10 +21,11 @@ v1 still has a bit-breaking bug.
 |------|------|--------|----------|
 | [ux-redo/](ux-redo/README.md) | Parts with jobs, categories and seasons; new home screen; the part screen (accordion editor with live combined preview); inline tool settings; shapes & fillets | **05 and 06 built**; inline tool panel and shapes & fillets still to do | **1, first new work** |
 | [foundation.md](foundation.md) | Part versioning, change log, live change events, comments | Next on the app track | 2 |
-| [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | **Op registry done** (`web/ops/`); server and auth still to do; Part and Job ops arrive with ux-redo | 3 |
+| [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | **Server, sign-in and part tools built** (`docs/architecture/README-MCP.md`); a picture of the part, G-code, versions and comments still to do | 3 |
 | [onshape-import.md](onshape-import.md) | From an Onshape link to G-code: read the part through the Onshape API, map it to jobs, ask only what GPRO can't decide. Later, an Onshape tab. **The only plan for Onshape to G-code** | **Rough test works** 22 December 2026: real plates go from an Onshape Library page, browsed by folder, to G-code, locally | 4 |
 | [onshape-json/](onshape-json/README.md) | The other direction: making parts, drawings and assemblies in Onshape, from JSON, by hand in Chrome, or from a flat GPRO part (`onshape_export/`) | **All three work by script** 23 December 2026; made the 2027 test chassis. A flat part uploads from a button on the part screen, and stays linked | As needed |
 | [tubes.md](tubes.md) | A tube has four sides, each cut by itself: no cuts, its own, or the same as the opposite side. Onshape tubes in and out | **Built** 23 December 2026, both ways with Onshape. Not cut | With Onshape import |
+| [cad-guide/](cad-guide/README.md) | One guide for everyone's Claude, served from fpro.team: which way to make a part, shop standards, saving Onshape calls | **Drafted** 24 December 2026, not served | Now |
 | [dxf-import.md](dxf-import.md) | Import flat parts from an uploaded DXF | On hold: the fallback if the Onshape API doesn't work out, and for parts not from Onshape | Only if needed |
 | [machine-control/](machine-control/README.md) | GPRO talks to the CNC through a small agent on the shop laptop: bring-up diagnostics, a CNC screen for manual control, live status on every computer, later one-click cutting | **Designed** 13 December 2026; parts ordered (PicoBOB, grblHAL). 01 can start before the board arrives | 5 |
 
@@ -139,8 +140,6 @@ is being worked on.
 - **A material with no thickness stored is cut 0.125" deep without warning**
   (`get_material_depth` falls back to `DEFAULT_MATERIAL_DEPTH`). Validation should
   refuse or warn. Compare Materials already flags it.
-- **Tests write to a literal `C:\Mach3\GCode\...` folder inside the repo** on a Mac
-  or Linux. Point them at `tmp_path`.
 
 ## Loose ends found (December 2026)
 
@@ -150,18 +149,9 @@ Small things noticed while building the above. None are fixed yet.
   silently) and parameters for only one tool. Four materials hold parameters for a 1/4"
   single-flute end mill that is not in the tool library; saving one of them from its own
   page drops those values. The 0.14" drill is described as "9/16 bit".
-- **Pass count rounding.** `calculate_num_passes` (`src/utils/multipass.py`) is
-  `ceil(depth / pass_depth)` with no tolerance, so a depth that divides exactly can
-  round up to an extra pass: 0.27" at 0.045" is 6 passes but runs 7. Harmless but
-  surprising; subtract a small epsilon before `ceil`. `materials-compare.js` repeats
-  the line and must change with it.
 - **Hold time on circles and hexagons does nothing.** It is stored, and the generator
   reads it, but `src/pattern_expander.py` drops it when expanding circles and hexagons,
   so only lines dwell. Left as it is so the parts-and-jobs migration changed no G-code.
-- **Two settings tests fail,** and did before the parts work:
-  `test_get_machine_settings_creates_default` and
-  `test_get_general_settings_creates_default` in
-  `tests/services/test_settings_service.py` expect defaults the models don't set.
 - **Generated files are written under the working directory.** Downloading G-code
   writes to `gcode_base_path` on the server, which on a Mac or on Cloud Run is a
   folder literally named `C:\Mach3\GCode` in the app directory. Files from earlier
