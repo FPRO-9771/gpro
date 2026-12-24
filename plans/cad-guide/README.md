@@ -35,11 +35,11 @@ One source, in git, served by the website. Nobody is sent a file.
 - **Claude Code cuts a connector's instructions at 2,048 characters** (seen 24 December
   2026). Whether other Claude apps do is not known, so treat it as the limit everywhere.
   - FPRO's are 2,540 characters: the calendar rules at the end are being lost now.
-  - GPRO's are 2,920: "validate your own work", "never guess a speed or feed" and "you
-    cannot produce G-code" are being lost now.
+  - GPRO's were 2,920, so its safety rules were being lost. Fixed 24 December 2026: under
+    2,000, rules first, with a test.
   - So: most important first, both under 2,000, and a test in each repository.
-- **GPRO's tool list is about 27,600 tokens** for a student, mostly the operations schema
-  repeated in several tools. Claude apps that load tools only when needed pay less.
+- **GPRO's tool list was about 27,600 tokens** for a student, mostly the operations schema
+  repeated in several tools. Cut by about 70% on 24 December 2026. Claude apps that load tools only when needed pay less.
 - **FPRO's tools are all for admins today.** `get_guide` must be open to anyone signed in;
   the `@tool` decorator already allows that.
 
@@ -73,7 +73,7 @@ now, and the upload after a daily limit exists.
 - [ ] A mentor checks [hole-sizes.md](../../docs/usage/hole-sizes.md) against the shop
 - [ ] `fpro-website`: `get_guide`, the guide files, the page; instructions under 2,000
       characters, pointing at the guide first
-- [ ] GPRO: instructions under 2,000 characters, with a test
+- [x] GPRO: instructions under 2,000 characters, with a test
 - [ ] Deploy GPRO: the live site has no tubes and nothing for Onshape
 - [ ] Decide on uploading over MCP (above)
 - [ ] Write the `setup` topic

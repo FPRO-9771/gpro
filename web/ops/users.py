@@ -29,25 +29,25 @@ class UserList(OpOutput):
 
 
 class UserRef(OpInput):
-    user_id: int = Field(description='Id of the user.')
+    user_id: int = Field(description='From list_users.')
 
 
 class CreateUserInput(OpInput):
-    name: str = Field(description="The person's name, as shown on screen.")
+    name: str = Field(description='Name to show.')
     email: Optional[str] = Field(
         default=None,
-        description='Their Google account address, on any domain, if they sign in with Google.')
+        description='Their Google account address.')
     username: Optional[str] = Field(
         default=None,
-        description='A username, for someone without a Google account. Needs a password.')
+        description='For someone without a Google account. Needs a password.')
     password: Optional[str] = Field(
-        default=None, description=f'The password that goes with the username. {_PASSWORD_HELP}')
+        default=None, description=f'Goes with username. {_PASSWORD_HELP}')
     is_mentor: bool = Field(default=False, description='Mentors can add and remove users.')
 
 
 class UpdateUserInput(UserRef):
     """Only the fields that are sent are changed."""
-    name: str = Field(default=None, description="The person's name, as shown on screen.")
+    name: str = Field(default=None, description='Name to show.')
     is_mentor: bool = Field(default=None, description='Mentors can add and remove users.')
 
 
@@ -68,7 +68,7 @@ class Done(OpOutput):
 
 @op(
     name='list_users',
-    description='List everyone who may sign in to GPRO, by name. Mentors only.',
+    description='List everyone who may sign in to GPRO. Mentors only.',
     kind=OpKind.READ,
     input=NoInput,
     output=UserList,
@@ -80,8 +80,8 @@ def list_users(params: NoInput, ctx: OpContext):
 
 @op(
     name='create_user',
-    description='Let someone sign in to GPRO: with their Google account (email), or with '
-                'a username and password. Mentors only.',
+    description='Let someone sign in, by Google account (email) or username and '
+                'password. Mentors only.',
     kind=OpKind.WRITE,
     input=CreateUserInput,
     output=User,
@@ -93,7 +93,8 @@ def create_user(params: CreateUserInput, ctx: OpContext):
 
 @op(
     name='update_user',
-    description="Change a user's name or whether they are a mentor. Mentors only.",
+    description="Change a user's name or mentor status. Only the fields sent "
+                'change. Mentors only.',
     kind=OpKind.WRITE,
     input=UpdateUserInput,
     output=User,

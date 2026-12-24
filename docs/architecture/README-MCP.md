@@ -17,6 +17,7 @@ no MCP library and no second server.
 ```
 web/mcp/
 ├── protocol.py   # The JSON-RPC messages a tools-only server answers; tools come from the op registry
+├── render.py     # Input schemas made compact, and answers as Markdown
 └── oauth.py      # GPRO as a small OAuth server: clients, codes and tokens, all signed values
 web/routes/
 ├── mcp.py        # POST /mcp
@@ -31,7 +32,7 @@ Exactly the ops named in `web/ops/mcp_allowlist.py` (`README-OPS.md`, "The MCP a
 list"). No tool is written by hand:
 
 - **The tool list** is `tool_definitions(SOURCE_MCP)`: each op's name, description and
-  input schema. Mentors-only ops are left out for anyone who isn't a mentor.
+  input schema, made compact (`compact_schema`). Mentors-only ops are left out for anyone who isn't a mentor.
 - **A call** is `run_op(name, arguments, ctx)` with `source=SOURCE_MCP` and the
   signed-in user's `user_id`, `mentor` and `actor` ("Claude for Sam"). So it gets the
   same validation and errors as the site.
@@ -39,20 +40,57 @@ list"). No tool is written by hand:
   tool. `run_op` would refuse it too.
 - **What the caller got wrong** (bad input, a missing part, a broken rule) comes back as
   a tool result marked `isError`, in words Claude can read and correct.
-- **Answers** are the op's output as compact JSON text.
+- **Answers** are Markdown ("What a tool says", below).
 - **To give AI a new ability**, add the op's name to the allow list. To take one away,
   remove it. Nothing here changes.
 
-`INSTRUCTIONS` in `protocol.py` is what Claude is told about GPRO when it connects:
-parts and jobs, inches, the origin, compensation, to validate and preview its own
-work, and to treat the shared library with care (change only what was asked, report old
-and new values, never guess a speed or feed). A test keeps it from naming a tool that isn't offered.
+`INSTRUCTIONS` in `protocol.py` is what Claude is told about GPRO when it connects: the
+rules first (check its own work, never guess a speed or feed, treat the shared library
+with care), then how to make a part, then geometry. Claude Code cuts instructions at
+2,048 characters, so a test keeps them under 2,000. Another keeps them from naming a tool
+that isn't offered.
 
 A user may make 120 calls a minute (`CALLS_PER_MINUTE`), so a runaway loop can't flood
 a part. The count is in memory, which is right for one process.
 
 `/mcp` is an ordinary Flask request in the one process, so a write through it is saved
 to the bucket like any other (`web/db_backup.py`).
+
+## What a tool says
+
+Everything here is read by Claude, and most of it in every conversation, so it is short
+and every tool says it the same way. `tests/mcp/test_render.py` holds the limits.
+
+**Descriptions** (written on the op, in `web/ops/`):
+
+1. One sentence, starting with a verb: what the tool does.
+2. Then only what its fields can't say: "Only the fields sent change.", "for every part
+   that uses it", "Mentors only.", "Lengths are inches."
+
+**Fields:** say where an id comes from ("From list_tools."), what leaving it out does
+("Default: the current season.") and what null does ("Null to clear."). Don't repeat the
+name, the type, the choices or the range: the schema has them. General facts about GPRO
+go in `INSTRUCTIONS`, once.
+
+**The operation schema** is the largest thing in the list, so only `update_job` and
+`save_part_jobs` carry it. The preview and validate tools point at those two for the shape
+of unsaved work. What is sent is still validated in full.
+
+**Answers** (`render.py`):
+
+| What | How |
+|------|-----|
+| A record | `key: value` lines, leaving out what is empty |
+| A list | A table, leaving out columns that are all empty |
+| A part or job, read | In full. Each operation is a line of JSON without its defaults, the shape `update_job` takes back |
+| A part or job, after a write | A summary: ids, settings, and how many operations or points |
+| `list_materials` | Which tools have cutting parameters; `get_material` has the numbers |
+| `update_cutting_params` | Only the rows that changed |
+| Validation | A verdict, then a line per error or warning with the ids it is about |
+| A drawing | The SVG without its grid, axis numbers, sequence numbers and path vertices. More than four holes from one point are drawn as two at opposite corners, with `data-count`. `detail: 'full'` gives the whole SVG, but one over 20,000 characters answers with its estimated size instead, for Claude to ask the user; `'full_confirmed'` then draws it |
+
+A new op with a flat answer needs nothing: `_record` renders it. Add a renderer only for
+one that is nested or wordy. The web pages and the JSON API are not affected.
 
 ### Not built yet
 
@@ -96,6 +134,8 @@ MCP has no credentials of its own. GPRO is a small OAuth server
   redirect addresses is unchanged, because the Google step is the site's own.
 
 ## Tests
+
+`tests/mcp/test_render.py`: the length limits, the schemas and each kind of answer.
 
 `tests/mcp/test_mcp.py`: the sign-in from registration to refresh, the protocol
 messages, the tool list being the allow list (less mentor ops for a student), every

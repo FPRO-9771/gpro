@@ -16,6 +16,9 @@ from src.utils.tool_compensation import (
 from src.utils.svg_arc import calculate_svg_arc_flags, calculate_arc_radius
 
 
+UNITS_PER_INCH = 50  # SVG units
+
+
 class Colors:
     """SVG color constants for preview elements."""
     # One per job, in run order, repeating after the last
@@ -76,7 +79,7 @@ class _Drawing:
     """The markup of one drawing, and the extent of what was drawn on it."""
 
     PADDING = 20
-    SCALE = 50  # SVG units per inch
+    SCALE = UNITS_PER_INCH
 
     def __init__(self, height: float):
         self.height = height  # Of everything drawn, in inches

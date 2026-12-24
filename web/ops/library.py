@@ -19,10 +19,9 @@ CuttingParamName = Literal[tuple(CUTTING_PARAMS)]
 GCodeStandards = Dict[str, Dict[str, Dict[str, Union[int, float]]]]
 
 _STANDARDS_HELP = (
-    'Cutting parameters keyed by tool type, then tool size as a string, e.g. '
-    '{"drill": {"0.125": {"spindle_speed": 1000, "feed_rate": 2.0, '
-    '"plunge_rate": 1.0, "pecking_depth": 0.05}}}. End mills use pass_depth '
-    'instead of pecking_depth.'
+    'Cutting parameters by tool type, then size: {"drill": {"0.125": '
+    '{"spindle_speed": 1000, "feed_rate": 2, "plunge_rate": 1, "pecking_depth": 0.05}}}. '
+    'End mills have pass_depth, not pecking_depth.'
 )
 
 
@@ -55,44 +54,44 @@ class MaterialDeleted(OpOutput):
 
 
 class MaterialRef(OpInput):
-    material_id: str = Field(description='Material id from list_materials.')
+    material_id: str = Field(description='From list_materials.')
 
 
 class CreateMaterialInput(OpInput):
     id: str = Field(min_length=1, description='Unique id, e.g. "aluminum_sheet_0125".')
-    display_name: str = Field(min_length=1, description='Name shown to students.')
-    base_material: str = Field(min_length=1, description='e.g. "aluminum", "polycarbonate".')
-    form: MaterialForm = Field(description="'sheet' or 'tube'.")
+    display_name: str = Field(min_length=1, description='Name to show.')
+    base_material: str = Field(min_length=1, description='E.g. "aluminum".')
+    form: MaterialForm = Field(description='Kind of stock.')
     thickness: Optional[float] = Field(
-        default=None, gt=0, description='Sheet thickness in inches.')
+        default=None, gt=0, description='Sheets only.')
     outer_width: Optional[float] = Field(
-        default=None, gt=0, description='Tube outer width in inches.')
+        default=None, gt=0, description='Tubes only.')
     outer_height: Optional[float] = Field(
-        default=None, gt=0, description='Tube outer height in inches.')
+        default=None, gt=0, description='Tubes only.')
     wall_thickness: Optional[float] = Field(
-        default=None, gt=0, description='Tube wall thickness in inches.')
+        default=None, gt=0, description='Tubes only.')
     gcode_standards: GCodeStandards = Field(
         default_factory=dict, description=_STANDARDS_HELP)
 
 
 class UpdateMaterialInput(OpInput):
     """Only the fields that are sent are changed."""
-    material_id: str = Field(description='Material id from list_materials.')
+    material_id: str = Field(description='From list_materials.')
     display_name: str = Field(
-        default=None, min_length=1, description='Name shown to students.')
+        default=None, min_length=1, description='Name to show.')
     base_material: str = Field(
-        default=None, min_length=1, description='e.g. "aluminum", "polycarbonate".')
-    form: MaterialForm = Field(default=None, description="'sheet' or 'tube'.")
+        default=None, min_length=1, description='E.g. "aluminum".')
+    form: MaterialForm = Field(default=None, description='Kind of stock.')
     thickness: Optional[float] = Field(
-        default=None, gt=0, description='Sheet thickness in inches, or null to clear.')
+        default=None, gt=0, description='Sheets only. Null to clear.')
     outer_width: Optional[float] = Field(
-        default=None, gt=0, description='Tube outer width in inches, or null to clear.')
+        default=None, gt=0, description='Tubes only. Null to clear.')
     outer_height: Optional[float] = Field(
-        default=None, gt=0, description='Tube outer height in inches, or null to clear.')
+        default=None, gt=0, description='Tubes only. Null to clear.')
     wall_thickness: Optional[float] = Field(
-        default=None, gt=0, description='Tube wall thickness in inches, or null to clear.')
+        default=None, gt=0, description='Tubes only. Null to clear.')
     gcode_standards: GCodeStandards = Field(
-        default=None, description='Replaces all cutting parameters. ' + _STANDARDS_HELP)
+        default=None, description='Replaces them all. ' + _STANDARDS_HELP)
 
 
 # --- Tool shapes ---
@@ -116,33 +115,33 @@ class ToolDeleted(OpOutput):
 
 
 class ToolRef(OpInput):
-    tool_id: int = Field(description='Tool id from list_tools.')
+    tool_id: int = Field(description='From list_tools.')
 
 
 class ListToolsInput(OpInput):
     tool_type: Optional[ToolType] = Field(
-        default=None, description='Only list tools of this type.')
+        default=None, description='Default: all types.')
 
 
 class CreateToolInput(OpInput):
     tool_type: ToolType = Field(description='Kind of tool.')
     size: float = Field(gt=0, description='Diameter, in size_unit.')
-    size_unit: Literal['in', 'mm'] = Field(default='in', description="'in' or 'mm'.")
+    size_unit: Literal['in', 'mm'] = Field(default='in', description='Unit of size.')
     description: Optional[str] = Field(
-        default=None, description='Label shown to students, e.g. \'1/8" drill\'.')
+        default=None, description='Label, e.g. \'1/8" drill\'.')
     tip_compensation: Optional[float] = Field(
         default=None, ge=0,
-        description='Drills only: extra depth in inches to allow for the drill point.')
+        description='Drills only: extra depth for the drill point, in inches.')
 
 
 class UpdateToolInput(OpInput):
     """Only the fields that are sent are changed."""
-    tool_id: int = Field(description='Tool id from list_tools.')
+    tool_id: int = Field(description='From list_tools.')
     description: Optional[str] = Field(
-        default=None, description='Label shown to students.')
+        default=None, description='Label.')
     tip_compensation: Optional[float] = Field(
         default=None, ge=0,
-        description='Drills only: extra depth in inches to allow for the drill point.')
+        description='Drills only: extra depth for the drill point, in inches.')
 
 
 # --- Cutting parameter table shapes ---
@@ -184,29 +183,26 @@ class CuttingParamsTable(OpOutput):
 
 
 class CuttingParamChange(OpInput):
-    material_id: str = Field(description='Material id from list_materials.')
+    material_id: str = Field(description='From list_materials.')
     tool_type: ToolType = Field(description='Kind of tool.')
     size: str = Field(
-        description='Tool size as it is keyed in gcode_standards, e.g. "0.125".')
-    param: CuttingParamName = Field(description='Which cutting parameter to change.')
+        description='Tool size as get_material shows it, e.g. "0.125".')
+    param: CuttingParamName = Field(description='The parameter to change.')
     value: Optional[float] = Field(
-        gt=0, description='The new value, or null to clear the parameter.')
+        gt=0, description='Null to clear.')
 
 
 class UpdateCuttingParamsInput(OpInput):
     changes: List[CuttingParamChange] = Field(
         min_length=1,
-        description='The parameters to change. Each names one material, tool and '
-                    'parameter; everything not named is left as it is. A material '
-                    'and tool pair must end up with all of its parameters or none.')
+        description='A material and tool must end up with all of their parameters or none.')
 
 
 # --- Material ops ---
 
 @op(
     name='list_materials',
-    description='List all materials (sheet and tube stock) with their '
-                'dimensions and cutting parameters.',
+    description='List the materials (sheet and tube stock).',
     kind=OpKind.READ,
     input=NoInput,
     output=MaterialList,
@@ -217,7 +213,7 @@ def list_materials(params: NoInput, ctx: OpContext):
 
 @op(
     name='get_material',
-    description='Get one material with its dimensions and cutting parameters.',
+    description='Get a material with its cutting parameters.',
     kind=OpKind.READ,
     input=MaterialRef,
     output=Material,
@@ -228,7 +224,7 @@ def get_material(params: MaterialRef, ctx: OpContext):
 
 @op(
     name='create_material',
-    description='Add a material to the shared library.',
+    description='Add a material to the shared library. Lengths are inches.',
     kind=OpKind.WRITE,
     input=CreateMaterialInput,
     output=Material,
@@ -241,8 +237,8 @@ def create_material(params: CreateMaterialInput, ctx: OpContext):
 
 @op(
     name='update_material',
-    description='Change a material in the shared library. Only the fields sent '
-                'are changed. Affects every part that uses the material.',
+    description='Change a material, for every part that uses it. Only the fields '
+                'sent change. Lengths are inches.',
     kind=OpKind.WRITE,
     input=UpdateMaterialInput,
     output=Material,
@@ -270,8 +266,7 @@ def delete_material(params: MaterialRef, ctx: OpContext):
 
 @op(
     name='list_tools',
-    description='List the drill bits and end mills available, optionally '
-                'filtered by type.',
+    description='List the drills and end mills.',
     kind=OpKind.READ,
     input=ListToolsInput,
     output=ToolList,
@@ -284,7 +279,7 @@ def list_tools(params: ListToolsInput, ctx: OpContext):
 
 @op(
     name='create_tool',
-    description='Add a drill bit or end mill to the shared library.',
+    description='Add a drill or end mill to the shared library.',
     kind=OpKind.WRITE,
     input=CreateToolInput,
     output=Tool,
@@ -295,8 +290,8 @@ def create_tool(params: CreateToolInput, ctx: OpContext):
 
 @op(
     name='update_tool',
-    description="Change a tool's description or drill tip compensation. Only "
-                'the fields sent are changed.',
+    description="Change a tool's label or tip compensation, for every part that "
+                'uses it. Only the fields sent change.',
     kind=OpKind.WRITE,
     input=UpdateToolInput,
     output=Tool,
@@ -323,10 +318,8 @@ def delete_tool(params: ToolRef, ctx: OpContext):
 
 @op(
     name='get_cutting_params_table',
-    description='Get the cutting parameters of every material and tool in one '
-                'table, to compare them: the columns and tools of each tool '
-                'type, and per material its parameters and the depth each tool '
-                'is driven to.',
+    description='Get the cutting parameters of every material and tool, to '
+                'compare them.',
     kind=OpKind.READ,
     input=NoInput,
     output=CuttingParamsTable,
@@ -337,10 +330,8 @@ def get_cutting_params_table(params: NoInput, ctx: OpContext):
 
 @op(
     name='update_cutting_params',
-    description='Change individual cutting parameters across any number of '
-                'materials in one step. All changes are applied, or none are. '
-                'Affects every part that uses those materials. Returns the '
-                'updated table.',
+    description='Change cutting parameters, for every part that uses the '
+                'materials. All changes are applied or none.',
     kind=OpKind.WRITE,
     input=UpdateCuttingParamsInput,
     output=CuttingParamsTable,

@@ -83,7 +83,7 @@ class PartDeleted(OpOutput):
 
 
 class PartRef(OpInput):
-    part_id: str = Field(description='Part id (UUID).')
+    part_id: str = Field(description='Part id.')
 
 
 class SeasonRef(OpInput):
@@ -102,79 +102,75 @@ class RenameCategoryInput(OpInput):
 class ListPartsInput(OpInput):
     season_id: Optional[int] = Field(
         default=None,
-        description='Season id from list_seasons. Leave out for the current season.')
+        description='From list_seasons. Default: the current season.')
     category_id: Optional[int] = Field(
-        default=None, description='Only list parts in this category (id from list_categories).')
+        default=None, description='From list_categories. Default: all.')
 
 
 class CreatePartInput(OpInput):
     name: str = Field(min_length=1, max_length=200, description='Part name.')
     category: str = Field(
         min_length=1, max_length=100,
-        description='Name of the robot subsystem the part belongs to, e.g. "Shooter". '
-                    'An existing category is matched ignoring case; a new name '
-                    'creates the category.')
+        description='Category name, e.g. "Shooter". A new name creates one.')
     material_id: Optional[str] = Field(
-        default=None, description='Material id from list_materials: the stock the part is made from.')
+        default=None, description='From list_materials.')
     season_id: Optional[int] = Field(
         default=None,
-        description='Season id from list_seasons. Leave out for the current season.')
+        description='From list_seasons. Default: the current season.')
     working_length: Optional[float] = Field(
-        default=None, gt=0, description='Tube stock only: length of the piece, in inches.')
+        default=None, gt=0, description='Tubes only: length in inches.')
 
 
 class UpdatePartInput(OpInput):
     """Only the fields that are sent are changed."""
-    part_id: str = Field(description='Part id (UUID).')
+    part_id: str = Field(description='Part id.')
     name: str = Field(default=None, min_length=1, max_length=200, description='New part name.')
     category: str = Field(
         default=None, min_length=1, max_length=100,
-        description='Name of the category to move the part to. A new name creates the category.')
+        description='Category name. A new name creates one.')
     material_id: Optional[str] = Field(
-        default=None, description='Material id from list_materials, or null for none.')
+        default=None, description='From list_materials. Null for none.')
     working_length: Optional[float] = Field(
         default=None, gt=0,
-        description='Tube stock only: length of the piece in inches, or null to clear.')
+        description='Tubes only: length in inches. Null to clear.')
 
 
 class SetTubeSideInput(OpInput):
-    part_id: str = Field(description='Part id (UUID).')
-    side: int = Field(ge=1, le=4, description='The side, 1 to 4.')
+    part_id: str = Field(description='Part id.')
+    side: int = Field(ge=1, le=4, description='1 and 3 are the wide sides.')
     answer: Optional[Literal['none', 'same']] = Field(
         default=None,
-        description="'none' (no cuts), 'same' (as the opposite side, mirrored) or "
-                    'null to leave it undecided.')
+        description="'none': no cuts. 'same': the opposite side's cuts, mirrored, as for "
+                    'holes through the tube. Null: undecided.')
 
 
 class CutOffTubeInput(OpInput):
-    part_id: str = Field(description='Part id (UUID).')
-    x: float = Field(gt=0, description='Where to cut, in inches from the end on the stop.')
+    part_id: str = Field(description='Part id.')
+    x: float = Field(gt=0, description='Where to cut: inches from the end on the stop.')
     keep: Literal['start', 'end'] = Field(
-        description="The piece that is wanted: 'start' (from the stop to x) or 'end' "
-                    "(from x on). The tool's width comes off the other piece.")
+        description="The piece to keep: 'start' is from the stop to x. The tool's width "
+                    'comes off the other.')
     tool_id: Optional[int] = Field(
         default=None,
-        description='End mill, from list_tools, for cut jobs that have to be added. '
-                    "Leave out to use the end mill of the part's first cut job.")
+        description="End mill for any cut jobs added, from list_tools. Default: the one in "
+                    "the part's first cut job.")
 
 
 class DuplicatePartInput(OpInput):
-    part_id: str = Field(description='Id of the part to copy.')
+    part_id: str = Field(description='The part to copy.')
     name: Optional[str] = Field(
         default=None, min_length=1, max_length=200,
-        description='Name for the copy. Defaults to "<name> (Copy)".')
+        description='Default: "<name> (Copy)".')
     season_id: Optional[int] = Field(
         default=None,
-        description='Season id for the copy, to reuse a part from another season. '
-                    "Leave out to keep the original's season.")
+        description="From list_seasons. Default: the original's season.")
 
 
 # --- Season and category ops ---
 
 @op(
     name='list_seasons',
-    description='List the competition seasons parts are filed under, and which '
-                'one is current (where new parts go).',
+    description='List the seasons parts are filed under, and which is current.',
     kind=OpKind.READ,
     input=NoInput,
     output=SeasonList,
@@ -212,8 +208,7 @@ def set_current_season(params: SeasonRef, ctx: OpContext):
 
 @op(
     name='list_categories',
-    description='List the categories (robot subsystems) parts are grouped by. '
-                'Categories are shared by every season.',
+    description='List the categories (robot subsystems) parts are filed under.',
     kind=OpKind.READ,
     input=NoInput,
     output=CategoryList,
@@ -237,8 +232,7 @@ def rename_category(params: RenameCategoryInput, ctx: OpContext):
 
 @op(
     name='list_parts',
-    description='List the parts of one season (the current one by default), '
-                'ordered by category then name. Jobs are not included; use get_part.',
+    description="List a season's parts, without their jobs.",
     kind=OpKind.READ,
     input=ListPartsInput,
     output=PartList,
@@ -249,7 +243,7 @@ def list_parts(params: ListPartsInput, ctx: OpContext):
 
 @op(
     name='get_part',
-    description='Get one part with all of its jobs, in run order, and their operations.',
+    description='Get a part with its jobs, in run order, and their operations.',
     kind=OpKind.READ,
     input=PartRef,
     output=Part,
@@ -260,8 +254,7 @@ def get_part(params: PartRef, ctx: OpContext):
 
 @op(
     name='create_part',
-    description='Create a part: one piece of stock. It starts with no jobs; '
-                'add them with create_job.',
+    description='Create a part: one piece of stock, with no jobs yet.',
     kind=OpKind.WRITE,
     input=CreatePartInput,
     output=Part,
@@ -273,8 +266,7 @@ def create_part(params: CreatePartInput, ctx: OpContext):
 @op(
     name='update_part',
     description="Change a part's name, category, material or tube length. Only "
-                'the fields sent are changed. Jobs are changed with update_job '
-                'or save_part_jobs.',
+                'the fields sent change.',
     kind=OpKind.WRITE,
     input=UpdatePartInput,
     output=Part,
@@ -286,11 +278,8 @@ def update_part(params: UpdatePartInput, ctx: OpContext):
 
 @op(
     name='set_tube_side',
-    description='Tube parts: decide what a side with no jobs is. Every tube '
-                "has four sides. 'none' means nothing is cut on it; 'same' means "
-                'it gets the opposite side\'s cuts, mirrored across the face, as '
-                'for holes that line up through the tube. A side gets cuts of '
-                'its own by having a job put on it (tube_side on the job).',
+    description='Say what a tube side with no jobs is. To cut a side, give it a '
+                'job instead (tube_side on the job).',
     kind=OpKind.WRITE,
     input=SetTubeSideInput,
     output=Part,
@@ -301,9 +290,8 @@ def set_tube_side(params: SetTubeSideInput, ctx: OpContext):
 
 @op(
     name='cut_off_tube',
-    description='Tube parts: cut the tube through at a distance along it, by '
-                'adding one straight cut across each of the four sides, one '
-                'wall deep. The cuts are ordinary line operations afterwards.',
+    description='Cut a tube to length: adds a line operation across each of its '
+                'four sides.',
     kind=OpKind.WRITE,
     input=CutOffTubeInput,
     output=Part,
@@ -314,8 +302,7 @@ def cut_off_tube(params: CutOffTubeInput, ctx: OpContext):
 
 @op(
     name='duplicate_part',
-    description='Copy a part, with all of its jobs and their operations, as a '
-                'new part. Can copy into another season.',
+    description='Copy a part and its jobs as a new part.',
     kind=OpKind.WRITE,
     input=DuplicatePartInput,
     output=Part,

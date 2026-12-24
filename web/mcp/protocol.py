@@ -7,54 +7,36 @@ The tool list is generated from the op registry: `tool_definitions(SOURCE_MCP)`
 is what is offered, and a call is `run_op()` as the signed-in user. Adding a
 tool is adding an op's name to web/ops/mcp_allowlist.py.
 """
-import json
 import time
 from collections import defaultdict, deque
 
+from web.mcp.render import compact_schema, render
 from web.ops import SOURCE_MCP, FileOutput, OpContext, OpError, run_op, tool_definitions
 
 PROTOCOL_VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26')   # newest first
 SERVER_INFO = {'name': 'gpro', 'title': 'GPRO', 'version': '1.0.0'}
-INSTRUCTIONS = (
-    'GPRO holds the parts FPRO Robotics cuts on its CNC router and writes the G-code for them. '
-    'A part is one piece of stock (a plate or a length of tube) with a material. A part has '
-    'jobs, run in order; a job is one tool and one G-code program: a drill job holds drilled '
-    'holes, a cut job holds circles, hexagons and paths milled with an end mill. Anything that '
-    'needs another tool is another job. '
-    'Everything is in inches. X0 Y0 is a corner of the stock, and the stock lies in +X and '
-    '+Y from it. Hexagons are point-up and sized across the flats. For holes '
-    'and outlines set compensation (interior for a hole, exterior to keep the piece) and give '
-    'the finished size: GPRO offsets the tool. '
-    'Sheet stock has no set size, so its outline in a drawing is the whole machine bed. '
-    'A tube has four sides, each cut by itself, one wall deep, then the tube is rolled to the '
-    'next. A job says which side it is on, 1 to 4 (1 and 3 are the wide sides). On every '
-    'side X runs along the tube from the same end and Y across that side, and Y0 is the edge '
-    'it shares with the next side. Decide every side: put jobs on it, or use set_tube_side to '
-    "say it has no cuts or is the same as the opposite side (that side's cuts mirrored in Y, "
-    'as for holes in line through the tube). A drawing of a tube shows the four sides one '
-    'above another. '
-    'An exterior outline is cut half a tool diameter outside its line, so an outline drawn '
-    'on X0 or Y0 sends the tool to negative coordinates, which validation may allow: put the '
-    'part in from the origin by more than that unless the user wants it on the corner, and '
-    'say where you put it. A path is cut in the order of its points. Nothing holds a piece '
-    'that is cut free (there are no tabs): say so when an outline frees the part. '
-    'If the library has no tool of the size asked for, say so and offer the closest; file a '
-    'part under a category from list_categories unless the user names a new one. '
-    'To design a part: list_materials and list_tools to pick real ones, create_part, '
-    'create_job for each tool, then update_job or save_part_jobs with the operations. Then '
-    'check your own work every time: validate_part for errors and warnings, and preview_part '
-    'for the drawing (an SVG; every shape carries the id of its job, operation and point), '
-    'and fix what they show before telling the user it is done. '
-    'Sending operations replaces all of a job\'s operations, so read the job first and send '
-    'back what should stay, with its ids. '
-    'Materials, tools and cutting parameters are one library shared by the whole team, and a '
-    'change to it changes every part that uses it: change only what the user asked for, read '
-    'the current values first, and tell the user the old and new values. Cutting parameters '
-    'are speeds and feeds a real machine will run, so never guess one: use a value the user '
-    'gave or confirmed. '
-    'You cannot delete anything, change the machine or shop settings, or produce G-code: a '
-    'person does those in GPRO, and a person runs the machine.'
-)
+# What Claude is told when it connects. Some apps cut this at 2,048 characters, so
+# it stays under that (tests/mcp) with what matters most first.
+INSTRUCTIONS = """\
+GPRO holds the parts FPRO Robotics cuts on its CNC router. A part is one piece of stock, sheet or tube. Its jobs run in order, each with one tool: a drill job drills holes, a cut job mills circles, hexagons and paths.
+
+Rules
+- Check your work every time: validate_part and preview_part, and fix what they show before saying it is done.
+- Never guess a cutting parameter. They are speeds and feeds a real machine runs: use values the user gave or confirmed.
+- Every part shares the materials, tools and cutting parameters. Change only what was asked, read the current values first, and report old and new.
+- Sending operations replaces all of a job's operations. Read the job first and send back what stays, with its ids.
+- You can't delete, change shop settings or make G-code. A person does that in GPRO, and a person runs the machine.
+
+Making a part: pick from list_materials, list_tools and list_categories (no tool of that size: say so and offer the closest), then create_part, create_job for each tool, and update_job.
+
+Geometry
+- All lengths are inches. X0 Y0 is a corner of the stock, which lies in +X and +Y.
+- Give finished sizes and set compensation; GPRO offsets the tool.
+- An exterior cut runs half a tool outside its line: keep an outline further than that from X0 and Y0, unless the user wants it on the corner, and say where you put it.
+- There are no tabs: say so when an outline frees the part.
+- Sheet has no set size, so a drawing shows the whole bed.
+- A tube has four sides, each cut one wall deep. X runs along the tube from the same end on every side; Y0 is the edge shared with the next side. Give every side a job or an answer with set_tube_side.
+"""
 
 METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
@@ -109,7 +91,7 @@ def _tools(user):
         d['name']: {
             'name': d['name'],
             'description': d['description'],
-            'inputSchema': d['inputSchema'],
+            'inputSchema': compact_schema(d['inputSchema']),
             'annotations': {
                 'readOnlyHint': d['annotations']['readOnlyHint'],
                 'destructiveHint': d['annotations']['destructiveHint'],
@@ -133,7 +115,7 @@ def _call(name, user, arguments):
         return _content(e.message, True)
     if isinstance(output, FileOutput):
         return _content(f'{name} makes a file, which can only be downloaded in GPRO.', True)
-    return _content(json.dumps(output.model_dump(mode='json'), separators=(',', ':')), False)
+    return _content(render(name, output, arguments), False)
 
 
 def _content(text, failed):

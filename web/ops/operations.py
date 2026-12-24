@@ -35,67 +35,61 @@ class _Shape(BaseModel):
 # --- Points ---
 
 class _Point(_Shape):
-    id: Optional[str] = Field(
-        default=None, description='Stable id of this point. Leave out for a new point.')
-    x: float = Field(description='X in inches.')
-    y: float = Field(description='Y in inches.')
+    id: Optional[str] = None
+    x: float
+    y: float
 
 
 class SinglePoint(_Point):
     """One hole, or the centre of one circle or hexagon."""
-    type: Literal['single'] = Field(description="'single': one place.")
+    type: Literal['single']
 
 
 class LinearPatternPoint(_Point):
     """A row of evenly spaced places, starting at x, y."""
-    type: Literal['linear'] = Field(description="'linear': a row of places starting at x, y.")
-    axis: PatternAxis = Field(description="Direction the row runs from x, y: 'x+', 'x-', 'y+' or 'y-'.")
-    spacing: float = Field(gt=0, description='Distance between places, in inches.')
-    count: int = Field(ge=1, description='Number of places in the row.')
+    type: Literal['linear'] = Field(description='A row starting at x, y.')
+    axis: PatternAxis
+    spacing: float = Field(gt=0)
+    count: int = Field(ge=1)
 
 
 class GridPatternPoint(_Point):
     """A grid of evenly spaced places, starting at x, y and growing in +X and +Y."""
-    type: Literal['grid'] = Field(description="'grid': rows and columns starting at x, y.")
-    x_spacing: float = Field(gt=0, description='Distance between columns, in inches.')
-    y_spacing: float = Field(gt=0, description='Distance between rows, in inches.')
-    x_count: int = Field(ge=1, description='Number of columns.')
-    y_count: int = Field(ge=1, description='Number of rows.')
+    type: Literal['grid'] = Field(description='A grid growing in +X and +Y from x, y.')
+    x_spacing: float = Field(gt=0)
+    y_spacing: float = Field(gt=0)
+    x_count: int = Field(ge=1)
+    y_count: int = Field(ge=1)
 
 
 class StraightPoint(_Point):
     """A path vertex reached by a straight move. The first point of a path is its start."""
-    type: Literal['straight'] = Field(description="'straight': a straight move to x, y.")
+    type: Literal['straight'] = Field(description='A straight move to x, y.')
     corner_radius: Optional[float] = Field(
         default=None, ge=0,
-        description='Rounds the corner at this point with an arc of this radius, in inches, '
-                    'that meets both lines smoothly: give the sharp corner as x, y and the '
-                    'geometry is worked out. Only between two straight moves. On a closed '
-                    'path, set it on the last point to round the corner where the path '
-                    'closes. Null or 0 leaves the corner sharp.')
+        description='Rounds this corner: give the sharp corner as x, y. Only between two '
+                    'straight moves. To round where a closed path closes, set it on the '
+                    'last point.')
 
 
 class ArcPoint(_Point):
     """A path vertex reached by an arc from the previous point. Give its radius
     and direction. (Its centre may be given instead; it is saved as a radius.)
     For a rounded corner use a straight point's corner_radius instead."""
-    type: Literal['arc'] = Field(description="'arc': an arc from the previous point to x, y.")
+    type: Literal['arc'] = Field(
+        description='An arc from the previous point to x, y. Give radius and direction.')
     radius: Optional[float] = Field(
         default=None, gt=0,
-        description='Radius of the arc, in inches: at least half the distance between its '
-                    'ends. Needs direction.')
+        description='At least half the distance between its ends.')
     direction: Optional[Literal['cw', 'ccw']] = Field(
         default=None,
-        description="The way the tool travels: 'cw' (clockwise) or 'ccw'. Required with "
-                    'radius. With a centre, leave out to work it out from the points; a '
-                    'half circle needs it set.')
+        description='The way the tool travels.')
     long_way: bool = Field(
         default=False,
-        description='With radius: true for the arc that is more than half a circle.')
+        description='True for more than half a circle.')
     center_x: Optional[float] = Field(
-        default=None, description='Instead of radius: X of the arc centre, in inches.')
-    center_y: Optional[float] = Field(
-        default=None, description='Instead of radius: Y of the arc centre, in inches.')
+        default=None, description='Centre, instead of radius.')
+    center_y: Optional[float] = None
 
     @model_validator(mode='after')
     def _radius_or_center(self):
@@ -120,96 +114,86 @@ PathPoint = Annotated[
 
 # --- Shared settings ---
 
+_COMPENSATION_HELP = "'interior' for a hole, 'exterior' to keep the piece, 'none' on the line."
+
+
 class LeadIn(_Shape):
     """How the tool enters the material for one operation, instead of the shop default."""
     type: Literal['trace', 'ramp', 'none'] = Field(
-        description="'trace' (go down while following the line of the cut itself), "
-                    "'ramp' (slope down in a straight line from beside the cut) or "
-                    "'none' (plunge).")
+        description="'trace' goes down along the cut's own line, 'ramp' slopes in from "
+                    "beside it, 'none' plunges.")
     approach_angle: float = Field(
         default=90, ge=0, le=360,
-        description='Side the tool enters from, in degrees: 0 top, 90 right, 180 bottom, '
-                    '270 left. For a trace, where on a circle or hexagon the cut starts; '
-                    'a traced path always starts at its first point.')
+        description='Side the tool enters from: 0 top, 90 right, 180 bottom, 270 left. '
+                    'A traced path starts at its first point instead.')
 
 
 class LinePattern(_Shape):
     """Repeats a whole path at even spacing."""
-    axis: PatternAxis = Field(description="Direction the copies run: 'x+', 'x-', 'y+' or 'y-'.")
-    spacing: float = Field(gt=0, description='Distance between copies, in inches.')
-    count: int = Field(ge=1, description='Number of paths, including the first.')
+    axis: PatternAxis
+    spacing: float = Field(gt=0)
+    count: int = Field(ge=1, description='Including the first.')
 
 
 class _Operation(_Shape):
-    id: Optional[str] = Field(
-        default=None, description='Stable id of this operation. Leave out for a new operation.')
-    label: str = Field(default='', description='Name students give it, e.g. "Mounting holes".')
+    id: Optional[str] = None
+    label: str = Field(default='', description='E.g. "Mounting holes".')
 
 
 class _CutOperation(_Operation):
     hold_time: float = Field(
-        default=0, ge=0, description='Seconds to dwell at the start of the cut. Usually 0.')
+        default=0, ge=0, description='Seconds to dwell at the start.')
     depth: Optional[float] = Field(
         default=None, gt=0,
-        description='How deep to cut, in inches, for a counterbore or pocket that stops '
-                    'part-way. No deeper than the material is thick. Null cuts through '
-                    'the material.')
+        description='For a cut that stops part-way. Null cuts through.')
 
 
 # --- Operations ---
 
 class DrillOperation(_Operation):
     """Drilled holes."""
-    type: Literal['drill'] = Field(description="'drill': drilled holes. Drill jobs only.")
-    points: List[DrillPoint] = Field(
-        default_factory=list, description='The holes: single points, rows or grids.')
+    type: Literal['drill'] = Field(description='Drilled holes.')
+    points: List[DrillPoint] = Field(default_factory=list)
 
 
 class CircleOperation(_CutOperation):
     """Milled circles of one diameter."""
-    type: Literal['circle'] = Field(description="'circle': milled circles. Cut jobs only.")
-    diameter: float = Field(gt=0, description='Finished diameter in inches.')
+    type: Literal['circle'] = Field(description='Milled circles.')
+    diameter: float = Field(gt=0, description='Finished size.')
     compensation: Compensation = Field(
         default='interior',
-        description="Which side of the line the tool runs: 'interior' for a hole, "
-                    "'exterior' to keep the disc, 'none' to run on the line.")
+        description=_COMPENSATION_HELP)
     lead_in: Optional[LeadIn] = Field(
-        default=None, description='Entry for this operation. Null uses the shop default.')
-    points: List[CentrePoint] = Field(
-        default_factory=list, description='The centres: single points or rows.')
+        default=None, description='Null uses the shop default.')
+    points: List[CentrePoint] = Field(default_factory=list, description='The centres.')
 
 
 class HexagonOperation(_CutOperation):
     """Milled point-up hexagons of one size."""
-    type: Literal['hexagon'] = Field(
-        description="'hexagon': milled point-up hexagons. Cut jobs only.")
-    flat_to_flat: float = Field(gt=0, description='Distance across the flats, in inches.')
+    type: Literal['hexagon'] = Field(description='Milled hexagons, point-up.')
+    flat_to_flat: float = Field(gt=0, description='Finished size across the flats.')
     compensation: Compensation = Field(
         default='interior',
-        description="Which side of the line the tool runs: 'interior' for a hole, "
-                    "'exterior' to keep the hexagon, 'none' to run on the line.")
+        description=_COMPENSATION_HELP)
     lead_in: Optional[LeadIn] = Field(
-        default=None, description='Entry for this operation. Null uses the shop default.')
-    points: List[CentrePoint] = Field(
-        default_factory=list, description='The centres: single points or rows.')
+        default=None, description='Null uses the shop default.')
+    points: List[CentrePoint] = Field(default_factory=list, description='The centres.')
 
 
 class LineOperation(_CutOperation):
     """One milled path of straight moves and arcs. For a rounded corner, give a
     straight point a corner_radius rather than working out an arc."""
-    type: Literal['line'] = Field(description="'line': one milled path. Cut jobs only.")
+    type: Literal['line'] = Field(description='One milled path.')
     compensation: Compensation = Field(
         default='none',
-        description="Which side of the path the tool runs: 'interior' or 'exterior' "
-                    "for a closed path, 'none' to run on the line.")
+        description="'interior' and 'exterior' need a closed path.")
     lead_in: Optional[LeadIn] = Field(
-        default=None, description='Entry for this operation. Null uses the shop default.')
+        default=None, description='Null uses the shop default.')
     pattern: Optional[LinePattern] = Field(
-        default=None, description='Repeat the whole path at even spacing. Null for one path.')
+        default=None, description='Repeats the whole path.')
     points: List[PathPoint] = Field(
         default_factory=list,
-        description='The path, in order. The first point is the start; to close '
-                    'the path, end on the start point.')
+        description='The path, in order. To close it, end on the start point.')
 
 
 Operation = Annotated[
