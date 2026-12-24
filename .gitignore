@@ -51,3 +51,6 @@ instance/
 # Test run leftovers
 .coverage
 C:\\Mach3\\GCode/
+
+# Claude Code: this computer's settings and worktrees
+.claude/

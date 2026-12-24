@@ -21,6 +21,13 @@ class TestConfig:
     WTF_CSRF_ENABLED = False
 
 
+@pytest.fixture(autouse=True)
+def _own_folder(tmp_path, monkeypatch):
+    """Run each test in a folder of its own. G-code is written to a Windows path, which on
+    a Mac or Linux is a folder of that name wherever the test is run from."""
+    monkeypatch.chdir(tmp_path)
+
+
 @pytest.fixture
 def app():
     """Create and configure a test application instance."""
