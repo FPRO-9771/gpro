@@ -95,8 +95,7 @@ def _changes(params: OpInput) -> dict:
 
 @op(
     name='get_machine_settings',
-    description='Get the CNC machine configuration: bed size, units and '
-                'controller capabilities.',
+    description="Get the CNC machine's bed size and controller settings.",
     kind=OpKind.READ,
     input=NoInput,
     output=MachineSettings,
@@ -119,8 +118,8 @@ def update_machine_settings(params: UpdateMachineSettingsInput, ctx: OpContext):
 
 @op(
     name='get_general_settings',
-    description='Get the shop-wide G-code settings: heights, lead-in strategy '
-                'and feed reduction rules.',
+    description='Get the shop-wide G-code settings: heights, lead-ins and feed '
+                'reductions.',
     kind=OpKind.READ,
     input=NoInput,
     output=GeneralSettings,

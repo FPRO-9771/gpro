@@ -1,8 +1,8 @@
 """G-code ops: preview, validate, cutting parameters, generate, download."""
 from contextlib import contextmanager
-from typing import Dict, List, Literal, Optional
+from typing import Annotated, Dict, List, Literal, Optional
 
-from pydantic import Field
+from pydantic import Field, WithJsonSchema
 
 from web.ops.core import (
     FileOutput, OpContext, OpError, OpInput, OpInvalid, OpKind, OpOutput, op, require
@@ -17,43 +17,55 @@ from web.services.settings_service import SettingsService
 
 CoordsMode = Literal['off', 'feature', 'toolpath']
 
-_UNSAVED_HELP = 'Operations to use instead of the saved ones, to check unsaved changes.'
+_COORDS_HELP = "Label coordinates as designed ('feature') or after compensation ('toolpath')."
+_DETAIL_HELP = (
+    "'full' adds every hole, the cutting order, path corners and a grid. Use sparingly: it can be "
+    "40 times longer. Only when 'short' can't answer the question.")
+
+# Unsaved work to check. It is validated in full, but its schema only points at the
+# op that saves it, so that four tools don't each repeat the whole operation schema.
+_LOOSE = WithJsonSchema({'type': 'array', 'items': {'type': 'object'}})
+UnsavedOperations = Annotated[List[Operation], _LOOSE]
+UnsavedJobs = Annotated[List[SavedJob], _LOOSE]
+_UNSAVED_OPERATIONS_HELP = (
+    'Unsaved operations to check, in the shape update_job takes. Default: the saved ones.')
 
 
 # --- Shapes ---
 
-class PreviewJobInput(OpInput):
-    job_id: str = Field(description='Job id (UUID).')
-    operations: Optional[List[Operation]] = Field(default=None, description=_UNSAVED_HELP)
-    coords_mode: CoordsMode = Field(
-        default='off',
-        description="Coordinate labels: 'off', 'feature' (as designed) or "
-                    "'toolpath' (after tool compensation).")
+class _DrawingInput(OpInput):
+    """How to draw. ``detail`` is acted on by MCP (web/mcp/render.py): the web
+    pages always get the whole drawing."""
+    coords_mode: CoordsMode = Field(default='off', description=_COORDS_HELP)
+    detail: Literal['short', 'full'] = Field(default='short', description=_DETAIL_HELP)
+
+
+class PreviewJobInput(_DrawingInput):
+    job_id: str = Field(description='Job id.')
+    operations: Optional[UnsavedOperations] = Field(
+        default=None, description=_UNSAVED_OPERATIONS_HELP)
 
 
 class ValidateJobInput(OpInput):
-    job_id: str = Field(description='Job id (UUID).')
-    operations: Optional[List[Operation]] = Field(default=None, description=_UNSAVED_HELP)
+    job_id: str = Field(description='Job id.')
+    operations: Optional[UnsavedOperations] = Field(
+        default=None, description=_UNSAVED_OPERATIONS_HELP)
 
 
 class _UnsavedPartInput(OpInput):
-    part_id: str = Field(description='Part id (UUID).')
-    jobs: Optional[List[SavedJob]] = Field(
+    part_id: str = Field(description='Part id.')
+    jobs: Optional[UnsavedJobs] = Field(
         default=None,
-        description='To check unsaved changes: every job of the part, once each, in '
-                    'the order they are to run, as for save_part_jobs. Nothing is saved. '
-                    'Leave out to use the saved jobs.')
+        description='Unsaved jobs to check, in the shape save_part_jobs takes. '
+                    'Default: the saved ones.')
 
     def job_changes(self) -> Optional[List[dict]]:
         """The unsaved jobs as JobService takes them, or None for the saved jobs."""
         return None if self.jobs is None else saved_job_changes(self.jobs)
 
 
-class PreviewPartInput(_UnsavedPartInput):
-    coords_mode: CoordsMode = Field(
-        default='off',
-        description="Coordinate labels: 'off', 'feature' (as designed) or "
-                    "'toolpath' (after tool compensation).")
+class PreviewPartInput(_DrawingInput, _UnsavedPartInput):
+    pass
 
 
 class ValidatePartInput(_UnsavedPartInput):
@@ -110,8 +122,8 @@ class PartValidation(OpOutput):
 
 
 class CuttingParamsInput(OpInput):
-    material_id: str = Field(description='Material id from list_materials.')
-    tool_id: int = Field(description='Tool id from list_tools.')
+    material_id: str = Field(description='From list_materials.')
+    tool_id: int = Field(description='From list_tools.')
 
 
 class CuttingParams(OpOutput):
@@ -158,8 +170,7 @@ def _generatable_job(job_id: str):
 
 @op(
     name='preview_job',
-    description='Draw a job as an SVG: stock outline, holes, cuts and tool '
-                'compensation. Use it to check work visually.',
+    description='Draw a job as an SVG, with its tool paths.',
     kind=OpKind.READ,
     input=PreviewJobInput,
     output=Preview,
@@ -174,9 +185,7 @@ def preview_job(params: PreviewJobInput, ctx: OpContext):
 
 @op(
     name='validate_job',
-    description='Check a job before generating G-code. Errors block '
-                'generation (missing tool, out of machine bounds...); warnings '
-                'flag risky settings.',
+    description='Check a job. Errors block G-code; warnings flag risks.',
     kind=OpKind.READ,
     input=ValidateJobInput,
     output=ValidationResult,
@@ -192,10 +201,7 @@ def validate_job(params: ValidateJobInput, ctx: OpContext):
 
 @op(
     name='preview_part',
-    description='Draw every job of a part on one SVG, each job in its own '
-                'colour: stock outline, origin, holes, cuts and tool '
-                'compensation. Use it to check that the jobs of a part agree '
-                'with each other.',
+    description="Draw all of a part's jobs on one SVG, with their tool paths.",
     kind=OpKind.READ,
     input=PreviewPartInput,
     output=PartPreview,
@@ -208,11 +214,8 @@ def preview_part(params: PreviewPartInput, ctx: OpContext):
 
 @op(
     name='validate_part',
-    description='Check every job of a part before generating G-code, as '
-                'validate_job does for one job. Each job comes back with its '
-                'errors and warnings as text, and again as issues: one entry '
-                'per error or warning with its severity and the operation and '
-                'point it is about.',
+    description="Check all of a part's jobs. Errors block G-code; warnings flag "
+                'risks.',
     kind=OpKind.READ,
     input=ValidatePartInput,
     output=PartValidation,
@@ -228,8 +231,8 @@ def validate_part(params: ValidatePartInput, ctx: OpContext):
 
 @op(
     name='get_cutting_params',
-    description='Get the spindle speed, feed rate, plunge rate and depth per '
-                'pass used for one material and tool combination.',
+    description='Get the speeds, feeds and depth per pass for one material and '
+                'tool.',
     kind=OpKind.READ,
     input=CuttingParamsInput,
     output=CuttingParams,

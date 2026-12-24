@@ -15,6 +15,7 @@ from tests import factories as f
 from tests.conftest import sign_in
 from web.extensions import db
 from web.mcp import protocol
+from web.mcp.render import compact_schema
 from web.models import Part
 from web.ops import SOURCE_MCP, all_ops, tool_definitions
 from web.ops.mcp_allowlist import MCP_ALLOWED_OPS
@@ -94,7 +95,7 @@ def _caller(send):
     def call_tool(name, /, **arguments):
         result = send('tools/call', {'name': name, 'arguments': arguments}).json['result']
         text = result['content'][0]['text']
-        return (text if result['isError'] else json.loads(text)), result['isError']
+        return text, result['isError']
     return call_tool
 
 
@@ -282,6 +283,10 @@ class TestProtocol:
             '/mcp', json=[1, 2], headers={'Authorization': f"Bearer {tokens['access_token']}"})
         assert resp.status_code == 400
 
+    def test_instructions_are_not_cut_short(self):
+        """Claude Code cuts them at 2,048 characters."""
+        assert len(protocol.INSTRUCTIONS) < 2000
+
     def test_instructions_name_only_tools_that_exist(self):
         import re
         named = set(re.findall(r'\b[a-z]+(?:_[a-z]+)+\b', protocol.INSTRUCTIONS))
@@ -305,7 +310,7 @@ class TestTools:
         ops = {d['name']: d for d in tool_definitions(SOURCE_MCP)}
         tool = by_name['get_part']
         assert tool['description'] == ops['get_part']['description']
-        assert tool['inputSchema'] == ops['get_part']['inputSchema']
+        assert tool['inputSchema'] == compact_schema(ops['get_part']['inputSchema'])
         assert tool['annotations'] == {'readOnlyHint': True, 'destructiveHint': False}
         assert by_name['create_part']['annotations']['readOnlyHint'] is False
 
@@ -321,13 +326,13 @@ class TestTools:
 
     def test_call_runs_the_op(self, call, sample_part):
         part, failed = call('get_part', part_id=sample_part.id)
-        assert not failed and part['name'] == 'Test Part'
+        assert not failed and 'name: Test Part' in part
 
     def test_a_write_is_saved(self, call, sample_job):
-        job, failed = call('update_job', job_id=sample_job.id,
-                           operations=[f.drill(f.single(3.0, 3.0))])
+        _, failed = call('update_job', job_id=sample_job.id,
+                         operations=[f.drill(f.single(3.0, 3.0))])
         assert not failed
-        assert [p['x'] for p in job['operations'][0]['points']] == [3.0]
+        assert '"x":3,"y":3' in call('get_job', job_id=sample_job.id)[0]
 
     def test_a_denied_op_is_not_a_tool(self, rpc, sample_part):
         reply = rpc('tools/call', {'name': 'delete_part', 'arguments': {'part_id': sample_part.id}}).json
@@ -351,7 +356,7 @@ class TestTools:
 
     def test_a_mentor_can_add_a_user(self, call):
         user, failed = call('create_user', name='New Student', email='New@Example.com')
-        assert not failed and user['email'] == 'new@example.com'
+        assert not failed and 'email: new@example.com' in user
 
     def test_a_student_cannot(self, student_rpc):
         reply = student_rpc('tools/call', {

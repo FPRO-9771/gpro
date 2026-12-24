@@ -1,0 +1,348 @@
+"""What a tool says, made short: its input schema, and its answer as Markdown.
+
+Every answer has the same few parts, so Claude reads one format:
+
+- a record is ``key: value`` lines, leaving out what is empty;
+- a list of records is a table, leaving out columns that are all empty;
+- a part or job is read in full by the read tools. A write answers with a
+  summary: ids, and what is now set;
+- operations are the one thing left as JSON, a line each without defaults,
+  because Claude has to send them back in that shape.
+
+An op's output model picks its renderer from ``_RENDERERS``. One that isn't
+there gets ``_record``, which suits any flat record or list of them, so a new
+op needs nothing here unless its answer is nested or wordy.
+
+Only MCP uses this. The web pages and the JSON API get the op's output as it is.
+"""
+import json
+import re
+from typing import Any, Dict, Iterable, List, Optional
+from xml.etree import ElementTree
+
+from src.constants import CUTTING_PARAMS
+from web.ops import OpKind, get_op
+from web.ops.core import OpOutput
+from web.ops.gcode import JobValidation, PartPreview, PartValidation, Preview, ValidationResult
+from web.ops.jobs import Job, JobList
+from web.ops.library import CuttingParamsTable, Material, MaterialList
+from web.ops.parts import Part, PartList
+from web.services.preview_service import UNITS_PER_INCH
+
+
+# --- Input schemas ---
+
+def compact_schema(schema: Dict[str, Any]) -> Dict[str, Any]:
+    """A pydantic JSON Schema without what a reader gains nothing from: titles,
+    null defaults, class docstrings, and a wordier 'or null'."""
+    result = _compact(schema)
+    result.pop('description', None)
+    for definition in result.get('$defs', {}).values():
+        definition.pop('description', None)
+    return result
+
+
+def _compact(node: Any) -> Any:
+    if isinstance(node, list):
+        return [_compact(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    result = {}
+    for key, value in node.items():
+        if key in ('properties', '$defs'):      # names chosen by us, not schema keywords
+            result[key] = {name: _compact(item) for name, item in value.items()}
+        elif key in ('title', 'discriminator') or (key == 'default' and value is None):
+            continue
+        else:
+            result[key] = value if key in ('default', 'enum', 'const') else _compact(value)
+    if 'const' in result:
+        result.pop('type', None)
+    return _merge_null(result)
+
+
+def _merge_null(node: Dict[str, Any]) -> Dict[str, Any]:
+    """Write {'anyOf': [X, null]} as X with null among its types, where X has one type."""
+    options = node.get('anyOf', [])
+    if len(options) != 2 or options[1] != {'type': 'null'} or not isinstance(options[0].get('type'), str):
+        return node
+    option = {**options[0], 'type': [options[0]['type'], 'null']}
+    if 'enum' in option:
+        option['enum'] = [*option['enum'], None]
+    return {**option, **{key: value for key, value in node.items() if key != 'anyOf'}}
+
+
+# --- Answers ---
+
+def render(name: str, output: OpOutput, arguments: Dict[str, Any]) -> str:
+    """The answer of the op ``name``, called with ``arguments``, as Markdown."""
+    renderer = _RENDERERS.get(type(output), _record)
+    return renderer(output, get_op(name).kind is OpKind.READ, arguments)
+
+
+def _value(value: Any) -> str:
+    """A value on one line, safe in a table cell."""
+    if value is None:
+        return ''
+    if isinstance(value, bool):
+        return 'true' if value else 'false'
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    if isinstance(value, (dict, list)):
+        value = _json(value)
+    return ' '.join(str(value).split()).replace('|', '\\|')
+
+
+def _json(value: Any) -> str:
+    return json.dumps(_whole_numbers(value), separators=(',', ':'), ensure_ascii=False)
+
+
+def _whole_numbers(value: Any) -> Any:
+    """2.0 as 2, all the way down."""
+    if isinstance(value, dict):
+        return {key: _whole_numbers(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_whole_numbers(item) for item in value]
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+def _lines(record: Dict[str, Any]) -> List[str]:
+    return [f'{key}: {_value(value)}' for key, value in record.items() if value not in (None, '')]
+
+
+def _table(rows: Iterable[Dict[str, Any]]) -> List[str]:
+    """Rows with the same keys as a table; a column that is all empty is left out."""
+    rows = list(rows)
+    if not rows:
+        return ['none']
+    columns = [key for key in rows[0] if any(row[key] not in (None, '') for row in rows)]
+    return ['|'.join(columns), '|'.join('-' for _ in columns),
+            *('|'.join(_value(row[key]) for key in columns) for row in rows)]
+
+
+def _text(lines: Iterable[str]) -> str:
+    return '\n'.join(lines)
+
+
+def _record(output: OpOutput, read: bool, arguments: Dict) -> str:
+    """Any flat record, with its lists as tables."""
+    data = output.model_dump(mode='json')
+    tables = {key: value for key, value in data.items()
+              if isinstance(value, list) and all(isinstance(item, dict) for item in value)}
+    lines = _lines({key: value for key, value in data.items() if key not in tables})
+    for key, rows in tables.items():
+        if len(data) > 1:
+            lines.append(f'## {key}')
+        lines += _table(rows)
+    return _text(lines)
+
+
+# --- Library ---
+
+def _params_rows(standards: Dict) -> List[Dict]:
+    return [{'tool_type': tool_type, 'size': size,
+             **{name: params.get(name) for name in CUTTING_PARAMS}}
+            for tool_type, sizes in standards.items() for size, params in sizes.items()]
+
+
+def _material(material: Material, read: bool, arguments: Dict) -> str:
+    return _text([*_lines(material.model_dump(exclude={'gcode_standards'})),
+                  '## Cutting parameters', *_table(_params_rows(material.gcode_standards))])
+
+
+def _materials(output: MaterialList, read: bool, arguments: Dict) -> str:
+    """Which tools have cutting parameters, but not the numbers: get_material has those."""
+    return _text(_table({
+        **material.model_dump(exclude={'gcode_standards'}),
+        'tools_with_params': '; '.join(
+            f"{tool_type} {' '.join(sizes)}"
+            for tool_type, sizes in material.gcode_standards.items() if sizes),
+    } for material in output.materials))
+
+
+def _params_table(output: CuttingParamsTable, read: bool, arguments: Dict) -> str:
+    """Every material and tool that has parameters; after a change, only those changed."""
+    rows = [{'material_id': material.id, **row,
+             'cut_depth': material.cut_depths.get(row['tool_type'], {}).get(row['size'])}
+            for material in output.materials for row in _params_rows(material.gcode_standards)]
+    if not read:
+        changed = {(change['material_id'], change['tool_type'], change['size'])
+                   for change in arguments['changes']}
+        rows = [row for row in rows if (row['material_id'], row['tool_type'], row['size']) in changed]
+    units = ', '.join(f"{name} {info['unit']}" for name, info in CUTTING_PARAMS.items())
+    return _text([f'Units: {units}, cut_depth in. '
+                  'A pair not listed has no parameters.', *_table(rows)])
+
+
+# --- Parts and jobs ---
+
+def _parts(output: PartList, read: bool, arguments: Dict) -> str:
+    return _text(_table({
+        'id': part.id, 'name': part.name, 'category': part.category.name,
+        'material_id': part.material_id, 'working_length': part.working_length,
+        'jobs': part.job_count,
+        'modified': part.modified_at.date().isoformat() if part.modified_at else None,
+    } for part in output.parts))
+
+
+def _part(part: Part, read: bool, arguments: Dict) -> str:
+    lines = _lines({
+        'id': part.id, 'name': part.name, 'season': part.season.name,
+        'category': part.category.name, 'material_id': part.material_id,
+        'working_length': part.working_length})
+    if part.tube_sides:
+        lines += ['## Tube sides', *_table({
+            'side': side.side, 'width': side.width, 'jobs': side.job_count,
+            'answer': side.answer or 'undecided'} for side in part.tube_sides)]
+    return _text([*lines, *_jobs(part.jobs, read)])
+
+
+def _jobs(jobs: List[Job], full: bool) -> List[str]:
+    """A part's jobs, in run order: each in full, or a line each."""
+    if full and jobs:
+        return [line for number, job in enumerate(jobs, 1)
+                for line in (f'## Job {number}', *_job_lines(job, True))]
+    return ['## Jobs, in run order', *_table({
+        'id': job.id, 'name': job.name, 'job_type': job.job_type, 'tool_id': job.tool_id,
+        'tube_side': job.tube_side, 'operations': len(job.operations)} for job in jobs)]
+
+
+def _job_list(output: JobList, read: bool, arguments: Dict) -> str:
+    return _text(_jobs(output.jobs, read))
+
+
+def _job(job: Job, read: bool, arguments: Dict) -> str:
+    return _text([f'part_id: {job.part_id}', *_job_lines(job, read)])
+
+
+def _job_lines(job: Job, full: bool) -> List[str]:
+    lines = _lines(job.model_dump(include={'id', 'name', 'job_type', 'tool_id', 'tube_side'}))
+    if full:
+        operations = [_operation(operation) for operation in job.operations] or ['none']
+    else:
+        operations = _table({'id': operation.id, 'type': operation.type, 'label': operation.label,
+                             'points': len(operation.points)} for operation in job.operations)
+    return [*lines, 'operations:', *operations]
+
+
+def _operation(operation: Any) -> str:
+    """One operation as update_job takes it. Compensation is said even when it is
+    the default: a cut on the wrong side of the line is a ruined part."""
+    data = operation.model_dump(exclude_defaults=True)
+    if hasattr(operation, 'compensation'):
+        data['compensation'] = operation.compensation
+    return _json(data)
+
+
+# --- Checks and drawings ---
+
+def _validation(result: ValidationResult, read: bool, arguments: Dict) -> str:
+    return _text([_verdict(result.valid),
+                  *(f'- error: {message}' for message in result.errors),
+                  *(f'- warning: {message}' for message in result.warnings)])
+
+
+def _part_validation(result: PartValidation, read: bool, arguments: Dict) -> str:
+    lines = [_verdict(result.valid), *(f'- warning: {message}' for message in result.warnings)]
+    for number, job in enumerate(result.jobs, 1):
+        lines += [f'## Job {number}: {_value(job.name)} ({job.job_id})', *_issues(job)]
+    return _text(lines)
+
+
+def _verdict(valid: bool) -> str:
+    return 'valid: true' if valid else 'valid: false (errors block G-code)'
+
+
+def _issues(job: JobValidation) -> List[str]:
+    lines = []
+    for issue in job.issues:
+        where = ' '.join(filter(None, (issue.operation_id, issue.point_id)))
+        lines.append(f'- {issue.severity}: {issue.message}' + (f' [{where}]' if where else ''))
+    return lines or ['ok']
+
+
+_SVG = 'http://www.w3.org/2000/svg'
+_DRAWING_KEY = (
+    f'{UNITS_PER_INCH} units to an inch, y down. pv-origin is X0 Y0; pv-feature the finished shape; '
+    "pv-toolpath the tool's centre; pv-lead-in where it comes down.")
+_SHORT_KEY = (
+    'A group with data-count is a row or grid of that many holes, showing two at opposite corners.')
+_DRAWING_STYLE = (
+    '*{fill:none;stroke:currentColor}text{fill:currentColor;stroke:none}'
+    '.pv-toolpath{stroke-dasharray:5,3}.pv-dot{stroke-width:6;stroke-linecap:round}')
+_FURNITURE = {'pv-grid', 'pv-axis', 'pv-seq', 'pv-vertex'}
+_MOST_HOLES = 4     # of one point, before only its corners are drawn
+
+
+def _preview(output: Preview, read: bool, arguments: Dict) -> str:
+    if arguments.get('detail') == 'full':
+        return f'{_DRAWING_KEY}\n{output.svg}'
+    return f'{_DRAWING_KEY} {_SHORT_KEY}\n{_slim_svg(output.svg)}'
+
+
+def _slim_svg(svg: str) -> str:
+    """The drawing, still a drawing, without what is only there for the screen."""
+    ElementTree.register_namespace('', _SVG)
+    root = ElementTree.fromstring(svg)
+    for name in ('class', 'width', 'height', 'data-fit'):
+        root.attrib.pop(name, None)
+    root.find(f'{{{_SVG}}}style').text = _DRAWING_STYLE
+    for group in list(root.iter(f'{{{_SVG}}}g')):
+        for shape in list(group):
+            if _FURNITURE & set(shape.get('class', '').split()):
+                group.remove(shape)
+        _fold_holes(group)
+    for shape in root.iter():
+        for name in ('d', 'points', 'x', 'y', 'cx', 'cy', 'r', 'x1', 'x2', 'y1', 'y2',
+                     'width', 'height', 'viewBox'):
+            if name in shape.attrib:
+                shape.set(name, re.sub(r'\d+\.\d+', _short_number, shape.get(name)))
+    return ElementTree.tostring(root, encoding='unicode')
+
+
+def _short_number(match: re.Match) -> str:
+    return f'{float(match[0]):.2f}'.rstrip('0').rstrip('.')
+
+
+def _fold_holes(group: ElementTree.Element) -> None:
+    """Draw a big row or grid of holes as two at opposite corners, and how many there are."""
+    holes: Dict[str, List[List[ElementTree.Element]]] = {}
+    last: Optional[List[ElementTree.Element]] = None
+    for shape in group:
+        if shape.get('class') == 'pv-hole':
+            last = [shape]
+            holes.setdefault(shape.get('data-point'), []).append(last)
+        elif last is not None:      # a hole's coordinate label comes after it
+            last.append(shape)
+
+    def corner(hole: List[ElementTree.Element]):
+        return float(hole[0].get('cx')) + float(hole[0].get('cy'))
+
+    for point_id, found in holes.items():
+        if len(found) <= _MOST_HOLES:
+            continue
+        place = list(group).index(found[0][0])
+        kept = (min(found, key=corner), max(found, key=corner))
+        for hole in found:
+            for shape in hole:
+                group.remove(shape)
+        folded = ElementTree.Element(
+            f'{{{_SVG}}}g', {'data-point': point_id, 'data-count': str(len(found))})
+        for hole in kept:
+            hole[0].attrib.pop('data-point')
+            folded.extend(hole)
+        group.insert(place, folded)
+
+
+_RENDERERS = {
+    Material: _material,
+    MaterialList: _materials,
+    CuttingParamsTable: _params_table,
+    PartList: _parts,
+    Part: _part,
+    Job: _job,
+    JobList: _job_list,
+    ValidationResult: _validation,
+    PartValidation: _part_validation,
+    Preview: _preview,
+    PartPreview: _preview,
+}

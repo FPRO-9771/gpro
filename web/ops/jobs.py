@@ -10,14 +10,11 @@ from web.services.job_service import JobService
 from web.services.operation_service import OperationService
 
 _TUBE_SIDE_HELP = (
-    'Tube stock only: the side of the tube that is up for this job, 1 to 4 '
-    '(1 and 3 are the wide sides). X runs along the tube and Y across that '
-    'side. Defaults to 1.')
+    'Tubes only: the side this job cuts. 1 and 3 are the wide sides. Default: 1.')
 
 _OPERATIONS_HELP = (
-    'A drill job holds drill operations; a cut job holds circle, hexagon and '
-    'line operations, which run in that order. Leave ids out of new operations '
-    'and points.'
+    'Drill jobs: drill. Cut jobs: circle, hexagon and line, run in that order. '
+    'Keep the ids of what stays; leave them out of what is new.'
 )
 
 
@@ -55,16 +52,15 @@ class JobDeleted(OpOutput):
 
 
 class JobRef(OpInput):
-    job_id: str = Field(description='Job id (UUID).')
+    job_id: str = Field(description='Job id.')
 
 
 class JobFields(BaseModel):
     """What can be changed on a job, listed once for update_job and save_part_jobs."""
-    name: str = Field(default=None, min_length=1, max_length=200, description='New job name.')
+    name: str = Field(default=None, min_length=1, max_length=200, description='Job name.')
     tool_id: Optional[int] = Field(
         default=None,
-        description='Tool id from list_tools, or null for none: a drill for a drill '
-                    'job, an end mill for a cut job.')
+        description='From list_tools: a drill or an end mill, to suit job_type. Null for none.')
     tube_side: Optional[int] = Field(default=None, ge=1, le=4, description=_TUBE_SIDE_HELP)
 
     def changes(self, exclude: set) -> dict:
@@ -76,36 +72,34 @@ class JobFields(BaseModel):
 
 
 class CreateJobInput(OpInput):
-    part_id: str = Field(description='Id of the part to add the job to.')
+    part_id: str = Field(description='The part to add it to.')
     name: Optional[str] = Field(
         default=None, min_length=1, max_length=200,
-        description='Job name. Defaults to "Drill" or "Cut", or "<name> (Copy)" for a copy.')
+        description='Default: "Drill", "Cut" or "<name> (Copy)".')
     job_type: Optional[JobType] = Field(
         default=None,
-        description="'drill' for drilled holes, 'cut' for milled circles, hexagons and "
-                    'paths. Needed unless copying; it cannot be changed later.')
+        description='Drilled holes, or milled shapes. Needed unless copying; fixed once made.')
     tool_id: Optional[int] = Field(
         default=None,
-        description='Tool id from list_tools: a drill for a drill job, an end mill for a cut job.')
+        description='From list_tools: a drill or an end mill, to suit job_type.')
     copy_from_job_id: Optional[str] = Field(
         default=None,
-        description='Id of a job in the same part to copy, with its tool and '
-                    'operations, instead of starting empty.')
+        description='A job of this part to copy, instead of starting empty.')
     tube_side: Optional[int] = Field(default=None, ge=1, le=4, description=_TUBE_SIDE_HELP)
 
 
 class UpdateJobInput(JobFields, OpInput):
     """Only the fields that are sent are changed."""
-    job_id: str = Field(description='Job id (UUID).')
+    job_id: str = Field(description='Job id.')
     operations: List[Operation] = Field(
         default=None, description="Replaces all of the job's operations. " + _OPERATIONS_HELP)
 
 
 class SavedJob(JobFields, OpInput):
     """One job in save_part_jobs. Fields other than operations are changed only if sent."""
-    job_id: str = Field(description='Job id (UUID).')
+    job_id: str = Field(description='Job id.')
     operations: List[Operation] = Field(
-        description="All of the job's operations, replacing what is saved. " + _OPERATIONS_HELP)
+        description="Replaces all of the job's operations. " + _OPERATIONS_HELP)
 
 
 def saved_job_changes(jobs: List[SavedJob]) -> List[dict]:
@@ -114,27 +108,27 @@ def saved_job_changes(jobs: List[SavedJob]) -> List[dict]:
 
 
 class SavePartJobsInput(OpInput):
-    part_id: str = Field(description='Part id (UUID).')
+    part_id: str = Field(description='Part id.')
     jobs: List[SavedJob] = Field(
-        description="Every job of the part, once each, in the order they are to run.")
+        description='Every job of the part, once each, in run order.')
 
 
 class MoveJobInput(OpInput):
-    job_id: str = Field(description='Id of the job to move.')
-    part_id: str = Field(description='Id of the part to move it to. It goes last in the run order.')
+    job_id: str = Field(description='The job to move.')
+    part_id: str = Field(description='The part to move it to.')
 
 
 class ReorderJobsInput(OpInput):
-    part_id: str = Field(description='Part id (UUID).')
+    part_id: str = Field(description='Part id.')
     job_ids: List[str] = Field(
-        description="Every job id of the part, once each, in the new run order.")
+        description='Every job of the part, once each, in the new order.')
 
 
 # --- Ops ---
 
 @op(
     name='get_job',
-    description='Get one job with its operations and points.',
+    description='Get a job with its operations.',
     kind=OpKind.READ,
     input=JobRef,
     output=Job,
@@ -145,9 +139,8 @@ def get_job(params: JobRef, ctx: OpContext):
 
 @op(
     name='create_job',
-    description='Add a job to a part: one setup with one tool, giving one '
-                'G-code program. Start empty with a job_type, or copy another '
-                'job of the same part. It goes last in the run order.',
+    description="Add a job, last in the part's run order: empty with a job_type, "
+                'or a copy.',
     kind=OpKind.WRITE,
     input=CreateJobInput,
     output=Job,
@@ -158,8 +151,8 @@ def create_job(params: CreateJobInput, ctx: OpContext):
 
 @op(
     name='update_job',
-    description='Change one job. Only the fields sent are changed; sending '
-                'operations replaces all of its operations.',
+    description='Change a job. Only the fields sent change; sending operations '
+                'replaces them all. Lengths are inches.',
     kind=OpKind.WRITE,
     input=UpdateJobInput,
     output=Job,
@@ -170,9 +163,8 @@ def update_job(params: UpdateJobInput, ctx: OpContext):
 
 @op(
     name='save_part_jobs',
-    description='Save every job of a part in one step: its run order, settings '
-                'and operations. Either all jobs are saved or none are. Does '
-                'not add or remove jobs: create_job adds one.',
+    description="Save all of a part's jobs at once: order, settings and "
+                'operations. All are saved or none. Lengths are inches.',
     kind=OpKind.WRITE,
     input=SavePartJobsInput,
     output=JobList,
@@ -183,8 +175,7 @@ def save_part_jobs(params: SavePartJobsInput, ctx: OpContext):
 
 @op(
     name='move_job',
-    description='Move a job to another part, e.g. to combine jobs that are '
-                'machined from the same piece of stock.',
+    description='Move a job to another part, last in its run order.',
     kind=OpKind.WRITE,
     input=MoveJobInput,
     output=Job,
@@ -195,7 +186,7 @@ def move_job(params: MoveJobInput, ctx: OpContext):
 
 @op(
     name='reorder_jobs',
-    description="Set the order a part's jobs are run in.",
+    description="Set the run order of a part's jobs.",
     kind=OpKind.WRITE,
     input=ReorderJobsInput,
     output=JobList,

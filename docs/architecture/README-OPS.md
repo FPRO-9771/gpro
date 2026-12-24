@@ -267,7 +267,8 @@ def test_archive_part_not_found(self, app):
 | Name | `verb_noun`: `list_`, `get_`, `create_`, `update_`, `duplicate_`, `delete_`, `preview_`, `validate_`, `generate_` |
 | Kind | `READ` changes nothing; `WRITE` creates or edits; `DESTRUCTIVE` deletes; `OUTPUT` produces G-code |
 | Input by id | Reuse the `...Ref` models (`PartRef`, `JobRef`, `MaterialRef`, `ToolRef`) |
-| Input fields | Every field has `Field(description=...)`, written for someone who has never seen the UI. Use `Literal[...]` for fixed choices and `gt=`/`ge=` for ranges |
+| Descriptions | Short, in one pattern: `README-MCP.md`, "What a tool says" |
+| Input fields | Every field has `Field(description=...)`, saying only what its name, type and range don't. Use `Literal[...]` for fixed choices and `gt=`/`ge=` for ranges |
 | Output | Always a model with named fields. Lists are wrapped: `PartList(parts=[...])` |
 | Output types | Keep them loose (`str`, `Optional[...]`): output is built from whatever is in the database, and a too-strict type makes old rows unreadable |
 | Update ops | Send-only-what-changes. Declare `name: str = Field(default=None, ...)` for a field that can be left out but not nulled, `Optional[float] = Field(default=None, ...)` for one where null means "clear". Read changes with `params.model_dump(exclude_unset=True)` |
