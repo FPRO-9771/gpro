@@ -11,6 +11,12 @@ settings_bp = Blueprint('settings', __name__)
 MATERIAL_FIELDS = ['display_name', 'base_material', 'form',
                    'thickness', 'outer_width', 'outer_height', 'wall_thickness']
 
+# What people see for each thing that calls Onshape (`spending` in web/ops)
+ACTIONS = {
+    'upload': 'Upload a part', 'read_part': "Read a part's shape", 'load_parts': "Load a document's parts",
+    'load_pictures': 'Get pictures', 'copy_folders': 'Refresh folders', 'other': 'Other',
+}
+
 
 def _tools_by_type():
     """Template variables listing the tools of each type."""
@@ -282,3 +288,30 @@ def delete_user(user_id):
     """Remove a user."""
     flash_op('delete_user', {'user_id': user_id}, 'User removed')
     return redirect(url_for('settings.users'))
+
+
+# --- Onshape usage (mentors only) ---
+
+@settings_bp.route('/onshape')
+@mentor_required
+def onshape_usage():
+    """How many Onshape calls are left, and who used them."""
+    return render_template('settings/onshape_usage.html', usage=run_web_op('get_onshape_usage'),
+                           actions=ACTIONS)
+
+
+@settings_bp.route('/onshape/limits', methods=['POST'])
+@mentor_required
+def update_onshape_allowance():
+    """Change the yearly allowance and the daily limits."""
+    data = form_data(['yearly_calls', 'renews_month', 'renews_day', 'daily_per_person', 'daily_team'])
+    flash_op('update_onshape_allowance', data, 'Limits saved')
+    return redirect(url_for('settings.onshape_usage'))
+
+
+@settings_bp.route('/onshape/used', methods=['POST'])
+@mentor_required
+def set_onshape_calls_used():
+    """Correct the count with Onshape's own."""
+    flash_op('set_onshape_calls_used', form_data(['used']), 'Count corrected')
+    return redirect(url_for('settings.onshape_usage'))

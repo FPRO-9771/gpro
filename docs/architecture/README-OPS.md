@@ -25,6 +25,7 @@ web/ops/
 ├── library.py       # materials, tools and the cutting parameter table
 ├── settings.py      # machine and general settings
 ├── onshape_export.py # upload a part to Onshape, and its link
+├── onshape_usage.py # Onshape calls: how many are left, who used them, the limits; `spending`
 └── users.py         # who may sign in (mentors only), and changing your own password
 ```
 

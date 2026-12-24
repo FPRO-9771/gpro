@@ -1,11 +1,12 @@
 """The Onshape library: a saved copy of the team's folders, documents and parts.
 
 ROUGH TEST (plans/onshape-import.md): the copy is files under output/onshape.
-Browsing and searching read only the copy. Three things call Onshape:
+Browsing and searching read only the copy. Four things call Onshape:
 
 - ``refresh_folders`` copies the folders and the list of documents;
 - ``load_document`` copies one document's parts, the first time it is opened
   or when a mentor refreshes it;
+- ``load_pictures`` copies pictures of its parts, when someone asks for them;
 - opening a part reads its geometry (web/services/onshape_service.py).
 
 Only documents the team's Onshape company owns are ever kept. A mentor can hide
@@ -15,6 +16,7 @@ import hashlib
 import json
 import re
 import threading
+from contextvars import copy_context
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,12 +25,13 @@ from typing import Dict, List, Optional
 from web.onshape_url import document_url, folder_url
 from web.services.errors import ConflictError, InvalidError, NotFoundError, ServiceError
 from web.services.onshape_client import SAVE_DIR, OnshapeClient
+from web.services.onshape_usage import OnshapeUsage
 
 TEAM_ID = '66ace5f1a80acc5249ebf6ac'   # FPro, the Onshape company that owns the documents
 TEAM_NAME = 'FPro'
 PAGE = 20              # documents per call: the most Onshape gives
 MAX_PAGES = 50         # a stop, in case Onshape's paging never ends
-MAX_PICTURES = 40      # new pictures fetched each time a document is loaded: one call each
+MAX_PICTURES = 40      # pictures fetched each time they are asked for: one call each
 
 _BOUGHT = re.compile(r'\b(WCP|REV|AM)-\d', re.IGNORECASE)
 _UNNAMED = re.compile(r'^Part Studio \d+( Copy \d+)?$')
@@ -158,6 +161,7 @@ class OnshapeLibrary:
         contents = OnshapeLibrary._contents(document_id)
         return {**document, 'trail': OnshapeLibrary._trail(tree, document['parent']),
                 'loaded_at': contents['loaded_at'],
+                'pictures_to_get': min(MAX_PICTURES, len(OnshapeLibrary._without_picture(contents['parts']))),
                 'parts': [OnshapeLibrary._shown(part) for part in contents['parts']]}
 
     @staticmethod
@@ -281,8 +285,8 @@ class OnshapeLibrary:
 
     @staticmethod
     def load_document(document_id: str, refresh: bool = False, mentor: bool = False) -> Dict:
-        """Copy a document's parts: two calls, and one per new picture. Does nothing
-        if they are already here, unless ``refresh``."""
+        """Copy a document's parts: two calls. Does nothing if they are already here,
+        unless ``refresh``. Pictures are left for ``load_pictures``."""
         document = OnshapeLibrary._document(OnshapeLibrary._tree(), document_id, mentor)
         if refresh and not mentor:
             raise InvalidError('Only a mentor can refresh a document.')
@@ -291,6 +295,8 @@ class OnshapeLibrary:
         try:
             before = OnshapeLibrary._contents(document_id)
             if refresh or not before['loaded_at']:
+                OnshapeUsage.about(document['name'])
+                OnshapeUsage.require(2)
                 where = f'/d/{document_id}/w/{document["workspace_id"]}'
                 tabs = json.loads(OnshapeClient.get(f'/documents{where}/elements'))
                 raw = json.loads(OnshapeClient.get(
@@ -299,7 +305,9 @@ class OnshapeLibrary:
                 # Geometry read before a change is out of date
                 if {p['version'] for p in parts} != {p.get('version') for p in before['parts']}:
                     OnshapeClient.forget(document_id)
-                OnshapeLibrary._fetch_pictures(parts, before['parts'])
+                had = {part['id']: OnshapeLibrary._picture_kept(part) for part in before['parts']}
+                for part in parts:
+                    part['picture_kept'] = had.get(part['id'])
                 OnshapeLibrary._save(f'document-{document_id}.json',
                                      {'loaded_at': _now(), 'parts': parts})
         finally:
@@ -326,22 +334,55 @@ class OnshapeLibrary:
             })
         return sorted(parts, key=lambda part: (part['studio'].lower(), part['name'].lower()))
 
-    @staticmethod
-    def _fetch_pictures(parts: List[Dict], before: List[Dict]) -> None:
-        had = {part['id']: part.get('picture_url') for part in before}
-        wanted = [part for part in parts if part['picture_url'] and not (
-            OnshapeLibrary.picture_path(part['id']).exists()
-            and had.get(part['id']) == part['picture_url'])]
-        # What the team makes first: bought parts are the ones to go without
-        wanted.sort(key=_is_bought)
+    # --- Pictures: a call each, so only when someone asks ---
 
+    @staticmethod
+    def _picture_kept(part: Dict) -> Optional[str]:
+        """The address of the picture GPRO has of a part, or None. A copy made before
+        that was written down has the one its address names."""
+        if not OnshapeLibrary.picture_path(part['id']).exists():
+            return None
+        return part.get('picture_kept', part.get('picture_url'))
+
+    @staticmethod
+    def _without_picture(parts: List[Dict]) -> List[Dict]:
+        """Parts the team makes whose picture GPRO lacks, or has from before a change.
+        Bought parts go without."""
+        return [part for part in parts if part.get('picture_url') and not _is_bought(part)
+                and OnshapeLibrary._picture_kept(part) != part['picture_url']]
+
+    @staticmethod
+    def load_pictures(document_id: str, mentor: bool = False) -> Dict:
+        """Copy the pictures a document's parts lack, as far as today's calls go."""
+        document = OnshapeLibrary._document(OnshapeLibrary._tree(), document_id, mentor)
+        if not _loading.acquire(timeout=1):
+            raise ConflictError('GPRO is already loading from Onshape. Try again in a minute.')
+        try:
+            contents = OnshapeLibrary._contents(document_id)
+            wanted = OnshapeLibrary._without_picture(contents['parts'])
+            if wanted:
+                OnshapeUsage.about(document['name'])
+                OnshapeUsage.require(1)
+                left = OnshapeUsage.available()
+                most = MAX_PICTURES if left is None else min(MAX_PICTURES, left)
+                OnshapeLibrary._fetch_pictures(wanted[:most])
+                OnshapeLibrary._save(f'document-{document_id}.json', contents)
+        finally:
+            _loading.release()
+        return OnshapeLibrary.document(document_id, mentor)
+
+    @staticmethod
+    def _fetch_pictures(parts: List[Dict]) -> None:
         def fetch(part):
             try:
                 picture = OnshapeClient.get(part['picture_url'], accept='image/png')
                 OnshapeLibrary.picture_path(part['id']).write_bytes(picture)
+                part['picture_kept'] = part['picture_url']
             except ServiceError:
                 pass   # a part without a picture is still useful
 
         (OnshapeLibrary.folder / 'thumbnails').mkdir(parents=True, exist_ok=True)
         with ThreadPoolExecutor(4) as pool:
-            list(pool.map(fetch, wanted[:MAX_PICTURES]))
+            # Each thread is told which app this is, and who is asking
+            for done in [pool.submit(copy_context().run, fetch, part) for part in parts]:
+                done.result()

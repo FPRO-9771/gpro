@@ -47,7 +47,9 @@ class PartOnshape {
             this.document = null;
             this.confirm.hidden = !check.can_upload;
             if (check.can_upload) {
-                this.warnings = this.list(check.problems, 'warning', 'Worth checking first');
+                const allowance = await API.op('get_onshape_allowance');
+                this.warnings = this.list(check.problems, 'warning', 'Worth checking first')
+                    + this.cost(check.calls, allowance);
                 await this.browse(null);
             } else {
                 this.body.innerHTML = this.list(
@@ -66,6 +68,15 @@ class PartOnshape {
         if (!problems.length) return '';
         return `<div class="alert alert-${kind}"><strong>${title}</strong><ul class="mb-0 ps-3">
             ${problems.map(problem => `<li>${API.escapeHtml(problem.message)}</li>`).join('')}</ul></div>`;
+    }
+
+    /** What the upload uses, and what there is. */
+    cost(calls, { left, left_today: today }) {
+        const short = today !== null && calls > today;
+        const have = today === null ? `The team has about ${left.toLocaleString('en-US')} left this year`
+            : `You have ${today} left today`;
+        return `<p class="small ${short ? 'text-danger' : 'text-muted'}">Uses ${calls} Onshape calls, one more in a
+            new document. ${have}.${short ? ' Ask a mentor to upload it, or try again tomorrow.' : ''}</p>`;
     }
 
     // --- Choosing a document ---

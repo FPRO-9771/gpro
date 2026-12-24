@@ -10,6 +10,7 @@ from pydantic import Field, model_validator
 
 from web.ops.core import NoInput, OpContext, OpInput, OpKind, OpOutput, op
 from web.ops.gcode import ValidationIssue
+from web.ops.onshape_usage import spending
 from web.ops.parts import PartRef
 from web.services.onshape_export_service import OnshapeExportService
 from web.services.onshape_link_service import OnshapeLinkService
@@ -38,8 +39,10 @@ class UploadProblem(ValidationIssue):
 
 
 class OnshapeUploadCheck(OpOutput):
+    """``calls`` is the Onshape calls it would take, and one more for a new document."""
     part_id: str
     can_upload: bool
+    calls: Optional[int] = None
     problems: List[UploadProblem]
     link: Optional[OnshapeLink] = None
 
@@ -121,9 +124,10 @@ def check_onshape_upload(params: PartRef, ctx: OpContext):
     output=OnshapeLink,
 )
 def upload_part_to_onshape(params: UploadPartInput, ctx: OpContext):
-    return OnshapeExportService.upload(
-        params.part_id, params.document_id,
-        params.new_document.model_dump() if params.new_document else None, ctx.mentor, ctx.actor)
+    with spending(ctx, 'upload'):
+        return OnshapeExportService.upload(
+            params.part_id, params.document_id,
+            params.new_document.model_dump() if params.new_document else None, ctx.mentor, ctx.actor)
 
 
 @op(

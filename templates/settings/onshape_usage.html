@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+
+{% block title %}Onshape Usage - GPRO{% endblock %}
+
+{% macro day(date) %}{{ date.strftime('%b') }} {{ date.day }}{% endmacro %}
+{% macro number(value) %}{{ '{:,}'.format(value) }}{% endmacro %}
+{% macro when(at) %}{{ day(at) }}, {{ at.strftime('%I:%M %p').lstrip('0') }}{% endmacro %}
+
+{% block content %}
+{% set a = usage.allowance %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1><i class="bi bi-speedometer2"></i> Onshape Usage</h1>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-4 align-items-end">
+            <div class="col-md-4">
+                <div class="text-muted">Calls left this year</div>
+                <div class="usage-number">{{ number(a.left) }}</div>
+                <div class="text-muted">About {{ number(a.plates_left) }} plate or {{ number(a.tubes_left) }} tube uploads</div>
+            </div>
+            <div class="col-md-8">
+                <div class="d-flex justify-content-between mb-1">
+                    <span>{{ number(a.used) }} of {{ number(a.yearly_calls) }} used since {{ day(a.year_started) }}</span>
+                    <span class="text-muted">Starts again {{ day(a.renews) }}, in {{ a.days_to_go }} days</span>
+                </div>
+                <div class="usage-meter" role="meter" aria-label="Onshape calls used" aria-valuemin="0" aria-valuemax="{{ a.yearly_calls }}" aria-valuenow="{{ a.used }}">
+                    <div class="{{ 'low' if a.low }}" style="width: {{ [100 * a.used / a.yearly_calls, 100] | min | round(1) }}%"></div>
+                </div>
+                <div class="mt-2">
+                    {% if a.low or a.runs_out %}<i class="bi bi-exclamation-triangle text-danger"></i>{% else %}<i class="bi bi-check-circle text-success"></i>{% endif %}
+                    {% if not a.left %}
+                    <strong>By GPRO's count there are none left.</strong> Onshape refuses calls until {{ day(a.renews) }}.
+                    {% elif not a.pace %}
+                    No calls lately. {{ a.affordable_pace }} a day would last until {{ day(a.renews) }}.
+                    {% elif a.runs_out %}
+                    <strong>At the present {{ a.pace }} a day, they run out about {{ day(a.runs_out) }}.</strong> {{ a.affordable_pace }} a day would last until {{ day(a.renews) }}.
+                    {% else %}
+                    At the present {{ a.pace }} a day, they last until {{ day(a.renews) }}. Up to {{ a.affordable_pace }} a day would.
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+        <hr>
+        <form action="{{ url_for('settings.set_onshape_calls_used') }}" method="POST" class="d-flex flex-wrap gap-2 align-items-center">
+            <span class="text-muted">
+                This is GPRO's own count, {% if a.checked_at %}last set to Onshape's on {{ day(a.checked_at) }}{% else %}not yet compared with Onshape's{% endif %}.
+                It can't see calls made outside GPRO.
+            </span>
+            <label for="used" class="ms-md-auto text-nowrap">Onshape says</label>
+            <input type="number" class="form-control form-control-sm usage-input" id="used" name="used" min="0" step="1" required placeholder="{{ a.used }}">
+            <span>used</span>
+            <button type="submit" class="btn btn-sm btn-outline-primary">Correct</button>
+        </form>
+    </div>
+</div>
+
+{% set top = usage.days | map(attribute='calls') | max %}
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="card-title">Calls a day, last {{ usage.days | length }} days</h5>
+        {% if top %}
+        <div class="usage-chart" role="img" aria-label="Calls a day. The most was {{ top }}.">
+            {% for item in usage.days %}
+            <div class="usage-day" tabindex="0" data-bs-toggle="tooltip" data-bs-title="{{ day(item.day) }}: {{ item.calls }} call{{ 's' if item.calls != 1 }}">
+                {% if item.calls == top %}<span>{{ top }}</span>{% endif %}
+                <div style="height: {{ (100 * item.calls / top) | round(1) }}%"></div>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="d-flex justify-content-between text-muted small mt-1">
+            <span>{{ day(usage.days[0].day) }}</span><span>Today</span>
+        </div>
+        {% else %}
+        <p class="text-muted mb-0">None yet.</p>
+        {% endif %}
+    </div>
+</div>
+
+{% if usage.people %}
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">Who</h5>
+                <table class="table align-middle mb-0">
+                    <thead><tr><th>Name</th><th class="text-end">Today</th><th class="text-end">30 days</th><th class="text-end">This year</th><th class="text-end">Last used</th></tr></thead>
+                    <tbody>
+                        {% for person in usage.people %}
+                        <tr>
+                            <td>{{ person.name }}</td>
+                            <td class="text-end">{{ number(person.today) }}</td>
+                            <td class="text-end">{{ number(person.month) }}</td>
+                            <td class="text-end">{{ number(person.year) }}</td>
+                            <td class="text-end text-muted text-nowrap">{{ day(person.last) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card h-100">
+            <div class="card-body">
+                <h5 class="card-title">What for, this year</h5>
+                <table class="table align-middle mb-0">
+                    <thead><tr><th>Action</th><th class="text-end">Times</th><th class="text-end">Calls</th></tr></thead>
+                    <tbody>
+                        {% for item in usage.actions %}
+                        <tr><td>{{ actions.get(item.action, item.action) }}</td><td class="text-end">{{ number(item.times) }}</td><td class="text-end">{{ number(item.calls) }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="card-title">Latest</h5>
+        <div class="table-responsive usage-latest">
+            <table class="table table-hover align-middle mb-0">
+                <thead><tr><th>When</th><th>Who</th><th>What</th><th class="text-end">Calls</th></tr></thead>
+                <tbody>
+                    {% for run in usage.recent %}
+                    <tr>
+                        <td class="text-muted text-nowrap">{{ when(run.at) }}</td>
+                        <td>{{ run.who }}</td>
+                        <td>{{ actions.get(run.action, run.action) }}{% if run.subject %}: {{ run.subject }}{% endif %}
+                            {%- if run.error %} <span class="text-danger text-nowrap"><i class="bi bi-exclamation-triangle"></i> Onshape refused ({{ run.error }})</span>{% endif %}</td>
+                        <td class="text-end">{{ run.calls }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-body">
+        <h5 class="card-title">Limits</h5>
+        <p class="text-muted">The daily limits start again at midnight. Mentors' calls count toward the team's, but nothing stops a mentor.</p>
+        <form action="{{ url_for('settings.update_onshape_allowance') }}" method="POST" class="row g-3 align-items-end">
+            <div class="col-sm-6 col-lg-2">
+                <label class="form-label" for="daily_per_person">Each person, a day</label>
+                <input type="number" class="form-control" id="daily_per_person" name="daily_per_person" min="0" required value="{{ a.daily_per_person }}">
+            </div>
+            <div class="col-sm-6 col-lg-2">
+                <label class="form-label" for="daily_team">Whole team, a day</label>
+                <input type="number" class="form-control" id="daily_team" name="daily_team" min="0" required value="{{ a.daily_team }}">
+            </div>
+            <div class="col-sm-6 col-lg-2">
+                <label class="form-label" for="yearly_calls">Onshape plan, a year</label>
+                <input type="number" class="form-control" id="yearly_calls" name="yearly_calls" min="1" required value="{{ a.yearly_calls }}">
+            </div>
+            <div class="col-sm-6 col-lg-4">
+                <label class="form-label" for="renews_month">Starts again on</label>
+                <div class="input-group">
+                    <select class="form-select" id="renews_month" name="renews_month">
+                        {% for name in ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] %}
+                        <option value="{{ loop.index }}" {% if loop.index == a.renews.month %}selected{% endif %}>{{ name }}</option>
+                        {% endfor %}
+                    </select>
+                    <input type="number" class="form-control" name="renews_day" min="1" max="31" required value="{{ a.renews.day }}" aria-label="Day of the month">
+                </div>
+            </div>
+            <div class="col-lg-2"><button type="submit" class="btn btn-primary w-100">Save</button></div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.querySelectorAll('.usage-day').forEach((day) => new bootstrap.Tooltip(day));
+</script>
+{% endblock %}

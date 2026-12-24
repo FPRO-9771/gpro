@@ -40,10 +40,14 @@ def test_the_exporter_does_not_use_the_database():
             assert not name.startswith(('web.models', 'web.extensions', 'flask', 'sqlalchemy')), path.name
 
 
-def test_only_the_sender_talks_to_onshape():
+def test_the_exporter_talks_to_onshape_only_through_gpros_client():
+    """So every call is signed, counted and put down to someone."""
     users = {path.name for path in (ROOT / 'onshape_export').rglob('*.py')
              if any(name.split('.')[0] in ('requests', 'urllib', 'http') for name in _imports(path))}
-    assert users == {'sender.py'}
+    assert users == set()
+    clients = {path.name for path in (ROOT / 'onshape_export').rglob('*.py')
+               if 'web.services.onshape_client' in _imports(path)}
+    assert clients == {'sender.py'}
 
 
 def test_the_part_is_left_as_it_was():

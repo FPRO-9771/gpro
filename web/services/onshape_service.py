@@ -20,6 +20,7 @@ from web.services.operation_service import OperationService
 from web.services.onshape_client import OnshapeClient
 from web.services.onshape_library import OnshapeLibrary
 from web.services.onshape_link_service import OnshapeLinkService
+from web.services.onshape_usage import OnshapeUsage
 from web.services.part_service import PartService
 from web.services.settings_service import SettingsService
 from web.services.tube_service import NONE, SAME, CUTS, SIDES, TubeService
@@ -48,6 +49,7 @@ class OnshapeService:
 
     @staticmethod
     def _body(entry: Dict) -> Dict:
+        OnshapeUsage.about(f'{entry["document"]}: {entry["title"]}')
         data = OnshapeClient.body_details(
             entry['document_id'], 'w', entry['workspace_id'], entry['element_id'])
         body = next((body for body in data['bodies'] if body['id'] == entry['part_id']), None)

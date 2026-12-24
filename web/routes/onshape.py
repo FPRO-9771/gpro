@@ -21,7 +21,8 @@ def library():
         return redirect(url_for('onshape.library'))
     here = {document.id for document in listing.documents}
     opened = {id: _contents(id) for id in request.args.getlist('open') if id in here}
-    return render_template('onshape/library.html', **page_frame(), listing=listing, opened=opened)
+    return render_template('onshape/library.html', **page_frame(), listing=listing, opened=opened,
+                           allowance=run_web_op('get_onshape_allowance'))
 
 
 def _contents(document_id):

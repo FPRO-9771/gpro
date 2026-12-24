@@ -302,7 +302,7 @@ Placing it in an assembly is left to the person: GPRO doesn't know where it belo
 ## Keeping API calls down
 
 The yearly allowance is in [onshape-import.md](../onshape-import.md). `send.py` logs each
-call in `output/onshape/calls.log` with GPRO's own. A made shape is cheap; the calls add
+call in `output/onshape/calls.log`; uploads from GPRO are on its Onshape Usage page. A made shape is cheap; the calls add
 up when something is sent again and again to see if it works, so check loops and volume
 locally first, and look at the result in Chrome.
 
