@@ -9,6 +9,10 @@ The web UI is not affected by this list.
 """
 
 MCP_ALLOWED_OPS = frozenset({
+    # The team's guides and shop standards, which anyone can read at /guides
+    'list_guides',
+    'read_guide',
+
     # Library and machine lookups, needed to design anything
     'list_materials',
     'get_material',

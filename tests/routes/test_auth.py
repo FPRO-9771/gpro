@@ -51,6 +51,8 @@ class TestSignedOut:
         # signed-out person to the login page, and /mcp itself answers 401
         open_to_all |= {'oauth.protected_resource', 'oauth.authorization_server', 'oauth.register',
                         'oauth.authorize', 'oauth.decide', 'oauth.token'}
+        # The team's guides, for anyone to read (tests/routes/test_guides.py)
+        open_to_all |= {'guides.index', 'guides.index_markdown', 'guides.guide', 'guides.guide_markdown'}
         for rule in app.url_map.iter_rules():
             if rule.endpoint in open_to_all:
                 continue

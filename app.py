@@ -31,6 +31,7 @@ def create_app(config_class=Config):
     from web.routes.api import api_bp
     from web.routes.oauth import oauth_bp
     from web.routes.mcp import mcp_bp
+    from web.routes.guides import guides_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
@@ -39,6 +40,7 @@ def create_app(config_class=Config):
     app.register_blueprint(settings_bp, url_prefix='/settings')
     app.register_blueprint(api_bp, url_prefix='/api')
     app.register_blueprint(oauth_bp)   # signing an AI app in to /mcp
+    app.register_blueprint(guides_bp, url_prefix='/guides')   # open to anyone, signed in or not
     app.register_blueprint(mcp_bp)     # Claude's way in: the ops on the MCP allow list
 
     # Every template can show who is signed in

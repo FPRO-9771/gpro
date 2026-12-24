@@ -32,11 +32,19 @@
             </button>
             <div class="collapse navbar-collapse" id="navbarNav">
                 <ul class="navbar-nav me-auto">
+                    {% if current_user %}
                     <li class="nav-item">
                         <a class="nav-link" href="{{ url_for('main.index') }}">
                             <i class="bi bi-puzzle"></i> Parts
                         </a>
                     </li>
+                    {% endif %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('guides.index') }}">
+                            <i class="bi bi-book"></i> Guides
+                        </a>
+                    </li>
+                    {% if current_user %}
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
                             <i class="bi bi-gear"></i> Settings
@@ -65,9 +73,12 @@
                             {% endif %}
                         </ul>
                     </li>
+                    {% endif %}
                 </ul>
                 <ul class="navbar-nav">
-                    {% if current_user %}
+                    {% if not current_user %}
+                    <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.login') }}">Sign in</a></li>
+                    {% else %}
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
                             <i class="bi bi-person-circle"></i> {{ current_user.name }}

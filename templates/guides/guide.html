@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block title %}{{ guide.title }} - GPRO{% endblock %}
+
+{% block content %}
+<div class="row">
+    <nav class="col-lg-3 mb-4" aria-label="Guides">
+        <a href="{{ url_for('guides.index') }}" class="btn btn-sm btn-outline-secondary mb-3"><i class="bi bi-arrow-left"></i> Guides</a>
+        <div class="nav flex-column d-none d-lg-flex guide-list">
+            {% for other in guides %}
+            <a class="nav-link px-0 {{ 'fw-bold' if other.name == guide.name }}" {% if other.name == guide.name %}aria-current="page"{% endif %} href="{{ url_for('guides.guide', name=other.name) }}">{{ other.title }}</a>
+            {% endfor %}
+        </div>
+    </nav>
+    <article class="col-lg-9 guide">
+        <h1>{{ guide.title }}</h1>
+        {% if guide.draft %}<p class="text-muted"><span class="badge text-bg-warning">Draft</span> A mentor hasn't agreed this yet.</p>{% endif %}
+        {{ body | safe }}
+        <p class="text-muted small mt-5"><a href="{{ url_for('guides.guide_markdown', name=guide.name) }}">As Markdown</a></p>
+    </article>
+</div>
+{% endblock %}

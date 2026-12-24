@@ -25,6 +25,7 @@ This project has comprehensive documentation. Reading it first will save time an
 **Usage (how features work):**
 - `docs/usage/README-PARTS.md` - Parts, jobs, operations, validation, downloads
 - `docs/usage/README-SETTINGS.md` - Materials, tools, machine configuration
+- `docs/usage/README-GUIDES.md` - The public guides in `guides/`: what belongs in them, editing one
 
 ### Which Docs to Read
 
@@ -37,6 +38,7 @@ This project has comprehensive documentation. Reading it first will save time an
 | MCP / AI access | `docs/architecture/README-MCP.md`, `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Machine control, the CNC screen, the shop-laptop agent | `plans/machine-control/README.md` and its sub-plans |
 | Sending parts to Onshape | `plans/onshape-json/README.md` |
+| A guide or shop standard (`guides/`) | `docs/usage/README-GUIDES.md` |
 | Tubes | `plans/tubes.md`, `docs/usage/README-PARTS.md` ("Tube Stock") |
 | Frontend/template issue | `docs/architecture/README-UI.md` |
 | Database/model change | `docs/architecture/README-DATA.md` |

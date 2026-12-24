@@ -44,8 +44,9 @@ list"). No tool is written by hand:
 - **To give AI a new ability**, add the op's name to the allow list. To take one away,
   remove it. Nothing here changes.
 
-`INSTRUCTIONS` in `protocol.py` is what Claude is told about GPRO when it connects: the
-rules first (check its own work, never guess a speed or feed, treat the shared library
+`INSTRUCTIONS` in `protocol.py` is what Claude is told about GPRO when it connects: to read the
+`making-parts` guide before making a part (`docs/usage/README-GUIDES.md`), the
+rules (check its own work, never guess a speed or feed, treat the shared library
 with care), then how to make a part, then geometry. Claude Code cuts instructions at
 2,048 characters, so a test keeps them under 2,000. Another keeps them from naming a tool
 that isn't offered.
