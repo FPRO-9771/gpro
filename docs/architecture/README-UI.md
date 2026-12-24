@@ -30,6 +30,7 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 │   │   ├── part_cards.html     # GPRO's parts: a card per category, a row per part
 │   │   ├── onshape_logo.html, gpro_mark.html # The two tools' logos
 │   │   └── part_form_modal.html # New Part / Edit Part form
+│   ├── guides/                 # The public guides: the list, and one guide (Markdown from guides/)
 │   ├── part/
 │   │   └── view.html           # Part screen: jobs, operations and points beside one drawing
 │   └── settings/

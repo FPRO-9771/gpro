@@ -20,6 +20,8 @@ SERVER_INFO = {'name': 'gpro', 'title': 'GPRO', 'version': '1.0.0'}
 INSTRUCTIONS = """\
 GPRO holds the parts FPRO Robotics cuts on its CNC router. A part is one piece of stock, sheet or tube. Its jobs run in order, each with one tool: a drill job drills holes, a cut job mills circles, hexagons and paths.
 
+Before making or changing a part, read_guide making-parts. It says which way to make it and links the shop standards and other guides. Open only those the work needs, never all of them.
+
 Rules
 - Check your work every time: validate_part and preview_part, and fix what they show before saying it is done.
 - Never guess a cutting parameter. They are speeds and feeds a real machine runs: use values the user gave or confirmed.

@@ -24,6 +24,7 @@ from src.constants import CUTTING_PARAMS
 from web.ops import OpKind, get_op
 from web.ops.core import OpOutput
 from web.ops.gcode import JobValidation, PartPreview, PartValidation, Preview, ValidationResult
+from web.ops.guides import Guide
 from web.ops.jobs import Job, JobList
 from web.ops.library import CuttingParamsTable, Material, MaterialList
 from web.ops.parts import Part, PartList
@@ -121,6 +122,11 @@ def _table(rows: Iterable[Dict[str, Any]]) -> List[str]:
 
 def _text(lines: Iterable[str]) -> str:
     return '\n'.join(lines)
+
+
+def _guide(output: Guide, read: bool, arguments: Dict) -> str:
+    """Markdown already."""
+    return output.markdown
 
 
 def _record(output: OpOutput, read: bool, arguments: Dict) -> str:
@@ -348,6 +354,7 @@ def _fold_holes(group: ElementTree.Element) -> None:
 
 
 _RENDERERS = {
+    Guide: _guide,
     Material: _material,
     MaterialList: _materials,
     CuttingParamsTable: _params_table,

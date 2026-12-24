@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Guides - GPRO{% endblock %}
+
+{% block content %}
+<h1 class="mb-3"><i class="bi bi-book"></i> Guides</h1>
+<p class="mb-4">{{ listing.intro }}</p>
+
+<div class="list-group mb-4">
+    {% for guide in listing.guides %}
+    <a class="list-group-item list-group-item-action py-3" href="{{ url_for('guides.guide', name=guide.name) }}">
+        <span class="h5 text-primary">{{ guide.title }}</span>
+        {% if guide.draft %}<span class="badge text-bg-warning ms-1">Draft</span>{% endif %}
+        <div class="text-muted mt-1">{{ guide.when }}</div>
+    </a>
+    {% endfor %}
+</div>
+
+<p class="text-muted small">No sign-in needed. Claude reads these by itself once GPRO is connected. For any other AI, give it
+    <a href="{{ url_for('guides.index_markdown') }}">{{ url_for('guides.index_markdown', _external=True) }}</a>.</p>
+{% endblock %}

@@ -1,0 +1,34 @@
+---
+title: Getting set up
+when: Someone is new, or Claude can't see GPRO.
+order: 6
+status: draft
+---
+
+For a team member who wants Claude's help designing parts. It takes about ten minutes.
+
+## You need
+
+- **To be on GPRO's list.** Ask a mentor to add your Google address, then sign in at
+  [cnc.fpro.team](https://cnc.fpro.team).
+- **A Claude account.**
+- **An Onshape account** in the team's classroom, to see finished parts. Ask a mentor.
+
+## Connect GPRO to Claude
+
+1. In GPRO, open the menu under your name and choose **Account**.
+2. Press **Add GPRO to Claude** and follow the steps. When GPRO asks, press **Allow**.
+3. In a new chat, ask: *"Which GPRO guides are there?"* If Claude lists them, it works.
+
+You never need an Onshape key. GPRO has the team's.
+
+## Make a first part
+
+1. **Start a new chat for each part.** Long chats get slow and use up your Claude limit.
+2. **Say what it is, in numbers:** *"Make a 6 by 4 plate in 1/8 aluminum with a bolt hole in each
+   corner, half an inch in."* Claude fills in the rest from the [shop standards](standards.md).
+3. **Open the part in GPRO** and look at the drawing.
+4. **Ask for changes** in the same chat, or make them yourself in GPRO.
+5. **Press Onshape** in GPRO when it is right.
+
+**Before anything is cut,** a mentor checks it with you.

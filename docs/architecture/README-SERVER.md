@@ -143,7 +143,7 @@ migrate = Migrate()
 
 ## Signing in (`web/auth.py`)
 
-Every page and API call needs a signed-in user. Users are rows of the `users` table
+Every page and API call needs a signed-in user, except the public guides (`/guides`, `docs/usage/README-GUIDES.md`). Users are rows of the `users` table
 (`README-DATA.md`), added by a mentor; nobody signs themselves up.
 
 | Way in | How |
@@ -154,7 +154,7 @@ Every page and API call needs a signed-in user. Users are rows of the `users` ta
 - **The session cookie holds only the user's id**, signed with `SECRET_KEY`, and lasts
   30 days from the last visit (`PERMANENT_SESSION_LIFETIME`). `current_user()` looks the
   user up on every request, so a removed user is out at once.
-- **`@login_required`** is on every route but the sign-in ones (a test in
+- **`@login_required`** is on every route but the sign-in ones and the guides (a test in
   `tests/routes/test_auth.py` walks the URL map to check). A signed-out page request is
   sent to `/login?next=<the page>`; a signed-out API call gets `401` with code
   `signed_out` in JSON, so the editor can say so instead of failing on a login page.

@@ -276,7 +276,7 @@ clear pockets, the importer uses that and the flag goes.
   - Other answers: "mill them instead", or "we need to get this drill", which leaves the
     job without one.
   - Says when a drill has no cutting settings for the material.
-  - Could check against the shop's chart, [hole-sizes.md](../docs/usage/hole-sizes.md)
+  - Could check against the shop's chart, [hole-sizes.md](../guides/hole-sizes.md)
     (draft): "0.172" isn't one of our sizes. Did you mean a #8 hole, 0.177"?"
   - An exact match is not asked about. Until this is built, the import picks a close
     drill or leaves it blank with a warning.
