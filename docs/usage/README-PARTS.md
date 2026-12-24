@@ -60,6 +60,11 @@ The team's Onshape folders, from a copy GPRO keeps.
   Cuts on the ends of a tube are not read.
 - **Onshape's logo** on a button opens that part, document or folder in Onshape.
 - **Open** and the GPRO logo: the part is in GPRO already.
+- **Get Pictures**: pictures of a document's parts. Each uses one of the team's Onshape calls, so
+  they come only when someone asks, and not for bought parts.
+- **The line at the top** says how many Onshape calls the team has left this year, and how many are
+  yours today. Loading parts, opening a part for the first time, getting pictures and uploading use
+  them. If you run out, ask a mentor or wait until tomorrow.
 - **Load Parts**: a document GPRO hasn't looked inside yet. Its parts can't be found by
   searching until someone loads it.
 - **Refresh Folders**, **Refresh Parts** and hiding a folder from students are for mentors.

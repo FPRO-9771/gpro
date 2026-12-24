@@ -1,21 +1,32 @@
 """The one place that calls Onshape.
 
-ROUGH TEST (plans/onshape-import.md). Every successful call comes off a yearly
-allowance, so responses are kept on disk and reused, and each call is logged.
+Every successful call comes off a yearly allowance, so responses are kept on disk and
+reused, and each call is written down with who it was for (web/services/onshape_usage.py).
+
+Requests are signed: the secret key itself is never sent.
+https://onshape-public.github.io/docs/auth/apikeys/
 """
+import base64
 import hashlib
+import hmac
 import json
 import os
+import secrets
 import time
+from email.utils import formatdate
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
+from urllib.parse import urljoin, urlsplit
 
 import requests
 from dotenv import load_dotenv
 
 from web.services.errors import ConflictError, InvalidError
+from web.services.onshape_usage import OnshapeUsage
 
-API = 'https://cad.onshape.com/api/v17'
+SITE = 'https://cad.onshape.com'
+API = SITE + '/api/v17'
+MAX_REDIRECTS = 5
 load_dotenv()
 # Where everything read is kept. On a host whose disk doesn't last (Cloud Run) it has to be
 # somewhere that does, or every restart spends the calls again.
@@ -31,34 +42,92 @@ ERRORS = {
 }
 
 
+def _keys() -> Tuple[str, str]:
+    load_dotenv()
+    keys = os.environ.get('ONSHAPE_ACCESS_KEY'), os.environ.get('ONSHAPE_SECRET_KEY')
+    if not all(keys):
+        raise InvalidError('ONSHAPE_ACCESS_KEY and ONSHAPE_SECRET_KEY are not set.')
+    return keys
+
+
+def signature(method: str, url: str, nonce: str, date: str, content_type: str,
+              access_key: str, secret_key: str) -> str:
+    """The Authorization header for one request, by Onshape's recipe."""
+    parts = urlsplit(url)
+    text = '\n'.join([method, nonce, date, content_type, parts.path, parts.query, '']).lower()
+    digest = hmac.new(secret_key.encode(), text.encode(), hashlib.sha256).digest()
+    return f'On {access_key}:HmacSHA256:{base64.b64encode(digest).decode()}'
+
+
+def _is_onshape(url: str) -> bool:
+    parts = urlsplit(url)
+    return parts.scheme == 'https' and (parts.hostname or '').endswith('.onshape.com')
+
+
 class OnshapeClient:
-    """Reads from Onshape with the API key in the environment."""
+    """Talks to Onshape with the API key in the environment."""
+
+    @staticmethod
+    def request(method: str, url: str, params: Optional[Dict] = None, body: Optional[Dict] = None,
+                accept: str = 'application/json', timeout: int = 60) -> requests.Response:
+        """One call. ``url`` is a path under the API, or a full Onshape API address.
+
+        Raises:
+            ConflictError: If Onshape can't be reached, or refuses
+        """
+        keys = _keys()
+        if url.startswith('/'):
+            url = API + url
+        # The key is used for this address, so it has to be Onshape's
+        if not url.startswith(f'{SITE}/api/'):
+            raise InvalidError('That is not an Onshape address.')
+        prepared = requests.Request(method, url, params=params, json=body).prepare()
+        try:
+            with requests.Session() as session:
+                for _ in range(MAX_REDIRECTS + 1):
+                    ours = _is_onshape(prepared.url)
+                    prepared.headers.update({'Accept': accept, 'Content-Type': 'application/json'})
+                    prepared.headers.pop('Authorization', None)
+                    if ours:
+                        # Each redirect is signed again. Anywhere else gets no signature
+                        nonce, date = secrets.token_hex(16), formatdate(usegmt=True)
+                        prepared.headers.update({'On-Nonce': nonce, 'Date': date, 'Authorization': signature(
+                            method, prepared.url, nonce, date, 'application/json', *keys)})
+                    response = session.send(prepared, timeout=timeout, allow_redirects=False)
+                    if ours:
+                        OnshapeClient._record(method, prepared.url, response.status_code)
+                    if not response.is_redirect:
+                        break
+                    target = urljoin(prepared.url, response.headers['Location'])
+                    if not target.startswith('https://'):
+                        raise ConflictError('Onshape sent GPRO to an address that is not secure.')
+                    prepared.prepare_url(target, None)
+                    prepared.headers.pop('Host', None)
+                else:
+                    raise ConflictError('Onshape kept sending GPRO somewhere else.')
+        except requests.RequestException:
+            raise ConflictError('Could not reach Onshape. Try again in a minute.')
+        if not response.ok:
+            reason = ERRORS.get(
+                response.status_code, f'Onshape refused the request ({response.status_code}).')
+            # What was wrong with something sent is worth knowing
+            raise ConflictError(f'{reason} {response.text[:500]}'.strip() if body is not None else reason)
+        return response
+
+    @staticmethod
+    def _record(method: str, url: str, status: int) -> None:
+        path = urlsplit(url).path
+        if OnshapeUsage.can_record():
+            OnshapeUsage.record(method, path, status)
+            return
+        SAVE_DIR.mkdir(parents=True, exist_ok=True)     # a script, run without the app
+        with open(SAVE_DIR / 'calls.log', 'a') as log:
+            log.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {status} {method} {path}\n')
 
     @staticmethod
     def get(url: str, params: Optional[Dict] = None, accept: str = 'application/json',
             timeout: int = 60) -> bytes:
-        """One call. ``url`` is a path under the API, or a full Onshape API address."""
-        load_dotenv()
-        keys = os.environ.get('ONSHAPE_ACCESS_KEY'), os.environ.get('ONSHAPE_SECRET_KEY')
-        if not all(keys):
-            raise InvalidError('ONSHAPE_ACCESS_KEY and ONSHAPE_SECRET_KEY are not set.')
-        if url.startswith('/'):
-            url = API + url
-        # The key goes to this address, so it has to be Onshape's
-        if not url.startswith('https://cad.onshape.com/api/'):
-            raise InvalidError('That is not an Onshape address.')
-        try:
-            response = requests.get(url, params=params, auth=keys,
-                                    headers={'Accept': accept}, timeout=timeout)
-        except requests.RequestException:
-            raise ConflictError('Could not reach Onshape. Try again in a minute.')
-        SAVE_DIR.mkdir(parents=True, exist_ok=True)
-        with open(SAVE_DIR / 'calls.log', 'a') as log:
-            log.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {response.status_code} {url}\n')
-        if not response.ok:
-            raise ConflictError(ERRORS.get(
-                response.status_code, f'Onshape refused the request ({response.status_code}).'))
-        return response.content
+        return OnshapeClient.request('GET', url, params, accept=accept, timeout=timeout).content
 
     @staticmethod
     def body_details_path(did: str, wvm: str, wvmid: str, eid: str,
@@ -82,10 +151,12 @@ class OnshapeClient:
         path = OnshapeClient.body_details_path(did, wvm, wvmid, eid, configuration)
         if path.exists() and not refresh:
             return json.loads(path.read_text())
+        OnshapeUsage.require(1)
         params = {'includeGeometricData': 'true'}
         if configuration:
             params['configuration'] = configuration
         content = OnshapeClient.get(
             f'/partstudios/d/{did}/{wvm}/{wvmid}/e/{eid}/bodydetails', params)
+        SAVE_DIR.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
         return json.loads(content)

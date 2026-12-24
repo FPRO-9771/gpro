@@ -13,6 +13,7 @@ from web.models import OnshapeLink, Part
 from web.services.errors import ConflictError, InvalidError, ServiceError
 from web.services.onshape_library import TEAM_ID, OnshapeLibrary
 from web.services.onshape_link_service import OnshapeLinkService
+from web.services.onshape_usage import OnshapeUsage
 from web.services.operation_service import OperationService
 from web.services.part_service import PartService
 from web.services.settings_service import SettingsService
@@ -24,9 +25,12 @@ class OnshapeExportService:
     @staticmethod
     def check(part_id: str) -> Dict:
         """Whether a part can go to Onshape, everything in its way, and its link."""
+        from onshape_export import sender
+
         part = PartService.require(part_id)
         problems, features = OnshapeExportService._export(part)
         return {'part_id': part.id, 'can_upload': features is not None,
+                'calls': None if features is None else sender.calls_needed(features, False),
                 'problems': [problem._asdict() for problem in problems], 'link': part.onshape_link}
 
     @staticmethod
@@ -43,8 +47,8 @@ class OnshapeExportService:
         Raises:
             NotFoundError: If the document or folder isn't in the library, or is hidden from this user
             InvalidError: If a guard blocks the part
-            ConflictError: If it is already linked, or Onshape refuses. Then
-                there is no link, so it can be tried again
+            ConflictError: If it is already linked, would go over today's limit on Onshape
+                calls, or Onshape refuses. Then there is no link, so it can be tried again
         """
         from onshape_export import sender
 
@@ -63,6 +67,9 @@ class OnshapeExportService:
         if features is None:
             raise InvalidError('This part can\'t go to Onshape yet. ' + ' '.join(
                 problem.message for problem in problems if problem.severity == 'error'))
+
+        OnshapeUsage.about(name)
+        OnshapeUsage.require(sender.calls_needed(features, bool(new_document)))
 
         # Taken before Onshape is asked for anything: a second upload is refused from here on
         link = OnshapeLink(part_id=part_id, linked_by=linked_by)

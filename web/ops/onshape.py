@@ -10,6 +10,7 @@ from pydantic import Field
 
 from web.ops.core import FileOutput, NoInput, OpContext, OpInput, OpKind, OpOutput, op
 from web.ops.library import Material
+from web.ops.onshape_usage import spending
 from web.ops.operations import Operation
 from web.ops.parts import Part
 from web.services.onshape_library import OnshapeLibrary
@@ -77,6 +78,7 @@ class OnshapeDocument(OpOutput):
     name: str
     trail: List[OnshapeFolder]
     loaded_at: Optional[str] = None
+    pictures_to_get: int = Field(description='Calls load_onshape_pictures would make now.')
     gpro_parts: List[GproPart]
     parts: List[OnshapePart]
 
@@ -228,14 +230,28 @@ def get_onshape_document(params: OnshapeDocumentRef, ctx: OpContext):
 
 @op(
     name='load_onshape_document',
-    description="Copy an Onshape document's parts into GPRO. Spends two Onshape calls "
-                'and one per new picture; a big document takes over a minute.',
+    description="Copy an Onshape document's parts into GPRO, without their pictures. Spends "
+                'two Onshape calls; a big document takes over a minute.',
     kind=OpKind.WRITE,
     input=LoadOnshapeDocumentInput,
     output=OnshapeDocument,
 )
 def load_onshape_document(params: LoadOnshapeDocumentInput, ctx: OpContext):
-    return _linked(OnshapeLibrary.load_document(params.id, params.refresh, ctx.mentor))
+    with spending(ctx, 'load_parts'):
+        return _linked(OnshapeLibrary.load_document(params.id, params.refresh, ctx.mentor))
+
+
+@op(
+    name='load_onshape_pictures',
+    description="Copy the pictures a document's parts lack into GPRO, except bought parts'. "
+                'Spends an Onshape call for each, 40 at most.',
+    kind=OpKind.WRITE,
+    input=OnshapeDocumentRef,
+    output=OnshapeDocument,
+)
+def load_onshape_pictures(params: OnshapeDocumentRef, ctx: OpContext):
+    with spending(ctx, 'load_pictures'):
+        return _linked(OnshapeLibrary.load_pictures(params.id, ctx.mentor))
 
 
 @op(
@@ -248,7 +264,8 @@ def load_onshape_document(params: LoadOnshapeDocumentInput, ctx: OpContext):
     mentor_only=True,
 )
 def refresh_onshape_folders(params: NoInput, ctx: OpContext):
-    tree = OnshapeLibrary.refresh_folders()
+    with spending(ctx, 'copy_folders'):
+        tree = OnshapeLibrary.refresh_folders()
     return {'refreshed_at': tree['refreshed_at'], 'folder_count': len(tree['folders']),
             'document_count': len(tree['documents'])}
 
@@ -287,7 +304,8 @@ def get_onshape_picture(params: OnshapePartRef, ctx: OpContext):
     output=OnshapePlan,
 )
 def read_onshape_part(params: ReadOnshapePartInput, ctx: OpContext):
-    plan = OnshapeService.read(params.id, params.material_id, ctx.mentor)
+    with spending(ctx, 'read_part'):
+        plan = OnshapeService.read(params.id, params.material_id, ctx.mentor)
     return {**plan, 'part': OnshapeLinkService.with_gpro_parts([plan['part']])[0]}
 
 
@@ -299,6 +317,7 @@ def read_onshape_part(params: ReadOnshapePartInput, ctx: OpContext):
     output=Part,
 )
 def import_onshape_part(params: ImportOnshapePartInput, ctx: OpContext):
-    return OnshapeService.create_part(
-        params.id, params.name, params.category, params.material_id, ctx.mentor, ctx.actor,
-        params.cut_to_length)
+    with spending(ctx, 'read_part'):
+        return OnshapeService.create_part(
+            params.id, params.name, params.category, params.material_id, ctx.mentor, ctx.actor,
+            params.cut_to_length)

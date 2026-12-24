@@ -26,6 +26,7 @@ web/ops/
 ├── settings.py      # machine and general settings
 ├── guides.py        # the public guides: list_guides, read_guide
 ├── onshape_export.py # upload a part to Onshape, and its link
+├── onshape_usage.py # Onshape calls: how many are left, who used them, the limits; `spending`
 └── users.py         # who may sign in (mentors only), and changing your own password
 ```
 

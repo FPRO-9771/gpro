@@ -370,6 +370,22 @@ class SettingsService:
         return settings
 ```
 
+### OnshapeUsage (`web/services/onshape_usage.py`)
+
+Counts the Onshape calls GPRO makes, by person, and holds everyone but mentors to daily limits.
+
+- **Every call goes through `OnshapeClient.request`** (`web/services/onshape_client.py`), the exporter's
+  too. It signs the request, so the secret key is never sent, and writes the call down.
+- **An op that can call Onshape** runs its work inside `with spending(ctx, 'upload'):`
+  (`web/ops/onshape_usage.py`), so the calls are put down to someone. A new action needs its words
+  in `ACTIONS` (`web/routes/settings.py`).
+- **A service about to make several calls** asks first with `OnshapeUsage.require(calls)`, so a limit
+  never stops anything half-way, and names what it is for with `about(...)`.
+- **Days** are the shop's (`web/team_time.py`), not the server's.
+- **Onshape can't be asked** how many calls are left (nothing in its published API does), and GPRO
+  can't see calls made without it. A mentor types in Onshape's own number now and then.
+- **A script run without the app** has no database: its calls go in `calls.log`, beside the saved copy.
+
 ### GCodeService (`web/services/gcode_service.py`)
 
 Orchestrates G-code generation, validation, and preview:

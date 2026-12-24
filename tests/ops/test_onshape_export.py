@@ -261,3 +261,15 @@ def test_a_copy_is_not_linked_and_deleting_a_part_forgets_its_link(plate, onshap
     assert check(PartService.duplicate(plate.id)).link is None
     PartService.delete(plate.id)
     assert OnshapeLink.query.count() == 0
+
+
+def test_an_upload_over_the_days_limit_is_refused_before_any_call(plate, onshape):
+    from web.services.onshape_usage import OnshapeUsage
+    needed = check(plate).calls
+    OnshapeUsage.update({'daily_per_person': needed - 1})
+    with pytest.raises(OpConflict, match=f'needs {needed} Onshape calls'):
+        upload(plate)
+    assert onshape.calls == [] and OnshapeLink.query.count() == 0
+    OnshapeUsage.update({'daily_per_person': needed})
+    upload(plate)
+    assert len(onshape.calls) == needed

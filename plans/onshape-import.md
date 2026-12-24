@@ -94,7 +94,7 @@ documents, then parts, with a trail back up and a search over a folder or everyt
   4 folders. It is a button for mentors.
 - **A document's parts load the first time someone presses Load Parts,** then stay. Only
   a mentor can refresh them. If the document changed, geometry read before is dropped.
-- **At most 40 new pictures per load,** the team's own parts before bought ones.
+- **Pictures come only when asked for,** at most 40 at a time, and never for bought parts.
 - **Hiding a folder** hides everything in it from everyone but mentors, by any route. A
   document that is not in a folder can't be hidden: move it into one in Onshape.
 - **Folder names come from a call that Onshape's site uses but its published API doesn't
@@ -113,8 +113,9 @@ The rough code: `src/onshape_geometry.py`; `onshape_client.py`, `onshape_library
 copy) and `onshape_service.py` (part to jobs) in `web/services/`; `web/ops/onshape.py`;
 `web/routes/onshape.py`; `templates/onshape/`; `static/js/onshape.js`. Before real use it
 needs: tables in the database in place of files under `output/` (they don't last on
-Cloud Run), signed requests, a longer way to load big documents than one web request,
-and a limit on who can spend calls.
+Cloud Run), a longer way to load big documents than one web request.
+Requests are signed, and calls are counted and limited by person, since 24 December 2026
+(`web/services/onshape_usage.py`).
 
 ## Decisions
 
@@ -301,7 +302,7 @@ clear pockets, the importer uses that and the flag goes.
 
 - [ ] API key as a Cloud Run secret (`docs/deploy.md`). Onshape calls plain key sign-in
       fit for local testing only, so the server signs its requests.
-- [ ] Onshape client, with a table of calls made.
+- [x] Onshape client, with a table of calls made.
 - [ ] Geometry reader and mapping service, tested on B's fixtures.
 - [ ] Source on the Part: link ids, microversion, when (migration).
 - [ ] Ops, then the wizard, starting with the no-questions path.

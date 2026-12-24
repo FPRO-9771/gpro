@@ -33,10 +33,17 @@
         {% endif %}
     </span>
     <span class="d-flex gap-2">
+    {% if document.pictures_to_get %}
+    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" data-onshape-op="load_onshape_pictures"
+            data-id="{{ document.id }}" data-busy="Getting pictures..." data-then="{{ url_for('onshape.document', id=document.id) }}"
+            title="Uses {{ document.pictures_to_get }} Onshape call{{ 's' if document.pictures_to_get != 1 }}">
+        <i class="bi bi-image"></i> Get {{ document.pictures_to_get }} Picture{{ 's' if document.pictures_to_get != 1 }}
+    </button>
+    {% endif %}
     {% if mentor %}
     <button type="button" class="btn btn-sm btn-outline-onshape text-nowrap" data-onshape-op="load_onshape_document"
             data-id="{{ document.id }}" data-refresh="true" data-busy="Loading parts..." data-then="{{ url_for('onshape.document', id=document.id) }}"
-            title="Copy the parts from Onshape again. Last copied {{ document.loaded_at }}">
+            title="Copy the parts from Onshape again. Uses 2 Onshape calls. Last copied {{ document.loaded_at }}">
         <i class="bi bi-arrow-clockwise"></i> Refresh Parts
     </button>
     {% endif %}

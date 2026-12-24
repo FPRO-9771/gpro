@@ -84,6 +84,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `web/services/settings_service.py` - Settings, materials, tools, seasons, categories
    - `web/services/user_service.py` - Who may sign in, passwords; `web/auth.py` - `current_user()`, `login_required`, `mentor_required`
    - `web/services/gcode_service.py` - G-code orchestration, validation (`validate_issues`), part preview
+   - `web/services/onshape_client.py`, `onshape_usage.py` - The one way to call Onshape; who used the calls, what is left, daily limits (`spending`, `require`)
    - `web/services/preview_service.py` - SVG drawing of one or more jobs, with ids on every shape
 
 4. **Check for existing UI components** in templates:

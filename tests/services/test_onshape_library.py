@@ -6,6 +6,8 @@ import pytest
 from tests.conftest import sign_in
 from web.services.errors import ConflictError, InvalidError, NotFoundError
 from web.services.onshape_client import OnshapeClient
+from web.models import OnshapeCall
+from web.services.onshape_usage import OnshapeUsage
 from web.services.onshape_library import TEAM_ID, OnshapeLibrary as Library
 
 
@@ -100,10 +102,56 @@ def test_loading_a_document_happens_once(copied):
     assert Library.document('robot')['loaded_at'] is None
     loaded = Library.load_document('robot')
     assert [(p['title'], p['has_thumbnail']) for p in loaded['parts']] == [
-        ('Robot 2026', True), ('Side Plate', True)]   # an unnamed tab shows its document
+        ('Robot 2026', False), ('Side Plate', False)]   # an unnamed tab shows its document
     calls = len(copied.calls)
     Library.load_document('robot')
-    assert len(copied.calls) == calls == 4
+    assert len(copied.calls) == calls == 2
+
+
+def test_pictures_are_fetched_when_asked_for_and_again_after_a_change(copied):
+    copied.parts = [part('t1', 'A', 'Part 1'), part('t2', 'B', 'WCP-0123 Gear')]
+    assert Library.load_document('robot')['pictures_to_get'] == 1    # not a bought part's
+    copied.calls.clear()
+    loaded = Library.load_pictures('robot')
+    assert {p['name']: p['has_thumbnail'] for p in loaded['parts']} == {'Part 1': True, 'WCP-0123 Gear': False}
+    assert loaded['pictures_to_get'] == 0 and len(copied.calls) == 1
+    Library.load_pictures('robot')
+    assert len(copied.calls) == 1
+    assert Library.load_document('robot', refresh=True, mentor=True)['pictures_to_get'] == 0
+    copied.parts = [part('t1', 'A', 'Part 1', version='v2')]
+    assert Library.load_document('robot', refresh=True, mentor=True)['pictures_to_get'] == 1
+
+
+def test_a_copy_made_when_pictures_came_with_the_parts_keeps_them(copied):
+    Library.load_document('robot')
+    Library.load_pictures('robot')
+    contents = Library._contents('robot')
+    for entry in contents['parts']:
+        del entry['picture_kept']
+    Library._save('document-robot.json', contents)
+    assert Library.document('robot')['pictures_to_get'] == 0
+
+
+def test_loading_stops_at_the_days_limit(app, copied):
+    OnshapeUsage.update({'daily_per_person': 1})
+    with OnshapeUsage.spending('Sam', 1, False, 'load_parts'):
+        with pytest.raises(ConflictError, match='more than the 1 a day'):
+            Library.load_document('robot')
+        assert copied.calls == []
+    Library.load_document('robot')
+    copied.calls.clear()
+    with OnshapeUsage.spending('Sam', 1, False, 'load_pictures'):
+        assert Library.load_pictures('robot')['pictures_to_get'] == 1   # two wanted, one allowed
+    assert len(copied.calls) == 1
+
+
+def test_each_picture_is_put_down_to_whoever_asked(app, copied, monkeypatch):
+    Library.load_document('robot')
+    monkeypatch.setattr(OnshapeClient, 'get', staticmethod(
+        lambda url, **options: OnshapeUsage.record('GET', url, 200) or b'png'))
+    with OnshapeUsage.spending('Sam', 1, False, 'load_pictures'):
+        Library.load_pictures('robot')
+    assert [(c.who, c.subject) for c in OnshapeCall.query] == [('Sam', 'Robot 2026')] * 2
 
 
 def test_refresh_is_for_mentors_and_drops_old_geometry_only_after_a_change(copied):

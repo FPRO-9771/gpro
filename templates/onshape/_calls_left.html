@@ -1,0 +1,8 @@
+{# One quiet line: the Onshape calls left. Expects allowance (get_onshape_allowance). #}
+<p class="small mb-3 {{ 'text-danger' if allowance.low else 'text-muted' }}">
+    <i class="bi {{ 'bi-exclamation-triangle' if allowance.low else 'bi-speedometer2' }}"></i>
+    About {{ '{:,}'.format(allowance.left) }} Onshape calls left until {{ allowance.renews.strftime('%b') }} {{ allowance.renews.day }}
+    {%- if allowance.left_today is not none %}, {{ allowance.left_today }} of them yours to use today{% endif %}.
+    Loading parts, getting pictures and uploading use them; browsing doesn't.
+    {% if current_user.is_mentor %}<a href="{{ url_for('settings.onshape_usage') }}">Usage</a>{% endif %}
+</p>

@@ -41,7 +41,8 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 │       ├── materials_compare.html # All materials' cutting parameters in one table
 │       ├── machine.html        # Machine settings
 │       ├── general.html        # General settings (safety/travel heights, warmup)
-│       └── seasons.html        # Seasons and categories
+│       ├── seasons.html        # Seasons and categories
+│       └── onshape_usage.html  # Onshape calls: left, by day, by person; limits (mentors only)
 │
 └── static/
     ├── css/
@@ -258,6 +259,13 @@ sides (`editor.sides`, from `get_part`), holding the jobs whose `tube_side` it i
 a drop target, so dragging a job to another side changes its side. What a side with no
 jobs is (`[data-side-answer]`) is saved as it is chosen, by `set_tube_side`; a job's side
 is saved with the jobs. The Cut Off window posts to `parts.cut_off`.
+
+### Onshape Usage (`settings/onshape_usage.html`)
+
+Mentors only. From one op, `get_onshape_usage`: calls left and how long they last, a bar for each of
+the last 30 days (plain HTML, `.usage-chart`), who, what for, and the latest things done. Two forms:
+correcting the count with Onshape's own, and the limits. Everyone sees one line of it on the In
+Onshape tab (`onshape/_calls_left.html`) and in the upload window.
 
 ### Seasons and Categories (`settings/seasons.html`)
 

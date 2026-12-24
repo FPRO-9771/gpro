@@ -1,19 +1,14 @@
 """The only file that talks to Onshape: makes documents and tabs, sends features, places parts.
 
-Needs an API key that can write. Every call comes off the yearly allowance and
-is logged with the import's, in output/onshape/calls.log.
+Needs an API key that can write. Every call comes off the yearly allowance, and goes
+through GPRO's own Onshape client, which signs it and writes it down.
 """
 import json
-import os
 import re
-import time
 from typing import Dict, List, NamedTuple, Optional
 
-import requests
-from dotenv import load_dotenv
-
 from web.services.errors import ConflictError, InvalidError
-from web.services.onshape_client import ERRORS, SAVE_DIR
+from web.services.onshape_client import OnshapeClient
 
 SITE = 'https://cad.onshape.com'
 API = SITE + '/api/v10'         # The version the format was proven with
@@ -44,22 +39,12 @@ class Tab(NamedTuple):
 
 
 def call(method: str, path: str, body: Dict = None) -> Dict:
-    load_dotenv()
-    keys = os.environ.get('ONSHAPE_ACCESS_KEY'), os.environ.get('ONSHAPE_SECRET_KEY')
-    if not all(keys):
-        raise InvalidError('ONSHAPE_ACCESS_KEY and ONSHAPE_SECRET_KEY are not set.')
-    try:
-        response = requests.request(method, API + path, json=body, auth=keys, timeout=60,
-                                    headers={'Accept': 'application/json'})
-    except requests.RequestException:
-        raise ConflictError('Could not reach Onshape. Try again in a minute.')
-    SAVE_DIR.mkdir(parents=True, exist_ok=True)
-    with open(SAVE_DIR / 'calls.log', 'a') as log:
-        log.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {response.status_code} {method} {API}{path}\n')
-    if not response.ok:
-        reason = ERRORS.get(response.status_code, f'Onshape refused the request ({response.status_code}).')
-        raise ConflictError(f'{reason} {response.text[:500]}')
-    return response.json()
+    return OnshapeClient.request(method, API + path, body=body).json()
+
+
+def calls_needed(features: List[Dict], new_document: bool) -> int:
+    """How many calls an upload takes: a tab, each feature, finding the part, and a new document."""
+    return len(features) + 2 + new_document
 
 
 def create_document(name: str, owner_id: str, folder_id: Optional[str] = None) -> Tab:
