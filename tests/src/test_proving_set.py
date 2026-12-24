@@ -112,6 +112,26 @@ def test_both_dialects_trace_the_same_path(proving_jobs, shop_name):
 
 
 @pytest.mark.parametrize('shop_name', SHOPS)
+def test_every_cutting_line_names_the_operation_that_wrote_it(proving_jobs, shop_name):
+    """Beside each program, line for line (GenerationResult.sources)."""
+    shop(**SHOPS[shop_name])
+    for name, job in proving_jobs.items():
+        operation_ids = {operation['id'] for operation in job.operations}
+        point_ids = {point['id'] for operation in job.operations for point in operation['points']}
+        for dialect in (DIALECT_MACH3, DIALECT_GRBLHAL):
+            result, path = written(job, dialect)
+            where = f'{name}, {dialect}'
+            assert len(result.sources) == len(result.main_gcode.split('\n')), where
+            cutting = {result.source_at(move.line) for move in path.moves if move.kind != DWELL
+                       and move.end[2] < 0}
+            assert None not in cutting, where
+            assert {source.operation_id for source in cutting} <= operation_ids, where
+            assert {source.point_id for source in cutting} <= point_ids | {None}, where
+            if 'Tube' not in name:  # Over the hollow of a tube a cut is left out
+                assert {source.operation_id for source in cutting} == operation_ids, where
+
+
+@pytest.mark.parametrize('shop_name', SHOPS)
 def test_a_grblhal_program_is_one_file_of_codes_the_board_takes(proving_jobs, shop_name):
     shop(**SHOPS[shop_name])
     for name, job in proving_jobs.items():

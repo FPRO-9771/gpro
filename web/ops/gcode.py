@@ -91,11 +91,16 @@ class ValidationResult(OpOutput):
 
 class ValidationIssue(OpOutput):
     """One error or warning, and the operation and point it is about (null if
-    it is about the job as a whole; a problem with a path names no point)."""
+    it is about the job as a whole; a problem with a path names no point,
+    unless it is with one arc of it). ``about`` is set for a fault found in
+    the G-code itself: 'operation' (put right in that operation), 'parameters'
+    (the material's cutting parameters for the tool), 'settings' (the shop's
+    heights), 'machine' or 'program' (not something drawn: tell a mentor)."""
     severity: str
     message: str
     operation_id: Optional[str] = None
     point_id: Optional[str] = None
+    about: Optional[str] = None
 
 
 class JobValidation(ValidationResult):

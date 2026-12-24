@@ -9,11 +9,12 @@ This module orchestrates G-code generation from project data, supporting:
 """
 import math
 from typing import Dict, List, Tuple, Optional
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .constants import DIALECT_GRBLHAL, DIALECT_MACH3
 from .hexagon_generator import calculate_compensated_vertices
-from .pattern_expander import expand_linear_pattern
+from .models import Source
+from .pattern_expander import expand_drill_operations, expand_linear_pattern
 from .utils.multipass import calculate_num_passes, calculate_pass_depths
 from .utils.tool_compensation import calculate_cut_radius, compensate_line_path
 from .utils.gcode_format import (
@@ -110,6 +111,20 @@ class GenerationResult:
     project_name: str
     warnings: List[str]
     dialect: str = DIALECT_MACH3
+    # For each line of main_gcode, in order, the operation and point that
+    # wrote it; None for a line that belongs to none (the header, the footer).
+    # Kept beside the program, never in it: G-code has no comments
+    sources: List[Optional[Source]] = field(default_factory=list)
+
+    def source_at(self, line: int) -> Optional[Source]:
+        """
+        What wrote a line of the main program.
+
+        Args:
+            line: The line, from 1, as gcode_reader numbers it. For Mach3 a
+                move in a subroutine has the line of the call that ran it
+        """
+        return self.sources[line - 1] if 0 < line <= len(self.sources) else None
 
 
 @dataclass
@@ -175,6 +190,9 @@ class WebGCodeGenerator:
         self._shared_subroutine_paths: Dict[Tuple, str] = {}
         self.used_subroutine_numbers: List[int] = []
         self.warnings: List[str] = []
+        # What wrote the lines given back so far: (source, how many lines),
+        # in the order they were written (see _wrote and generate)
+        self._spans: List[Tuple[Optional[Source], int]] = []
         # The grblHAL program is the Mach3 program with its loops written
         # out, so it is planned as loops whatever the machine setting says
         self.loops = settings.supports_subroutines or settings.dialect == DIALECT_GRBLHAL
@@ -182,6 +200,21 @@ class WebGCodeGenerator:
         self.lead_in_distance = 0.25
         # Safety coordinator for feed rate adjustments
         self.safety_coordinator = create_safety_coordinator(settings)
+
+    def _wrote(self, source: Optional[Source], lines: List[str]) -> List[str]:
+        """
+        Note that one cut wrote these lines of the main program. Every hole,
+        circle, hexagon and path goes through here, in the order it is written.
+
+        Args:
+            source: The operation and point the cut comes from, if it is known
+            lines: All of the cut's lines, and nothing else
+
+        Returns:
+            The lines, unchanged
+        """
+        self._spans.append((source, len(lines)))
+        return lines
 
     def _get_adjusted_feed(
         self,
@@ -647,7 +680,7 @@ class WebGCodeGenerator:
         else:
             # Generate inline drilling
             lines.extend(self._generate_drill_inline(
-                drill_points, params, pecks
+                drill_points, params, pecks, operations
             ))
 
         return lines
@@ -675,12 +708,19 @@ class WebGCodeGenerator:
         self,
         points: List[Tuple[float, float]],
         params: ToolParams,
-        pecks: List[float]
+        pecks: List[float],
+        operations: Optional[List[Dict]] = None
     ) -> List[str]:
         """Generate inline (no subroutine) drilling G-code."""
+        # A hole is only its place by now: find what it came from by where it is
+        sources = {
+            point: Source.of(op)
+            for op in reversed(operations or [])
+            for point in expand_drill_operations([op])
+        }
         lines = []
         for x, y in points:
-            lines.extend(self._drill_hole(x, y, params, pecks))
+            lines.extend(self._wrote(sources.get((x, y)), self._drill_hole(x, y, params, pecks)))
         return lines
 
     def _drill_row(
@@ -722,20 +762,42 @@ class WebGCodeGenerator:
         pecks: List[float],
         operations: List[Dict]
     ) -> List[str]:
-        """Generate subroutine-based drilling G-code."""
+        """
+        Generate subroutine-based drilling G-code.
+
+        Args:
+            points: The holes to drill. A hole of an operation that is not
+                among them is left out (it is over the hollow of a tube)
+            operations: The drill operations, for the rows among them
+        """
         lines = []
+
+        def place(hole: Tuple[float, float]) -> Tuple[float, float]:
+            return (round(hole[0], 6), round(hole[1], 6))
+
+        wanted = {place(hole) for hole in points}
+
+        def drill_row(holes: List[Tuple[float, float]], axis: str, spacing: float) -> List[str]:
+            """A row as a loop if every hole of it is drilled; else its holes one by one."""
+            kept = [hole for hole in holes if place(hole) in wanted]
+            if len(kept) == len(holes):
+                return self._drill_row(holes, axis, spacing, params, pecks)
+            return [line for hole in kept for line in self._drill_hole(*hole, params, pecks)]
 
         for op in operations:
             op_type = op.get('type', 'single')
+            source = Source.of(op)
 
             if op_type == 'single':
-                lines.extend(self._drill_hole(op['x'], op['y'], params, pecks))
+                if place((op['x'], op['y'])) in wanted:
+                    lines.extend(self._wrote(
+                        source, self._drill_hole(op['x'], op['y'], params, pecks)))
 
             elif op_type == 'pattern_linear':
                 holes = expand_linear_pattern(
                     op['start_x'], op['start_y'], op['axis'], op['spacing'], op['count']
                 )
-                lines.extend(self._drill_row(holes, op['axis'], op['spacing'], params, pecks))
+                lines.extend(self._wrote(source, drill_row(holes, op['axis'], op['spacing'])))
 
             elif op_type == 'pattern_grid':
                 # One row at a time, each along X
@@ -744,7 +806,7 @@ class WebGCodeGenerator:
                         op['start_x'], op['start_y'] + row * op['y_spacing'],
                         'x', op['x_spacing'], op['x_count']
                     )
-                    lines.extend(self._drill_row(holes, 'x', op['x_spacing'], params, pecks))
+                    lines.extend(self._wrote(source, drill_row(holes, 'x', op['x_spacing'])))
 
         return lines
 
@@ -770,7 +832,7 @@ class WebGCodeGenerator:
         """
         lines = []
         for circle in circles:
-            lines.extend(self._generate_circle(circle, params))
+            lines.extend(self._wrote(Source.of(circle), self._generate_circle(circle, params)))
         return lines
 
     def _generate_circle(
@@ -1114,6 +1176,7 @@ class WebGCodeGenerator:
         pass_depth = params.pass_depth or 0.025
 
         for hexagon in hexagons:
+            before = len(lines)
             config = self._hexagon_to_path_config(hexagon, params)
             if config.lead_in.lead_in_type == 'trace':
                 lines.extend(self._generate_trace_cut(
@@ -1166,6 +1229,8 @@ class WebGCodeGenerator:
                     lines.extend(self._repeat('hexagonal', sub_key, sub_content, num_passes))
 
                 lines.append(generate_rapid_move(z=self.settings.safety_height))
+
+            self._wrote(Source.of(hexagon), lines[before:])
 
         return lines
 
@@ -1279,10 +1344,10 @@ class WebGCodeGenerator:
                     continue
 
             config = self._line_to_path_config(path, params, compensation, line_cut)
-            if config.lead_in.lead_in_type == 'trace':
-                lines.extend(self._generate_trace_cut(config, params, hold_time, 'line'))
-            else:
-                lines.extend(self._generate_path_cut(config, params, hold_time, 'line'))
+            generate_cut = (self._generate_trace_cut if config.lead_in.lead_in_type == 'trace'
+                            else self._generate_path_cut)
+            lines.extend(self._wrote(
+                Source.of(line_cut), generate_cut(config, params, hold_time, 'line')))
 
         return lines
 
@@ -1352,6 +1417,15 @@ class WebGCodeGenerator:
             GenerationResult with main G-code, subroutines, and warnings
         """
         main_lines = []
+        sources: List[Optional[Source]] = []
+
+        def add(lines: List[str], spans: List[Tuple[Optional[Source], int]] = ()) -> None:
+            """Put lines into the main program, with what wrote each of them."""
+            main_lines.extend(lines)
+            wrote = [source for source, count in spans for _ in range(count)]
+            # Lines that are not all accounted for are said to have no source:
+            # better no operation named than the wrong one
+            sources.extend(wrote if len(wrote) == len(lines) else [None] * len(lines))
 
         self.set_lead_in_distance(cut_params)
 
@@ -1363,7 +1437,7 @@ class WebGCodeGenerator:
             spindle_speed = cut_params.spindle_speed
 
         # Header
-        main_lines.extend(generate_header(
+        add(generate_header(
             spindle_speed,
             self.settings.spindle_warmup_seconds,
             self.settings.safety_height,
@@ -1373,39 +1447,44 @@ class WebGCodeGenerator:
         # Drilling operations
         if drill_params and expanded_ops.get('drill_points'):
             drill_ops = original_operations.get('drill_holes', []) if original_operations else None
+            done = len(self._spans)
             drill_lines = self.generate_drill_gcode(
                 expanded_ops['drill_points'], drill_params, drill_ops
             )
-            main_lines.extend(drill_lines)
+            add(drill_lines, self._spans[done:])
 
         # Circular cuts
         if cut_params and expanded_ops.get('circular_cuts'):
+            done = len(self._spans)
             circle_lines = self.generate_circular_gcode(
                 expanded_ops['circular_cuts'], cut_params
             )
-            main_lines.extend(circle_lines)
+            add(circle_lines, self._spans[done:])
 
         # Hexagonal cuts
         if cut_params and expanded_ops.get('hexagonal_cuts'):
+            done = len(self._spans)
             hex_lines = self.generate_hexagonal_gcode(
                 expanded_ops['hexagonal_cuts'], cut_params
             )
-            main_lines.extend(hex_lines)
+            add(hex_lines, self._spans[done:])
 
         # Line cuts
         if cut_params and expanded_ops.get('line_cuts'):
+            done = len(self._spans)
             line_lines = self.generate_line_gcode(
                 expanded_ops['line_cuts'], cut_params
             )
-            main_lines.extend(line_lines)
+            add(line_lines, self._spans[done:])
 
         # Footer
-        main_lines.extend(generate_footer(self.settings.safety_height))
+        add(generate_footer(self.settings.safety_height))
 
         return GenerationResult(
             main_gcode='\n'.join(main_lines),
             subroutines=self.subroutines,
             project_name=self.project_name,
             warnings=self.warnings,
-            dialect=self.settings.dialect
+            dialect=self.settings.dialect,
+            sources=sources
         )

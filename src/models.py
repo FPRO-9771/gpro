@@ -1,6 +1,6 @@
 """Shared dataclasses for G-code generation modules."""
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 
 @dataclass
@@ -8,6 +8,26 @@ class Point:
     """A 2D coordinate point."""
     x: float
     y: float
+
+
+@dataclass(frozen=True)
+class Source:
+    """Where a line of a program came from: the operation that wrote it and,
+    for a hole, circle or hexagon, its point. A path names no point."""
+    operation_id: str
+    point_id: Optional[str] = None
+
+    @staticmethod
+    def of(item: Optional[Dict]) -> Optional['Source']:
+        """The source an engine item carries ('operation_id', 'point_id'), if it has one."""
+        if not item or not item.get('operation_id'):
+            return None
+        return Source(item['operation_id'], item.get('point_id'))
+
+    @staticmethod
+    def keys(item: Dict) -> Dict:
+        """An item's source as the keys it is carried in, to pass on to what is made from it."""
+        return {key: item[key] for key in ('operation_id', 'point_id') if item.get(key)}
 
 
 @dataclass

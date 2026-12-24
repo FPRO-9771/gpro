@@ -361,6 +361,9 @@ class PartTree {
                 operationRow.querySelector('[data-summary]').textContent = PartTree.operationSummary(operation);
                 operationRow.querySelector('[data-status]').innerHTML =
                     statusHtml(messages(own, 'error'), messages(own, 'warning'));
+                // An operation with an error is pink, open or closed
+                operationRow.querySelector('.pj-op-row').classList.toggle(
+                    'has-issue', messages(own, 'error').length > 0);
                 const gear = operationRow.querySelector('[data-gear]');
                 if (gear) gear.className = `bi ${PartTree.hasOverrides(operation) ? 'bi-gear-fill text-primary' : 'bi-gear'}`;
 

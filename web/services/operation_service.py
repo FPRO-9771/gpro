@@ -107,7 +107,7 @@ class OperationService:
         kind = operation['type']
         # The engine names a drill position x, y and a cut position center_x, center_y
         at = '' if kind == 'drill' else 'center_'
-        item = {'id': point['id']}
+        item = {'id': point['id'], 'operation_id': operation['id'], 'point_id': point['id']}
         if point['type'] == 'single':
             item.update({'type': 'single', f'{at}x': point['x'], f'{at}y': point['y']})
         elif point['type'] == 'linear':
@@ -147,7 +147,7 @@ class OperationService:
                 engine_point['line_type'] = 'straight'
             points.append(engine_point)
 
-        item = {'id': operation['id'], 'points': points}
+        item = {'id': operation['id'], 'operation_id': operation['id'], 'points': points}
         item.update(OperationService._cut_settings_to_engine(operation))
         pattern = operation.get('pattern')
         if pattern:

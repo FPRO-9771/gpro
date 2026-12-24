@@ -5,7 +5,9 @@ import zipfile
 import pytest
 
 from src.gcode_generator import WebGCodeGenerator
+from src.models import Source
 from src.pattern_expander import expand_all_operations
+from src.utils.gcode_reader import ARC, FEED, read_program
 from tests import factories as f
 from tests.services.test_operation_service import LEGACY_CUT, LEGACY_DRILL, convert
 from web.extensions import db
@@ -517,20 +519,28 @@ class TestProgramLimits:
         self.settings(depth_allowance=0.1, cut_through_buffer=0.25)
         errors = GCodeService.validate(job)
         assert len(errors) == 1
-        assert 'Z goes to -0.3750, deeper than the stock and its allowance (-0.2250)' in errors[0]
+        # In the part screen's words: no line of G-code, and not how many lines
+        assert errors == ['This cut goes 0.375" deep. The stock is 0.125" thick, and 0.1" below '
+                          'it is the most allowed']
 
     def test_a_spindle_speed_the_machine_cannot_run_at(self, job):
         self.settings(spindle_min_rpm=15000.0, spindle_max_rpm=24000.0)
-        assert "Spindle speed 12000 is outside the machine's range" in GCodeService.validate(job)[0]
+        assert GCodeService.validate(job)[0].startswith(
+            'The spindle speed is 12000 RPM. The machine runs from 15000 to 24000')
+        assert GCodeService.validate(job)[0].endswith(
+            'Change it for this material and tool in Settings > Materials')
 
     def test_a_feed_above_the_top_speed(self, job):
         # The circle is cut at 9.6: the feed of 12, slowed for the arc
         self.settings(max_feed=9.0)
-        assert "Feed 9.6 is above the machine's top speed" in GCodeService.validate(job)[0]
+        assert GCodeService.validate(job)[0].startswith(
+            "The feed is 9.6 inches a minute. The machine's top speed is 9")
 
     def test_taller_than_the_z_travel(self, job):
         self.settings(max_z=0.5)
-        assert "more than the machine's Z travel (0.5)" in GCodeService.validate(job)[0]
+        assert GCodeService.validate(job) == [
+            'The tool rises and falls 0.625" in all. The machine\'s Z travel is 0.5". '
+            'Check the heights in Settings > General']
 
     def test_a_rapid_clearance_is_obeyed_not_refused(self, job):
         self.settings(rapid_clearance=0.05)
@@ -558,8 +568,64 @@ class TestProgramLimits:
             self.settings(controller_type=controller)
             errors = GCodeService.validate(bent)
             assert len(errors) == 1, controller
-            assert 'An arc ends 0.0582 inches off its circle' in errors[0]
+            assert errors[0].startswith("This arc's centre is not the same distance from both "
+                                        'its ends (out by 0.0582")')
         assert GCodeService.validate(job) == []
+
+    def test_a_fault_says_which_operation_it_is_in(self, job, add_job, sample_end_mill):
+        """As the part screen needs it: the id of the operation, to open its row."""
+        mixed = add_job(job.part, 'Mixed', 'cut', sample_end_mill, [
+            f.circle(1.0, f.single(2, 2), f.single(4, 2)),
+            f.line(f.straight(1.0, 6.0), f.straight(3.0, 6.0), f.arc(4.0, 7.0, 3.0, 7.06)),
+            f.line(f.straight(1.0, 10.0), f.straight(3.0, 10.0)),
+        ])
+        circles, bent, straight = mixed.operations
+
+        issues = GCodeService.validate_issues(mixed)
+        # The arc is the path's third point
+        assert [(issue['operation_id'], issue['point_id'], issue['about']) for issue in issues] == [
+            (bent['id'], bent['points'][2]['id'], 'operation')]
+        assert 'not the same distance' in issues[0]['message']
+
+        # Too deep is in every operation: said once for each, not once a circle
+        self.settings(depth_allowance=0.1, cut_through_buffer=0.25)
+        deep = [issue for issue in GCodeService.validate_issues(mixed)
+                if 'deep. The stock is' in issue['message']]
+        assert [(issue['operation_id'], issue['point_id']) for issue in deep] == [
+            (circles['id'], None), (bent['id'], None), (straight['id'], None)]
+
+    def test_a_fault_with_the_material_or_the_machine_names_no_operation(self, job):
+        self.settings(spindle_min_rpm=15000.0, spindle_max_rpm=24000.0, max_feed=9.0, max_z=0.5)
+        issues = GCodeService.validate_issues(job)
+        assert [(issue['about'], issue['operation_id'], issue['point_id']) for issue in issues] == [
+            ('parameters', None, None), ('parameters', None, None), ('settings', None, None)]
+
+    @pytest.mark.parametrize('controller', ['mach3', 'grblhal'])
+    @pytest.mark.parametrize('compensation', ['none', 'exterior'])
+    def test_a_bad_arc_names_its_point_of_the_path(
+            self, controller, compensation, job, add_job, sample_end_mill):
+        """Whichever arc it is, cut on the line or beside it, in a row of copies:
+        the arc that is wrong is the one named, not the good one before it."""
+        self.settings(controller_type=controller)
+        path = add_job(job.part, 'Arcs', 'cut', sample_end_mill, [f.line(
+            f.straight(1.0, 1.0), f.straight(3.0, 1.0), f.arc(4.0, 2.0, 3.0, 2.0),
+            f.straight(4.0, 4.0), f.arc(3.0, 5.0, 3.0, 4.06), f.straight(1.0, 5.0),
+            compensation=compensation, pattern={'axis': 'x+', 'spacing': 6, 'count': 2})])
+        operation = path.operations[0]
+
+        issues = GCodeService.validate_issues(path)
+
+        assert issues and {(issue['operation_id'], issue['point_id']) for issue in issues} == {
+            (operation['id'], operation['points'][4]['id'])}
+
+    def test_the_part_screen_is_told_the_operation(self, job, add_job, sample_end_mill):
+        bent = add_job(job.part, 'Bent', 'cut', sample_end_mill, [f.line(
+            f.straight(1.0, 1.0), f.straight(3.0, 1.0), f.arc(4.0, 2.0, 3.0, 2.06))])
+
+        checked = {result['name']: result for result in GCodeService.validate_part(job.part.jobs)}
+        assert checked['Cut']['issues'] == []
+        assert [(issue['severity'], issue['operation_id']) for issue in checked['Bent']['issues']
+                ] == [('error', bent.operations[0]['id'])]
 
     def test_an_arc_a_few_thousandths_out_is_put_right_and_cut(self, job, add_job, sample_end_mill):
         """As 8 real jobs had it: coordinates typed to three places."""
@@ -570,3 +636,150 @@ class TestProgramLimits:
             self.settings(controller_type=controller)
             assert GCodeService.validate(near) == [], controller
             assert GCodeService.generate(near).warnings == []
+
+
+class TestSources:
+    """Beside every program is what wrote each of its lines: the operation and
+    point (GenerationResult.sources). Never in the program: G-code has no comments."""
+
+    # Each way a program is written: the controller, and whether it has subroutines
+    WAYS = [('mach3', True), ('mach3', False), ('grblhal', True)]
+    LEAD_INS = ['trace', 'ramp', 'none']
+
+    @staticmethod
+    def shop(controller, subroutines, lead_in='trace'):
+        machine = SettingsService.get_machine_settings()
+        general = SettingsService.get_general_settings()
+        machine.controller_type, machine.supports_subroutines = controller, subroutines
+        general.circle_lead_in_type = general.hexagon_lead_in_type = lead_in
+        general.line_lead_in_type = lead_in
+        db.session.commit()
+
+    @staticmethod
+    def cuts(job):
+        """Where each source cuts: the end of every cutting move the program
+        makes, by the source of the line it is on."""
+        result = GCodeService.generate(job)
+        assert len(result.sources) == len(result.main_gcode.split('\n'))
+        path = read_program(result.main_gcode, result.dialect, result.subroutines)
+        found = {}
+        for move in path.moves:
+            if move.kind in (FEED, ARC):
+                found.setdefault(result.source_at(move.line), []).append(
+                    (round(move.end[0], 4), round(move.end[1], 4)))
+        return result, found
+
+    @pytest.mark.parametrize('controller, subroutines', WAYS)
+    @pytest.mark.parametrize('lead_in', LEAD_INS)
+    def test_every_cut_is_on_lines_that_name_it(
+            self, controller, subroutines, lead_in, sample_cut_job, add_job, sample_end_mill,
+            machine_settings, general_settings):
+        """Circles, a hexagon and a row of paths, far apart: the moves on the
+        lines of each are where that cut is, and nowhere else."""
+        self.shop(controller, subroutines, lead_in)
+        job = add_job(sample_cut_job.part, 'Mixed', 'cut', sample_end_mill, [
+            f.circle(1.0, f.single(2, 2), f.linear(6, 2, 'x+', 4, 2)),
+            f.hexagon(1.0, f.single(2, 6)),
+            f.line(f.straight(5, 10), f.straight(6, 10), f.arc(7, 11, 6, 11),
+                   pattern={'axis': 'x+', 'spacing': 4, 'count': 2}),
+        ])
+        circle, hexagon, line = job.operations
+        one, row = circle['points']
+
+        result, found = self.cuts(job)
+
+        def near(source, *centres):
+            """Every cutting move of a source ends by one of its centres (the
+            cuts are 4 inches apart; a ramp starts a little way off its cut)."""
+            return all(any(abs(x - cx) < 2 and abs(y - cy) < 2 for cx, cy in centres)
+                       for x, y in found[source])
+
+        assert set(found) == {
+            Source(circle['id'], one['id']), Source(circle['id'], row['id']),
+            Source(hexagon['id'], hexagon['points'][0]['id']), Source(line['id'])}
+        assert near(Source(circle['id'], one['id']), (2, 2))
+        assert near(Source(circle['id'], row['id']), (6, 2), (10, 2))
+        assert near(Source(hexagon['id'], hexagon['points'][0]['id']), (2, 6))
+        assert near(Source(line['id']), (6, 10.5), (10, 10.5))
+        # A row is cut at both its places
+        assert {x > 8 for x, _ in found[Source(circle['id'], row['id'])]} == {True, False}
+        assert {x > 8 for x, _ in found[Source(line['id'])]} == {True, False}
+
+    @pytest.mark.parametrize('controller, subroutines', WAYS)
+    def test_every_hole_is_on_lines_that_name_its_point(
+            self, controller, subroutines, sample_job, add_job, sample_tool,
+            machine_settings, general_settings):
+        self.shop(controller, subroutines)
+        job = add_job(sample_job.part, 'Holes', 'drill', sample_tool, [
+            f.drill(f.single(1, 1), f.linear(2, 1, 'x+', 1, 3)),
+            f.drill(f.grid(1, 5, 1, 2, 2, 2)),
+        ])
+        first, second = job.operations
+
+        _, found = self.cuts(job)
+
+        assert {source: set(places) for source, places in found.items()} == {
+            Source(first['id'], first['points'][0]['id']): {(1, 1)},
+            Source(first['id'], first['points'][1]['id']): {(2, 1), (3, 1), (4, 1)},
+            Source(second['id'], second['points'][0]['id']): {(1, 5), (2, 5), (1, 7), (2, 7)},
+        }
+
+    def test_the_header_and_footer_belong_to_no_operation(
+            self, sample_cut_job, machine_settings, general_settings):
+        result, found = self.cuts(sample_cut_job)
+        lines = result.main_gcode.split('\n')
+        circle = sample_cut_job.operations[0]
+
+        assert result.sources[0] is None and result.sources[-1] is None
+        named = [index for index, source in enumerate(result.sources) if source]
+        # The circle's lines are one run, from its first rapid to its lift out
+        assert named == list(range(named[0], named[-1] + 1))
+        assert set(result.sources) == {None, Source(circle['id'], circle['points'][0]['id'])}
+        assert lines[named[0]].startswith('G00 X') and lines[named[-1]] == 'G00 Z0.5000'
+        assert not any('M03' in lines[index] or 'M30' in lines[index] for index in named)
+        assert result.source_at(0) is None and result.source_at(len(lines) + 1) is None
+
+    @pytest.mark.parametrize('controller, subroutines', WAYS)
+    def test_a_hole_left_out_of_a_tube_takes_no_lines(
+            self, controller, subroutines, sample_tube_job, machine_settings, general_settings):
+        """What is skipped over the hollow of a tube is not drilled, however the
+        program is written, and does not put the rest out of step."""
+        self.shop(controller, subroutines)
+        sample_tube_job.operations = f.stored([f.drill(
+            f.single(0.0625, 0.5), f.single(1.0, 0.5), f.single(1.9375, 0.5),
+            # A row across the tube: its ends are in the walls, its middle over the hollow
+            f.linear(0.0625, 0.75, 'x+', 0.625, 4),
+            # A row along a wall: all of it is drilled
+            f.linear(0.0625, 0.125, 'y+', 0.125, 3))], 'drill')
+        db.session.commit()
+        points = sample_tube_job.operations[0]['points']
+        kept = GCodeService.prepare_operations(sample_tube_job)['drill_points']
+        assert kept == [(0.0625, 0.5), (1.9375, 0.5), (0.0625, 0.75), (1.9375, 0.75),
+                        (0.0625, 0.125), (0.0625, 0.25), (0.0625, 0.375)]
+
+        _, found = self.cuts(sample_tube_job)
+
+        operation_id = sample_tube_job.operations[0]['id']
+        assert {source: set(places) for source, places in found.items()} == {
+            Source(operation_id, points[0]['id']): {(0.0625, 0.5)},
+            Source(operation_id, points[2]['id']): {(1.9375, 0.5)},
+            Source(operation_id, points[3]['id']): {(0.0625, 0.75), (1.9375, 0.75)},
+            Source(operation_id, points[4]['id']): {(0.0625, 0.125), (0.0625, 0.25), (0.0625, 0.375)},
+        }
+
+    def test_operations_with_no_ids_have_no_sources(self, sample_cut_job, general_settings,
+                                                    machine_settings):
+        """The engine given cuts that say nothing of where they come from (as
+        before parts and jobs) writes the same program, with nothing named."""
+        named = GCodeService.generate(sample_cut_job)
+        generator = WebGCodeGenerator(
+            GCodeService.build_generation_settings(), named.project_name,
+            GCodeService.get_cut_depth(sample_cut_job.part.material, is_drill=False))
+        bare = generator.generate(
+            expanded_ops=expand_all_operations({'circular_cuts': [
+                {'type': 'single', 'center_x': 5.0, 'center_y': 5.0, 'diameter': 1.0}]}),
+            cut_params=GCodeService.build_tool_params(
+                sample_cut_job.part.material, sample_cut_job.tool, 'end_mill_1flute'))
+
+        assert bare.main_gcode == named.main_gcode
+        assert bare.sources == [None] * len(named.sources)

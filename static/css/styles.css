@@ -492,6 +492,19 @@ a:hover {
     background: rgba(47, 5, 90, 0.16);
 }
 
+/* An operation with an error: pink, and still pink when pointed at or revealed */
+.pj-op-row.has-issue,
+.pj-op-row.has-issue:hover,
+.pj-op-row.has-issue.row-hot {
+    background: rgba(168, 90, 110, 0.16);
+    box-shadow: inset 3px 0 0 var(--bs-danger);
+}
+
+.pj-op-row.has-issue:hover,
+.pj-op-row.has-issue.row-hot {
+    background: rgba(168, 90, 110, 0.26);
+}
+
 .pj-job > .pj-body {
     padding-top: 0.5rem;
 }
