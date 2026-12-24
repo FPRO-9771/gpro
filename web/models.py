@@ -281,3 +281,45 @@ class OnshapeLink(db.Model):
     def changed_in_gpro(self) -> bool:
         """Whether the GPRO part has been changed since the two were the same."""
         return self.finished and self.part.version != self.part_version
+
+
+class OnshapeCall(db.Model):
+    """One call GPRO made to Onshape: who for, and what for. Written by
+    web/services/onshape_usage.py, and never changed or deleted."""
+    __tablename__ = 'onshape_call'
+
+    id = db.Column(db.Integer, primary_key=True)
+    made_at = db.Column(db.DateTime, nullable=False, index=True, default=lambda: datetime.now(UTC))
+
+    # Who it was for. Not a foreign key, and the name is kept: the record outlives the user
+    user_id = db.Column(db.Integer, nullable=True, index=True)
+    who = db.Column(db.String(150), nullable=False)
+
+    # What for. Calls made for one press of a button share a 'run'
+    run = db.Column(db.String(32), nullable=False, index=True)
+    action = db.Column(db.String(30), nullable=False)
+    subject = db.Column(db.String(200), nullable=True)   # The part or document it was about
+
+    method = db.Column(db.String(10), nullable=False)
+    path = db.Column(db.String(500), nullable=False)
+    status = db.Column(db.Integer, nullable=False)
+    counted = db.Column(db.Boolean, nullable=False)      # Comes off the yearly allowance
+
+
+class OnshapeAllowance(db.Model):
+    """How many Onshape calls there are, and how many anyone may use. Singleton, id=1."""
+    __tablename__ = 'onshape_allowance'
+
+    id = db.Column(db.Integer, primary_key=True)
+    yearly_calls = db.Column(db.Integer, nullable=False, default=2500)
+    renews_month = db.Column(db.Integer, nullable=False, default=9)
+    renews_day = db.Column(db.Integer, nullable=False, default=4)
+
+    # Calls in one day, for everyone but mentors
+    daily_per_person = db.Column(db.Integer, nullable=False, default=25)
+    daily_team = db.Column(db.Integer, nullable=False, default=75)
+
+    # What Onshape's own page said had been used, and when a mentor typed it in. GPRO's
+    # count carries on from there, since it can't see calls made without it
+    onshape_said = db.Column(db.Integer, nullable=True)
+    onshape_said_at = db.Column(db.DateTime, nullable=True)

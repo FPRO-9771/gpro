@@ -68,7 +68,7 @@
         {% elif document.part_count is none %}
         <button type="button" class="btn btn-sm btn-outline-secondary" data-onshape-op="load_onshape_document" data-id="{{ document.id }}"
                 data-busy="Loading parts..." data-then="{{ url }}" aria-label="Load parts of {{ document.name }}"
-                title="Copy its parts into GPRO. Takes a few seconds, or over a minute for a whole robot, and only happens once">Load Parts</button>
+                title="Copy its parts into GPRO. Takes a few seconds, or over a minute for a whole robot, and only happens once. Uses 2 Onshape calls">Load Parts</button>
         {% endif %}
         {{ onshape_link(document.url, document.name) }}
     </td>

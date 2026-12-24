@@ -358,6 +358,19 @@ When setting up GPRO for a new machine:
    - [ ] Enable ramped lead-in (recommended for end mills)
    - [ ] Set appropriate lead-in distance for your workholding
 
+## Onshape Usage (mentors)
+
+Onshape gives the team a fixed number of calls a year. **Settings > Onshape Usage** shows how many are
+left, whether they will last at the present pace, and who used them on what.
+
+- **It is GPRO's own count.** It can't see calls made outside GPRO, such as by Onshape's own Claude
+  connectors. Now and then, look up the number used in your Onshape account and type it into
+  **Onshape says**. The count goes on from there.
+- **Limits:** 25 calls a day for each person and 75 for the team, to begin with. They start again at
+  midnight. Mentors' calls count toward the team's, but nothing stops a mentor.
+- **An upload that would go over** is refused before it starts, never half-way.
+- **"Claude for Sam"** is a call Claude made for Sam. It counts as Sam's.
+
 ## Troubleshooting
 
 ### "Tool size not in standards"

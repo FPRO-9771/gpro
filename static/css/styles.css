@@ -1070,3 +1070,16 @@ a:hover {
     line-height: 1.2;
     vertical-align: 0.1em;
 }
+
+/* Onshape Usage: the number left, the year's meter and the calls of each day */
+.usage-number { font-size: 3rem; font-weight: 700; line-height: 1.1; }
+.usage-input { width: 6rem; }
+.usage-latest { max-height: 24rem; overflow-y: auto; }
+.usage-meter { height: 12px; border-radius: 6px; background: var(--bs-secondary-bg); overflow: hidden; }
+.usage-meter > div { height: 100%; border-radius: 6px; background: var(--bs-success); }
+.usage-meter > .low { background: var(--bs-danger); }
+.usage-chart { display: flex; gap: 2px; height: 140px; padding-top: 1.25rem; border-bottom: 1px solid var(--bs-border-color); }
+.usage-day { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.usage-day > div { width: 100%; max-width: 24px; flex: none; border-radius: 4px 4px 0 0; background: var(--bs-success); }
+.usage-day > span { white-space: nowrap; font-size: .75rem; line-height: 1.25rem; margin-top: -1.25rem; }
+.usage-day:hover > div, .usage-day:focus > div { filter: brightness(.8); }

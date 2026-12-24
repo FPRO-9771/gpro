@@ -7,7 +7,7 @@ This document describes the database models, schemas, and data conventions in GP
 GPRO uses SQLAlchemy ORM with Flask-Migrate for database management. The data layer includes:
 
 - SQLAlchemy models: `Season`, `Category`, `Part`, `Job`, `Material`, `Tool`,
-  `MachineSettings`, `GeneralSettings`, `User`, `OnshapeLink`
+  `MachineSettings`, `GeneralSettings`, `User`, `OnshapeLink`, `OnshapeCall`, `OnshapeAllowance`
 - JSON fields for nested data (a job's operations, a material's cutting parameters)
 - Singleton pattern for settings
 - UUID-based part and job identification
@@ -338,6 +338,21 @@ writes it once the part is made (`made_in` is `onshape`). An upload (`gpro`) wri
 before its first call to Onshape. Until the upload finishes, `onshape_part_id`, `microversion` and
 `part_version` are empty, and for a new document its ids are too until Onshape has made it. Deleted with its part, and not copied with it. Why it is a table
 of its own is in `plans/onshape-json/README.md`.
+
+### OnshapeCall and OnshapeAllowance
+
+Every call GPRO makes to Onshape, and how many there are to use. Only
+`web/services/onshape_usage.py` reads or writes them.
+
+`OnshapeCall` (`onshape_call`) is a row a call, never changed or deleted: `made_at`, `user_id` and
+`who` (a name, "Claude for Sam" if it came through Claude; not a foreign key, so it outlives the
+user), `action` and `subject` (what for), `run` (shared by the calls of one press of a button),
+`method`, `path`, `status`, and `counted` (Onshape charges for 2xx and 3xx answers only). It is saved
+through a session of its own, so undoing the work it was part of doesn't undo the record.
+
+`OnshapeAllowance` (singleton, id=1) has the plan's `yearly_calls` and the day it renews, the limits
+`daily_per_person` and `daily_team`, and `onshape_said` / `onshape_said_at`: what a mentor read off
+Onshape's own usage page. The count goes on from there until the year renews.
 
 ### User
 
