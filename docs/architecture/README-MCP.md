@@ -87,7 +87,7 @@ of unsaved work. What is sent is still validated in full.
 | `list_materials` | Which tools have cutting parameters; `get_material` has the numbers |
 | `update_cutting_params` | Only the rows that changed |
 | Validation | A verdict, then a line per error or warning with the ids it is about |
-| A drawing | The SVG without its grid, axis numbers, sequence numbers and path vertices. More than four holes from one point are drawn as two at opposite corners, with `data-count`. `detail: 'full'` gives the whole SVG, which can be 40 times longer; its description tells Claude to use it sparingly |
+| A drawing | The SVG without its grid, axis numbers, sequence numbers and path vertices. More than four holes from one point are drawn as two at opposite corners, with `data-count`. `detail: 'full'` gives the whole SVG, but one over 20,000 characters answers with its estimated size instead, for Claude to ask the user; `'full_confirmed'` then draws it |
 
 A new op with a flat answer needs nothing: `_record` renders it. Add a renderer only for
 one that is nested or wordy. The web pages and the JSON API are not affected.

@@ -19,8 +19,9 @@ CoordsMode = Literal['off', 'feature', 'toolpath']
 
 _COORDS_HELP = "Label coordinates as designed ('feature') or after compensation ('toolpath')."
 _DETAIL_HELP = (
-    "'full' adds every hole, the cutting order, path corners and a grid. Use sparingly: it can be "
-    "40 times longer. Only when 'short' can't answer the question.")
+    "'full' adds every hole, cutting order, path corners and a grid. Use sparingly, only when "
+    "'short' can't answer. A large one returns its size instead: 'full_confirmed' draws it, once "
+    'the user agrees.')
 
 # Unsaved work to check. It is validated in full, but its schema only points at the
 # op that saves it, so that four tools don't each repeat the whole operation schema.
@@ -37,7 +38,7 @@ class _DrawingInput(OpInput):
     """How to draw. ``detail`` is acted on by MCP (web/mcp/render.py): the web
     pages always get the whole drawing."""
     coords_mode: CoordsMode = Field(default='off', description=_COORDS_HELP)
-    detail: Literal['short', 'full'] = Field(default='short', description=_DETAIL_HELP)
+    detail: Literal['short', 'full', 'full_confirmed'] = Field(default='short', description=_DETAIL_HELP)
 
 
 class PreviewJobInput(_DrawingInput):

@@ -158,6 +158,17 @@ class TestDrawing:
         assert classes.count('pv-hole') == 40 and 'pv-grid' in classes
         assert not [shape for shape in svg.iter() if shape.get('data-count')]
 
+    def test_a_large_full_drawing_says_its_size_until_confirmed(self, app, sample_job):
+        run_op('update_job', {'job_id': sample_job.id, 'operations': [
+            f.drill(f.grid(1, 1, 0.5, 0.5, 20, 20))]}, MCP)
+        for name, ref in (('preview_part', {'part_id': sample_job.part_id}),
+                          ('preview_job', {'job_id': sample_job.id})):
+            warning = answer(name, **ref, detail='full')
+            assert '<svg' not in warning and len(warning) < 500
+            assert re.search(r'roughly \d+,000 tokens', warning) and 'full_confirmed' in warning
+            assert answer(name, **ref, detail='full_confirmed').count('pv-hole"') == 400
+            assert '<svg' in answer(name, **ref)
+
     def test_numbers_are_rounded(self, app, sample_job):
         text = ElementTree.tostring(self.draw(sample_job, f.single(1.23456, 1)), encoding='unicode')
         assert not re.search(r'c[xy]="\d+\.\d{3,}"', text)

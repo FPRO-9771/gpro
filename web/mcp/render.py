@@ -270,13 +270,27 @@ _DRAWING_STYLE = (
     '*{fill:none;stroke:currentColor}text{fill:currentColor;stroke:none}'
     '.pv-toolpath{stroke-dasharray:5,3}.pv-dot{stroke-width:6;stroke-linecap:round}')
 _FURNITURE = {'pv-grid', 'pv-axis', 'pv-seq', 'pv-vertex'}
+_LARGE_DRAWING = 20_000         # characters of a full drawing, before the user is asked
+_CHARACTERS_PER_TOKEN = 2.5     # a rough guess for SVG, which is mostly numbers
 _MOST_HOLES = 4     # of one point, before only its corners are drawn
 
 
 def _preview(output: Preview, read: bool, arguments: Dict) -> str:
-    if arguments.get('detail') == 'full':
+    detail = arguments.get('detail')
+    if detail == 'full' and len(output.svg) > _LARGE_DRAWING:
+        return _too_large(output.svg)
+    if detail in ('full', 'full_confirmed'):
         return f'{_DRAWING_KEY}\n{output.svg}'
     return f'{_DRAWING_KEY} {_SHORT_KEY}\n{_slim_svg(output.svg)}'
+
+
+def _too_large(svg: str) -> str:
+    """What a full drawing would cost, instead of the drawing."""
+    tokens = round(len(svg) / _CHARACTERS_PER_TOKEN, -3)
+    return (
+        f'Not drawn: the full drawing is large, roughly {tokens:,.0f} tokens ({len(svg):,} characters). '
+        "Tell the user the size and ask before calling again with detail 'full_confirmed'. "
+        "Cheaper: detail 'short', get_job for exact positions, or preview_job for one job.")
 
 
 def _slim_svg(svg: str) -> str:
