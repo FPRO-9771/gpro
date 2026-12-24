@@ -59,6 +59,7 @@ _STYLE = f"""
 .pv-dot{{fill:none;stroke-linecap:round;stroke:currentColor;stroke-width:6}}
 .pv-origin{{stroke:{Colors.ORIGIN};stroke-width:10}}
 text.pv-origin{{fill:{Colors.ORIGIN};stroke:none;text-anchor:end}}
+.part-preview .pv-side{{fill:{Colors.AXIS_LABEL};font-weight:bold}}
 .pv-hole{{fill:currentColor;fill-opacity:.35;stroke:currentColor;stroke-width:1.5}}
 .pv-feature{{fill:none;stroke:currentColor;stroke-width:2}}
 .pv-partial{{fill:currentColor;fill-opacity:.18}}
@@ -78,7 +79,8 @@ class _Drawing:
     SCALE = 50  # SVG units per inch
 
     def __init__(self, height: float):
-        self.height = height
+        self.height = height  # Of everything drawn, in inches
+        self.lift = 0.0       # How far above the bottom the Y = 0 being drawn from is
         self.parts: List[str] = []
         self.bounds: Optional[List[float]] = None  # min x, min y, max x, max y, in SVG units
 
@@ -88,7 +90,7 @@ class _Drawing:
 
     def y(self, y: float) -> float:
         """SVG y of a machine y, in inches. Machine y runs up; SVG y runs down."""
-        return round(self.PADDING + (self.height - y) * self.SCALE, 3)
+        return round(self.PADDING + (self.height - self.lift - y) * self.SCALE, 3)
 
     def add(self, markup: str) -> None:
         self.parts.append(markup)
@@ -109,65 +111,56 @@ class _Drawing:
 class PreviewService:
     """Service for generating SVG previews of toolpaths."""
 
+    STRIP_GAP = 0.7  # Inches between two strips: room for the axis numbers and a label
+
     @staticmethod
-    def generate_svg(
-        jobs: List[Dict],
-        width: float,
-        height: float,
-        wall_thickness: Optional[float] = None,
-        fit_stock: bool = False,
-        coords_mode: str = 'off'
-    ) -> str:
+    def generate_svg(strips: List[Dict], coords_mode: str = 'off') -> str:
         """
         Generate SVG markup for the toolpaths of one or more jobs.
 
+        A drawing is one strip, or several one above another, the first at
+        the top: the four sides of a tube. Each strip has its own X0 Y0.
+
         Args:
-            jobs: The jobs to draw, in run order. Each is a dict:
-                id: The job id, written as data-job
-                color: The colour to draw it in
-                tool_diameter: For hole sizes and the compensated toolpath; may be None
-                operations: List of dicts, each with
-                    id: The operation id, written as data-op
-                    type: 'drill', 'circle', 'hexagon' or 'line'
-                    shapes: (point id, shape, lead-in) in the order they are cut.
-                        A shape is an expanded item from src/pattern_expander.py:
-                        an (x, y) tuple for a hole, a dict for a cut. A lead-in
-                        is None, or a dict with 'type' ('ramp' or
-                        'profile') and 'start' and 'end' positions
-                    point_ids: For a line, the id of each vertex of its path
-            width: Stock (or machine bed) width in inches
-            height: Stock (or machine bed) height in inches
-            wall_thickness: Tube wall thickness (for void display)
-            fit_stock: The outline is the part's stock, so the fitted view shows all of it
+            strips: Each is a dict:
+                width: Stock (or machine bed) width in inches
+                height: Stock (or machine bed) height in inches
+                wall_thickness: Optional. A tube's wall, to show where the side walls are
+                fit_stock: Optional. The outline is the part's stock, so the
+                    fitted view shows all of it
+                label: Optional. Written above the strip
+                jobs: The jobs to draw, in run order. Each is a dict:
+                    id: The job id, written as data-job
+                    color: The colour to draw it in
+                    tool_diameter: For hole sizes and the compensated toolpath; may be None
+                    operations: List of dicts, each with
+                        id: The operation id, written as data-op
+                        type: 'drill', 'circle', 'hexagon' or 'line'
+                        shapes: (point id, shape, lead-in) in the order they are cut.
+                            A shape is an expanded item from src/pattern_expander.py:
+                            an (x, y) tuple for a hole, a dict for a cut. A lead-in
+                            is None, or a dict with 'type' ('ramp' or
+                            'profile') and 'start' and 'end' positions
+                        point_ids: For a line, the id of each vertex of its path
             coords_mode: 'off', 'feature', or 'toolpath'
 
         Returns:
             Complete SVG markup string. ``data-fit`` on the root is the view box
             that shows everything that was drawn, with the origin.
         """
+        gap = PreviewService.STRIP_GAP
+        width = max(strip['width'] for strip in strips)
+        height = sum(strip['height'] for strip in strips) + gap * (len(strips) - 1)
         drawing = _Drawing(height)
         svg_width = width * drawing.SCALE + drawing.PADDING * 2
         svg_height = height * drawing.SCALE + drawing.PADDING * 2
 
-        drawing.add('<g class="pv-stock">')
-        PreviewService._draw_material_outline(drawing, width, height)
-        if wall_thickness:
-            PreviewService._draw_tube_void(drawing, width, height, wall_thickness)
-        PreviewService._draw_grid(drawing, width, height)
-        PreviewService._draw_axis_labels(drawing, width, height)
-        PreviewService._draw_origin(drawing)
-        drawing.add('</g>')
+        drawing.lift = height
+        for strip in strips:
+            drawing.lift -= strip['height']
+            PreviewService._draw_strip(drawing, strip, coords_mode)
+            drawing.lift -= gap
 
-        drawing.include(0, 0)
-        if fit_stock:
-            drawing.include(width, height)
-
-        for job in jobs:
-            PreviewService._draw_job(drawing, job, coords_mode)
-
-        if drawing.bounds[0] == drawing.bounds[2] and drawing.bounds[1] == drawing.bounds[3]:
-            # Nothing but the origin: show the whole outline
-            drawing.include(width, height)
         margin = drawing.SCALE * 0.5
         left, top, right, bottom = drawing.bounds
         fit = ' '.join(str(round(value, 2)) for value in (
@@ -180,6 +173,37 @@ class PreviewService:
         )
         return header + ''.join(drawing.parts) + '</svg>'
 
+    @staticmethod
+    def _draw_strip(drawing: _Drawing, strip: Dict, coords_mode: str) -> None:
+        """Draw one strip, from where ``drawing.lift`` puts its Y = 0."""
+        width, height = strip['width'], strip['height']
+        drawing.add('<g class="pv-stock">')
+        PreviewService._draw_material_outline(drawing, width, height)
+        if strip.get('wall_thickness'):
+            PreviewService._draw_tube_walls(drawing, width, height, strip['wall_thickness'])
+        PreviewService._draw_grid(drawing, width, height)
+        PreviewService._draw_axis_labels(drawing, width, height)
+        PreviewService._draw_origin(drawing)
+        if strip.get('label'):
+            drawing.add(
+                f'<text class="pv-side" x="{drawing.x(0)}" y="{drawing.y(height)}" '
+                f'dy="-0.5em">{strip["label"]}</text>')
+        drawing.add('</g>')
+
+        before = drawing.bounds
+        drawing.bounds = None
+        drawing.include(0, 0)
+        if strip.get('fit_stock'):
+            drawing.include(width, height)
+        for job in strip['jobs']:
+            PreviewService._draw_job(drawing, job, coords_mode)
+        if drawing.bounds[0] == drawing.bounds[2] and drawing.bounds[1] == drawing.bounds[3]:
+            # Nothing but the origin: show the whole outline
+            drawing.include(width, height)
+        if before:
+            drawing.bounds = [min(before[0], drawing.bounds[0]), min(before[1], drawing.bounds[1]),
+                              max(before[2], drawing.bounds[2]), max(before[3], drawing.bounds[3])]
+
     # --- Stock ---
 
     @staticmethod
@@ -191,15 +215,16 @@ class PreviewService:
         )
 
     @staticmethod
-    def _draw_tube_void(drawing: _Drawing, width: float, height: float,
-                        wall_thickness: float) -> None:
-        """Draw tube void rectangle for hollow tube materials."""
-        inner_w = (width - wall_thickness * 2) * drawing.SCALE
-        inner_h = (height - wall_thickness * 2) * drawing.SCALE
-        if inner_w > 0 and inner_h > 0:
+    def _draw_tube_walls(drawing: _Drawing, width: float, height: float,
+                         wall_thickness: float) -> None:
+        """Shade a tube's hollow, seen through the side that is up: all of
+        its length, between the two side walls."""
+        inner = height - wall_thickness * 2
+        if inner > 0:
             drawing.add(
-                f'<rect class="pv-void" x="{drawing.x(wall_thickness)}" '
-                f'y="{drawing.y(height - wall_thickness)}" width="{inner_w}" height="{inner_h}"/>'
+                f'<rect class="pv-void" x="{drawing.x(0)}" '
+                f'y="{drawing.y(height - wall_thickness)}" width="{width * drawing.SCALE}" '
+                f'height="{inner * drawing.SCALE}"/>'
             )
 
     @staticmethod

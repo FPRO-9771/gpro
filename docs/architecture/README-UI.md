@@ -252,6 +252,12 @@ One modal (`#partFormModal`) for New Part (home) and Edit Part (part page). Set
 The tube length field has `data-tube-only`; `parts.js` shows it only when the selected
 material's option has `data-form="tube"`.
 
+**Tubes on the part screen.** `PartTree.sideHtml` draws a section for each of the four
+sides (`editor.sides`, from `get_part`), holding the jobs whose `tube_side` it is. Each is
+a drop target, so dragging a job to another side changes its side. What a side with no
+jobs is (`[data-side-answer]`) is saved as it is chosen, by `set_tube_side`; a job's side
+is saved with the jobs. The Cut Off window posts to `parts.cut_off`.
+
 ### Seasons and Categories (`settings/seasons.html`)
 
 Lists seasons with **Make Current**, a form to add one, and a rename form per category.

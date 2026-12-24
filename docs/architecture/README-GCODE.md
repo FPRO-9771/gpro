@@ -11,7 +11,6 @@ The G-code generation system converts user-defined operations (drill holes, circ
 - Multi-pass depth management
 - Tool radius compensation
 - M98 subroutine generation for Mach3
-- Tube void detection and filtering
 
 ## Module Structure
 
@@ -22,7 +21,6 @@ src/
 ├── gcode_generator.py    # Main orchestrator (WebGCodeGenerator)
 ├── pattern_expander.py   # Pattern → coordinate expansion
 ├── hexagon_generator.py  # Hexagon vertex calculations
-├── tube_void_checker.py  # Hollow tube center detection
 └── utils/
     ├── units.py              # Unit conversion (in ↔ mm)
     ├── multipass.py          # Multi-pass depth calculations
@@ -210,33 +208,6 @@ Vertices are offset by `tool_radius * 2 / sqrt(3)` along the angle bisector:
 - `none`: No compensation - tool center follows exact vertices
 
 The canonical implementation is in `src/utils/tool_compensation.py`; `hexagon_generator.py` re-exports it for backward compatibility.
-
-## Tube Void Detection (`src/tube_void_checker.py`)
-
-For hollow tube stock, operations entirely within the void are skipped.
-
-### Void Calculation
-```python
-calculate_void_bounds(outer_width, outer_height, wall_thickness)
-    → (void_x_min, void_y_min, void_x_max, void_y_max)
-```
-
-The void is the rectangular hollow area inside the tube walls.
-
-### Containment Checks
-```python
-point_in_void(x, y, void_bounds, tool_radius) → bool
-circle_in_void(center_x, center_y, diameter, void_bounds, tool_diameter) → bool
-hexagon_in_void(center_x, center_y, flat_to_flat, void_bounds, tool_diameter) → bool
-```
-
-### Filtering
-```python
-filter_operations_for_tube(operations, material, tube_void_skip, tool_diameter)
-    → Dict  # Filtered operations with void items removed
-```
-
-Only applies when `material.form == 'tube'` and `tube_void_skip == True`.
 
 ## Utility Modules (`src/utils/`)
 
@@ -656,15 +627,14 @@ class GenerationResult:
 ## Generation Pipeline
 
 1. **Validate** operations within machine bounds
-2. **Filter** tube void operations (if applicable)
-3. **Expand** patterns to coordinates
-4. **Generate** G-code for each operation type:
+2. **Expand** patterns to coordinates
+3. **Generate** G-code for each operation type:
    - Calculate multi-pass depths: to a cut's own `depth` if it has one (a counterbore or
      pocket, `_cut_depth`), else through the material plus the cut-through buffer
    - Create subroutine files (if supported)
    - Generate M98 calls or inline G-code
-5. **Assemble** main.nc + subroutine files
-6. **Package** as ZIP for download
+4. **Assemble** main.nc + subroutine files
+5. **Package** as ZIP for download
 
 ## Output File Structure
 

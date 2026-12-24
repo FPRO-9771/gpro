@@ -593,6 +593,37 @@ a:hover {
     padding-bottom: 4rem;  /* Room to scroll the last rows clear of the Save box */
 }
 
+/* Tube parts: the four sides, each holding the jobs cut on it */
+.pj-side {
+    border-left: 3px solid #adb5bd;
+    padding-left: 0.6rem;
+    margin-bottom: 1rem;
+}
+
+.pj-side-open {
+    border-left-color: #ffc107;
+}
+
+.pj-side-row {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    padding: 0.15rem 0 0.4rem;
+}
+
+.pj-side-row select {
+    width: auto;
+}
+
+.pj-side-jobs {
+    min-height: 0.5rem;  /* Somewhere to drop a job on a side that has none */
+}
+
+.pj-side-note {
+    color: #6c757d;
+    font-size: 0.85rem;
+}
+
 .pj-job {
     border: 1px solid #dee2e6;
     border-radius: 0.5rem;

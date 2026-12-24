@@ -77,11 +77,12 @@ def sketch(name, plane, entities):
             'btType': 'BTMIndividualQuery-138', 'deterministicIds': [plane]})])
 
 
-def extrude(name, sketch_name, depth, remove=False, backwards=False):
+def extrude(name, sketch_name, depth, remove=False, backwards=False, offset=None):
     """A new part from a sketch, or with ``remove`` a cut in the parts already there.
 
     Shapes inside a new part's outline are left as holes. ``backwards`` goes
-    against the way the plane faces (Top +Z, Front -Y, Right +X).
+    against the way the plane faces (Top +Z, Front -Y, Right +X). ``offset``
+    starts it that far from the sketch's plane, the way it goes.
     """
     parameters = [
         _enum('bodyType', 'ExtendedToolBodyType', 'SOLID'),
@@ -93,6 +94,14 @@ def extrude(name, sketch_name, depth, remove=False, backwards=False):
         {'btType': 'BTMParameterQuantity-147', 'parameterId': 'depth', 'expression': f'{depth} in'}]
     if backwards:
         parameters.append(_boolean('oppositeDirection', True))
+    if offset:
+        parameters += [
+            _boolean('startOffset', True),
+            _enum('startOffsetBound', 'StartOffsetType', 'BLIND'),
+            {'btType': 'BTMParameterQuantity-147', 'parameterId': 'startOffsetDistance',
+             'expression': f'{offset} in'},
+            # The offset's own direction is counted from the plane, not from the extrude
+            _boolean('startOffsetOppositeDirection', backwards)]
     if remove:
         parameters.append(_boolean('defaultScope', True))
     return _feature(btType='BTMFeature-134', featureType='extrude', name=name, parameters=parameters)
@@ -100,14 +109,15 @@ def extrude(name, sketch_name, depth, remove=False, backwards=False):
 
 # --- A plate ---
 
-def _loop(name: str, cut: Cut, origin) -> List[Dict]:
-    def move(point):
-        return point[0] - origin[0], point[1] - origin[1]
-
+def _loop(name: str, cut: Cut, move, flipped: bool = False) -> List[Dict]:
+    """A cut's loop as sketch entities. ``move`` takes a point of the part to
+    its place in the sketch; ``flipped`` says that it turns the part over, so
+    arcs go round the other way."""
     if cut.edges is None:
         return circle(name, *move(cut.center), cut.diameter)
     return [entity for i, edge in enumerate(cut.edges) for entity in (
-        arc(f'{name}_{i}', move(edge.start), move(edge.end), move(edge.center), edge.clockwise)
+        arc(f'{name}_{i}', move(edge.start), move(edge.end), move(edge.center),
+            edge.clockwise != flipped)
         if edge.center else line(f'{name}_{i}', move(edge.start), move(edge.end)))]
 
 
@@ -157,9 +167,12 @@ def plate_features(shape: Shape) -> List[Dict]:
     outline = shape.outlines[0]
     origin = _bottom_left(outline)
 
+    def move(point):
+        return point[0] - origin[0], point[1] - origin[1]
+
     def step(name, cuts, depth, remove=True, first=()):
         entities = [entity for i, cut in enumerate([*first, *cuts])
-                    for entity in _loop(f'loop{i}', cut, origin)]
+                    for entity in _loop(f'loop{i}', cut, move)]
         return [sketch(f'{name} sketch', TOP, entities),
                 extrude(name, f'{name} sketch', depth, remove=remove, backwards=True)]
 
@@ -170,4 +183,58 @@ def plate_features(shape: Shape) -> List[Dict]:
     for depth in sorted({cut.depth for cut in shape.holes if cut.depth is not None}):
         for i, layer in enumerate(_layers([cut for cut in shape.holes if cut.depth == depth]), 1):
             features += step(f'Pocket {depth:g} deep' + (f' {i}' if i > 1 else ''), layer, depth)
+    return features
+
+
+# --- A tube ---
+
+# How each side of a tube is reached: the plane its sketch is on, whether the
+# side's Y runs against the sketch's, and whether the cut goes against the way
+# the plane faces. The tube lies along X with its middle on the Top and Front
+# planes, so a cut from either plane to half the tube's size goes through one
+# wall and no further. Side 1 is the top (+Z); the side below the fence edge
+# of each comes next: 2 faces -Y, 3 faces -Z and 4 faces +Y.
+_SIDES = {1: (TOP, False, False), 2: (FRONT, False, False), 3: (TOP, True, True), 4: (FRONT, True, True)}
+
+
+def tube_features(shape: Shape) -> List[Dict]:
+    """
+    The features of a tube that has passed the guards: its section, drawn on
+    the Right plane and run along X, then for each side a cut through its
+    wall, and one for each depth of pocket.
+
+    The end of the tube that is on the stop is on the Right plane. Where the
+    tube is cut off, it ends there.
+    """
+    tube = shape.tube
+    start, end = tube.ends
+
+    def box(name, inset):
+        y, z = tube.width / 2 - inset, tube.height / 2 - inset
+        return polygon(name, [(-y, -z), (y, -z), (y, z), (-y, z)])
+
+    features = [sketch('Tube section', RIGHT, box('outside', 0) + box('inside', tube.wall)),
+                extrude('Tube', 'Tube section', round(end - start, 6))]
+    for side, (plane, flipped, backwards) in _SIDES.items():
+        across = tube.across(side)
+        reach = (tube.height if plane == TOP else tube.width) / 2   # From the plane to the side
+
+        def move(point):
+            y = point[1] - across / 2
+            return point[0] - start, -y if flipped else y
+
+        def step(name, cuts, depth, offset=None):
+            entities = [entity for i, cut in enumerate(cuts)
+                        for entity in _loop(f'loop{i}', cut, move, flipped)]
+            return [sketch(f'{name} sketch', plane, entities),
+                    extrude(name, f'{name} sketch', depth, remove=True, backwards=backwards,
+                            offset=offset)]
+
+        holes = [cut for cut in tube.holes(side) if not tube.is_end(side, cut)]
+        for i, layer in enumerate(_layers([cut for cut in holes if cut.depth is None]), 1):
+            features += step(f'Side {side} holes' + (f' {i}' if i > 1 else ''), layer, reach)
+        for depth in sorted({cut.depth for cut in holes if cut.depth is not None}):
+            for i, layer in enumerate(_layers([cut for cut in holes if cut.depth == depth]), 1):
+                features += step(f'Side {side} pocket {depth:g} deep' + (f' {i}' if i > 1 else ''),
+                                 layer, depth, offset=round(reach - depth, 6))
     return features

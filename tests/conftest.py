@@ -307,6 +307,5 @@ def sample_tube_job(app, sample_tube_material, sample_tool, season, category):
         yield _add_job(
             part, 'Drill', 'drill', sample_tool,
             [f.drill(f.single(1.0, 0.5))],
-            tube_void_skip=True,
-            tube_orientation='wide'
+            tube_side=1
         )

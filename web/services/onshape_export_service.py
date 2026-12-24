@@ -16,6 +16,7 @@ from web.services.onshape_link_service import OnshapeLinkService
 from web.services.operation_service import OperationService
 from web.services.part_service import PartService
 from web.services.settings_service import SettingsService
+from web.services.tube_service import TubeService
 
 
 class OnshapeExportService:
@@ -114,12 +115,16 @@ class OnshapeExportService:
         material = part.material
         jobs: List[Dict] = [{
             'id': job.id, 'name': job.name, 'job_type': job.job_type, 'tool_id': job.tool_id,
+            'tube_side': job.tube_side,
             'operations': OperationService.arcs_by_radius(OperationService.copy(job.operations or [])),
         } for job in part.jobs]
         return export_part(
-            {'id': part.id, 'name': part.name, 'jobs': jobs},
+            {'id': part.id, 'name': part.name, 'jobs': jobs, 'working_length': part.working_length,
+             'tube_sides': TubeService.sides(part)},
             {'display_name': material.display_name, 'form': material.form,
-             'thickness': material.thickness} if material else None,
+             'thickness': material.thickness, 'outer_width': material.outer_width,
+             'outer_height': material.outer_height,
+             'wall_thickness': material.wall_thickness} if material else None,
             [{'id': tool.id, 'size': tool.size, 'size_unit': tool.size_unit}
              for tool in SettingsService.get_all_tools()],
             linked_to=OnshapeLinkService.describe(part.onshape_link) if part.onshape_link else None)

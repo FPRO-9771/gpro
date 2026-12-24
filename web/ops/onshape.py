@@ -113,6 +113,7 @@ class PlannedJob(OpOutput):
     name: str
     job_type: str
     tool: Optional[str] = None
+    tube_side: Optional[int] = None
     operations: List[Operation]
 
 
@@ -135,13 +136,33 @@ class OnshapeFace(OpOutput):
     features: List[OnshapeFeature]
 
 
+class OnshapeTubeSide(OpOutput):
+    side: int
+    width: float
+    answer: Literal['cuts', 'none', 'same']
+
+
+class OnshapeTube(OpOutput):
+    """A part that is a rectangular tube, and what each of its four sides would be in
+    GPRO: its own cuts, none, or the same as the opposite side."""
+    length: float
+    width: float
+    height: float
+    wall: float
+    sides: List[OnshapeTubeSide]
+    cut_off_tool: Optional[str] = Field(
+        default=None, description='The end mill that would cut the tube to length.')
+
+
 class OnshapePlan(OpOutput):
     """An Onshape part, and what GPRO would make of it. Sizes are in inches. ``size`` is the
-    box it fits in, longest side first. ``modified_at`` is when its document last changed."""
+    box it fits in, longest side first. ``modified_at`` is when its document last changed.
+    ``tube`` is set if the part is a rectangular tube."""
     part: OnshapePart
     size: List[float]
     modified_at: Optional[datetime] = None
     faces: List[OnshapeFace]
+    tube: Optional[OnshapeTube] = None
     materials: List[Material]
     material_id: Optional[str] = None
     can_create: bool
@@ -166,6 +187,11 @@ class ImportOnshapePartInput(OpInput):
         min_length=1, max_length=100, description='Category name, as for create_part.')
     material_id: str = Field(
         description="Material id, one of the materials read_onshape_part says fit the part.")
+    cut_to_length: bool = Field(
+        default=True,
+        description='Tubes only: add a cut across every side at the length of the part, for '
+                    'stock that is longer than the part. False if the stock is already cut '
+                    'to length.')
 
 
 @op(
@@ -274,4 +300,5 @@ def read_onshape_part(params: ReadOnshapePartInput, ctx: OpContext):
 )
 def import_onshape_part(params: ImportOnshapePartInput, ctx: OpContext):
     return OnshapeService.create_part(
-        params.id, params.name, params.category, params.material_id, ctx.mentor, ctx.actor)
+        params.id, params.name, params.category, params.material_id, ctx.mentor, ctx.actor,
+        params.cut_to_length)

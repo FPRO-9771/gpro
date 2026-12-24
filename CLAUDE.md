@@ -37,6 +37,7 @@ This project has comprehensive documentation. Reading it first will save time an
 | MCP / AI access | `docs/architecture/README-MCP.md`, `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Machine control, the CNC screen, the shop-laptop agent | `plans/machine-control/README.md` and its sub-plans |
 | Sending parts to Onshape | `plans/onshape-json/README.md` |
+| Tubes | `plans/tubes.md`, `docs/usage/README-PARTS.md` ("Tube Stock") |
 | Frontend/template issue | `docs/architecture/README-UI.md` |
 | Database/model change | `docs/architecture/README-DATA.md` |
 | Deploy, production data, backups | `docs/deploy.md` |
@@ -75,7 +76,8 @@ This project has comprehensive documentation. Reading it first will save time an
 3. **Check for existing patterns** in services:
    - `web/services/part_service.py` - Part CRUD, duplicate, version bump (`touch`)
    - `web/services/job_service.py` - Jobs of a part: CRUD, save all, move, reorder
-   - `web/services/operation_service.py` - Operation ids, ordering, conversion to the engine's input
+   - `web/services/operation_service.py` - Operation ids, ordering, conversion to the engine's input, mirroring
+   - `web/services/tube_service.py` - A tube's four sides, the order its jobs run in, cutting it off
    - `web/services/errors.py` - `NotFoundError`, `InvalidError`, `ConflictError`; raise these, the op funnel reports them
    - `web/services/settings_service.py` - Settings, materials, tools, seasons, categories
    - `web/services/user_service.py` - Who may sign in, passwords; `web/auth.py` - `current_user()`, `login_required`, `mentor_required`
@@ -123,7 +125,6 @@ src/                    # G-code generation core
 ├── gcode_generator.py  # Main orchestrator
 ├── pattern_expander.py # Pattern → coordinates
 ├── hexagon_generator.py # Hexagon geometry
-├── tube_void_checker.py # Tube void detection
 └── utils/              # Shared utilities
 
 web/                    # Flask application

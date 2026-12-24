@@ -56,8 +56,7 @@ class TestPartService:
         copy = PartService.duplicate(sample_tube_job.part_id)
 
         assert copy.working_length == 24.0
-        assert copy.jobs[0].tube_void_skip is True
-        assert copy.jobs[0].tube_orientation == 'wide'
+        assert copy.jobs[0].tube_side == 1
 
 
 class TestJobService:
@@ -74,8 +73,7 @@ class TestJobService:
     def test_copy_keeps_the_tube_settings_of_its_source(self, app, sample_tube_job):
         copy = JobService.create(sample_tube_job.part_id, {'copy_from_job_id': sample_tube_job.id})
 
-        assert copy.tube_void_skip is True
-        assert copy.tube_orientation == 'wide'
+        assert copy.tube_side == 1
         assert copy.position == 1
 
     def test_moving_a_job_to_its_own_part_changes_nothing(self, app, sample_job):

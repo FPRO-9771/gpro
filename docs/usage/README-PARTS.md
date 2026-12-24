@@ -52,6 +52,12 @@ The team's Onshape folders, from a copy GPRO keeps.
   (WCP, REV, AndyMark) are hidden at the bottom of the card.
 - **A part's name** or **Import**: shows its size, its flat faces, and the holes in them with the
   drill in GPRO that suits. If GPRO can import it, this is where you do. If not, it says why.
+- **A rectangular tube** is read a side at a time: the page says what each of the four
+  sides will be (its own cuts, no cuts, or the same as the opposite side), and offers only
+  tube materials of its size. The part comes in with its length and every side answered.
+  **Cut it to length** adds a cut across the far end, for stock that is longer than the
+  part; untick it if the stock is already the right length.
+  Cuts on the ends of a tube are not read.
 - **Onshape's logo** on a button opens that part, document or folder in Onshape.
 - **Open** and the GPRO logo: the part is in GPRO already.
 - **Load Parts**: a document GPRO hasn't looked inside yet. Its parts can't be found by
@@ -306,13 +312,45 @@ of files only works from its own folder.
 
 ## Tube Stock
 
+A tube has **four sides**. Each is cut by itself, one wall deep, then the tube is rolled
+to the next. Nothing is ever cut through the whole tube.
+
+**On the machine**
+
+- The tube lies against the fence with one end on the stop. **The same end stays on the
+  stop** for every side.
+- **X** is along the tube from the stop. **Y** is across the side that is up, from the
+  fence. That is so on every side.
+- **To get to the next side, roll the side that was against the fence up.** Side 2
+  follows side 1, and so on.
+- **Set Z again for each side.** Z0 is the top of the side that is up, and that moves when
+  the tube is rolled: an inch, on a 2 x 1.
+- Sides 1 and 3 are the wide ones.
+
+**In GPRO**
+
 - Set the **tube length** on the part.
-- Which face is up, which machine axis the tube lies along, and **tube void skip**
-  (leaving out moves that would only cut air inside the tube) are settings of each job,
-  because the tube may be turned over between jobs. They are beside the job's name and
-  tool.
-- The drawing shows one face at a time. A job on the other face says "other face:
-  show" on its row; click it to draw that face.
+- The part screen lists Side 1 to Side 4, each with its jobs. A job's **Side** is beside
+  its name and tool; dragging a job to another side moves it there.
+- **Every side needs an answer.** A side with a job has its own cuts. For a side with
+  none, choose **No cuts** or **Same as side N** (the opposite one). Until then the side
+  is marked and the part has a warning. It does not stop a download.
+- **Same as** the opposite side is for holes that line up through the tube. The side
+  gets the opposite side's jobs, mirrored across the face: a hole 0.5" from the fence on
+  side 1 is 0.5" from the far edge on side 3. They follow every change to the side they
+  come from, and can't be edited by themselves.
+- The drawing shows the four sides one above another, each from its own X0 Y0. The gray
+  band is the hollow; the lighter strips beside it are over the side walls.
+- A hole or cut over a side wall gets a warning: it would cut into the next side.
+- **Cut Off** adds a straight cut across each of the four sides at one distance along the
+  tube, with the tool on the piece you are not keeping. Run all four and the tube is cut
+  through. They are ordinary cuts afterwards.
+- **Download** has a folder for each job, numbered in the order to run them, a side at a
+  time: `3_Rail_Side2_Drill`. A side that is the same as its opposite has folders of its
+  own.
+- A tube from Onshape comes in with all four sides answered (see "In Onshape").
+- A tube goes **to Onshape** once every side is answered. It ends where it is cut off:
+  at a cut across all four sides, or else at its length.
 
 ## Seasons and Categories
 

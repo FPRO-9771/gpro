@@ -14,11 +14,6 @@ from .pattern_expander import (
     expand_circular_operations,
     expand_hexagonal_operations
 )
-from .tube_void_checker import (
-    calculate_void_bounds,
-    point_in_void,
-    filter_operations_for_tube
-)
 from .hexagon_generator import (
     calculate_hexagon_vertices,
     calculate_compensated_vertices,
@@ -39,9 +34,6 @@ __all__ = [
     'expand_circular_operations',
     'expand_hexagonal_operations',
     # Tube void
-    'calculate_void_bounds',
-    'point_in_void',
-    'filter_operations_for_tube',
     # Hexagon
     'calculate_hexagon_vertices',
     'calculate_compensated_vertices',

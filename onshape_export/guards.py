@@ -14,6 +14,7 @@ from onshape_export.shape import Cut, Shape, crosses, crosses_itself, inside, ov
 
 ERROR = 'error'         # Blocks the part
 WARNING = 'warning'     # Worth a look; doesn't block it
+SAME = 0.0001           # inches
 
 
 class Problem(NamedTuple):
@@ -77,28 +78,76 @@ def is_not_in_onshape_already(shape):
 def material_is_known(shape):
     if not shape.material:
         yield Problem('No material is set, so the thickness is unknown. Choose the material.')
-    elif shape.material.get('form') != 'tube' and not shape.thickness:
+    elif shape.tube and not all((shape.tube.width, shape.tube.height, shape.tube.wall)):
+        yield Problem(f'{shape.material["display_name"]} is a tube without all of its sizes. '
+                      'Set its width, height and wall in Settings > Materials.')
+    elif not shape.tube and not shape.thickness:
         yield Problem(f'{shape.material["display_name"]} has no thickness. Set it in Settings > Materials.')
 
 
+# --- A tube: its four sides ---
+
+def _sized(shape) -> bool:
+    return bool(shape.tube and all((shape.tube.width, shape.tube.height, shape.tube.wall)))
+
+
 @guard
-def is_flat(shape):
-    if (shape.material or {}).get('form') == 'tube':
-        yield Problem("Tubes can't go to Onshape yet, only flat sheet.")
+def tube_has_a_length(shape):
+    if _sized(shape):
+        start, end = shape.tube.ends
+        if end is None:
+            yield Problem('The tube has no length. Edit the part to set it, or cut it off.')
+        elif end - start <= 0:
+            yield Problem('The cuts across the tube leave nothing between them.')
+
+
+@guard
+def tube_sides_are_decided(shape):
+    for side in shape.tube.undecided if shape.tube else []:
+        yield Problem(f'Side {side}: nothing is decided. Put a job on it, or say that it has no '
+                      f'cuts or is the same as side {(side + 1) % 4 + 1}.')
+
+
+@guard
+def tube_cuts_are_holes(shape):
+    if not shape.tube:
+        return
+    for cut in _one_each([c for c in shape.cuts if c.side == 'exterior' and c.closed]):
+        yield _about(cut, 'keeps its inside, which on a side of a tube has no shape to send. '
+                          'Put the tool on the inside.')
+
+
+@guard
+def tube_cuts_are_on_their_side(shape):
+    if not _sized(shape) or shape.tube.ends[1] is None:
+        return
+    tube, (start, end) = shape.tube, shape.tube.ends
+    for side in tube.sides:
+        off = [cut for cut in tube.holes(side) if not tube.is_end(side, cut) and cut.closed and (
+            cut.polygon[:, 0].min() < start - SAME or cut.polygon[:, 0].max() > end + SAME
+            or cut.polygon[:, 1].min() < -SAME or cut.polygon[:, 1].max() > tube.across(side) + SAME)]
+        for cut in _one_each(off):
+            yield _about(cut, f'goes off side {side} of the tube, or past where the tube ends.')
+
+
+@guard
+def tube_cuts_do_not_overlap(shape):
+    for side in shape.tube.sides if shape.tube else []:
+        yield from _overlaps(shape.tube.holes(side))
 
 
 # --- The outline ---
 
 @guard
 def has_an_outline(shape):
-    if not shape.outlines:
+    if not shape.outlines and not shape.tube:
         yield Problem('There is no outline, so the edge of the part is unknown. Add a closed cut '
                       'that goes all the way through, with the tool on the outside.')
 
 
 @guard
 def has_only_one_outline(shape):
-    if len(shape.outlines) > 1:
+    if len(shape.outlines) > 1 and not shape.tube:
         for cut in _one_each(shape.outlines):
             yield _about(cut, 'is one of several cuts that could be the outline. Only one may go all '
                               'the way through with the tool on the outside.')
@@ -106,7 +155,8 @@ def has_only_one_outline(shape):
 
 @guard
 def outside_cuts_go_through(shape):
-    for cut in _one_each([c for c in shape.cuts if c.side == 'exterior' and c.depth is not None]):
+    for cut in _one_each([c for c in shape.cuts if c.side == 'exterior' and c.depth is not None
+                          and not shape.tube]):
         yield _about(cut, 'keeps its inside but stops part-way, which has no shape to send yet. Cut it '
                           'through, or put the tool on the inside.')
 
@@ -124,8 +174,13 @@ def drills_are_chosen(shape):
 
 @guard
 def paths_are_closed(shape):
-    for cut in _one_each([c for c in shape.cuts if not c.closed]):
-        yield _about(cut, 'is not closed, so it has no inside. End it on the point where it starts.')
+    # A cut straight across every side of a tube is where the tube ends
+    ends = [] if not _sized(shape) else [
+        cut for side, cuts in shape.tube.sides.items() for cut in cuts if shape.tube.is_end(side, cut)]
+    for cut in _one_each([c for c in shape.cuts if not c.closed and not any(c is end for end in ends)]):
+        yield _about(cut, 'is not closed, so it has no inside. End it on the point where it starts.'
+                     + (' (A cut across a tube counts only if it is on all four sides.)'
+                        if shape.tube else ''))
 
 
 @guard
@@ -154,7 +209,7 @@ def paths_can_be_drawn(shape):
 
 @guard
 def cuts_are_inside_the_outline(shape):
-    if len(shape.outlines) != 1 or shape.outlines[0].polygon is None:
+    if shape.tube or len(shape.outlines) != 1 or shape.outlines[0].polygon is None:
         return
     outline = shape.outlines[0]
     across = [cut for cut in shape.holes if crosses(cut, outline) or touches(cut, outline)]
@@ -167,9 +222,15 @@ def cuts_are_inside_the_outline(shape):
 
 @guard
 def cuts_do_not_overlap(shape):
+    if not shape.tube:
+        yield from _overlaps(shape.holes)
+
+
+def _overlaps(holes: List[Cut]) -> Iterator[Problem]:
+    """A warning for each pair of operations with cuts that share material."""
     said = set()
-    for i, j in overlapping(shape.holes):
-        one, other = shape.holes[i], shape.holes[j]
+    for i, j in overlapping(holes):
+        one, other = holes[i], holes[j]
         # A hole in the floor of a pocket, such as a counterbore, is ordinary
         if one.depth != other.depth and not crosses(one, other):
             inner, outer = (one, other) if inside(one, other) else (other, one)

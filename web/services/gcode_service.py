@@ -6,6 +6,7 @@ import os
 from web.models import Job, Material, Part, Tool
 from web.services.operation_service import OperationService
 from web.services.settings_service import SettingsService
+from web.services.tube_service import SAME, TubeService
 
 from src.gcode_generator import (
     WebGCodeGenerator,
@@ -14,9 +15,8 @@ from src.gcode_generator import (
     GenerationResult
 )
 from src.pattern_expander import expand_all_operations
-from src.tube_void_checker import filter_operations_for_tube
 from src.constants import (
-    CUTTING_PARAMS, JOB_TYPE_DRILL, MATERIAL_FORM_TUBE, TOOL_TYPE_DRILL, TOOL_TYPE_INFO
+    CUTTING_PARAMS, JOB_TYPE_DRILL, TOOL_TYPE_DRILL, TOOL_TYPE_INFO
 )
 from src.utils.multipass import get_material_depth, get_stored_material_depth
 from src.utils.gcode_format import sanitize_project_name
@@ -248,16 +248,22 @@ class GCodeService:
         if not any(operation['points'] for operation in operations):
             problem("Job has no operations")
 
-        # Validate coordinates are within machine bounds
+        # Validate coordinates are within machine bounds, and on a tube within the side
         max_x = machine.max_x
         max_y = machine.max_y
         allow_negative = general.allow_negative_coordinates
+        bounds = 'machine bounds'
+        side = TubeService.job_side(job)
+        if side:
+            bounds = f'side {side} of the tube'
+            max_x = min(max_x, job.part.working_length or max_x)
+            max_y = min(max_y, TubeService.face_width(job.part, side))
 
         def check_extent(label: str, operation: Dict, point_id: Optional[str],
                          x: float, y: float, reach_x: float, reach_y: float) -> None:
             """Check a shape centred on x, y that reaches reach_x and reach_y from it."""
             if x + reach_x > max_x or y + reach_y > max_y:
-                problem(f"{label} at ({x}, {y}) extends outside machine bounds", operation, point_id)
+                problem(f"{label} at ({x}, {y}) extends outside {bounds}", operation, point_id)
             elif not allow_negative and (x - reach_x < 0 or y - reach_y < 0):
                 problem(f"{label} at ({x}, {y}) extends past zero", operation, point_id)
 
@@ -280,13 +286,13 @@ class GCodeService:
                 if entry and entry['type'] == 'ramp':
                     x, y = entry['start']
                     if x > max_x or y > max_y or (not allow_negative and (x < 0 or y < 0)):
-                        problem(f"Ramp lead-in starts at ({x:.3f}, {y:.3f}), outside machine bounds. "
+                        problem(f"Ramp lead-in starts at ({x:.3f}, {y:.3f}), outside {bounds}. "
                                 "Use the Trace lead-in, or change the ramp's approach angle",
                                 operation, point_id)
                 if kind == 'drill':
                     x, y = shape
                     if x > max_x or y > max_y:
-                        problem(f"Drill point ({x}, {y}) exceeds machine bounds", operation, point_id)
+                        problem(f"Drill point ({x}, {y}) exceeds {bounds}", operation, point_id)
                     elif not allow_negative and (x < 0 or y < 0):
                         problem(f"Drill point ({x}, {y}) is outside machine bounds "
                                 "(negative coordinate)", operation, point_id)
@@ -312,9 +318,11 @@ class GCodeService:
                             problem(str(e), operation)
                             continue
 
+                    # A cut across the end of a tube has the tool just past the end
+                    past_end = tool.size if side and tool else 0
                     for p in points_to_check:
-                        if p['x'] > max_x or p['y'] > max_y:
-                            problem(f"Line point ({p['x']:.3f}, {p['y']:.3f}) exceeds machine bounds",
+                        if p['x'] > max_x + past_end + 1e-9 or p['y'] > max_y + 1e-9:
+                            problem(f"Line point ({p['x']:.3f}, {p['y']:.3f}) exceeds {bounds}",
                                     operation)
                         elif not allow_negative and (p['x'] < 0 or p['y'] < 0):
                             problem(f"Line point ({p['x']:.3f}, {p['y']:.3f}) has negative coordinate",
@@ -375,6 +383,29 @@ class GCodeService:
                         f"an inside corner as tight as {operation['points'][index]['corner_radius']:g}\". "
                         f"It will leave its own radius there, {job.tool.size / 2:g}\"")
 
+        # On a tube, a hole or cut over a side wall also cuts into the next side
+        side = TubeService.job_side(job)
+        if side and job.part.material.wall_thickness:
+            wall = job.part.material.wall_thickness
+            width = TubeService.face_width(job.part, side)
+            reaches = {'circle': 'diameter', 'hexagon': 'flat_to_flat'}
+            for operation in (operations if operations is not None else job.operations or []):
+                kind = operation['type']
+                if kind == 'line':
+                    continue  # A path may be meant to run off the side, as a cut-off does
+                near = 0
+                for _, shape in GCodeService.operation_shapes(operation):
+                    y = shape[1] if kind == 'drill' else shape['center_y']
+                    reach = (job.tool.size if job.tool else 0) / 2 if kind == 'drill' \
+                        else shape[reaches[kind]] / 2
+                    if y - reach < wall - 1e-9 or y + reach > width - wall + 1e-9:
+                        near += 1
+                if near:
+                    warnings.append(
+                        f"{operation.get('label') or kind.capitalize()}: {near} of these "
+                        f"{'is' if near == 1 else 'are'} over a side wall of the tube, and will "
+                        "cut into the next side")
+
         # Warn if lead-in is disabled for profile cuts (cut jobs)
         if not is_drill:
             engine_ops = GCodeService.engine_operations(job, operations)
@@ -411,55 +442,63 @@ class GCodeService:
             operations: Operations to draw instead of the saved ones (unsaved changes)
             coords_mode: 'off', 'feature' (show feature coords), or 'toolpath' (show compensated coords)
         """
-        face = GCodeService._job_face(job)
         return PreviewService.generate_svg(
-            [GCodeService._preview_job(job, 0, operations)],
-            *GCodeService._preview_outline(job.part, face),
-            coords_mode=coords_mode
-        )
+            [GCodeService._strip(job.part, TubeService.job_side(job),
+                                 [GCodeService._preview_job(job, 0, operations)])],
+            coords_mode=coords_mode)
 
     @staticmethod
-    def generate_part_preview(
-        part: Part,
-        jobs: List,
-        coords_mode: str = 'off',
-        face: Optional[str] = None
-    ) -> Dict:
+    def generate_part_preview(part: Part, jobs: List, coords_mode: str = 'off') -> Dict:
         """
         Generate one SVG preview of all of a part's jobs.
 
-        The jobs of a tube part can be on different faces, which don't share a
-        drawing: only the jobs on ``face`` are drawn.
+        A tube is drawn as its four sides, one above another, each with its
+        own Y = 0. A side that is the same as its opposite shows that side's
+        jobs mirrored, in the same colours and under the same ids.
 
         Args:
             part: The part
             jobs: Its jobs in run order: saved, or drafts of unsaved changes
                 (``JobService.drafts``)
             coords_mode: 'off', 'feature' or 'toolpath'
-            face: Tube parts only, 'wide' or 'narrow'. Defaults to the first job's face.
 
         Returns:
-            Dict with 'svg', the 'face' drawn (None unless a tube) and 'jobs':
-            for each job its 'job_id', 'color', 'face' and whether it was 'drawn'
+            Dict with 'svg' and 'jobs': for each job its 'job_id', 'color'
+            and, on a tube, the 'side' it is on
         """
-        faces = [GCodeService._job_face(job) for job in jobs]
-        if face is None and faces:
-            face = faces[0]
+        colors = {job.id: PreviewColors.for_job(index) for index, job in enumerate(jobs)}
+        legend = [{'job_id': job.id, 'color': colors[job.id], 'side': TubeService.job_side(job)}
+                  for job in jobs]
+        run = TubeService.run_jobs(part, jobs)
 
-        drawn = []
-        legend = []
-        for index, (job, job_face) in enumerate(zip(jobs, faces)):
-            preview = GCodeService._preview_job(job, index)
-            if job_face == face:
-                drawn.append(preview)
-            legend.append({
-                'job_id': job.id, 'color': preview['color'],
-                'face': job_face, 'drawn': job_face == face,
-            })
+        def previews(side: Optional[int]) -> List[Dict]:
+            return [{**GCodeService._preview_job(job, 0), 'color': colors[job.id]}
+                    for job in run if TubeService.job_side(job) == side]
 
-        svg = PreviewService.generate_svg(
-            drawn, *GCodeService._preview_outline(part, face), coords_mode=coords_mode)
-        return {'svg': svg, 'face': face, 'jobs': legend}
+        sides = TubeService.sides(part, jobs)
+        if not sides:
+            strips = [GCodeService._strip(part, None, previews(None))]
+        else:
+            strips = [GCodeService._strip(part, entry['side'], previews(entry['side']), entry)
+                      for entry in sides]
+        return {'svg': PreviewService.generate_svg(strips, coords_mode=coords_mode), 'jobs': legend}
+
+    @staticmethod
+    def part_warnings(part: Part, jobs: Optional[List] = None) -> List[str]:
+        """What is not settled about a part as a whole: on a tube, its sides."""
+        warnings = []
+        sides = {entry['side']: entry for entry in TubeService.sides(part, jobs)}
+        if sides and not part.working_length:
+            warnings.append('The tube has no length. Edit the part to set it')
+        for entry in sides.values():
+            side, other = entry['side'], entry['opposite']
+            if entry['answer'] is None:
+                warnings.append(
+                    f'Side {side}: nothing is decided. Add a job to it, or say that it has '
+                    f'no cuts or is the same as side {other}')
+            elif entry['answer'] == SAME and not sides[other]['job_count']:
+                warnings.append(f'Side {side} is the same as side {other}, which has no jobs')
+        return warnings
 
     @staticmethod
     def validate_part(jobs: List) -> List[Dict]:
@@ -493,30 +532,36 @@ class GCodeService:
         return results
 
     @staticmethod
-    def _job_face(job) -> Optional[str]:
-        """Which face of a tube a job is cut on: 'wide' or 'narrow'. None for sheet."""
-        material = job.part.material
-        if not material or material.form != MATERIAL_FORM_TUBE:
-            return None
-        return job.tube_orientation or 'wide'
-
-    @staticmethod
-    def _preview_outline(part: Part, face: Optional[str]) -> Tuple[float, float, Optional[float], bool]:
+    def _strip(part: Part, side: Optional[int], jobs: List[Dict],
+               entry: Optional[Dict] = None) -> Dict:
         """
-        What a preview draws the toolpaths on: width, height, tube wall
-        thickness, and whether that outline is the part's own stock.
+        One strip of a drawing, as PreviewService takes it: the jobs and what
+        they are drawn on.
 
-        A tube is drawn laid flat (X is its length, Y is the face that is up).
-        A sheet has no size of its own, so the machine bed is drawn.
+        A tube is drawn laid flat, a side to a strip (X is its length, Y is
+        across the side that is up). A sheet has no size of its own, so the
+        machine bed is drawn.
+
+        Args:
+            side: The side of a tube; None for a sheet
+            jobs: The jobs on it, from ``_preview_job``
+            entry: The side as ``TubeService.sides`` gives it, to say what it is
         """
-        material = part.material
-        if material and material.form == MATERIAL_FORM_TUBE:
-            width = part.working_length or 12.0  # Default 12" if not set
-            height = material.outer_height if face == 'narrow' else material.outer_width
-            return width, height, material.wall_thickness, True
+        if side is None:
+            machine = SettingsService.get_machine_settings()
+            return {'jobs': jobs, 'width': machine.max_x, 'height': machine.max_y}
 
-        machine = SettingsService.get_machine_settings()
-        return machine.max_x, machine.max_y, None, False
+        label = f'Side {side}'
+        if entry:
+            label += {
+                'none': ': no cuts', 'same': f': same as side {entry["opposite"]}, mirrored',
+                'cuts': '', None: ': not decided'}[entry['answer']]
+        return {
+            'jobs': jobs, 'label': label, 'fit_stock': True,
+            'width': part.working_length or 12.0,  # Default 12" if not set
+            'height': TubeService.face_width(part, side),
+            'wall_thickness': part.material.wall_thickness,
+        }
 
     @staticmethod
     def _preview_job(job, index: int, operations: Optional[List[Dict]] = None) -> Dict:
@@ -659,41 +704,28 @@ class GCodeService:
     @staticmethod
     def prepare_operations(job: Job) -> Dict:
         """
-        Expand and filter operations for a job.
+        Expand a job's operations.
 
         Returns expanded operations dict ready for generation.
         """
-        material = job.part.material
-        drill_tool = job.tool if job.job_type == JOB_TYPE_DRILL else None
-        end_mill_tool = job.tool if job.job_type != JOB_TYPE_DRILL else None
-
-        # Expand operations
-        expanded = expand_all_operations(GCodeService.engine_operations(job))
-
-        # Filter for tube void if applicable
-        if material and material.form == 'tube' and job.tube_void_skip:
-            drill_diameter = drill_tool.size if drill_tool else None
-            end_mill_diameter = end_mill_tool.size if end_mill_tool else None
-
-            expanded = filter_operations_for_tube(
-                expanded, material, drill_diameter, end_mill_diameter
-            )
-
-        return expanded
+        return expand_all_operations(GCodeService.engine_operations(job))
 
     @staticmethod
     def output_name(job: Job, numbered: bool = False) -> str:
         """
         The name of the folder a job's G-code files go in, which is also in
-        the path of every M98 subroutine call: "<part>_<job>".
+        the path of every M98 subroutine call: "<part>_<job>". On a tube the
+        side comes between them: "<part>_Side2_<job>".
 
         Args:
             numbered: Put the job's place in the run order first
                 ("1_<part>_<job>"), for a download of every job of a part
         """
-        name = f"{job.part.name}_{job.name}"
+        side = TubeService.job_side(job)
+        name = f"{job.part.name}_Side{side}_{job.name}" if side else f"{job.part.name}_{job.name}"
         if numbered:
-            name = f"{job.position + 1}_{name}"
+            # A tube's run order is side by side (TubeService.run_jobs)
+            name = f"{getattr(job, 'run_number', job.position + 1)}_{name}"
         return sanitize_project_name(name)
 
     @staticmethod
@@ -854,10 +886,8 @@ class GCodeService:
             'project': {
                 'name': f"{job.part.name} / {job.name}",
                 'type': job.job_type,
-                'tube_void_skip': job.tube_void_skip,
                 'working_length': job.part.working_length,
-                'tube_orientation': job.tube_orientation,
-                'tube_axis': job.tube_axis
+                'tube_side': TubeService.job_side(job)
             },
             'material': {
                 'display_name': material.display_name if material else None,
@@ -925,7 +955,9 @@ class GCodeService:
     def generate_part_download(part: Part) -> Tuple[bytes, str]:
         """
         Generate G-code for every job of a part and package it as one ZIP,
-        with one folder per job, numbered in run order.
+        with one folder per job, numbered in run order. A tube is run side by
+        side, and a side that is the same as its opposite has that side's
+        jobs, mirrored.
 
         Raises ValueError if the part has no jobs or any job can't be
         generated: a part is downloaded whole, or not at all.
@@ -936,15 +968,14 @@ class GCodeService:
             raise ValueError("Part has no jobs")
 
         # Check every job before writing any files
-        for job in part.jobs:
+        jobs = TubeService.run_jobs(part)
+        for job in jobs:
             errors = GCodeService.validate(job)
             if errors:
                 raise ValueError(f"Job '{job.name}' can't be generated: {'; '.join(errors)}")
 
         directories = [
-            GCodeService.generate_and_save(job, numbered=True)['directory']
-            for job in part.jobs
-        ]
+            GCodeService.generate_and_save(job, numbered=True)['directory'] for job in jobs]
         return package_directories(directories), f"{sanitize_project_name(part.name)}.zip"
 
     @staticmethod

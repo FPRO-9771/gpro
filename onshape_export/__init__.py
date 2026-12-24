@@ -16,7 +16,7 @@ See plans/onshape-json/README.md.
 """
 from typing import Dict, List, NamedTuple, Optional
 
-from onshape_export.features import plate_features
+from onshape_export.features import plate_features, tube_features
 from onshape_export.guards import Problem, blocks, check
 from onshape_export.shape import read_shape
 
@@ -41,4 +41,6 @@ def export_part(part: Dict, material: Optional[Dict], tools: List[Dict],
     """
     shape = read_shape(part, material, tools, linked_to)
     problems = check(shape)
-    return Export(problems, None if blocks(problems) else plate_features(shape))
+    if blocks(problems):
+        return Export(problems, None)
+    return Export(problems, tube_features(shape) if shape.tube else plate_features(shape))

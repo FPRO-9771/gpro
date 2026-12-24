@@ -85,6 +85,57 @@ class Cut:
         return points if area > 1e-6 or crossed else None
 
 
+class Tube(NamedTuple):
+    """A rectangular tube and what is cut on each of its four sides. On every
+    side X runs along the tube and Y across the side (web/services/tube_service.py)."""
+    width: Optional[float]      # Across sides 1 and 3
+    height: Optional[float]     # Across sides 2 and 4
+    wall: Optional[float]
+    length: Optional[float]
+    sides: Dict[int, List[Cut]]     # A side that is the same as its opposite has that side's cuts, mirrored
+    undecided: List[int]            # Sides with no cuts and nothing said about them
+
+    def across(self, side: int) -> Optional[float]:
+        return self.height if side in (2, 4) else self.width
+
+    def cut_off(self, side: int, cut: Cut) -> Optional[Tuple[float, str]]:
+        """
+        (x, which end) if a cut goes straight across a side and through it, as
+        GPRO's Cut Off makes them: 'end' if what is kept is nearer the stop
+        than the cut, 'start' if it is further.
+        """
+        across = self.across(side)
+        if cut.edges is None or len(cut.edges) != 1 or cut.depth is not None or not across \
+                or cut.side not in ('interior', 'exterior'):
+            return None
+        edge = cut.edges[0]
+        if edge.center or abs(edge.start[0] - edge.end[0]) > SAME_PLACE or any(
+                abs(a - b) > SAME_PLACE for a, b in zip(sorted((edge.start[1], edge.end[1])), (0, across))):
+            return None
+        # With nothing inside the line, 'exterior' is to the right of the way the tool goes
+        tool_past = (edge.end[1] > edge.start[1]) == (cut.side == 'exterior')
+        return round(edge.start[0], 4), 'end' if tool_past else 'start'
+
+    @property
+    def ends(self) -> Tuple[float, Optional[float]]:
+        """Where the tube that is kept starts and ends: at a cut across all four
+        sides, or else at 0 and its length."""
+        across_all = set.intersection(*(
+            {found for found in (self.cut_off(side, cut) for cut in cuts) if found}
+            for side, cuts in self.sides.items()))
+        return (max((x for x, end in across_all if end == 'start'), default=0.0),
+                min((x for x, end in across_all if end == 'end'), default=self.length))
+
+    def is_end(self, side: int, cut: Cut) -> bool:
+        """Whether a cut is one of those the tube ends at."""
+        found = self.cut_off(side, cut)
+        return bool(found) and found[0] in self.ends
+
+    def holes(self, side: int) -> List[Cut]:
+        """A side's holes and pockets that are closed loops of a known size."""
+        return [cut for cut in self.sides[side] if cut.polygon is not None]
+
+
 class Shape(NamedTuple):
     part: Dict
     material: Optional[Dict]
@@ -92,6 +143,7 @@ class Shape(NamedTuple):
     cuts: List[Cut]
     path_problems: List[Tuple[Dict, Dict, Optional[str], str]]  # job, operation, point id, message
     linked_to: Optional[str] = None     # Where in Onshape it already is, in words
+    tube: Optional[Tube] = None         # Set if the stock is a tube: then ``thickness`` is its wall
 
     @property
     def outlines(self) -> List[Cut]:
@@ -107,17 +159,44 @@ class Shape(NamedTuple):
 
 def read_shape(part: Dict, material: Optional[Dict], tools: List[Dict],
                linked_to: Optional[str] = None) -> Shape:
-    thickness = (material or {}).get('thickness')
+    is_tube = (material or {}).get('form') == 'tube'
+    thickness = (material or {}).get('wall_thickness' if is_tube else 'thickness')
     sizes = {tool['id']: mm_to_inches(tool['size']) if tool.get('size_unit') == 'mm' else tool['size']
              for tool in tools}
-    cuts, path_problems = [], []
+    cuts, path_problems, by_job = [], [], {}
     for job in part['jobs']:
         for operation in job['operations']:
-            cuts += _read_operation(job, operation, thickness, sizes.get(job.get('tool_id')))
+            found = _read_operation(job, operation, thickness, sizes.get(job.get('tool_id')))
+            cuts += found
+            by_job.setdefault(job['id'], []).extend(found)
             if operation['type'] == 'line':
                 path_problems += [(job, operation, point_id, message) for point_id, message
                                   in OperationService.path_problems(operation)]
-    return Shape(part, material, thickness, cuts, path_problems, linked_to)
+    tube = _read_tube(part, material, by_job, thickness, sizes) if is_tube else None
+    return Shape(part, material, thickness, cuts, path_problems, linked_to, tube)
+
+
+def _read_tube(part: Dict, material: Dict, by_job: Dict, thickness: Optional[float],
+               sizes: Dict) -> Tube:
+    """The cuts of a tube part side by side. A side that is the same as its
+    opposite is given that side's cuts, mirrored by the code that mirrors them
+    for the G-code."""
+    answers = {side['side']: side.get('answer') for side in part.get('tube_sides') or []}
+    tube = Tube(material.get('outer_width'), material.get('outer_height'), thickness,
+                part.get('working_length'), {side: [] for side in (1, 2, 3, 4)},
+                [side for side in (1, 2, 3, 4) if answers.get(side) is None])
+    for job in part['jobs']:
+        tube.sides[job.get('tube_side') or 1].extend(by_job.get(job['id'], []))
+    for side, answer in answers.items():
+        across = tube.across(side)
+        if answer != 'same' or not across:
+            continue
+        for job in part['jobs']:
+            if (job.get('tube_side') or 1) == (side + 1) % 4 + 1:
+                for operation in OperationService.mirror(job['operations'], across):
+                    tube.sides[side] += _read_operation(
+                        job, operation, thickness, sizes.get(job.get('tool_id')))
+    return tube
 
 
 def _read_operation(job: Dict, operation: Dict, thickness: Optional[float],

@@ -87,7 +87,7 @@ class TestUpgrade:
             0, 'narrow', 'y')
 
     def test_operations_are_converted_to_the_new_shape(self, old_database):
-        upgrade(revision=AFTER)
+        upgrade()  # To the newest: the models are used to read the jobs
 
         from web.models import Job
         drill, cut = Job.query.get('project-drill'), Job.query.get('project-cut')
@@ -126,7 +126,7 @@ class TestDowngrade:
                 assert now[column] == was[column], column
 
     def test_jobs_that_share_a_part_get_projects_named_for_both(self, old_database):
-        upgrade(revision=AFTER)
+        upgrade()  # To the newest: the job is moved by today's service
         from web.services.job_service import JobService
         from web.models import Job
         JobService.move('project-cut', Job.query.get('project-drill').part_id)

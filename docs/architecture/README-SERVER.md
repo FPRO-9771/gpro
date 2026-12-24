@@ -430,11 +430,10 @@ class GCodeService:
         # Shows sequence numbers on each operation
 
     @staticmethod
-    def generate_part_preview(part: Part, jobs: List, coords_mode: str = 'off',
-                              face: Optional[str] = None) -> Dict:
+    def generate_part_preview(part: Part, jobs: List, coords_mode: str = 'off') -> Dict:
         """One SVG of all of a part's jobs (saved, or drafts from JobService.drafts),
-        each in its own colour. Returns the svg, the tube face drawn, and per job
-        its colour, face and whether it was drawn."""
+        each in its own colour; a tube as its four sides. Returns the svg, and per
+        job its colour and side."""
 
     @staticmethod
     def validate_part(jobs: List) -> List[Dict]:

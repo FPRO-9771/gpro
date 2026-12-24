@@ -173,8 +173,13 @@ done by the op's input model, not by the route.
 - **The drawing carries ids.** In the SVG from `preview_part` (and `preview_job`) each
   job is a `<g data-job>`, each operation a `<g data-op>` inside it, and each point's
   shapes have `data-point`. `data-fit` on the root is the view box that shows the part
-  and the origin. `preview_part` also returns each job's colour, and for tube stock
-  which face it is on and whether it was drawn (one face per drawing).
+  and the origin. `preview_part` also returns each job's colour and, for tube stock,
+  the side it is on. A tube is drawn as four strips, one a side; a side that is the same
+  as its opposite shows that side's shapes mirrored, under the same ids.
+- **Tubes.** `get_part` gives a tube's four sides (`tube_sides`: width, answer, job
+  count). `set_tube_side` says a side has no cuts or is the same as its opposite;
+  `cut_off_tube` adds a cut across every side. `validate_part` has `warnings` about the
+  part as a whole: a side with nothing decided.
 - **Ids are optional on the way in.** Operations and points sent without an id get one
   when saved; ids that are sent are kept.
 - **Every write raises the part's `version`.** It isn't checked yet (see

@@ -2,6 +2,7 @@
 from datetime import datetime, UTC
 from typing import Dict, List, Optional
 
+from src.constants import MATERIAL_FORM_TUBE
 from web.extensions import db
 from web.models import Category, Job, Material, Part
 from web.services.errors import InvalidError, NotFoundError
@@ -86,6 +87,9 @@ class PartService:
         if 'working_length' in data:
             part.working_length = data['working_length']
 
+        db.session.flush()
+        db.session.refresh(part)  # The material, if it changed
+        PartService.settle_sides(part)
         PartService.touch(part)
         db.session.commit()
         return part
@@ -120,7 +124,8 @@ class PartService:
             season_id=season_id if season_id is not None else source.season_id,
             category_id=source.category_id,
             material_id=source.material_id,
-            working_length=source.working_length
+            working_length=source.working_length,
+            tube_sides=dict(source.tube_sides) if source.tube_sides else None
         )
         for job in source.jobs:
             part.jobs.append(PartService.copy_job(job))
@@ -137,10 +142,26 @@ class PartService:
             job_type=source.job_type,
             tool_id=source.tool_id,
             operations=OperationService.copy(source.operations),
-            tube_void_skip=source.tube_void_skip,
-            tube_orientation=source.tube_orientation,
-            tube_axis=source.tube_axis
+            tube_side=source.tube_side
         )
+
+    @staticmethod
+    def settle_sides(part: Part) -> None:
+        """
+        Keep a part's jobs and its tube sides in step. On a tube every job is
+        on a side (side 1 unless it says), and a side with a job has its own
+        cuts, whatever was decided about it before. Off a tube no job has a side.
+        """
+        is_tube = bool(part.material and part.material.form == MATERIAL_FORM_TUBE)
+        for job in part.jobs:
+            if not is_tube:
+                job.tube_side = None
+            elif job.tube_side is None:
+                job.tube_side = 1
+        used = {str(job.tube_side) for job in part.jobs}
+        if part.tube_sides and used & set(part.tube_sides):
+            part.tube_sides = {
+                side: answer for side, answer in part.tube_sides.items() if side not in used}
 
     @staticmethod
     def _season_id(season_id: Optional[int]) -> int:

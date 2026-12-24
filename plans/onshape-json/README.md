@@ -216,7 +216,7 @@ write a function, mark it `@guard`, and test it. All of them run each time, so e
 there is to fix is shown at once. They are **about Onshape only** and never stop anyone
 getting G-code. Problems have the same fields as GPRO's validation issues.
 
-They block: no material or thickness, tubes, no outline or several, an outside cut that
+They block: no material or thickness, no outline or several (flat parts), an outside cut that
 stops part-way, no drill chosen, an open or self-crossing path, a cut on the line, an arc
 or corner that can't be drawn, and a cut that touches or is outside the outline. Cuts that
 overlap are only a warning.
@@ -293,7 +293,7 @@ Onshape part and the G-code can't disagree.
 - [ ] Name the Onshape part after the GPRO part. It arrives as "Part 1"; only the tab is
       named.
 - [ ] Set the part's material in Onshape.
-- [ ] Tubes.
+- [x] Tubes: a side at a time, the tube ending where it is cut off. See [tubes.md](../tubes.md).
 
 Keeping the two sides the same afterwards is for later: [sync.md](sync.md).
 

@@ -26,6 +26,13 @@ INSTRUCTIONS = (
     'and outlines set compensation (interior for a hole, exterior to keep the piece) and give '
     'the finished size: GPRO offsets the tool. '
     'Sheet stock has no set size, so its outline in a drawing is the whole machine bed. '
+    'A tube has four sides, each cut by itself, one wall deep, then the tube is rolled to the '
+    'next. A job says which side it is on, 1 to 4 (1 and 3 are the wide sides). On every '
+    'side X runs along the tube from the same end and Y across that side, and Y0 is the edge '
+    'it shares with the next side. Decide every side: put jobs on it, or use set_tube_side to '
+    "say it has no cuts or is the same as the opposite side (that side's cuts mirrored in Y, "
+    'as for holes in line through the tube). A drawing of a tube shows the four sides one '
+    'above another. '
     'An exterior outline is cut half a tool diameter outside its line, so an outline drawn '
     'on X0 or Y0 sends the tool to negative coordinates, which validation may allow: put the '
     'part in from the origin by more than that unless the user wants it on the corner, and '

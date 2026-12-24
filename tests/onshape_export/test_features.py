@@ -5,7 +5,9 @@ import pytest
 
 from onshape_export.features import INCH
 from tests import factories as f
-from tests.onshape_export.parts import cuts, drills, export, outline
+from onshape_export import export_part
+from tests.onshape_export.parts import (
+    TOOLS, TUBE, cut_off, cuts, drills, export, on_side, outline, tube)
 
 
 def built(*jobs):
@@ -136,3 +138,76 @@ def test_outline_that_bulges():
                    f.arc_r(2, 1, 1, 'ccw'), compensation='exterior')
     edge = segments(built(cuts(shape))['Plate sketch'], 'loop0')
     assert min(x for e in edge for x, _ in ends(e)) == pytest.approx(1 * INCH)
+
+
+# --- Tubes: the middle of the tube is on the Top and Front planes ---
+
+def built_tube(made):
+    result = export_part(made, TUBE, TOOLS)
+    assert result.features, result.problems
+    return {feature['feature']['name']: feature['feature'] for feature in result.features}
+
+
+def plane(sketch):
+    return sketch['parameters'][0]['queries'][0]['deterministicIds'][0]
+
+
+def test_a_tube_is_its_section_run_along_its_length():
+    made = built_tube(tube(length=12.0))
+
+    assert list(made) == ['Tube section', 'Tube']
+    assert plane(made['Tube section']) == 'JEC'     # Right: the end on the stop
+    assert len(made['Tube section']['entities']) == 8   # Outside and inside
+    corners = {(round(x / INCH, 4), round(y / INCH, 4))
+               for entity in made['Tube section']['entities'] for x, y in ends(entity)}
+    assert {(-1.0, -0.5), (1.0, 0.5), (-0.875, -0.375), (0.875, 0.375)} <= corners
+    assert value(made['Tube'], 'depth') == '12.0 in'
+
+
+def test_each_side_is_cut_through_one_wall_from_the_middle():
+    hole = drills(f.single(3, 0.25))
+    made = built_tube(tube(*[on_side(side, hole) for side in (1, 2, 3, 4)]))
+
+    # Side: plane, where 0.25 from the fence is in the sketch, how far to the side, which way
+    for side, on, y, reach, backwards in ((1, 'JDC', -0.75, '1.0 in', None), (2, 'JCC', -0.25, '2.0 in', None),
+                                          (3, 'JDC', 0.75, '1.0 in', True), (4, 'JCC', 0.25, '2.0 in', True)):
+        sketch, cut = made[f'Side {side} holes sketch'], made[f'Side {side} holes']
+        assert plane(sketch) == on, side
+        assert circles(sketch) == [(3.0, y, 0.201)], side
+        assert value(cut, 'depth') == f'{float(reach[:3]) / 2} in', side
+        assert value(cut, 'oppositeDirection') is backwards, side
+        assert value(cut, 'operationType') == 'REMOVE'
+
+
+def test_a_side_that_is_the_same_gets_the_other_sides_cuts_mirrored():
+    made = built_tube(tube(on_side(1, drills(f.single(3, 0.25))), side3='same'))
+
+    # 0.25 from the fence on side 1 is the same place through the tube on side 3
+    assert circles(made['Side 1 holes sketch']) == circles(made['Side 3 holes sketch']) == [(3.0, -0.75, 0.201)]
+
+
+def test_a_pocket_on_a_tube_starts_at_the_outside():
+    made = built_tube(tube(on_side(4, cuts(f.circle(0.25, f.single(9, 0.5), depth=0.06)))))
+
+    pocket = made['Side 4 pocket 0.06 deep']
+    assert value(pocket, 'depth') == '0.06 in'
+    assert (value(pocket, 'startOffset'), value(pocket, 'startOffsetDistance')) == (True, '0.94 in')
+    assert value(pocket, 'startOffsetOppositeDirection') is True
+
+
+def test_a_tube_ends_where_it_is_cut_off():
+    ends_at_8 = [on_side(side, cuts(cut_off(8, across), cut_off(2, across, keep='end'), name=f'Ends {side}'))
+                 for side, across in ((1, 2.0), (2, 1.0), (3, 2.0), (4, 1.0))]
+    made = built_tube(tube(*ends_at_8, on_side(1, drills(f.single(3, 1), name='Hole')), length=12.0))
+
+    assert value(made['Tube'], 'depth') == '6.0 in'
+    assert circles(made['Side 1 holes sketch']) == [(1.0, 0.0, 0.201)]   # Measured from the new end
+    assert [name for name in made if 'sketch' not in name] == ['Tube section', 'Tube', 'Side 1 holes']
+
+
+def test_an_arc_on_a_side_that_is_seen_from_behind_still_closes():
+    slot = f.line(f.straight(5, 0.3), f.straight(8, 0.3), f.arc_r(8, 0.7, 0.2, 'ccw'),
+                  f.straight(5, 0.7), f.arc_r(5, 0.3, 0.2, 'ccw'), compensation='interior')
+    made = built_tube(tube(on_side(4, cuts(slot))))
+
+    assert_closed(segments(made['Side 4 holes sketch'], 'loop0'))

@@ -178,7 +178,8 @@ Everything above comes from the specification. A real part has to confirm it:
 - [ ] **Depth:** the pocket or counterbore's floor and depth are right. Do chamfers,
       countersinks and filleted edges confuse it?
 - [x] **Thickness** matches the stock (1/8" and 1/4" sheet).
-- [ ] **A tube:** every face with holes is there.
+- [x] **A tube:** every face with holes is there, each side its own face with its holes one
+      wall deep. A tube is now imported a side at a time: [tubes.md](tubes.md).
 - [ ] **A spline:** is there enough to approximate it?
 - [x] **Material:** does the team set it? Almost never.
 - [ ] **Quota:** what Onshape shows as used after these calls.

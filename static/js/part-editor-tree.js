@@ -107,7 +107,16 @@ class PartTree {
         const focused = this.element.contains(active) && active.dataset.field
             ? { id: PartTree.rowIds(active), field: active.dataset.field } : null;
 
-        this.element.innerHTML = this.editor.jobs.map((job, index) => this.jobHtml(job, index)).join('')
+        const editor = this.editor;
+        if (editor.isTube) {
+            // A tube is run a side at a time, so that is the order its jobs are kept in
+            editor.jobs.forEach(job => { job.tube_side = job.tube_side || 1; });
+            editor.jobs.sort((a, b) => a.tube_side - b.tube_side);
+        }
+        const jobs = side => editor.jobs.map((job, index) =>
+            (side === undefined || job.tube_side === side ? this.jobHtml(job, index) : '')).join('');
+        this.element.innerHTML = (editor.isTube
+            ? editor.sides.map(side => this.sideHtml(side, jobs(side.side))).join('') : jobs())
             || `<div class="empty-state">
                     <i class="bi bi-list-check"></i>
                     <h4>No jobs yet</h4>
@@ -157,6 +166,39 @@ class PartTree {
         </select>`;
     }
 
+    /** Tube parts: one of the four sides, with what is decided about it and its jobs. */
+    sideHtml(side, jobsHtml) {
+        const other = `side ${side.opposite}`;
+        const mirrored = this.editor.jobs.filter(job => job.tube_side === side.opposite);
+        // A side with jobs has its own cuts. Without, it is what was last saved for it
+        const answer = jobsHtml ? 'cuts' : side.answer === 'cuts' ? null : side.answer;
+        const what = answer === 'cuts' ? '' : `
+            <select class="form-select form-select-sm sm" data-side-answer="${side.side}"
+                    title="What is cut on this side">
+                ${[['', 'Not decided'], ['none', 'No cuts'], ['same', `Same as ${other}`]].map(([value, label]) =>
+                    `<option value="${value}" ${(answer || '') === value ? 'selected' : ''}>${label}</option>`).join('')}
+            </select>`;
+        const note = {
+            cuts: '',
+            none: 'Nothing is cut on this side.',
+            same: mirrored.length
+                ? `Cut as ${other}, mirrored across the face: ${mirrored.map(job => PartTree.escape(job.name)).join(', ')}.`
+                : `Same as ${other}, which has no jobs yet.`,
+            null: `Drag a job here, or choose: no cuts, or the same as ${other}.`,
+        }[answer];
+        return `
+        <div class="pj-side ${answer === null ? 'pj-side-open' : ''}" data-side="${side.side}">
+            <div class="pj-side-row">
+                <strong>Side ${side.side}</strong>
+                <span class="pj-meta">${side.width}" across</span>
+                <span class="pj-spacer"></span>
+                ${what}
+            </div>
+            <div class="pj-side-jobs" data-sort="jobs" data-group="jobs">${jobsHtml}</div>
+            ${note ? `<div class="pj-side-note">${note}</div>` : ''}
+        </div>`;
+    }
+
     jobHtml(job, index) {
         const editor = this.editor;
         const escape = PartTree.escape;
@@ -173,10 +215,8 @@ class PartTree {
                     <label>${isDrill ? 'Drill' : 'End mill'}
                         ${this.selectHtml('tool_id', job.tool_id, { '': 'No tool', ...tools }, 'int')}</label>
                     ${editor.isTube ? `
-                    <label>Face up ${this.selectHtml('tube_orientation', job.tube_orientation || 'wide', { wide: 'Wide', narrow: 'Narrow' })}</label>
-                    <label>Lies along ${this.selectHtml('tube_axis', job.tube_axis || 'x', { x: 'X', y: 'Y' })}</label>
-                    <label><input type="checkbox" class="form-check-input mt-0" data-field="tube_void_skip"
-                                  ${job.tube_void_skip ? 'checked' : ''}> Skip the hollow</label>` : ''}
+                    <label>Side ${this.selectHtml('tube_side', job.tube_side, Object.fromEntries(
+                        editor.sides.map(side => [side.side, `${side.side} (${side.width}" across)`])), 'int')}</label>` : ''}
                 </div>
                 <div class="pj-ops" data-sort="ops" data-group="ops-${job.job_type}">
                     ${job.operations.map(operation => this.operationHtml(operation)).join('')}
@@ -387,9 +427,7 @@ class PartTree {
             row.querySelector('[data-job-name]').textContent = job.name;
             row.querySelector('[data-swatch]').style.background = editor.colors[job.id] || '';
             row.querySelector('[data-status]').innerHTML =
-                (editor.drawn[job.id] === false
-                    ? '<a href="#" class="small fw-normal" data-action="show-face">other face: show</a> ' : '')
-                + (result ? statusHtml(result.errors, result.warnings,
+                (result ? statusHtml(result.errors, result.warnings,
                     '<i class="bi bi-check-circle-fill text-success" title="Ready to generate"></i>') : '');
 
             job.operations.forEach(operation => {
@@ -425,7 +463,11 @@ class PartTree {
         element.addEventListener('input', event => this.onInput(event.target));
         element.addEventListener('change', event => {
             // Choices that add or remove fields need the rows drawn again
-            if (['type', 'lead_in.type', 'pattern.axis'].includes(event.target.dataset.field)) this.render();
+            if (['type', 'lead_in.type', 'pattern.axis', 'tube_side'].includes(event.target.dataset.field)) this.render();
+            // What a side of a tube is, is saved as it is chosen
+            if (event.target.dataset.sideAnswer) {
+                this.editor.setSide(Number(event.target.dataset.sideAnswer), event.target.value || null);
+            }
             if (event.target.matches('[data-round-all]')) {
                 this.roundAll(this.target(event.target), event.target.value);
             }
@@ -484,8 +526,6 @@ class PartTree {
         } else {
             target[group][key] = value;
         }
-        // Turning a tube over for a job: show the face the job is now on
-        if (field === 'tube_orientation') this.editor.preview.setFace(value);
         this.decorate();
         this.editor.changed();
     }
@@ -514,10 +554,6 @@ class PartTree {
                 this.settingsOpen.has(ids.op) ? this.settingsOpen.delete(ids.op) : this.settingsOpen.add(ids.op);
                 if (this.settingsOpen.has(ids.op)) editor.open.add(ids.op);
                 break;
-            case 'show-face':
-                event.preventDefault();
-                editor.preview.showFace(editor.job(ids.job).tube_orientation || 'wide');
-                return;
             case 'add-operation':
                 this.addOperation(editor.job(ids.job), actor.dataset.type);
                 return;
@@ -650,6 +686,8 @@ class PartTree {
         const to = from + step;
         // An operation can't pass one of another type: they run circles, hexagons, paths
         if (to < 0 || to >= list.length || (ids.op && !ids.point && list[to].type !== item.type)) return;
+        // On a tube a job stays among the jobs of its side
+        if (list === editor.jobs && list[to].tube_side !== item.tube_side) return;
         list.splice(from, 1);
         list.splice(to, 0, item);
         this.render();
@@ -683,8 +721,12 @@ class PartTree {
         }));
         const rows = (list, selector) => [...list.querySelectorAll(`:scope > ${selector}`)];
 
-        editor.jobs = rows(this.element, '.pj-job').map(jobRow => {
+        // On a tube the jobs are in a list for each side, and a job dropped in one is on that side
+        const jobRows = [...this.element.querySelectorAll('.pj-job')];
+        editor.jobs = jobRows.map(jobRow => {
             const job = editor.job(jobRow.dataset.job);
+            const side = jobRow.closest('.pj-side')?.dataset.side;
+            if (side) job.tube_side = Number(side);
             const operationList = jobRow.querySelector('.pj-ops');
             if (!operationList) return job;  // Closed: its rows aren't on the page to be moved
             const order = OPERATIONS_BY_JOB_TYPE[job.job_type];

@@ -72,7 +72,8 @@ def part():
 def import_part():
     """Create the GPRO part and open it."""
     created = flash_op('import_onshape_part',
-                       form_data(['id', 'name', 'category', 'material_id']),
+                       form_data(['id', 'name', 'category', 'material_id'],
+                                 checkboxes=['cut_to_length']),
                        'Part created from Onshape. Check every job before cutting.')
     if not created:
         return redirect(url_for('onshape.part', id=request.form.get('id', '')))

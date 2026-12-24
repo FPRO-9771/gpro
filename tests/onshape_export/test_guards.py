@@ -1,9 +1,12 @@
 """Each guard, on a part that trips it, and that a good part trips none."""
 from onshape_export import export_part
-from onshape_export.guards import GUARDS, WARNING
+from onshape_export.guards import GUARDS, WARNING, check
+from onshape_export.shape import read_shape
 from tests import factories as f
-from tests.onshape_export.parts import SHEET, TOOLS, cuts, drills, export, found, outline, part
+from tests.onshape_export.parts import (
+    SHEET, TOOLS, TUBE, cut_off, cuts, drills, export, found, on_side, outline, part, tube, tube_found)
 
+HOLE_ON_NARROW = f.circle(0.5, f.single(3, 0.5))
 HOLE = f.circle(1.0, f.single(3.5, 2.5))
 
 
@@ -33,7 +36,9 @@ def test_material():
     assert 'Choose the material' in found(cuts(outline()), material=None)['material_is_known'].message
     assert 'no thickness' in found(cuts(outline()), material={**SHEET, 'thickness': None})[
         'material_is_known'].message
-    assert set(found(cuts(outline()), material={**SHEET, 'form': 'tube', 'thickness': None})) == {'is_flat'}
+    unsized = {**TUBE, 'wall_thickness': None}
+    assert 'without all of its sizes' in {p.guard: p for p in check(read_shape(tube(), unsized, TOOLS))}[
+        'material_is_known'].message
 
 
 def test_no_outline():
@@ -111,3 +116,53 @@ def test_slots_that_share_an_edge_line_overlap():
         return f.line(f.straight(x, 2), f.straight(x + 1, 2), f.straight(x + 1, 3), f.straight(x, 3),
                       f.straight(x, 2), compensation='interior')
     assert 'cuts_do_not_overlap' in found(cuts(outline(), slot(2), slot(2.5)))
+
+
+# --- Tubes ---
+
+def test_a_good_tube_has_no_problems():
+    assert tube_found(tube(on_side(1, drills(f.single(1, 1))), on_side(2, cuts(HOLE_ON_NARROW)),
+                           side3='same')) == {}
+
+
+def test_a_tube_needs_a_length_or_a_cut_across_every_side():
+    holes = on_side(1, drills(f.single(1, 1)))
+    assert 'no length' in tube_found(tube(holes, length=None))['tube_has_a_length'].message
+
+    ends = [on_side(side, cuts(cut_off(8, 2.0 if side in (1, 3) else 1.0))) for side in (1, 2, 3, 4)]
+    assert tube_found(tube(*ends, length=None)) == {}
+    # On three sides only it is not an end, just a path that isn't closed
+    assert set(tube_found(tube(*ends[:3], length=None))) == {'tube_has_a_length', 'paths_are_closed'}
+
+
+def test_cuts_across_a_tube_that_leave_nothing():
+    ends = [on_side(side, cuts(cut_off(8, across), cut_off(3, across, keep='end'),
+                               cut_off(2, across), name=f'Ends {side}'))
+            for side, across in ((1, 2.0), (2, 1.0), (3, 2.0), (4, 1.0))]
+    assert 'leave nothing' in tube_found(tube(*ends))['tube_has_a_length'].message
+
+
+def test_every_side_of_a_tube_has_to_be_decided():
+    made = tube(on_side(1, drills(f.single(1, 1))))
+    made['tube_sides'][3]['answer'] = None
+    assert tube_found(made)['tube_sides_are_decided'].message.startswith('Side 4: nothing is decided')
+
+
+def test_a_cut_on_a_tube_that_keeps_its_inside():
+    disc = on_side(1, cuts(f.circle(0.5, f.single(1, 1), compensation='exterior')))
+    assert set(tube_found(tube(disc))) == {'tube_cuts_are_holes'}
+
+
+def test_a_cut_off_its_side_or_past_the_end():
+    wide = on_side(2, cuts(f.circle(0.5, f.single(1, 0.9))))         # Side 2 is 1" across
+    beyond = on_side(1, drills(f.single(13, 1)))
+    assert 'goes off side 2' in tube_found(tube(wide))['tube_cuts_are_on_their_side'].message
+    assert set(tube_found(tube(beyond))) == {'tube_cuts_are_on_their_side'}
+
+
+def test_overlaps_on_a_tube_are_looked_for_a_side_at_a_time():
+    same_place = [on_side(side, cuts(f.circle(0.5, f.single(3, 0.5)))) for side in (1, 2)]
+    assert tube_found(tube(*same_place)) == {}
+
+    twice = on_side(1, cuts(f.circle(0.5, f.single(3, 0.5)), f.circle(0.5, f.single(3.2, 0.5))))
+    assert tube_found(tube(twice))['tube_cuts_do_not_overlap'].severity == 'warning'

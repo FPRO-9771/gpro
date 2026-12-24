@@ -54,10 +54,6 @@ class PreviewPartInput(_UnsavedPartInput):
         default='off',
         description="Coordinate labels: 'off', 'feature' (as designed) or "
                     "'toolpath' (after tool compensation).")
-    face: Optional[Literal['wide', 'narrow']] = Field(
-        default=None,
-        description="Tube stock only: draw the jobs cut on this face, 'wide' or "
-                    "'narrow'. Defaults to the face of the first job.")
 
 
 class ValidatePartInput(_UnsavedPartInput):
@@ -71,15 +67,15 @@ class Preview(OpOutput):
 class PreviewedJob(OpOutput):
     job_id: str
     color: str
-    face: Optional[str] = None
-    drawn: bool
+    side: Optional[int] = None
 
 
 class PartPreview(OpOutput):
     """One drawing of a part. Each job is an SVG group with data-job; operations
-    have data-op and points data-point, holding their ids."""
+    have data-op and points data-point, holding their ids. A tube is drawn as
+    its four sides, one above another; a side that is the same as its opposite
+    shows that side's jobs mirrored, under the ids they come from."""
     svg: str
-    face: Optional[str] = None
     jobs: List[PreviewedJob]
 
 
@@ -106,8 +102,10 @@ class JobValidation(ValidationResult):
 
 
 class PartValidation(OpOutput):
-    """``valid`` is true when every job can be generated."""
+    """``valid`` is true when every job can be generated. ``warnings`` are
+    about the part as a whole, such as a side of a tube with nothing decided."""
     valid: bool
+    warnings: List[str] = Field(default_factory=list)
     jobs: List[JobValidation]
 
 
@@ -205,7 +203,7 @@ def validate_job(params: ValidateJobInput, ctx: OpContext):
 def preview_part(params: PreviewPartInput, ctx: OpContext):
     part, jobs = JobService.drafts(params.part_id, params.job_changes())
     with _engine_errors():
-        return GCodeService.generate_part_preview(part, jobs, params.coords_mode, params.face)
+        return GCodeService.generate_part_preview(part, jobs, params.coords_mode)
 
 
 @op(
@@ -220,10 +218,12 @@ def preview_part(params: PreviewPartInput, ctx: OpContext):
     output=PartValidation,
 )
 def validate_part(params: ValidatePartInput, ctx: OpContext):
-    _, jobs = JobService.drafts(params.part_id, params.job_changes())
+    part, jobs = JobService.drafts(params.part_id, params.job_changes())
     with _engine_errors():
         results = GCodeService.validate_part(jobs)
-    return {'valid': all(result['valid'] for result in results), 'jobs': results}
+        warnings = GCodeService.part_warnings(part, jobs)
+    return {'valid': all(result['valid'] for result in results), 'warnings': warnings,
+            'jobs': results}
 
 
 @op(
@@ -275,7 +275,8 @@ def download_gcode(params: JobRef, ctx: OpContext):
 @op(
     name='download_part',
     description='Generate the G-code for every job of a part and return it as '
-                'one ZIP, with a folder per job numbered in run order. Refused '
+                'one ZIP, with a folder per job numbered in run order. A tube '
+                'is run a side at a time, and the folder names the side. Refused '
                 'if any job cannot be generated.',
     kind=OpKind.OUTPUT,
     input=PartRef,

@@ -154,6 +154,12 @@ class Part(db.Model):
     # size comes from the material.
     working_length = db.Column(db.Float, nullable=True)
 
+    # Tubes only: what is decided about a side that has no jobs, by side
+    # number as text: {"2": "none", "3": "same"}. 'none' is no cuts; 'same' is
+    # the opposite side's cuts, mirrored. A side with jobs has its own cuts and
+    # is not in here. See web/services/tube_service.py.
+    tube_sides = db.Column(db.JSON, nullable=True)
+
     jobs = db.relationship(
         'Job', back_populates='part', order_by='Job.position',
         cascade='all, delete-orphan'
@@ -192,11 +198,8 @@ class Job(db.Model):
     # is defined once, in web/ops/operations.py.
     operations = db.Column(db.JSON, nullable=False, default=list)
 
-    # Tube settings that can differ between jobs, because the tube may be
-    # turned over or moved between them
-    tube_void_skip = db.Column(db.Boolean, nullable=False, default=False)
-    tube_orientation = db.Column(db.String(10), nullable=True)  # 'wide' or 'narrow' - which face is up
-    tube_axis = db.Column(db.String(1), nullable=True)  # 'x' or 'y' - tube placement on machine bed
+    # Tubes only: the side of the tube that is up for this job, 1 to 4
+    tube_side = db.Column(db.Integer, nullable=True)
 
 
 class User(db.Model):

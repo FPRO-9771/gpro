@@ -35,15 +35,17 @@ def face_points(face, edges):
 class Flat:
     """A flat face looked at from outside the part: 3D points to X, Y and depth."""
 
-    def __init__(self, face, points):
+    def __init__(self, face, points, along=None):
+        """``along`` is the direction X runs, if it matters; it has to lie in the face."""
         self.origin = inches(face['surface']['origin'])
         normal = unit(face['surface']['normal'])
         # Point the normal away from the rest of the part, whichever way Onshape gave it.
         if np.mean([np.dot(point - self.origin, normal) for point in points]) > 0:
             normal = -normal
         self.normal = normal
-        # Keep Onshape's X as X where the face allows it.
-        along = np.array([1.0, 0, 0]) if abs(normal[0]) < 0.9 else np.array([0, 1.0, 0])
+        if along is None:
+            # Keep Onshape's X as X where the face allows it.
+            along = np.array([1.0, 0, 0]) if abs(normal[0]) < 0.9 else np.array([0, 1.0, 0])
         self.u = along - np.dot(along, normal) * normal
         self.u /= np.linalg.norm(self.u)
         self.v = np.cross(normal, self.u)
@@ -142,9 +144,77 @@ def part_size(body):
     return sorted(np.ptp(np.array(points), axis=0).tolist(), reverse=True)
 
 
-def read_face(body, face):
+def tube_shape(body):
+    """
+    What makes a part a straight rectangular tube, or None if it isn't one.
+
+    A tube has four flat outside faces round a hollow, and its walls are the
+    same thickness all round. It can lie at any angle in its Part Studio.
+
+    Returns a dict: 'axis' (the direction it runs), 'across' (the two
+    directions square to that, each the normal of a pair of sides), 'size'
+    (how far it reaches in each of those), 'wall' and 'length', in inches.
+    """
+    outside = outside_faces(body)
+    if len(outside) < 4:
+        return None
+    points = np.array([point for edge in body['edges'] for point in edge_points(edge)])
+    first = unit(outside[0]['surface']['normal'])
+    second = next((normal for normal in (unit(face['surface']['normal']) for face in outside[1:])
+                   if abs(normal @ first) < 1e-3), None)
+    if second is None:
+        return None
+    axis = np.cross(first, second)
+    reach = {key: (float((points @ direction).min()), float((points @ direction).max()))
+             for key, direction in (('first', first), ('second', second), ('axis', axis))}
+    length = reach['axis'][1] - reach['axis'][0]
+
+    walls = []
+    for key, direction, other in (('first', first, 'second'), ('second', second, 'first')):
+        low, high = reach[key]
+        inner = {}   # where each flat face inside the part is, and how much of it there is
+        for face in flat_faces(body):
+            if abs(abs(unit(face['surface']['normal']) @ direction) - 1) > 1e-4:
+                continue
+            at = float(inches(face['surface']['origin']) @ direction)
+            if low + TOLERANCE < at < high - TOLERANCE:
+                inner[round(at, 3)] = inner.get(round(at, 3), 0) + face.get('area', 0) * INCHES_PER_METER ** 2
+        # The hollow's two sides are the biggest face in each half: a pocket's floor is small
+        middle = (low + high) / 2
+        halves = [[at for at in inner if (at < middle) == below] for below in (True, False)]
+        if not all(halves):
+            return None
+        near, far = (max(half, key=inner.get) for half in halves)
+        walls += [near - low, high - far]
+        # The hollow runs from end to end: its sides are most of the tube's length
+        across = reach[other][1] - reach[other][0] - 2 * walls[-1]
+        if across <= 0 or min(inner[near], inner[far]) < 0.5 * length * across:
+            return None
+    if max(walls) - min(walls) > 0.002:
+        return None
+    return {'axis': axis, 'across': (first, second), 'length': length,
+            'size': tuple(reach[key][1] - reach[key][0] for key in ('first', 'second')),
+            'wall': float(np.mean(walls))}
+
+
+def side_face(body, outward):
+    """The largest flat outside face that looks out along ``outward``, or None."""
+    points = np.array([point for edge in body['edges'] for point in edge_points(edge)])
+    edge = float((points @ outward).max())
+    for face in outside_faces(body):   # largest first
+        if abs(abs(unit(face['surface']['normal']) @ outward) - 1) < 1e-4 \
+                and abs(float(inches(face['surface']['origin']) @ outward) - edge) < TOLERANCE:
+            return face
+    return None
+
+
+def read_face(body, face, along=None):
     """
     A flat face as closed loops, with 0,0 at the bottom left of its outline.
+
+    ``along`` is the direction X runs, for faces that have to be read the
+    same way round (the sides of a tube). Left out, it is Onshape's X where
+    the face allows.
 
     Returns a dict: 'flat' (the projection), 'size' (width, height),
     'thickness' (how far the part goes behind the face) and 'loops', each with
@@ -153,7 +223,7 @@ def read_face(body, face):
     """
     edges = {edge['id']: edge for edge in body['edges']}
     points = [point for edge in edges.values() for point in edge_points(edge)]
-    flat = Flat(face, points)
+    flat = Flat(face, points, along)
     outline = np.array([point for loop in face['loops']
                         for edge in flat_loop(loop, edges, flat)[0] for point in edge['points']])
     flat.shift = outline.min(axis=0)

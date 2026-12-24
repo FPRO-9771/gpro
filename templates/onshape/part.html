@@ -29,7 +29,8 @@
             <dt class="col-4">Part Studio</dt><dd class="col-8">{{ plan.part.studio }}</dd>
             <dt class="col-4">Part</dt><dd class="col-8">{{ plan.part.name }}</dd>
             <dt class="col-4">Material</dt><dd class="col-8">{{ plan.part.material or 'Not set in Onshape' }}</dd>
-            {% if plan.modified_at %}<dt class="col-4">Document changed</dt><dd class="col-8">{{ plan.modified_at.strftime('%b %d, %Y') }}</dd>{% endif %}
+            {% if plan.tube %}<dt class="col-4">Tube</dt><dd class="col-8">{{ inches(plan.tube.width) }} &times; {{ inches(plan.tube.height) }}, {{ inches(plan.tube.wall) }} wall, {{ inches(plan.tube.length) }} long</dd>{% endif %}
+                        {% if plan.modified_at %}<dt class="col-4">Document changed</dt><dd class="col-8">{{ plan.modified_at.strftime('%b %d, %Y') }}</dd>{% endif %}
         </dl>
         {% if plan.can_create %}
         <form method="POST" action="{{ url_for('onshape.import_part') }}">
@@ -50,8 +51,17 @@
                     <option value="{{ material.id }}" {% if material.id == plan.material_id %}selected{% endif %}>{{ material.display_name }}</option>
                     {% endfor %}
                 </select>
-                <div class="form-text">Only sheets of this thickness are listed. Tools change with the material.</div>
+                <div class="form-text">Only {{ 'tubes of this size' if plan.tube else 'sheets of this thickness' }} are listed. Tools change with the material.</div>
             </div>
+            {% if plan.tube %}
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" id="cut_to_length" name="cut_to_length" checked>
+                <label class="form-check-label" for="cut_to_length">Cut it to length: add a cut across the end, at {{ inches(plan.tube.length) }}</label>
+                <div class="form-text">For stock that is longer than the part, with one end already cut and against the stop.
+                    {% if plan.tube.cut_off_tool %}Uses the {{ plan.tube.cut_off_tool }}.{% else %}No end mill has settings for this material: choose one on the part screen.{% endif %}
+                    Untick it if the stock is already the right length.</div>
+            </div>
+            {% else %}<input type="hidden" name="cut_to_length" value="">{% endif %}
             <button class="btn {{ 'btn-outline-primary' if plan.part.gpro_parts else 'btn-primary' }}"><i class="bi bi-plus-lg"></i> Create {{ 'Another' if plan.part.gpro_parts else 'Part' }}</button>
         </form>
         {% endif %}
@@ -61,10 +71,20 @@
         {% for note in plan.notes %}
         <p class="mb-2"><i class="bi bi-exclamation-triangle text-warning"></i> {{ note }}</p>
         {% endfor %}
+        {% if plan.tube %}
+        <h5>The four sides</h5>
+        <p class="text-muted small mb-2">Each side is cut by itself, one wall deep, then the tube is rolled to the next.</p>
+        <ul class="list-unstyled">
+            {% for side in plan.tube.sides %}
+            <li><strong>Side {{ side.side }}</strong> ({{ inches(side.width) }} across):
+                {{ {'cuts': 'its own cuts', 'none': 'no cuts', 'same': 'the same as side ' ~ ((side.side + 1) % 4 + 1) ~ ', mirrored'}[side.answer] }}</li>
+            {% endfor %}
+        </ul>
+        {% endif %}
         {% if plan.jobs %}<h5>GPRO will make</h5>{% endif %}
         {% for job in plan.jobs %}
         <div class="card mb-2">
-            <div class="card-header d-flex justify-content-between"><span>{{ loop.index }}. {{ job.name }}</span><span class="text-muted small">{{ job.tool or 'No drill chosen' }}</span></div>
+            <div class="card-header d-flex justify-content-between"><span>{{ loop.index }}. {% if job.tube_side %}Side {{ job.tube_side }}: {% endif %}{{ job.name }}</span><span class="text-muted small">{{ job.tool or 'No drill chosen' }}</span></div>
             <ul class="list-group list-group-flush">
                 {% for operation in job.operations %}
                 <li class="list-group-item d-flex justify-content-between">
