@@ -104,7 +104,6 @@ Comprehensive documentation is available in the `docs/` directory:
 │   ├── gcode_generator.py
 │   ├── pattern_expander.py
 │   ├── hexagon_generator.py
-│   ├── tube_void_checker.py
 │   └── utils/          # Shared utilities
 │
 ├── web/                # Web application layer

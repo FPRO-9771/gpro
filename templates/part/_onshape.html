@@ -1,0 +1,41 @@
+{#
+The Onshape button on the part screen: uploads the part, or shows what it is linked to.
+Expects part and onshape_link (null if there is none). Behaviour: static/js/part-onshape.js
+#}
+{% if not onshape_link %}
+<button type="button" class="btn btn-sm btn-outline-primary" id="onshapeUpload">
+    {% include 'partials/onshape_logo.html' %} Onshape
+</button>
+{% else %}
+<div class="dropdown">
+    {% if onshape_link.finished %}
+    <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="dropdown" title="Linked to a part in Onshape">
+        {% include 'partials/onshape_logo.html' %} Onshape <i class="bi bi-check-lg" aria-hidden="true"></i>
+    </button>
+    {% else %}
+    <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="dropdown" title="An upload did not finish">
+        {% include 'partials/onshape_logo.html' %} Onshape <i class="bi bi-exclamation-lg" aria-hidden="true"></i>
+    </button>
+    {% endif %}
+    <div class="dropdown-menu dropdown-menu-end onshape-menu">
+        <div class="px-3 py-1 small text-muted">
+            {% if onshape_link.finished %}
+            {{ 'Imported from Onshape' if onshape_link.made_in == 'onshape' else 'Uploaded' }}
+            {%- if onshape_link.linked_by %} by {{ onshape_link.linked_by }}{% endif %}
+            {%- if onshape_link.created_at %}, {{ onshape_link.created_at.strftime('%b %d, %Y') }}{% endif %}
+            {% else %}
+            An upload was started and has not finished. Give it a minute. If it is still like
+            this, delete what it left in Onshape, then unlink the part here.
+            {% endif %}
+        </div>
+        {% if onshape_link.url %}
+        <a class="dropdown-item" href="{{ onshape_link.url }}" target="_blank" rel="noopener">
+            <i class="bi bi-box-arrow-up-right"></i> Open in Onshape
+        </a>
+        {% endif %}
+        <button type="button" class="dropdown-item" id="onshapeUnlink">
+            <i class="bi bi-link-45deg"></i> Unlink
+        </button>
+    </div>
+</div>
+{% endif %}

@@ -1,7 +1,9 @@
 from datetime import datetime, UTC
+from typing import Optional
 import uuid
 
 from web.extensions import db
+from web.onshape_url import document_url
 
 
 class Material(db.Model):
@@ -152,6 +154,12 @@ class Part(db.Model):
     # size comes from the material.
     working_length = db.Column(db.Float, nullable=True)
 
+    # Tubes only: what is decided about a side that has no jobs, by side
+    # number as text: {"2": "none", "3": "same"}. 'none' is no cuts; 'same' is
+    # the opposite side's cuts, mirrored. A side with jobs has its own cuts and
+    # is not in here. See web/services/tube_service.py.
+    tube_sides = db.Column(db.JSON, nullable=True)
+
     jobs = db.relationship(
         'Job', back_populates='part', order_by='Job.position',
         cascade='all, delete-orphan'
@@ -190,11 +198,8 @@ class Job(db.Model):
     # is defined once, in web/ops/operations.py.
     operations = db.Column(db.JSON, nullable=False, default=list)
 
-    # Tube settings that can differ between jobs, because the tube may be
-    # turned over or moved between them
-    tube_void_skip = db.Column(db.Boolean, nullable=False, default=False)
-    tube_orientation = db.Column(db.String(10), nullable=True)  # 'wide' or 'narrow' - which face is up
-    tube_axis = db.Column(db.String(1), nullable=True)  # 'x' or 'y' - tube placement on machine bed
+    # Tubes only: the side of the tube that is up for this job, 1 to 4
+    tube_side = db.Column(db.Integer, nullable=True)
 
 
 class User(db.Model):
@@ -225,3 +230,54 @@ class User(db.Model):
     @property
     def has_password(self) -> bool:
         return bool(self.username and self.password_hash)
+
+
+class OnshapeLink(db.Model):
+    """Which part in Onshape a GPRO part is the same thing as. At most one each.
+
+    Kept out of ``Part`` so that nothing about parts depends on Onshape. Made
+    by an upload or an import (web/services/onshape_link_service.py). An upload
+    makes the row before its first call to Onshape, so a part can't be uploaded
+    twice at once.
+    """
+
+    id = db.Column(db.Integer, primary_key=True)
+    part_id = db.Column(
+        db.String(36), db.ForeignKey('part.id', ondelete='CASCADE'), nullable=False, unique=True
+    )
+    # Deleting a part forgets its link. What is in Onshape stays there
+    part = db.relationship('Part', backref=db.backref(
+        'onshape_link', uselist=False, cascade='all, delete-orphan'))
+
+    # Which side the part came from: 'gpro' (it was uploaded) or 'onshape' (imported)
+    made_in = db.Column(db.String(10), nullable=False, default='gpro')
+
+    # Empty only for the moment an upload takes to make a new document
+    document_id = db.Column(db.String(24), nullable=True)
+    workspace_id = db.Column(db.String(24), nullable=True)
+    element_id = db.Column(db.String(24), nullable=True)  # The tab
+
+    # These three are empty until an upload has finished. The part's id can
+    # change when the part is edited in Onshape; the tab's does not.
+    onshape_part_id = db.Column(db.String(50), nullable=True)
+    microversion = db.Column(db.String(24), nullable=True)  # Onshape's state then
+    part_version = db.Column(db.Integer, nullable=True)     # Part.version then
+
+    linked_by = db.Column(db.String(100), nullable=True)    # A name: it outlives the user
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
+
+    @property
+    def finished(self) -> bool:
+        return self.onshape_part_id is not None
+
+    @property
+    def url(self) -> Optional[str]:
+        """The part's tab in Onshape, or its document if there is no tab yet, if that."""
+        if not self.document_id:
+            return None
+        return document_url(self.document_id, self.workspace_id, self.element_id)
+
+    @property
+    def changed_in_gpro(self) -> bool:
+        """Whether the GPRO part has been changed since the two were the same."""
+        return self.finished and self.part.version != self.part_version

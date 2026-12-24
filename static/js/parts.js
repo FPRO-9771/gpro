@@ -1,7 +1,7 @@
 /**
- * Parts home screen and the part form
+ * Parts page and the part form
  *
- * Small behaviours for templates/index.html and the part form modal, which is
+ * Small behaviours for templates/parts_base.html and the part form modal, which is
  * also on the part screen. The part screen's editor is static/js/part-editor.js.
  * Each one starts only if the page has the element it works on.
  */
@@ -9,7 +9,7 @@
 const Parts = {
     init() {
         this.initAutoSubmit();
-        this.initFilter();
+        this.initSearch();
         this.initTubeLength();
     },
 
@@ -20,25 +20,44 @@ const Parts = {
         });
     },
 
-    /** Home screen: show only the parts whose name contains what is typed, and hide empty categories. */
-    initFilter() {
-        const input = document.getElementById('part-filter');
+    /** Parts page: show what matches in GPRO and Onshape in place of the page, while typing. */
+    initSearch() {
+        const input = document.getElementById('part-search');
         if (!input) return;
+        const page = document.getElementById('parts-page');    // Not there on the search page itself
+        const results = document.getElementById('search-results');
+        const home = page ? null : '/';
+        let pageUrl = null;    // The page's address, while results are shown instead
+        let timer = null;
+        let latest = 0;
 
+        const search = async (query) => {
+            const mine = ++latest;
+            if (!query) {
+                if (home) { window.location.href = home; return; }
+                results.hidden = true;
+                page.hidden = false;
+                if (pageUrl) history.replaceState(history.state, '', pageUrl);
+                pageUrl = null;
+                return;
+            }
+            const url = `/search?${new URLSearchParams({ q: query })}`;
+            try {
+                const html = await API.html(`${url}&fragment=1`);
+                if (mine !== latest) return;    // Typed on since
+                results.innerHTML = html;
+                results.hidden = false;
+                if (page) page.hidden = true;
+                pageUrl = pageUrl || window.location.href;
+                history.replaceState(history.state, '', url);    // So Back returns to the results
+            } catch (error) {
+                if (mine === latest) Notify.error(error.message);
+            }
+        };
         input.addEventListener('input', () => {
-            const query = input.value.trim().toLowerCase();
-            let shown = 0;
-            document.querySelectorAll('.part-category').forEach(card => {
-                let shownInCard = 0;
-                card.querySelectorAll('.part-row').forEach(row => {
-                    const matches = row.dataset.name.includes(query);
-                    row.classList.toggle('d-none', !matches);
-                    if (matches) shownInCard++;
-                });
-                card.classList.toggle('d-none', shownInCard === 0);
-                shown += shownInCard;
-            });
-            document.getElementById('part-filter-empty').classList.toggle('d-none', shown > 0);
+            clearTimeout(timer);
+            const query = input.value.trim();
+            timer = setTimeout(() => search(query), query ? 200 : 0);
         });
     },
 

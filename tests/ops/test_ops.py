@@ -94,8 +94,9 @@ class TestPartOps:
     def test_get_part_serializes_to_json(self, app, sample_tube_job):
         data = run('get_part', {'part_id': sample_tube_job.part_id}).model_dump(mode='json')
         assert data['working_length'] == 24.0
-        assert data['jobs'][0]['tube_orientation'] == 'wide'
-        assert data['jobs'][0]['tube_void_skip'] is True
+        assert data['jobs'][0]['tube_side'] == 1
+        assert [(side['side'], side['width'], side['answer']) for side in data['tube_sides']] == [
+            (1, 2.0, 'cuts'), (2, 1.0, None), (3, 2.0, None), (4, 1.0, None)]
         assert data['jobs'][0]['operations'][0]['type'] == 'drill'
         assert isinstance(data['modified_at'], str)
 
@@ -461,10 +462,9 @@ class TestGCodeOps:
 
         preview = run('preview_part', {'part_id': sample_part.id})
 
-        assert [(job.job_id, job.drawn) for job in preview.jobs] == [
-            (sample_job.id, True), (cut.id, True)]
+        assert [(job.job_id, job.side) for job in preview.jobs] == [
+            (sample_job.id, None), (cut.id, None)]
         assert preview.jobs[0].color != preview.jobs[1].color
-        assert preview.face is None
         for job in (sample_job, cut):
             assert f'data-job="{job.id}"' in preview.svg
             for operation in job.operations:
@@ -553,21 +553,21 @@ class TestGCodeOps:
         with pytest.raises(OpInvalid, match="don't match"):
             run('preview_part', {'part_id': sample_job.part_id, 'jobs': []})
 
-    def test_preview_part_draws_one_face_of_a_tube(
+    def test_preview_part_draws_every_side_of_a_tube(
             self, app, sample_tube_job, add_job, sample_tool, machine_settings):
         part = sample_tube_job.part
         narrow = add_job(part, 'Side', 'drill', sample_tool, [f.drill(f.single(2, 0.5))],
-                         tube_orientation='narrow')
+                         tube_side=2)
+        run('set_tube_side', {'part_id': part.id, 'side': 3, 'answer': 'same'})
 
-        wide_face = run('preview_part', {'part_id': part.id})
-        narrow_face = run('preview_part', {'part_id': part.id, 'face': 'narrow'})
+        preview = run('preview_part', {'part_id': part.id})
 
-        assert wide_face.face == 'wide'
-        assert [(job.face, job.drawn) for job in wide_face.jobs] == [
-            ('wide', True), ('narrow', False)]
-        assert f'data-job="{narrow.id}"' not in wide_face.svg
-        assert [job.drawn for job in narrow_face.jobs] == [False, True]
-        assert f'data-job="{narrow.id}"' in narrow_face.svg
+        assert [job.side for job in preview.jobs] == [1, 2]
+        assert f'data-job="{narrow.id}"' in preview.svg
+        # Side 3 shows side 1's job again, mirrored, under the same id
+        assert preview.svg.count(f'data-job="{sample_tube_job.id}"') == 2
+        for label in ('Side 1', 'Side 3: same as side 1, mirrored', 'Side 4: not decided'):
+            assert f'>{label}<' in preview.svg
 
     def test_preview_part_draws_how_each_cut_is_led_in_to(
             self, app, sample_part, add_job, sample_end_mill, machine_settings, general_settings):
@@ -1210,3 +1210,39 @@ class TestUserOps:
             run('change_password', data)
         with pytest.raises(OpInvalid, match='sign in with Google'):
             run_op('change_password', data, OpContext(source=SOURCE_WEB, user_id=lead.id))
+
+
+class TestTubeOps:
+
+    def test_set_tube_side_and_what_get_part_then_says(self, app, sample_tube_job):
+        part = run('set_tube_side', {'part_id': sample_tube_job.part_id, 'side': 3, 'answer': 'same'})
+
+        assert [(side.side, side.answer, side.opposite) for side in part.tube_sides] == [
+            (1, 'cuts', 3), (2, None, 4), (3, 'same', 1), (4, None, 2)]
+        with pytest.raises(OpInvalid, match='has jobs'):
+            run('set_tube_side', {'part_id': part.id, 'side': 1, 'answer': 'none'})
+
+    def test_a_job_is_put_on_a_side(self, app, sample_tube_job, sample_tool):
+        job = run('create_job', {'part_id': sample_tube_job.part_id, 'job_type': 'drill',
+                                 'tool_id': sample_tool.id, 'tube_side': 4})
+        assert job.tube_side == 4
+        assert run('update_job', {'job_id': job.id, 'tube_side': 2}).tube_side == 2
+        with pytest.raises(OpInvalid):
+            run('update_job', {'job_id': job.id, 'tube_side': 5})
+
+    def test_cut_off_tube_adds_a_cut_to_every_side(self, app, sample_tube_job, sample_end_mill):
+        part = run('cut_off_tube', {'part_id': sample_tube_job.part_id, 'x': 12, 'keep': 'start',
+                                    'tool_id': sample_end_mill.id})
+
+        assert [side.answer for side in part.tube_sides] == ['cuts'] * 4
+        assert sorted(job.tube_side for job in part.jobs if job.job_type == 'cut') == [1, 2, 3, 4]
+
+    def test_validate_part_says_which_sides_are_not_decided(
+            self, app, sample_tube_job, machine_settings, general_settings):
+        result = run('validate_part', {'part_id': sample_tube_job.part_id})
+
+        assert [warning[:6] for warning in result.warnings] == ['Side 2', 'Side 3', 'Side 4']
+
+    def test_a_sheet_part_has_no_sides(self, app, sample_job, machine_settings, general_settings):
+        assert run('get_part', {'part_id': sample_job.part_id}).tube_sides == []
+        assert run('validate_part', {'part_id': sample_job.part_id}).warnings == []

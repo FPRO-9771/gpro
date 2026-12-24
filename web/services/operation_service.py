@@ -10,7 +10,7 @@ import uuid
 from src.constants import OPERATION_TYPES_BY_JOB_TYPE
 from src.utils.arc_utils import arc_as_radius, arc_center_from_radius
 from src.utils.fillet import RADIUS_KEY, RoundedPath, round_corners
-from src.utils.tool_compensation import find_tight_corners
+from src.utils.tool_compensation import calculate_path_winding, find_tight_corners
 from web.services.errors import InvalidError
 
 # How each operation type is named in the four lists the G-code engine takes
@@ -25,6 +25,9 @@ _SIZE_FIELDS = {'circle': 'diameter', 'hexagon': 'flat_to_flat'}
 _DEFAULT_COMPENSATION = {'circle': 'interior', 'hexagon': 'interior', 'line': 'none'}
 _DEFAULT_LEAD_IN_TYPE = {'circle': 'trace', 'hexagon': 'trace', 'line': 'ramp'}
 _LEAD_IN_TYPES = ('trace', 'ramp', 'none')
+# What a row's direction, an arc's direction and a tool's side become in a mirror
+_MIRRORED = {'y+': 'y-', 'y-': 'y+', 'cw': 'ccw', 'ccw': 'cw',
+             'interior': 'exterior', 'exterior': 'interior'}
 # Names a lead-in type used to be stored under
 _OLD_LEAD_IN_TYPES = {'helical': 'trace'}
 
@@ -112,6 +115,51 @@ class OperationService:
             for point in operation['points']:
                 point['id'] = OperationService.new_id('pt')
         return copied
+
+    @staticmethod
+    def mirror(operations: List[Dict], width: float) -> List[Dict]:
+        """
+        Operations as they are on the opposite side of a tube: the same along
+        X, and as far from the far edge as they were from Y = 0.
+
+        The copy keeps every id, so a mirrored shape can be traced to the
+        operation and point it comes from.
+
+        Args:
+            width: How wide the face is, in inches
+        """
+        def across(y: float) -> float:
+            return round(width - y, 6)
+
+        mirrored = copy.deepcopy(operations or [])
+        for operation in mirrored:
+            if operation['type'] == 'line':
+                # A path with no inside (a straight line) has the tool to one
+                # side of the way it travels, and a mirror swaps the sides
+                winding = calculate_path_winding(OperationService._rounded_path(operation).points)
+                if abs(winding) < 1e-9:
+                    side = operation.get('compensation', 'none')
+                    operation['compensation'] = _MIRRORED.get(side, side)
+                pattern = operation.get('pattern')
+                if pattern:
+                    pattern['axis'] = _MIRRORED.get(pattern['axis'], pattern['axis'])
+            lead_in = operation.get('lead_in')
+            if lead_in:
+                lead_in['approach_angle'] = (180 - lead_in['approach_angle']) % 360
+            for point in operation['points']:
+                if point['type'] == 'grid':
+                    # A grid grows in +Y, so it starts from what was its last row
+                    point['y'] = across(point['y'] + point['y_spacing'] * (point['y_count'] - 1))
+                    continue
+                point['y'] = across(point['y'])
+                if point['type'] == 'linear':
+                    point['axis'] = _MIRRORED.get(point['axis'], point['axis'])
+                elif point['type'] == 'arc':
+                    if point.get('direction'):
+                        point['direction'] = _MIRRORED[point['direction']]
+                    if point.get('center_y') is not None:
+                        point['center_y'] = across(point['center_y'])
+        return mirrored
 
     # --- The G-code engine's shape ---
     #

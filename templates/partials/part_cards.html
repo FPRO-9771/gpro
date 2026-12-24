@@ -1,0 +1,39 @@
+{# GPRO's parts: a card for each category, a row for each part.
+   Expects categories (pairs of name and parts), materials and onshape_urls. #}
+{% for category, parts in categories %}
+<div class="card mb-3 gpro-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">{{ category }}</h5>
+        <span class="text-muted small">{{ parts | length }} part{% if parts | length != 1 %}s{% endif %}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle part-table mb-0">
+            <tbody>
+                {% for part in parts %}
+                <tr>
+                    <td class="part-name">
+                        <a href="{{ url_for('parts.view', part_id=part.id) }}">{{ part.name }}</a>
+                        {% if part.id in onshape_urls %}
+                        <a href="{{ onshape_urls[part.id] }}" class="ms-1" target="_blank" rel="noopener" title="Open in Onshape" aria-label="Open {{ part.name }} in Onshape">{% include 'partials/onshape_logo.html' %}</a>
+                        {% endif %}
+                    </td>
+                    <td class="part-material text-muted">
+                        {% set material = materials | selectattr('id', 'equalto', part.material_id) | first %}
+                        {% if material %}{{ material.display_name }}{% else %}<em>No material</em>{% endif %}
+                    </td>
+                    <td class="part-jobs text-muted text-nowrap">{{ part.job_count }} job{% if part.job_count != 1 %}s{% endif %}</td>
+                    <td class="part-modified text-muted text-nowrap">{{ part.modified_at.strftime('%b %d, %Y') if part.modified_at else '' }}</td>
+                    <td class="text-end text-nowrap">
+                        <a href="{{ url_for('parts.view', part_id=part.id) }}" class="btn btn-sm btn-outline-primary">Open</a>
+                        <a href="{{ url_for('api.call_op', name='download_part', part_id=part.id) }}"
+                           class="btn btn-sm btn-outline-success" title="Download G-code for every job" data-download>
+                            <i class="bi bi-download"></i>
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endfor %}

@@ -11,4 +11,5 @@ from web.ops.core import (  # noqa: F401
 )
 
 # Op modules register themselves on import.
-from web.ops import gcode, jobs, library, parts, settings, users  # noqa: F401,E402
+from web.ops import (  # noqa: F401,E402
+    gcode, jobs, library, onshape, onshape_export, parts, settings, users)

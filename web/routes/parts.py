@@ -35,7 +35,9 @@ def view(part_id):
         'part/view.html',
         part=part,
         material=material,
+        onshape_link=run_web_op('get_onshape_link', {'part_id': part_id}).link,
         materials=materials,
+        is_tube=bool(material and material.form == 'tube'),
         categories=run_web_op('list_categories').categories,
         drills=[tool for tool in tools if tool.tool_type == 'drill'],
         end_mills=[tool for tool in tools if tool.tool_type != 'drill'],
@@ -100,6 +102,15 @@ def delete(part_id):
 @login_required
 def create_job(part_id):
     """Add an empty job to a part."""
-    data = {'part_id': part_id, **form_data(['name', 'job_type', 'tool_id'])}
+    data = {'part_id': part_id, **form_data(['name', 'job_type', 'tool_id', 'tube_side'])}
     flash_op('create_job', data, 'Job added')
+    return _part_page(part_id)
+
+
+@parts_bp.route('/<part_id>/cut-off', methods=['POST'])
+@login_required
+def cut_off(part_id):
+    """Tube parts: add a cut across each of the four sides."""
+    data = {'part_id': part_id, **form_data(['x', 'keep', 'tool_id'])}
+    flash_op('cut_off_tube', data, 'A cut was added to each side')
     return _part_page(part_id)

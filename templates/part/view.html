@@ -27,6 +27,7 @@
         <a href="{{ url_for('api.call_op', name='download_part', part_id=part.id) }}" class="btn btn-sm btn-outline-success" data-download>
             <i class="bi bi-download"></i> Download
         </a>
+        {% include 'part/_onshape.html' %}
         <div class="dropdown">
             <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-label="More actions">
                 <i class="bi bi-three-dots"></i>
@@ -55,6 +56,12 @@
                 </li>
             </ul>
         </div>
+        {% if is_tube %}
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#cutOffModal"
+                title="Cut the tube through, with a cut across each of its four sides">
+            <i class="bi bi-scissors"></i> Cut Off
+        </button>
+        {% endif %}
         <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#newDrillJobModal">
             <i class="bi bi-plus-lg"></i> Drill Job
         </button>
@@ -123,6 +130,17 @@
                         </select>
                         <div class="form-text">One tool per job. A different tool means another job.</div>
                     </div>
+                    {% if is_tube %}
+                    <div class="mb-3">
+                        <label class="form-label">Side of the tube</label>
+                        <select class="form-select" name="tube_side">
+                            {% for side in part.tube_sides %}
+                            <option value="{{ side.side }}">Side {{ side.side }} ({{ side.width }}" across)</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">The side that is up while this job runs.</div>
+                    </div>
+                    {% endif %}
                 </div>
                 {% set confirm_text = "Add Job" %}
                 {% include 'partials/modal_footer.html' %}
@@ -131,6 +149,54 @@
     </div>
 </div>
 {% endfor %}
+
+{% if is_tube %}
+<!-- Tube parts: cut the tube through with one cut across each side -->
+<div class="modal fade" id="cutOffModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form action="{{ url_for('parts.cut_off', part_id=part.id) }}" method="POST">
+                <div class="modal-header">
+                    <h5 class="modal-title">Cut Off the Tube</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-muted">
+                        Adds a straight cut across each of the four sides, one wall deep. Run all
+                        four and the tube is cut through. They are ordinary cuts afterwards: change
+                        or delete them like any other.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label">Where, in inches from the end on the stop</label>
+                        <input type="number" class="form-control" name="x" step="any" min="0" required
+                               {% if part.working_length %}max="{{ part.working_length }}" value="{{ part.working_length }}"{% endif %}>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">The piece you are keeping</label>
+                        <select class="form-select" name="keep">
+                            <option value="start">From the stop to the cut</option>
+                            <option value="end">From the cut on</option>
+                        </select>
+                        <div class="form-text">The tool's width comes off the other piece.</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">End Mill</label>
+                        <select class="form-select" name="tool_id">
+                            <option value="">The end mill of the part's first cut job</option>
+                            {% for option in end_mills %}
+                            <option value="{{ option.id }}">{{ option.description or (option.size ~ '"') }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="form-text">For a side that has no cut job yet.</div>
+                    </div>
+                </div>
+                {% set confirm_text = "Add the Cuts" %}
+                {% include 'partials/modal_footer.html' %}
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
 
 <!-- Move a job to another part. Opened from a job's menu, which says which job. -->
 <div class="modal fade" id="moveJobModal" tabindex="-1">
@@ -167,6 +233,8 @@
 
 {% set form_part = part %}
 {% set form_categories = categories %}
+{% include 'part/_onshape_modal.html' %}
+
 {% include 'partials/part_form_modal.html' %}
 
 {% set controller = 'partEditor' %}
@@ -185,4 +253,5 @@
 <script src="{{ url_for('static', filename='js/part-editor-tree.js') }}"></script>
 <script src="{{ url_for('static', filename='js/part-editor-preview.js') }}"></script>
 <script src="{{ url_for('static', filename='js/part-editor.js') }}"></script>
+<script src="{{ url_for('static', filename='js/part-onshape.js') }}"></script>
 {% endblock %}

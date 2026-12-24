@@ -1,26 +1,9 @@
-{% extends "base.html" %}
+{% extends "parts_base.html" %}
+{% set tab = 'gpro' %}
 
 {% block title %}Parts - GPRO{% endblock %}
 
-{% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <h1><i class="bi bi-puzzle"></i> Parts</h1>
-    <div class="d-flex gap-2 align-items-center">
-        {% if seasons %}
-        <form method="GET" action="{{ url_for('main.index') }}">
-            <select class="form-select" name="season" aria-label="Season" data-auto-submit>
-                {% for option in seasons %}
-                <option value="{{ option.id }}" {% if season and option.id == season.id %}selected{% endif %}>{{ option.name }}</option>
-                {% endfor %}
-            </select>
-        </form>
-        <button type="button" class="btn btn-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#partFormModal">
-            <i class="bi bi-plus-lg"></i> New Part
-        </button>
-        {% endif %}
-    </div>
-</div>
-
+{% block parts %}
 {% if not seasons %}
 <div class="empty-state">
     <i class="bi bi-calendar-plus"></i>
@@ -30,46 +13,17 @@
         <i class="bi bi-plus-lg"></i> Add a Season
     </a>
 </div>
-{% elif categories %}
-<div class="mb-3">
-    <input type="search" id="part-filter" class="form-control" placeholder="Filter parts by name...">
-</div>
-{% for category, parts in categories %}
-<div class="card mb-3 part-category">
-    <div class="card-header d-flex justify-content-between align-items-center">
-        <h5 class="mb-0">{{ category }}</h5>
-        <span class="text-muted small">{{ parts | length }} part{% if parts | length != 1 %}s{% endif %}</span>
-    </div>
-    <div class="table-responsive">
-        <table class="table table-hover table-sm align-middle part-table mb-0">
-            <tbody>
-                {% for part in parts %}
-                <tr class="part-row" data-name="{{ part.name | lower }}">
-                    <td class="part-name">
-                        <a href="{{ url_for('parts.view', part_id=part.id) }}">{{ part.name }}</a>
-                    </td>
-                    <td class="part-material text-muted">
-                        {% set material = materials | selectattr('id', 'equalto', part.material_id) | first %}
-                        {% if material %}{{ material.display_name }}{% else %}<em>No material</em>{% endif %}
-                    </td>
-                    <td class="part-jobs text-muted text-nowrap">{{ part.job_count }} job{% if part.job_count != 1 %}s{% endif %}</td>
-                    <td class="part-modified text-muted text-nowrap">{{ part.modified_at.strftime('%b %d, %Y') if part.modified_at else '' }}</td>
-                    <td class="text-end text-nowrap">
-                        <a href="{{ url_for('parts.view', part_id=part.id) }}" class="btn btn-sm btn-outline-primary">Open</a>
-                        <a href="{{ url_for('api.call_op', name='download_part', part_id=part.id) }}"
-                           class="btn btn-sm btn-outline-success" title="Download G-code for every job" data-download>
-                            <i class="bi bi-download"></i>
-                        </a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-</div>
-{% endfor %}
-<p class="text-muted d-none" id="part-filter-empty">No parts match that name.</p>
 {% else %}
+<form method="GET" action="{{ url_for('main.index') }}" class="d-flex justify-content-end mb-3">
+    <select class="form-select form-select-sm w-auto" name="season" aria-label="Season" data-auto-submit>
+        {% for option in seasons %}
+        <option value="{{ option.id }}" {% if season and option.id == season.id %}selected{% endif %}>{{ option.name }}</option>
+        {% endfor %}
+    </select>
+</form>
+{% if categories %}
+{% include 'partials/part_cards.html' %}
+{% elif season %}
 <div class="empty-state">
     <i class="bi bi-puzzle"></i>
     <h4>No parts in {{ season.name }} yet</h4>
@@ -79,14 +33,5 @@
     </button>
 </div>
 {% endif %}
-
-{% if season %}
-{% set form_season = season %}
-{% set form_categories = all_categories %}
-{% include 'partials/part_form_modal.html' %}
 {% endif %}
-{% endblock %}
-
-{% block scripts %}
-<script src="{{ url_for('static', filename='js/parts.js') }}"></script>
 {% endblock %}

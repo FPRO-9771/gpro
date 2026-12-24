@@ -36,6 +36,8 @@ This project has comprehensive documentation. Reading it first will save time an
 | Sign-in, users, mentors | `docs/architecture/README-SERVER.md` ("Signing in"), `docs/deploy.md` ("Sign-in") |
 | MCP / AI access | `docs/architecture/README-MCP.md`, `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Machine control, the CNC screen, the shop-laptop agent | `plans/machine-control/README.md` and its sub-plans |
+| Sending parts to Onshape | `plans/onshape-json/README.md` |
+| Tubes | `plans/tubes.md`, `docs/usage/README-PARTS.md` ("Tube Stock") |
 | Frontend/template issue | `docs/architecture/README-UI.md` |
 | Database/model change | `docs/architecture/README-DATA.md` |
 | Deploy, production data, backups | `docs/deploy.md` |
@@ -74,7 +76,8 @@ This project has comprehensive documentation. Reading it first will save time an
 3. **Check for existing patterns** in services:
    - `web/services/part_service.py` - Part CRUD, duplicate, version bump (`touch`)
    - `web/services/job_service.py` - Jobs of a part: CRUD, save all, move, reorder
-   - `web/services/operation_service.py` - Operation ids, ordering, conversion to the engine's input
+   - `web/services/operation_service.py` - Operation ids, ordering, conversion to the engine's input, mirroring
+   - `web/services/tube_service.py` - A tube's four sides, the order its jobs run in, cutting it off
    - `web/services/errors.py` - `NotFoundError`, `InvalidError`, `ConflictError`; raise these, the op funnel reports them
    - `web/services/settings_service.py` - Settings, materials, tools, seasons, categories
    - `web/services/user_service.py` - Who may sign in, passwords; `web/auth.py` - `current_user()`, `login_required`, `mentor_required`
@@ -84,15 +87,19 @@ This project has comprehensive documentation. Reading it first will save time an
 4. **Check for existing UI components** in templates:
    - `templates/partials/modal_footer.html` - Modal buttons
    - `templates/partials/unsaved_indicator.html` - Floating Unsaved changes / Save / Discard box
+   - `templates/parts_base.html` - Frame of the parts page: search, In GPRO and In Onshape tabs
+   - `templates/partials/part_cards.html` - GPRO parts as category cards; `templates/onshape/_rows.html` for Onshape's
    - `templates/partials/part_form_modal.html` - New Part / Edit Part form
 
 5. **Check for existing JS utilities** in static:
    - `static/js/notify.js` - Notifications and confirmations: `Notify.success/error/warning/info(message)`, `await Notify.confirm(message, options)`, `data-confirm` on forms; never `alert()`, `confirm()` or inline alert markup
    - `static/js/api.js` - API communication (`API.op(name, params)`)
-   - `static/js/parts.js` - Parts home screen and the part form (filter, season selector, tube length)
+   - `static/js/parts.js` - Parts page and the part form (search, season selector, tube length)
+   - `static/js/onshape.js` - Parts page: buttons that copy from Onshape, opening a document
    - `static/js/part-editor.js` - Part screen: state, saving, job actions (`PartEditor`)
    - `static/js/part-editor-tree.js` - Part screen: the accordion of jobs, operations and points (`PartTree`)
    - `static/js/part-editor-preview.js` - Part screen: live drawing, zoom, validation list, pointing (`PartPreview`)
+   - `static/js/part-onshape.js` - Part screen: the Onshape button, its upload window and Unlink (`PartOnshape`)
    - `static/js/unsaved-changes.js` - Dirty state tracking
    - `static/js/materials-compare.js` - Compare Materials controller
 
@@ -118,7 +125,6 @@ src/                    # G-code generation core
 ├── gcode_generator.py  # Main orchestrator
 ├── pattern_expander.py # Pattern → coordinates
 ├── hexagon_generator.py # Hexagon geometry
-├── tube_void_checker.py # Tube void detection
 └── utils/              # Shared utilities
 
 web/                    # Flask application
@@ -127,6 +133,8 @@ web/                    # Flask application
 ├── mcp/                # /mcp endpoint for Claude: protocol, OAuth sign-in
 ├── routes/             # Blueprints (main, parts, settings, api)
 └── services/           # Business logic layer
+
+onshape_export/         # GPRO part → Onshape. Walled off: only web/services/onshape_export_service.py may import it
 ```
 
 ### Key Patterns

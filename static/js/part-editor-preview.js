@@ -26,7 +26,6 @@ class PartPreview {
         this.zoom = 1;        // Screen pixels per unit of the drawing
         this.fitZoom = 1;     // The zoom that fits the part, shown as 100%
         this.fitted = true;   // The view is the fitted one: nobody has zoomed or panned since
-        this.face = null;     // Tube parts: the face on show; null for the first job's
         this.request = null;  // The redraw that is on its way
         this.timer = null;
         this.bindEvents();
@@ -56,15 +55,12 @@ class PartPreview {
         const input = { part_id: editor.part.id, jobs };
         try {
             const [preview, validation] = await Promise.all([
-                API.op('preview_part', { ...input, coords_mode: this.coordsMode.value, face: this.face },
+                API.op('preview_part', { ...input, coords_mode: this.coordsMode.value },
                     { signal: request.signal }),
                 API.op('validate_part', input, { signal: request.signal }),
             ]);
             this.showNote(null);
-            preview.jobs.forEach(job => {
-                editor.colors[job.job_id] = job.color;
-                editor.drawn[job.job_id] = job.drawn;
-            });
+            preview.jobs.forEach(job => { editor.colors[job.job_id] = job.color; });
             editor.validation = Object.fromEntries(validation.jobs.map(job => [job.job_id, job]));
             this.showDrawing(preview.svg);
             this.showValidation(validation);
@@ -96,18 +92,6 @@ class PartPreview {
         }
     }
 
-    /** Tube parts: draw the jobs cut on another face. */
-    showFace(face) {
-        this.setFace(face);
-        this.refresh();
-    }
-
-    /** Tube parts: choose the face the next drawing shows. */
-    setFace(face) {
-        this.face = face;
-        this.view = null;  // Another face is another outline
-    }
-
     /** Hide the jobs and operations whose eye is off. */
     applyHidden() {
         this.svg?.querySelectorAll('[data-job], [data-op]').forEach(group =>
@@ -125,7 +109,12 @@ class PartPreview {
                 <i class="bi ${error ? 'bi-x-octagon-fill' : 'bi-exclamation-triangle-fill'} me-1"></i>${PartTree.escape(issue.message)}
             </div>`;
         };
-        this.validationList.innerHTML = validation.jobs.map(job => `
+        // About the part as a whole: on a tube, a side with nothing decided
+        const part = (validation.warnings || []).map(warning => `
+            <div class="text-warning-emphasis mb-1">
+                <i class="bi bi-exclamation-triangle-fill me-1"></i>${PartTree.escape(warning)}
+            </div>`).join('');
+        this.validationList.innerHTML = part + validation.jobs.map(job => `
             <div class="mb-1">
                 <span class="pv-issue-link fw-bold" data-job="${job.job_id}">${PartTree.escape(job.name)}</span>
                 ${job.issues.length ? '' : '<span class="text-success ms-1"><i class="bi bi-check-circle-fill"></i> Ready to generate</span>'}

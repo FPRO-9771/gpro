@@ -37,6 +37,8 @@ MCP_ALLOWED_OPS = frozenset({
     'create_part',
     'update_part',
     'duplicate_part',
+    'set_tube_side',
+    'cut_off_tube',
     'get_job',
     'create_job',
     'update_job',

@@ -1,6 +1,6 @@
 """Job ops: read, create, edit, move, reorder and delete the jobs of a part."""
 from datetime import datetime
-from typing import List, Literal, Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -9,8 +9,10 @@ from web.ops.operations import JobType, Operation, dump_operations
 from web.services.job_service import JobService
 from web.services.operation_service import OperationService
 
-TubeOrientation = Literal['wide', 'narrow']
-TubeAxis = Literal['x', 'y']
+_TUBE_SIDE_HELP = (
+    'Tube stock only: the side of the tube that is up for this job, 1 to 4 '
+    '(1 and 3 are the wide sides). X runs along the tube and Y across that '
+    'side. Defaults to 1.')
 
 _OPERATIONS_HELP = (
     'A drill job holds drill operations; a cut job holds circle, hexagon and '
@@ -29,9 +31,7 @@ class Job(OpOutput):
     job_type: str
     tool_id: Optional[int] = None
     operations: List[Operation] = Field(default_factory=list)
-    tube_void_skip: bool = False
-    tube_orientation: Optional[str] = None
-    tube_axis: Optional[str] = None
+    tube_side: Optional[int] = None
     created_at: Optional[datetime] = None
     modified_at: Optional[datetime] = None
 
@@ -65,13 +65,7 @@ class JobFields(BaseModel):
         default=None,
         description='Tool id from list_tools, or null for none: a drill for a drill '
                     'job, an end mill for a cut job.')
-    tube_void_skip: bool = Field(
-        default=None, description='Tube stock only: skip moves through the hollow centre.')
-    tube_orientation: Optional[TubeOrientation] = Field(
-        default=None, description="Tube stock only: which face is up, 'wide' or 'narrow'.")
-    tube_axis: Optional[TubeAxis] = Field(
-        default=None,
-        description="Tube stock only: the machine axis the tube lies along, 'x' or 'y'.")
+    tube_side: Optional[int] = Field(default=None, ge=1, le=4, description=_TUBE_SIDE_HELP)
 
     def changes(self, exclude: set) -> dict:
         """The fields that were sent, with operations as the dicts a job stores."""
@@ -97,13 +91,7 @@ class CreateJobInput(OpInput):
         default=None,
         description='Id of a job in the same part to copy, with its tool and '
                     'operations, instead of starting empty.')
-    tube_void_skip: bool = Field(
-        default=False, description='Tube stock only: skip moves through the hollow centre.')
-    tube_orientation: Optional[TubeOrientation] = Field(
-        default=None, description="Tube stock only: which face is up, 'wide' or 'narrow'.")
-    tube_axis: Optional[TubeAxis] = Field(
-        default=None,
-        description="Tube stock only: the machine axis the tube lies along, 'x' or 'y'.")
+    tube_side: Optional[int] = Field(default=None, ge=1, le=4, description=_TUBE_SIDE_HELP)
 
 
 class UpdateJobInput(JobFields, OpInput):

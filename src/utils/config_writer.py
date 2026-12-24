@@ -56,7 +56,8 @@ def _format_project_section(lines: list, project: Dict) -> None:
     lines.append("-" * 40)
     lines.append(f"Name: {project.get('name', 'N/A')}")
     lines.append(f"Type: {project.get('type', 'N/A')}")
-    lines.append(f"Tube Void Skip: {project.get('tube_void_skip', False)}")
+    if project.get('tube_side'):
+        lines.append(f"Tube Side: {project['tube_side']}")
     lines.append("")
 
 

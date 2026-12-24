@@ -6,8 +6,8 @@ This document describes the database models, schemas, and data conventions in GP
 
 GPRO uses SQLAlchemy ORM with Flask-Migrate for database management. The data layer includes:
 
-- Eight SQLAlchemy models: `Season`, `Category`, `Part`, `Job`, `Material`, `Tool`,
-  `MachineSettings`, `GeneralSettings`
+- SQLAlchemy models: `Season`, `Category`, `Part`, `Job`, `Material`, `Tool`,
+  `MachineSettings`, `GeneralSettings`, `User`, `OnshapeLink`
 - JSON fields for nested data (a job's operations, a material's cutting parameters)
 - Singleton pattern for settings
 - UUID-based part and job identification
@@ -41,12 +41,22 @@ Parts are filed under a **Season** and a **Category** (a robot subsystem).
 |-------|---------|-------|
 | `season` | `id`, `name` | Name is unique, e.g. "2027". The current season is `general_settings.current_season_id`. |
 | `category` | `id`, `name` | Unique ignoring case (index on `lower(name)`). Shared by every season. Created on demand when a part names a new one. |
-| `part` | `id` (UUID), `name`, `season_id`, `category_id`, `material_id`, `working_length`, `version`, `created_at`, `modified_at` | Season and category are required; material is optional. `working_length` is for tube stock. |
-| `job` | `id` (UUID), `part_id`, `position`, `name`, `job_type`, `tool_id`, `operations`, `tube_void_skip`, `tube_orientation`, `tube_axis`, `created_at`, `modified_at` | Deleting a part deletes its jobs. `position` is the run order in the part, from 0. |
+| `part` | `id` (UUID), `name`, `season_id`, `category_id`, `material_id`, `working_length`, `tube_sides`, `version`, `created_at`, `modified_at` | Season and category are required; material is optional. `working_length` and `tube_sides` are for tube stock. |
+| `job` | `id` (UUID), `part_id`, `position`, `name`, `job_type`, `tool_id`, `operations`, `tube_side`, `created_at`, `modified_at` | Deleting a part deletes its jobs. `position` is the run order in the part, from 0. |
 
 - **Material and `working_length` are on the part**: one piece of stock, one material.
-  Tube orientation, axis and void skip are on the job, because the tube may be turned
-  over or moved between jobs.
+- **A tube has four sides** (`web/services/tube_service.py`, `plans/tubes.md`). A job is
+  on one of them: `job.tube_side`, 1 to 4, null off a tube. Sides 1 and 3 are the
+  material's `outer_width` across, 2 and 4 its `outer_height`. X runs along the tube and
+  Y across the side that is up; Y = 0 is the edge shared with the next side.
+- **Every side has an answer.** A side with jobs has its own cuts. For a side without,
+  `part.tube_sides` holds what was decided, by side number: `{"2": "none", "3": "same"}`.
+  `none` is no cuts; `same` is the opposite side's jobs, mirrored across the face
+  (`OperationService.mirror`) each time they are drawn or generated, never stored. A side
+  not in there and with no jobs is not decided yet. Putting a job on a side removes its
+  entry (`PartService.settle_sides`).
+- **A tube's jobs run side by side** (`TubeService.run_jobs`), in `position` order within
+  a side.
 - **One tool per job.** A drill job takes a drill, a cut job takes an end mill
   (`JobService` refuses anything else). A different tool means another job.
 - **`job_type` is fixed** once the job is created.
@@ -319,6 +329,15 @@ class GeneralSettings(db.Model):
 **Height Definitions:**
 - `safety_height`: Z position for safe moves (clears all clamps/fixtures)
 - `travel_height`: Z position during rapid moves between operations
+
+### OnshapeLink
+
+Which Onshape part a GPRO part is the same thing as, at most one each (`part_id` is
+unique). Read and forgotten through `web/services/onshape_link_service.py`. An import
+writes it once the part is made (`made_in` is `onshape`). An upload (`gpro`) writes it
+before its first call to Onshape. Until the upload finishes, `onshape_part_id`, `microversion` and
+`part_version` are empty, and for a new document its ids are too until Onshape has made it. Deleted with its part, and not copied with it. Why it is a table
+of its own is in `plans/onshape-json/README.md`.
 
 ### User
 

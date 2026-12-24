@@ -8,7 +8,9 @@ from src.gcode_generator import WebGCodeGenerator
 from src.pattern_expander import expand_all_operations
 from tests import factories as f
 from tests.services.test_operation_service import LEGACY_CUT, LEGACY_DRILL, convert
+from web.extensions import db
 from web.services.gcode_service import GCodeService
+from web.services.settings_service import SettingsService
 from web.models import Material
 
 
@@ -520,3 +522,4 @@ class TestConvertedOperations:
         assert result.main_gcode == expected.main_gcode
         assert result.subroutines == expected.subroutines
         assert result.subroutines, 'the sample should be big enough to use subroutines'
+

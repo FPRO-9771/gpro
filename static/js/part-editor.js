@@ -33,10 +33,13 @@ class PartEditor {
         this.tools = data.tools;
         this.material = data.material;
         this.isTube = data.material?.form === 'tube';
+        // A tube's four sides, as get_part gives them. What is decided about a
+        // side is saved at once, by set_tube_side; which side a job is on is
+        // saved with the jobs
+        this.sides = data.part.tube_sides || [];
 
         // What the last drawing and check said about each job, by job id
         this.colors = {};
-        this.drawn = {};
         this.validation = {};
 
         // What is open and what is hidden: kept per part in this browser, not saved to the part
@@ -134,11 +137,7 @@ class PartEditor {
             const sent = {
                 job_id: job.id, name: job.name, tool_id: job.tool_id, operations: job.operations,
             };
-            if (this.isTube) {
-                sent.tube_orientation = job.tube_orientation;
-                sent.tube_axis = job.tube_axis;
-                sent.tube_void_skip = job.tube_void_skip;
-            }
+            if (this.isTube) sent.tube_side = job.tube_side || 1;
             return sent;
         });
         return complete ? jobs : null;
@@ -159,6 +158,8 @@ class PartEditor {
         }
         try {
             const saved = await API.op('save_part_jobs', { part_id: this.part.id, jobs });
+            // A job put on a side settles what that side is
+            if (this.isTube) this.sides = (await API.op('get_part', { part_id: this.part.id })).tube_sides;
             this.load(saved.jobs);
             Notify.success('Part saved');
             return true;
@@ -236,6 +237,14 @@ class PartEditor {
         } else {
             window.location.reload();
         }
+    }
+
+    /**
+     * Tube parts: say what a side with no jobs is.
+     * @param {string|null} answer - 'none', 'same', or null for not decided
+     */
+    setSide(side, answer) {
+        this.changeJobs('set_tube_side', { part_id: this.part.id, side, answer });
     }
 
     duplicateJob(jobId) {

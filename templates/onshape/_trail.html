@@ -1,0 +1,17 @@
+{# The way back up: FPro, then each folder. Expects trail (folders, top first; the last is the page). #}
+<nav aria-label="Folders">
+    <ol class="breadcrumb mb-0">
+        {% if trail %}
+        <li class="breadcrumb-item"><a href="{{ url_for('onshape.library') }}">FPro</a></li>
+        {% else %}
+        <li class="breadcrumb-item active" aria-current="page">FPro</li>
+        {% endif %}
+        {% for folder in trail %}
+        {% if loop.last %}
+        <li class="breadcrumb-item active" aria-current="page">{{ folder.name }}</li>
+        {% else %}
+        <li class="breadcrumb-item"><a href="{{ url_for('onshape.library', folder=folder.id) }}">{{ folder.name }}</a></li>
+        {% endif %}
+        {% endfor %}
+    </ol>
+</nav>

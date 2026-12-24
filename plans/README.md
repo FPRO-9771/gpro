@@ -22,7 +22,10 @@ v1 still has a bit-breaking bug.
 | [ux-redo/](ux-redo/README.md) | Parts with jobs, categories and seasons; new home screen; the part screen (accordion editor with live combined preview); inline tool settings; shapes & fillets | **05 and 06 built**; inline tool panel and shapes & fillets still to do | **1, first new work** |
 | [foundation.md](foundation.md) | Part versioning, change log, live change events, comments | Next on the app track | 2 |
 | [mcp-access.md](mcp-access.md) | Full MCP access for everyone: Claude can design, render, validate, generate and discuss parts | **Op registry done** (`web/ops/`); server and auth still to do; Part and Job ops arrive with ux-redo | 3 |
-| [dxf-import.md](dxf-import.md) | Import flat parts from Onshape as DXF into a Part's jobs | After the part screen | 4 |
+| [onshape-import.md](onshape-import.md) | From an Onshape link to G-code: read the part through the Onshape API, map it to jobs, ask only what GPRO can't decide. Later, an Onshape tab. **The only plan for Onshape to G-code** | **Rough test works** 22 December 2026: real plates go from an Onshape Library page, browsed by folder, to G-code, locally | 4 |
+| [onshape-json/](onshape-json/README.md) | The other direction: making parts, drawings and assemblies in Onshape, from JSON, by hand in Chrome, or from a flat GPRO part (`onshape_export/`) | **All three work by script** 23 December 2026; made the 2027 test chassis. A flat part uploads from a button on the part screen, and stays linked | As needed |
+| [tubes.md](tubes.md) | A tube has four sides, each cut by itself: no cuts, its own, or the same as the opposite side. Onshape tubes in and out | **Built** 23 December 2026, both ways with Onshape. Not cut | With Onshape import |
+| [dxf-import.md](dxf-import.md) | Import flat parts from an uploaded DXF | On hold: the fallback if the Onshape API doesn't work out, and for parts not from Onshape | Only if needed |
 | [machine-control/](machine-control/README.md) | GPRO talks to the CNC through a small agent on the shop laptop: bring-up diagnostics, a CNC screen for manual control, live status on every computer, later one-click cutting | **Designed** 13 December 2026; parts ordered (PicoBOB, grblHAL). 01 can start before the board arrives | 5 |
 
 The engine track (lead-ins that cut through material being kept) is done and its plan
@@ -43,7 +46,10 @@ removed; see "Done so far" and "Engine: what is left".
      already controls them; this adds the server, auth and render-for-review. Can start
      any time after step 1.
   5. **UX: inline tool panel, shapes & fillets.** Build on the part screen.
-  6. **DXF import.** Produces a Part with jobs in the same schema.
+  6. **Import from Onshape.** The rough test in
+     [onshape-import.md](onshape-import.md) works on flat plates. Cut one in scrap and
+     try pockets, tubes and splines, then build it properly. The fallback is
+     [DXF import](dxf-import.md).
   7. **Machine control** ([machine-control/](machine-control/README.md)). 01 (the core
      and simulator) can start now; it is what we bring to the first power-on.
 
@@ -98,8 +104,22 @@ removed; see "Done so far" and "Engine: what is left".
 
 ## Engine: what is left
 
-Carried over from the engine plan when it was removed. None of it is being worked on.
+Carried over from the engine plan when it was removed, plus pocket clearing. None of it
+is being worked on.
 
+- **Clear out a pocket.** A cut with a `depth` follows the outline only, so a pocket
+  wider than the tool's path keeps an island in the middle. Add passes that clear the
+  inside, for circles, hexagons and closed paths, with the preview showing them. Wanted
+  for [onshape-import.md](onshape-import.md), but doesn't block it.
+- **Pointed corners between two arcs are cut a little too deep.** Where two arcs meet at
+  a point, the tool goes straight from the end of one to the start of the next
+  (`compensate_line_path`, "Arc to arc"). With a 1/4" tool that takes about 0.04" off
+  the points of the Baseplate's cutouts, and 0.09" at the ends of a lens-shaped hole.
+  Go round the point on an arc of the tool's radius, or stop where the two offset arcs
+  cross, whichever the corner needs. Arcs that meet smoothly are not affected.
+- **Validation does not check which side the tool is on.** A cutout made of two arcs was
+  cut 1/8" outside its line for a clockwise path (fixed 23 December 2026) and nothing
+  flagged it. Compare the tool path with the outline: right side, and one radius away.
 - **Ramp on an interior circle or hexagon still crosses material that is kept.** The
   ramp starts outside the shape whichever side is kept, one ramp length away (1.29" at
   a 0.0675" pass and 3 degrees). Ramp was kept as it is by decision (8 December 2026);

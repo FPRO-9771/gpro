@@ -85,6 +85,19 @@ const API = {
     },
 
     /**
+     * Get a piece of a page
+     * @param {string} url - A page's URL that asks for a fragment
+     * @returns {Promise<string>} - Its HTML
+     */
+    async html(url) {
+        const response = await fetch(url);
+        if (response.redirected) throw new Error('Reload the page and try again.');   // signed out
+        const text = await response.text();
+        if (!response.ok) throw new Error(response.status === 404 ? text : `HTTP error ${response.status}`);
+        return text;
+    },
+
+    /**
      * Escape HTML to prevent XSS
      * @param {string} text - The text to escape
      * @returns {string} - The escaped text

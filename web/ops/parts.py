@@ -1,15 +1,17 @@
 """Part ops: seasons, categories and parts (list, read, create, edit, duplicate, delete)."""
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from web.ops.core import (
     NoInput, OpContext, OpInput, OpKind, OpNotFound, OpOutput, op, require
 )
 from web.ops.jobs import Job
+from web.models import Part as PartModel
 from web.services.part_service import PartService
 from web.services.settings_service import SettingsService
+from web.services.tube_service import TubeService
 
 
 # --- Shapes ---
@@ -47,8 +49,28 @@ class PartSummary(OpOutput):
     modified_at: Optional[datetime] = None
 
 
+class TubeSide(OpOutput):
+    """One side of a tube. ``answer`` is 'cuts' (it has jobs), 'none' (no
+    cuts), 'same' (the opposite side's cuts, mirrored) or null: not decided."""
+    side: int
+    width: float
+    opposite: int
+    job_count: int
+    answer: Optional[str] = None
+
+
 class Part(PartSummary):
     jobs: List[Job]
+    tube_sides: List[TubeSide] = Field(default_factory=list)
+
+    @model_validator(mode='before')
+    @classmethod
+    def _sides(cls, part):
+        # From a database part, the four sides are worked out, not read
+        if isinstance(part, PartModel):
+            return {**{name: getattr(part, name) for name in PartSummary.model_fields},
+                    'jobs': part.jobs, 'tube_sides': TubeService.sides(part)}
+        return part
 
 
 class PartList(OpOutput):
@@ -113,6 +135,27 @@ class UpdatePartInput(OpInput):
     working_length: Optional[float] = Field(
         default=None, gt=0,
         description='Tube stock only: length of the piece in inches, or null to clear.')
+
+
+class SetTubeSideInput(OpInput):
+    part_id: str = Field(description='Part id (UUID).')
+    side: int = Field(ge=1, le=4, description='The side, 1 to 4.')
+    answer: Optional[Literal['none', 'same']] = Field(
+        default=None,
+        description="'none' (no cuts), 'same' (as the opposite side, mirrored) or "
+                    'null to leave it undecided.')
+
+
+class CutOffTubeInput(OpInput):
+    part_id: str = Field(description='Part id (UUID).')
+    x: float = Field(gt=0, description='Where to cut, in inches from the end on the stop.')
+    keep: Literal['start', 'end'] = Field(
+        description="The piece that is wanted: 'start' (from the stop to x) or 'end' "
+                    "(from x on). The tool's width comes off the other piece.")
+    tool_id: Optional[int] = Field(
+        default=None,
+        description='End mill, from list_tools, for cut jobs that have to be added. '
+                    "Leave out to use the end mill of the part's first cut job.")
 
 
 class DuplicatePartInput(OpInput):
@@ -239,6 +282,34 @@ def create_part(params: CreatePartInput, ctx: OpContext):
 def update_part(params: UpdatePartInput, ctx: OpContext):
     changes = params.model_dump(exclude_unset=True, exclude={'part_id'})
     return PartService.update(params.part_id, changes)
+
+
+@op(
+    name='set_tube_side',
+    description='Tube parts: decide what a side with no jobs is. Every tube '
+                "has four sides. 'none' means nothing is cut on it; 'same' means "
+                'it gets the opposite side\'s cuts, mirrored across the face, as '
+                'for holes that line up through the tube. A side gets cuts of '
+                'its own by having a job put on it (tube_side on the job).',
+    kind=OpKind.WRITE,
+    input=SetTubeSideInput,
+    output=Part,
+)
+def set_tube_side(params: SetTubeSideInput, ctx: OpContext):
+    return TubeService.set_side(params.part_id, params.side, params.answer)
+
+
+@op(
+    name='cut_off_tube',
+    description='Tube parts: cut the tube through at a distance along it, by '
+                'adding one straight cut across each of the four sides, one '
+                'wall deep. The cuts are ordinary line operations afterwards.',
+    kind=OpKind.WRITE,
+    input=CutOffTubeInput,
+    output=Part,
+)
+def cut_off_tube(params: CutOffTubeInput, ctx: OpContext):
+    return TubeService.cut_off(params.part_id, params.x, params.keep, params.tool_id)
 
 
 @op(

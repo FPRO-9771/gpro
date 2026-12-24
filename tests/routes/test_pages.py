@@ -1,7 +1,8 @@
 """Tests for page routes (main, parts, settings)."""
 import json
 
-from web.models import Category, Job, Material, Part, Season, Tool
+from web.extensions import db
+from web.models import Category, Job, Material, OnshapeLink, Part, Season, Tool
 from web.services.settings_service import SettingsService
 
 
@@ -78,6 +79,23 @@ class TestPartRoutes:
         assert {tool['id'] for tool in data['tools']} == {sample_job.tool_id, sample_end_mill.id}
         assert data['material'] == {
             'id': 'test_aluminum_0125', 'display_name': 'Test Aluminum 1/8"', 'form': 'sheet'}
+
+    def test_part_page_onshape_button(self, client, app, sample_part):
+        """Upload if there is no link; a menu if there is; a warning if an upload stopped."""
+        def page():
+            return client.get(f'/parts/{sample_part.id}').data.decode()
+        assert 'id="onshapeUpload"' in page() and 'onshapeUnlink' not in page()
+
+        link = OnshapeLink(part_id=sample_part.id, document_id='doc', workspace_id='ws', linked_by='Sam')
+        db.session.add(link)
+        db.session.commit()
+        assert 'An upload did not finish' in page() and 'id="onshapeUpload"' not in page()
+
+        link.element_id, link.onshape_part_id = 'tab', 'JHD'
+        db.session.commit()
+        html = page()
+        assert 'href="https://cad.onshape.com/documents/doc/w/ws/e/tab"' in html
+        assert 'Uploaded by Sam' in html and 'id="onshapeUnlink"' in html
 
     def test_part_page_with_no_material(self, client, app, add_part):
         part = add_part('Bare')

@@ -1,0 +1,76 @@
+{# Rows of a .part-table for what is in Onshape. #}
+
+{% macro picture(part) %}
+{%- if part.has_thumbnail -%}
+<img class="part-picture" src="{{ url_for('api.call_op', name='get_onshape_picture', id=part.id) }}" alt="" loading="lazy">
+{%- else -%}
+<span class="part-picture"><i class="bi bi-box"></i></span>
+{%- endif -%}
+{% endmacro %}
+
+{# The way into a part: GPRO's if it is there, else importing it #}
+{% macro part_url(part) %}{{ url_for('parts.view', part_id=part.gpro_parts[0].id) if part.gpro_parts | length == 1 else url_for('onshape.part', id=part.id) }}{% endmacro %}
+
+{% macro onshape_link(url, what) %}{% include 'partials/onshape_link.html' %}{% endmacro %}
+
+{# One part. detail is what the second column says; inside is the id of the tab row it belongs under #}
+{% macro part(part, title, detail='', modified_at=none, inside=none) %}
+<tr {% if inside %}class="collapse tab-parts tab-{{ inside }}"{% endif %}>
+    <td class="part-name" {% if not detail %}colspan="2"{% endif %}>
+        {{- picture(part) }}<a href="{{ part_url(part) }}" title="{{ title }}">{{ title }}</a>
+        {%- if part.gpro_parts %}{% with gpro_parts = part.gpro_parts %}{% include 'partials/gpro_mark.html' %}{% endwith %}{% endif -%}
+    </td>
+    {% if detail %}<td class="part-material text-muted">{{ detail }}</td>{% endif %}
+    <td class="part-modified text-muted text-nowrap">{{ modified_at.strftime('%b %d, %Y') if modified_at else '' }}</td>
+    <td class="text-end text-nowrap">
+        {% if part.gpro_parts | length == 1 %}
+        <a href="{{ part_url(part) }}" class="btn btn-sm btn-outline-primary" aria-label="Open {{ title }}">Open</a>
+        {% else %}
+        <a href="{{ part_url(part) }}" class="btn btn-sm btn-outline-onshape" aria-label="Import {{ title }}"><i class="bi bi-arrow-right"></i> Import</a>
+        {% endif %}
+        {{ onshape_link(part.url, title) }}
+    </td>
+</tr>
+{% endmacro %}
+
+{# A tab (Part Studio): its part, or a row that opens to show several. where is its document, if that needs saying #}
+{% macro tab(tab, where='') %}
+{% if tab.parts | length == 1 %}
+{{ part(tab.parts[0], tab.title, [where if where != tab.title else '', tab.part_name] | select | join(' · ')) }}
+{% else %}
+<tr>
+    <td class="part-name">
+        {{- picture(tab.picture) }}<button type="button" class="btn btn-link collapsed" data-bs-toggle="collapse" data-bs-target=".tab-{{ tab.id }}" aria-expanded="false">{{ tab.title }}</button></td>
+    <td class="part-material text-muted">{{ [where if where != tab.title else '', tab.parts | length ~ ' parts'] | select | join(' · ') }}</td>
+    <td class="part-modified"></td>
+    <td class="text-end"><button type="button" class="btn btn-sm collapsed" data-bs-toggle="collapse" data-bs-target=".tab-{{ tab.id }}" aria-expanded="false" aria-label="Parts of {{ tab.title }}"><i class="bi bi-chevron-down"></i></button></td>
+</tr>
+{% for item in tab.parts %}{{ part(item, item.name, inside=tab.id) }}{% endfor %}
+{% endif %}
+{% endmacro %}
+
+{# A document, not opened out. say_state says how many parts, or why none, if nothing round it does #}
+{% macro document(document, say_state=true) %}
+{% set url = url_for('onshape.document', id=document.id) %}
+<tr>
+    <td class="part-name" {% if not say_state %}colspan="2"{% endif %}>
+        <span class="part-picture"><i class="bi {{ 'bi-collection' if document.part_count else 'bi-file-earmark' }}"></i></span>
+        {%- if document.part_count %}<a href="{{ url }}">{{ document.name }}</a>
+        {%- elif document.gpro_parts | length == 1 %}<a href="{{ url_for('parts.view', part_id=document.gpro_parts[0].id) }}">{{ document.name }}</a>
+        {%- else %}<span class="fw-normal">{{ document.name }}</span>{% endif %}
+        {%- if document.gpro_parts %}{% with gpro_parts = document.gpro_parts %}{% include 'partials/gpro_mark.html' %}{% endwith %}{% endif -%}
+    </td>
+    {% if say_state %}<td class="part-material text-muted">{{ 'Not loaded' if document.part_count is none else 'No solid parts' if not document.part_count else document.part_count ~ ' parts' }}</td>{% endif %}
+    <td class="part-modified text-muted text-nowrap">{{ document.modified_at.strftime('%b %d, %Y') if document.modified_at else '' }}</td>
+    <td class="text-end text-nowrap">
+        {% if document.part_count %}
+        <a href="{{ url }}" class="btn btn-sm btn-outline-onshape" aria-label="Show {{ document.name }}">Show</a>
+        {% elif document.part_count is none %}
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-onshape-op="load_onshape_document" data-id="{{ document.id }}"
+                data-busy="Loading parts..." data-then="{{ url }}" aria-label="Load parts of {{ document.name }}"
+                title="Copy its parts into GPRO. Takes a few seconds, or over a minute for a whole robot, and only happens once">Load Parts</button>
+        {% endif %}
+        {{ onshape_link(document.url, document.name) }}
+    </td>
+</tr>
+{% endmacro %}

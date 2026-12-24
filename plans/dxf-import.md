@@ -1,6 +1,12 @@
-# Plan: DXF Import (Onshape → GPRO)
+# Plan: DXF Import (the fallback)
 
-**Status:** Planned · **Priority:** 3 (after the part screen, [ux-redo/06-part-screen.md](ux-redo/06-part-screen.md))
+**Status:** On hold. Built only if needed.
+
+The fallback for [onshape-import.md](onshape-import.md), which reads parts straight from
+Onshape's API, with depths. This is for when that doesn't work out, for parts not from
+Onshape, and for when Onshape's yearly call limit runs out. It feeds the same mapping
+service and import wizard, described there; only getting the data differs (steps 1 to 4
+below).
 
 ## Goal
 
@@ -62,5 +68,3 @@ This is the practical path to the "STEP → G-code" holy grail.
 - Are pockets (partial-depth features) common in team parts, or mostly through-cuts +
   holes? Pockets would need depth info that a 2D DXF doesn't carry (could use layers or
   a per-loop depth field in the review screen).
-- Later: Onshape API integration (paste a part link → GPRO fetches the face) to skip
-  the export step.

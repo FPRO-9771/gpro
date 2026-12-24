@@ -53,13 +53,12 @@ class JobService:
                 job_type=job_type,
                 tool_id=data.get('tool_id'),
                 operations=[],
-                tube_void_skip=data.get('tube_void_skip') or False,
-                tube_orientation=data.get('tube_orientation'),
-                tube_axis=data.get('tube_axis')
+                tube_side=data.get('tube_side')
             )
 
         job.position = len(part.jobs)
         part.jobs.append(job)
+        PartService.settle_sides(part)
         PartService.touch(part)
         db.session.commit()
         return job
@@ -70,6 +69,7 @@ class JobService:
         job = JobService.require(job_id)
         changes = JobService._checked_changes(job, data)
         JobService._apply(job, changes)
+        PartService.settle_sides(job.part)
         PartService.touch(job.part)
         db.session.commit()
         return job
@@ -88,6 +88,7 @@ class JobService:
             JobService._apply(job, changes)
             job.position = position
 
+        PartService.settle_sides(part)
         PartService.touch(part)
         db.session.commit()
         db.session.refresh(part)
@@ -107,12 +108,11 @@ class JobService:
             return part, list(part.jobs)
 
         drafts = []
-        for job, changes in JobService._matched_changes(part, jobs):
+        matched = JobService._matched_changes(part, jobs)
+        for position, (job, changes) in enumerate(matched):
             draft = SimpleNamespace(
-                id=job.id, part=part, name=job.name, job_type=job.job_type,
-                tool_id=job.tool_id, operations=job.operations,
-                tube_void_skip=job.tube_void_skip, tube_orientation=job.tube_orientation,
-                tube_axis=job.tube_axis)
+                id=job.id, part=part, name=job.name, job_type=job.job_type, position=position,
+                tool_id=job.tool_id, operations=job.operations, tube_side=job.tube_side)
             JobService._apply(draft, changes)
             draft.tool = Tool.query.get(draft.tool_id) if draft.tool_id is not None else None
             drafts.append(draft)
@@ -144,7 +144,9 @@ class JobService:
         position = len(target.jobs)
         job.part = target  # Takes it out of the source's jobs and into the target's
         job.position = position
+        job.tube_side = None  # Another piece of stock: on a tube it starts on side 1
         JobService._renumber(source)
+        PartService.settle_sides(target)
         PartService.touch(source)
         PartService.touch(target)
         db.session.commit()
@@ -188,7 +190,7 @@ class JobService:
         """The changes in ``data`` that apply to a job, checked and ready to store."""
         changes = {
             field: data[field]
-            for field in ('name', 'tool_id', 'tube_void_skip', 'tube_orientation', 'tube_axis')
+            for field in ('name', 'tool_id', 'tube_side')
             if field in data
         }
         if 'tool_id' in changes:
