@@ -5,6 +5,7 @@ printed from it yet. Sending to the printer waits for the lab tests · **Priorit
 
 | File | For |
 |------|-----|
+| **[STATUS.md](STATUS.md)** | **Where we are and what is next. Start here** |
 | This file | What we are making, why it works this way, what to test first |
 | [01-gpro.md](01-gpro.md) | The coding: GPRO, the slicer, the helper |
 | [02-lab-setup.md](02-lab-setup.md) | The lab: the printer, the network, the computers, Bambu Studio |
