@@ -16,7 +16,7 @@ import time
 from email.utils import formatdate
 from pathlib import Path
 from typing import Dict, Optional, Tuple
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit
 
 import requests
 from dotenv import load_dotenv
@@ -160,3 +160,12 @@ class OnshapeClient:
         SAVE_DIR.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
         return json.loads(content)
+
+    @staticmethod
+    def model(did: str, wvm: str, wvmid: str, eid: str, part_id: str) -> bytes:
+        """One part as a binary STL. An STL doesn't say its units, and everything that
+        prints takes them as millimeters."""
+        return OnshapeClient.get(
+            f'/parts/d/{did}/{wvm}/{wvmid}/e/{eid}/partid/{quote(part_id, safe="")}/stl',
+            {'mode': 'binary', 'grouping': 'true', 'scale': '1', 'units': 'millimeter'},
+            accept='*/*', timeout=120)

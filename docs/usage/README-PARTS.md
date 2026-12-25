@@ -69,6 +69,18 @@ The team's Onshape folders, from a copy GPRO keeps.
   searching until someone loads it.
 - **Refresh Folders**, **Refresh Parts** and hiding a folder from students are for mentors.
 
+## 3D Printing
+
+1. In **In Onshape**, open the part. Under **3D print it**, give it a category and press
+   **Download to GPRO**.
+2. Choose the filament, the strength and how many. The first of each is the usual choice.
+3. **Get it ready** says how long it prints and how much filament it takes.
+4. **Download print file**, open it in Bambu Studio, look it over, and print.
+
+Supports are added where the part needs them. **Turn it the best way up** lets GPRO choose which side
+goes on the bed. **Get the latest** fetches the part again after it changes in Onshape.
+Printed parts are listed under the CNC parts in **In GPRO**.
+
 ## The Part Screen
 
 One screen for the whole part. On the left, its jobs in run order; open a job to see

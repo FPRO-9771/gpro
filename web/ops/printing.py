@@ -1,0 +1,204 @@
+"""3D printing ops: parts to print, and their print files. None is on the MCP allow list."""
+from datetime import datetime
+from typing import List, Optional
+
+from pydantic import Field
+
+from web.ops.core import FileOutput, NoInput, OpContext, OpInput, OpKind, OpOutput, op
+from web.ops.onshape_usage import spending
+from web.ops.parts import Category, Season
+from web.services.onshape_library import OnshapeLibrary
+from web.services.print_service import MM_PER_INCH, PrintService
+
+
+# --- Shapes ---
+
+class PrintedPart(OpOutput):
+    """A part to 3D print. ``size`` is the box it fits in, in inches, as drawn in Onshape."""
+    id: str
+    name: str
+    season: Season
+    category: Category
+    size: List[float]
+    too_big: bool
+    url: str
+    model_from: datetime
+    added_by: Optional[str] = None
+
+
+class PrintedPartList(OpOutput):
+    parts: List[PrintedPart]
+
+
+class PrintedPartDeleted(OpOutput):
+    id: str
+    deleted: bool = True
+
+
+class PrintChoice(OpOutput):
+    id: str
+    label: str
+    about: str
+
+
+class PrintOptions(OpOutput):
+    """The first of each list is the usual choice."""
+    printer: str
+    filaments: List[PrintChoice]
+    strengths: List[PrintChoice]
+    most_copies: int
+
+
+class PreparedPrint(OpOutput):
+    seconds: int
+    grams: float
+
+
+class PrintedPartRef(OpInput):
+    id: str = Field(description='Id from list_printed_parts.')
+
+
+class ListPrintedPartsInput(OpInput):
+    season_id: Optional[int] = Field(
+        default=None, description='From list_seasons. Default: the current season.')
+
+
+class ListPrintsOfInput(OpInput):
+    onshape_id: str = Field(description='Part id from browse_onshape or get_onshape_document.')
+
+
+class AddPrintedPartInput(OpInput):
+    onshape_id: str = Field(description='Part id from browse_onshape or get_onshape_document.')
+    name: str = Field(min_length=1, max_length=200, description='Name for the part in GPRO.')
+    category: str = Field(
+        min_length=1, max_length=100, description='Category name, as for create_part.')
+
+
+class PrintInput(PrintedPartRef):
+    strength: str = Field(default='standard', description='From get_print_options.')
+    filament: str = Field(default='pla', description='From get_print_options.')
+    copies: int = Field(default=1, ge=1, le=20, description='How many to print at once.')
+    orient: bool = Field(
+        default=True,
+        description='Turn the part whichever way up prints best. False leaves it as it is '
+                    'drawn in Onshape, with its Z up.')
+
+
+def _shown(part):
+    return {**{name: getattr(part, name) for name in PrintedPart.model_fields
+               if name not in ('size', 'too_big')},
+            'size': [side / MM_PER_INCH for side in part.size_mm],
+            'too_big': PrintService.too_big(part.size_mm)}
+
+
+def _choices(params):
+    return params.model_dump(exclude={'id'})
+
+
+# --- Ops ---
+
+@op(
+    name='get_print_options',
+    description='The 3D printer, and the filaments and strengths a part can be printed in.',
+    kind=OpKind.READ,
+    input=NoInput,
+    output=PrintOptions,
+)
+def get_print_options(params: NoInput, ctx: OpContext):
+    return PrintService.options()
+
+
+@op(
+    name='list_printed_parts',
+    description="List one season's parts for 3D printing.",
+    kind=OpKind.READ,
+    input=ListPrintedPartsInput,
+    output=PrintedPartList,
+)
+def list_printed_parts(params: ListPrintedPartsInput, ctx: OpContext):
+    return {'parts': [_shown(part) for part in PrintService.get_all(params.season_id)]}
+
+
+@op(
+    name='list_prints_of_onshape_part',
+    description='List the parts for 3D printing that were made from one Onshape part.',
+    kind=OpKind.READ,
+    input=ListPrintsOfInput,
+    output=PrintedPartList,
+)
+def list_prints_of_onshape_part(params: ListPrintsOfInput, ctx: OpContext):
+    return {'parts': [_shown(part) for part in PrintService.of_onshape_part(
+        OnshapeLibrary.part(params.onshape_id, ctx.mentor))]}
+
+
+@op(
+    name='get_printed_part',
+    description='Get one part for 3D printing.',
+    kind=OpKind.READ,
+    input=PrintedPartRef,
+    output=PrintedPart,
+)
+def get_printed_part(params: PrintedPartRef, ctx: OpContext):
+    return _shown(PrintService.require(params.id))
+
+
+@op(
+    name='add_printed_part',
+    description='Copy the model of an Onshape part into GPRO, to 3D print. Spends about two '
+                'Onshape calls.',
+    kind=OpKind.WRITE,
+    input=AddPrintedPartInput,
+    output=PrintedPart,
+)
+def add_printed_part(params: AddPrintedPartInput, ctx: OpContext):
+    with spending(ctx, 'get_model'):
+        return _shown(PrintService.add(
+            params.onshape_id, params.name, params.category, ctx.mentor, ctx.actor))
+
+
+@op(
+    name='refresh_printed_part',
+    description="Get a printed part's model from Onshape again, after it changed there. Spends "
+                'about two Onshape calls.',
+    kind=OpKind.WRITE,
+    input=PrintedPartRef,
+    output=PrintedPart,
+)
+def refresh_printed_part(params: PrintedPartRef, ctx: OpContext):
+    with spending(ctx, 'get_model'):
+        return _shown(PrintService.refresh(params.id))
+
+
+@op(
+    name='delete_printed_part',
+    description='Remove a part for 3D printing from GPRO. Nothing in Onshape changes.',
+    kind=OpKind.DESTRUCTIVE,
+    input=PrintedPartRef,
+    output=PrintedPartDeleted,
+)
+def delete_printed_part(params: PrintedPartRef, ctx: OpContext):
+    PrintService.delete(params.id)
+    return {'id': params.id}
+
+
+@op(
+    name='prepare_print',
+    description="Slice a part for the 3D printer, and say how long it takes to print and "
+                'how much filament it uses. Prints nothing.',
+    kind=OpKind.OUTPUT,
+    input=PrintInput,
+    output=PreparedPrint,
+)
+def prepare_print(params: PrintInput, ctx: OpContext):
+    return PrintService.prepare(params.id, **_choices(params))
+
+
+@op(
+    name='download_print_file',
+    description='Get the file that prints a part, to open in Bambu Studio.',
+    kind=OpKind.OUTPUT,
+    input=PrintInput,
+    output=FileOutput,
+)
+def download_print_file(params: PrintInput, ctx: OpContext):
+    return PrintService.download(params.id, **_choices(params))

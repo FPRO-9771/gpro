@@ -14,7 +14,8 @@ MATERIAL_FIELDS = ['display_name', 'base_material', 'form',
 # What people see for each thing that calls Onshape (`spending` in web/ops)
 ACTIONS = {
     'upload': 'Upload a part', 'read_part': "Read a part's shape", 'load_parts': "Load a document's parts",
-    'load_pictures': 'Get pictures', 'copy_folders': 'Refresh folders', 'other': 'Other',
+    'load_pictures': 'Get pictures', 'copy_folders': 'Refresh folders',
+    'get_model': 'Get a model to print', 'other': 'Other',
 }
 
 

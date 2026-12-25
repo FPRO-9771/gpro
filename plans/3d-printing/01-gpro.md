@@ -1,6 +1,6 @@
 # Plan 01: The Coding
 
-**Status:** Proposed; not started · Part of [3d-printing](README.md)
+**Status:** 1 and 2 built 25 December 2026 (`docs/architecture/README-PRINTING.md`); 3 and 4 not started · Part of [3d-printing](README.md)
 
 Four pieces: printed parts in GPRO, the slicer, the list of prints, the helper.
 
@@ -135,11 +135,16 @@ Python, in a new top-level package, tested with pytest against a pretend printer
 ## Tasks
 
 - [ ] Tests 3 and 4 from the [README](README.md#test-before-building)
-- [ ] `OnshapeClient`: a part as STL in millimeters; count its calls
-- [ ] Models, migration, `print_service.py`, ops, file storage
-- [ ] Onshape part page: CNC or 3D print; printed part page; In GPRO tab
-- [ ] Slicer service: container, endpoint, presets, private access, deploying it
-- [ ] **Download print file**
+- [x] `OnshapeClient`: a part as STL in millimeters
+- [ ] Get one from Onshape for real: only its redirect has been seen. Check a 1" part is 25.4 mm, and
+      count the calls
+- [ ] Open a print file in Bambu Studio: it leaves Bambu's code for the printer and the filament blank
+- [x] Models, migration, `print_service.py`, ops, file storage
+- [x] Onshape part page: CNC or 3D print; printed part page; In GPRO tab
+- [x] Slicer service: container, endpoint, presets
+- [ ] Deploy the slicer; the team's own presets
+- [ ] Delete old print files
+- [x] **Download print file**
 - [ ] Helper: claim, send, start, report; pretend printer for tests
 - [ ] **Send to 3D Printer**, bed check, busy, expiry, status
 - [ ] Printer settings for mentors

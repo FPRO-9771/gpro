@@ -27,6 +27,7 @@ def create_app(config_class=Config):
     from web.routes.main import main_bp
     from web.routes.parts import parts_bp
     from web.routes.onshape import onshape_bp
+    from web.routes.prints import prints_bp
     from web.routes.settings import settings_bp
     from web.routes.api import api_bp
     from web.routes.oauth import oauth_bp
@@ -37,6 +38,7 @@ def create_app(config_class=Config):
     app.register_blueprint(main_bp)
     app.register_blueprint(parts_bp, url_prefix='/parts')
     app.register_blueprint(onshape_bp, url_prefix='/onshape')   # rough test
+    app.register_blueprint(prints_bp, url_prefix='/prints')
     app.register_blueprint(settings_bp, url_prefix='/settings')
     app.register_blueprint(api_bp, url_prefix='/api')
     app.register_blueprint(oauth_bp)   # signing an AI app in to /mcp

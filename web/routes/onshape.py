@@ -65,6 +65,8 @@ def part():
         flash(error.message, 'error')
         return redirect(url_for('onshape.library'))
     return render_template('onshape/part.html', plan=plan,
+                           prints=run_web_op('list_prints_of_onshape_part',
+                                             {'onshape_id': plan.part.id}).parts,
                            categories=run_web_op('list_categories').categories)
 
 

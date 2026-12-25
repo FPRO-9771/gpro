@@ -323,3 +323,38 @@ class OnshapeAllowance(db.Model):
     # count carries on from there, since it can't see calls made without it
     onshape_said = db.Column(db.Integer, nullable=True)
     onshape_said_at = db.Column(db.DateTime, nullable=True)
+
+
+class PrintedPart(db.Model):
+    """A part from Onshape to be 3D printed.
+
+    Not a ``Part``, which is stock with jobs to cut: this is a model, sliced when someone
+    wants to print it. The model is a file, not in here (web/services/print_service.py).
+    """
+    __tablename__ = 'printed_part'
+
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    name = db.Column(db.String(200), nullable=False)
+    season_id = db.Column(db.Integer, db.ForeignKey('season.id'), nullable=False, index=True)
+    category_id = db.Column(db.Integer, db.ForeignKey('category.id'), nullable=False, index=True)
+    season = db.relationship('Season')
+    category = db.relationship('Category')
+
+    # Where it is in Onshape
+    document_id = db.Column(db.String(24), nullable=False, index=True)
+    workspace_id = db.Column(db.String(24), nullable=False)
+    element_id = db.Column(db.String(24), nullable=False)
+    onshape_part_id = db.Column(db.String(50), nullable=False)
+
+    # The model: the hash of its file, which is also the file's name, and the box it fits in
+    model = db.Column(db.String(64), nullable=False)
+    size_mm = db.Column(db.JSON, nullable=False)            # [x, y, z], as drawn
+    model_from = db.Column(db.DateTime, nullable=False)     # When it was got from Onshape
+
+    added_by = db.Column(db.String(100), nullable=True)     # A name: it outlives the user
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
+
+    @property
+    def url(self) -> str:
+        """The part's tab in Onshape."""
+        return document_url(self.document_id, self.workspace_id, self.element_id)

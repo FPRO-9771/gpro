@@ -55,6 +55,31 @@ Things to know:
 - **`seed_data.py` does not run in production.** It would re-add default tools
   the team has deleted.
 
+### The slicer
+
+3D printing needs a second service, which makes the print files
+(`docs/architecture/README-PRINTING.md`). Deploy it again only when `slicer/` changes.
+**These steps have not been run yet** (25 December 2026).
+
+```bash
+IMAGE=us-central1-docker.pkg.dev/fpro-web/cloud-run-source-deploy/gpro-slicer:$(git rev-parse --short HEAD)
+gcloud builds submit --config slicer/cloudbuild.yaml --substitutions _IMAGE=$IMAGE $G .
+gcloud run deploy gpro-slicer --image $IMAGE --region us-central1 $G \
+  --no-allow-unauthenticated --concurrency 1 --max-instances 2 --cpu 2 --memory 2Gi --timeout 300
+```
+
+The first time only, let GPRO call it, and tell GPRO where it is:
+
+```bash
+gcloud run services add-iam-policy-binding gpro-slicer --region us-central1 $G \
+  --member serviceAccount:941125348169-compute@developer.gserviceaccount.com --role roles/run.invoker
+gcloud run services update gpro --region us-central1 $G \
+  --update-env-vars SLICER_URL=<the slicer's https address>,PRINT_FILES_DIR=/mnt/gprodb/prints
+```
+
+It costs nothing while nobody is slicing. Without `SLICER_URL` the rest of GPRO works, and
+"Get it ready" says there is no slicer.
+
 ### If a deploy fails
 
 Read the startup log of the newest revision:
@@ -132,6 +157,8 @@ Environment variables on the service:
 | `DB_SAVE_PATH` | `/mnt/gprodb/gpro.db` |
 | `ONSHAPE_ACCESS_KEY`, `ONSHAPE_SECRET_KEY` | Secret: the Onshape API key. Without them nothing can be read from Onshape. Give the site a key of its own, not the one in anyone's `.env`, able to read and write but not delete |
 | `ONSHAPE_SAVE_DIR` | A folder on the mounted bucket, e.g. `/mnt/gprodb/onshape`. The copy of Onshape is kept here; without it every restart loses it and spends calls copying it again |
+| `SLICER_URL` | The slicer's address ("The slicer", above) |
+| `PRINT_FILES_DIR` | A folder on the mounted bucket, e.g. `/mnt/gprodb/prints`, for 3D models and print files |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Secret: the FPRO sites' shared OAuth client for Google sign-in |
 
 Change one with (this restarts the site):

@@ -1,0 +1,46 @@
+{
+  "printer": {
+    "label": "Bambu Lab A1",
+    "parent": "Bambu Lab A1 0.4 nozzle",
+    "bed": "Textured PEI Plate",
+    "size_mm": [256, 256, 256],
+    "expect": {"printer_model": "Bambu Lab A1", "nozzle_diameter": "0.4"}
+  },
+  "filaments": {
+    "pla": {
+      "label": "PLA",
+      "about": "The usual choice. Easy to print, but softens in a hot car.",
+      "parent": "Bambu PLA Basic @BBL A1",
+      "expect": {"filament_type": "PLA", "nozzle_temperature": "220"}
+    },
+    "petg": {
+      "label": "PETG",
+      "about": "Tougher, and takes more heat. Slower.",
+      "parent": "Generic PETG @BBL A1",
+      "expect": {"filament_type": "PETG", "nozzle_temperature": "255"}
+    }
+  },
+  "strengths": {
+    "standard": {
+      "label": "Standard",
+      "about": "Most parts.",
+      "parent": "0.20mm Standard @BBL A1",
+      "settings": {"enable_support": "1"},
+      "expect": {"wall_loops": "2", "layer_height": "0.2", "enable_support": "1"}
+    },
+    "strong": {
+      "label": "Strong",
+      "about": "Parts that carry a load on the robot. Slower, and uses more filament.",
+      "parent": "0.20mm Strength @BBL A1",
+      "settings": {"enable_support": "1"},
+      "expect": {"wall_loops": "6", "layer_height": "0.2", "enable_support": "1"}
+    },
+    "draft": {
+      "label": "Draft",
+      "about": "Quick and rough, to check that something fits.",
+      "parent": "0.28mm Extra Draft @BBL A1",
+      "settings": {"enable_support": "1"},
+      "expect": {"wall_loops": "2", "layer_height": "0.28", "enable_support": "1"}
+    }
+  }
+}

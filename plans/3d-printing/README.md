@@ -1,6 +1,7 @@
 # Plan: 3D Printing
 
-**Status:** Proposed 25 December 2026; nothing built or tested yet · **Priority:** not set
+**Status:** Step 2 (up to **Download print file**) built 25 December 2026, not deployed; nothing
+printed from it yet. Sending to the printer waits for the lab tests · **Priority:** not set
 
 | File | For |
 |------|-----|
@@ -85,7 +86,8 @@ In this order. Any of them failing changes the plan. The first two need no code.
 - [ ] **1. The network.** Can a lab computer reach the printer? ([how](02-lab-setup.md#2-the-network))
 - [ ] **2. The old way in Developer Mode.** Print from Bambu Studio with only the access code, on
       a user account that isn't signed in to Bambu.
-- [ ] **3. Slicing in the cloud.** Slice a real part by command on Linux with the team's presets.
+- [ ] **3. Slicing in the cloud.** Works on Linux with Bambu's own A1 presets (25 December 2026): a real
+      plate from `Test_Cut`, 42 minutes and 29 g. **Still to do:** the team's presets, and the comparison. Slice a real part by command on Linux with the team's presets.
       Open the result in Bambu Studio and compare it with the same part sliced there: time,
       filament, supports.
 - [ ] **4. Sending.** From one lab computer, a short script sends that file to the A1, starts it

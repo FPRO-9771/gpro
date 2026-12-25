@@ -354,6 +354,11 @@ through a session of its own, so undoing the work it was part of doesn't undo th
 `daily_per_person` and `daily_team`, and `onshape_said` / `onshape_said_at`: what a mentor read off
 Onshape's own usage page. The count goes on from there until the year renews.
 
+### PrintedPart
+
+A part from Onshape to be 3D printed (`printed_part`): name, season, category, where it is in
+Onshape, `size_mm`, and `model`, the hash that names its file. See `README-PRINTING.md`.
+
 ### User
 
 Someone who may sign in (`web/auth.py`, `README-SERVER.md`). The table is `users`,
