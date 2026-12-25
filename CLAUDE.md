@@ -37,6 +37,7 @@ This project has comprehensive documentation. Reading it first will save time an
 | Sign-in, users, mentors | `docs/architecture/README-SERVER.md` ("Signing in"), `docs/deploy.md` ("Sign-in") |
 | MCP / AI access | `docs/architecture/README-MCP.md`, `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Machine control, the CNC screen, the shop-laptop agent | `plans/machine-control/README.md` and its sub-plans |
+| 3D printing, the Bambu printer | `plans/3d-printing/README.md` and its sub-plans |
 | Sending parts to Onshape | `plans/onshape-json/README.md` |
 | A guide or shop standard (`guides/`) | `docs/usage/README-GUIDES.md` |
 | Tubes | `plans/tubes.md`, `docs/usage/README-PARTS.md` ("Tube Stock") |

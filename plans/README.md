@@ -28,6 +28,7 @@ v1 still has a bit-breaking bug.
 | [cad-guide/](cad-guide/README.md) | One set of guides for everyone and their Claude, at `/guides`: which way to make a part, shop standards, saving Onshape calls | **Library built** 24 December 2026; the guides are drafts for a mentor to agree | Now |
 | [dxf-import.md](dxf-import.md) | Import flat parts from an uploaded DXF | On hold: the fallback if the Onshape API doesn't work out, and for parts not from Onshape | Only if needed |
 | [machine-control/](machine-control/README.md) | GPRO talks to the CNC through a small agent on the shop laptop: bring-up diagnostics, a CNC screen for manual control, live status on every computer, later one-click cutting | **Designed** 13 December 2026; parts ordered (PicoBOB, grblHAL). 01 can start before the board arrives | 5 |
+| [3d-printing/](3d-printing/README.md) | From an Onshape part to the team's Bambu A1 with one button, from any lab computer and with no Bambu sign-in | **Proposed** 25 December 2026; four things to test first | Not set |
 
 The engine track (lead-ins that cut through material being kept) is done and its plan
 removed; see "Done so far" and "Engine: what is left".
