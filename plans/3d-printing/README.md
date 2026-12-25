@@ -104,7 +104,8 @@ In this order. Any of them failing changes the plan. The first two need no code.
 - Which firmware does the A1 have? Developer Mode came to the A series with 01.05.00.00.
 - Does the A1 have an AMS lite (several filaments), or one spool?
 - Are all 8 computers Macs? Which macOS versions? Who has the admin password?
-- Whose network is it: the school's or ours? Can we add a router?
+- The lab is on the school's private, password-protected network. Who has the password, and can the
+  computers reach the printer on it?
 - Which presets does the team want to offer? Who agrees them?
 - May any student send a print, or do some need a mentor's OK first (long prints, lots of
   filament)?

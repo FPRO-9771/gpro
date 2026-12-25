@@ -29,11 +29,15 @@ Menu names can differ a little between versions.
 ## 2. The network
 
 The printer and the 8 computers must be able to reach each other, and the computers need the internet
-for GPRO. In Developer Mode the printer has no other protection, so it must **not** be on Wi-Fi the
-whole school uses.
+for GPRO.
 
-**Best: a small router of our own** for the printer and the lab computers, plugged in to the school's
-internet. The school's IT people have to agree to it. **Or** ask them for a separate network for the lab.
+**Today** everything is on the school's private, password-protected network (Brian, 25 December 2026).
+**Try that first.** It will do if the checks below succeed and only a limited group has the password.
+In Developer Mode the access code is the printer's only protection, so keep the code private, and
+don't use a network that every student's phone is on.
+
+**If it won't do:** ask the school's IT people to let the lab computers reach the printer, or for a
+separate network for the lab. Failing that, a small router of our own, with their agreement.
 
 School Wi-Fi often stops devices from reaching each other, even on the same network. To check, with
 the printer in LAN Only Mode, in Terminal on a lab Mac:
