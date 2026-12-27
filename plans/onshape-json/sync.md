@@ -1,55 +1,56 @@
-# Staying in Sync with Onshape: Things to Solve
+# Staying in Sync with Onshape
 
-**Status:** For later. A list so nothing is forgotten, not a plan. Nothing here is being
-built. Started 23 December 2026.
+**Status:** Built 26 December 2026 for parts made in GPRO. Tried on real Onshape in the Claude Test folder.
 
-GPRO remembers which Onshape part a part is (`onshape_link`). Keeping the two the same
-after that is this list. Until then the button says **linked**, never "synced": GPRO
-can't tell what has happened in Onshape since.
+**GPRO owns the shape; Onshape owns where the part sits in the robot.** A part is changed in GPRO and sent again
+into the same tab, as often as needed. Before this, a change meant a new part in both places.
 
-## A round trip changes the part
+## How it works
 
-Bringing a part in, then sending it back, does not give the same part.
+- **What was sent is kept** with the link (`onshape_link.sent`): the features, the ids Onshape gave them, and which
+  cut in GPRO each entity is. So whether a part is out of date, and how, costs no calls
+  (`onshape_export/changes.py`).
+- **An update** reads the tab (1 call), then replaces, adds or deletes only the sketches and cuts that differ (1 call
+  each). A changed name is 2 more. Several sketches can't go in one call: Onshape's `features/updates` refuses them.
+- **Someone's change in Onshape** to a feature GPRO made stops the update until the person agrees to undo it. Features
+  they added are left alone.
+- **If it stops part-way,** what was done is kept, and updating again carries on.
+- **Parts sent before this** are taken over at their first update, from what is in the tab. Their hole ids are kept. What
+  someone changed there by hand can't be told, so it is undone.
 
-- [ ] **Drill sizes. The main one.** The import picks the closest drill, up to 0.010"
-      bigger or 0.003" smaller than the hole drawn, and GPRO keeps only the drill. The
-      2026 Baseplate's 0.159" holes became 0.156". Should an operation remember the size
-      it was drawn at?
-- [ ] **Holes grouped into rows and grids** can each move by up to about 0.002".
-- [ ] **Sheet thickness:** a part takes a material within 0.010" of its own thickness, and
-      goes back at the material's.
-- [ ] **Things GPRO can't hold are left out:** countersinks, chamfers and fillets on
-      edges, anything on another face, and curves it can't cut. The import says so in its
-      notes, which aren't kept.
-- [ ] **Positions:** the import leaves 0.5" of stock round the part, and the upload puts
-      its corner back at 0,0. That matters if the Onshape part sits somewhere else.
-- [ ] Which of these differences should count as a change, and which are just how it gets
-      made?
+## Claude
 
-## Knowing that something changed
+Since 27 December 2026 Claude can upload and update over MCP. GPRO holds it to these, whatever its instructions say:
 
-- [ ] **In GPRO:** the link stores the part's version at the upload. But any edit raises
-      it, even a new name or a different feed, so it says "edited", not "a different
-      shape".
-- [ ] **In Onshape:** the link stores its state at the upload, but any edit to the
-      document changes that, not only edits to this part. Asking costs a call.
-- [ ] **When to ask:** on opening the part, on a click, or on a timer?
-- [ ] The Onshape part or its tab may have been **deleted, moved or renamed**. The part's
-      id can also change when it is edited.
+- **A person's yes, each time.** Without `approved_calls`, the number of calls the person agreed to, it is refused. The
+  free checks give the number. If more turn out to be needed, the update stops before changing anything.
+- **Someone's changes are never lost by accident.** An update that would undo them is refused and names them. Only sending
+  those names back in `overwrite` goes ahead. The same goes for parts sent before GPRO kept what it sent.
+- **Unlinking, and reading or importing from Onshape,** are not offered to it.
 
-## Deciding what to do about it
+GPRO can't tell whether Claude really asked. The Usage page shows what it sent, as "Claude for" whoever it was.
 
-- [ ] **Which side is the master?** Perhaps where the part was made. The import plan
-      already says GPRO tells you about a change and never overwrites a student's edits.
-- [ ] **What if both changed?**
-- [ ] **Updating an uploaded part in place,** instead of making a second one, so that
-      assemblies and drawings that use it survive. Not tried yet.
-- [ ] What if someone has **added to the uploaded part in Onshape** by hand?
-- [ ] Who may update a part, and is there a way back?
+## Entities keep their ids
 
-## Links that are missing
+Tried on 26 December 2026, two plates fastened hole to hole:
 
-- [ ] **Parts imported before links existed** have no record of where they came from.
-      Import them again, or link them by hand?
-- [ ] **One Onshape part imported twice** gives two GPRO parts with the same link. Is that
-      allowed? It could be on purpose, for another material or season.
+| Change | The mate |
+|---|---|
+| Holes bigger; a hole added first in the list | Held |
+| The mated hole moved 1/2" | Followed |
+| The mated hole deleted, then put back | Error, then well again |
+| **Holes numbered again in order, as uploads were** | **Moved to another hole, and Onshape said OK** |
+
+So a new drawing is matched to the old: the same place first, then an edge along the same line, then the same cut in
+GPRO. Anything else is new, and an id once used is never given to anything else.
+
+A plate that grows to the left keeps its 0,0, so it stays put in the robot. One only moved on the stock hasn't changed.
+
+## Left to do
+
+- [ ] **Drill sizes on a round trip.** Importing picks the closest drill, up to 0.010" bigger or 0.003" smaller, and GPRO
+      keeps only the drill. The 2026 Baseplate's 0.159" holes became 0.156".
+- [ ] **Imported parts** are changed in Onshape and can't be updated from GPRO, or refreshed from Onshape.
+- [ ] **Fewer calls for a first send.** One custom feature in FeatureScript could make it about 3 whatever the part. Someone
+      would have to maintain it, and people would see one step in place of sketches. Not needed for updates.
+- [ ] A changed material or tool size isn't noticed until the part itself is edited.

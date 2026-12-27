@@ -3,10 +3,6 @@
 **Start here to pick the work up.** Last updated 27 December 2026.
 
 - **Merged into `main`** 27 December 2026. **Not deployed.** Start new work from `main`.
-- **Pull request #7 (`onshape-sync`) needs a fix before it is merged:** its migration `c93f7a1e5d28` and this
-  work's `c9f3a5072b18` both follow `b8e2d4f61a07`, and the site won't start with two last migrations. Point
-  #7's `down_revision` at `d1a4b6183c29`. It also has small conflicts in `CLAUDE.md`, `web/models.py` and
-  `web/routes/settings.py`: keep both sides.
 - **Why, and what was ruled out:** [README.md](README.md) · **Coding:** [01-gpro.md](01-gpro.md) ·
   **The lab:** [02-lab-setup.md](02-lab-setup.md)
 - **How the code works:** `docs/architecture/README-PRINTING.md` · **Deploying:** `docs/deploy.md`,

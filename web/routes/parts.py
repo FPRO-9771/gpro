@@ -37,6 +37,7 @@ def view(part_id):
         material=material,
         onshape_link=run_web_op('get_onshape_link', {'part_id': part_id}).link,
         materials=materials,
+        form_seasons=seasons.seasons,
         is_tube=bool(material and material.form == 'tube'),
         categories=run_web_op('list_categories').categories,
         drills=[tool for tool in tools if tool.tool_type == 'drill'],
@@ -72,7 +73,7 @@ def create():
 @login_required
 def update(part_id):
     """Save the part form. A blank material or tube length clears it."""
-    data = {'part_id': part_id, **form_data(['name', 'category'])}
+    data = {'part_id': part_id, **form_data(['name', 'category', 'season_id'])}
     data.update(form_data(['material_id', 'working_length'], blank_as_none=True))
     flash_op('update_part', data, 'Part saved')
     return _part_page(part_id)
@@ -91,9 +92,25 @@ def duplicate(part_id):
 @login_required
 def delete(part_id):
     """Delete a part and its jobs."""
-    if flash_op('delete_part', {'part_id': part_id}, 'Part deleted') is None:
+    if flash_op('delete_part', {'part_id': part_id}, 'Part deleted. It can be restored from Deleted Parts') is None:
         return _part_page(part_id)
     return redirect(url_for('main.index'))
+
+
+@parts_bp.route('/deleted')
+@login_required
+def deleted():
+    """Deleted parts, each with a button to put it back."""
+    return render_template('part/deleted.html', parts=run_web_op('list_deleted_parts').parts)
+
+
+@parts_bp.route('/deleted/<part_id>/restore', methods=['POST'])
+@login_required
+def restore(part_id):
+    """Put a deleted part back and open it."""
+    if flash_op('restore_part', {'part_id': part_id}, 'Part restored') is None:
+        return redirect(url_for('parts.deleted'))
+    return _part_page(part_id)
 
 
 # --- Jobs ---

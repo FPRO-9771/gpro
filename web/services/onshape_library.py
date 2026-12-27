@@ -203,6 +203,16 @@ class OnshapeLibrary:
             'loaded_at': contents['loaded_at'] or _now(), 'parts': contents['parts'] + entries})
 
     @staticmethod
+    def rename_tab(document_id: str, element_id: str, name: str) -> None:
+        """Rename a tab and its part in the copy, after GPRO has in Onshape."""
+        contents = OnshapeLibrary._contents(document_id)
+        found = [part for part in contents['parts'] if part['element_id'] == element_id]
+        for part in found:
+            part.update(studio=name, name=name)
+        if found:
+            OnshapeLibrary._save(f'document-{document_id}.json', contents)
+
+    @staticmethod
     def part(part_id: str, mentor: bool = False) -> Dict:
         """One part of a document that can be seen."""
         tree = OnshapeLibrary._tree()

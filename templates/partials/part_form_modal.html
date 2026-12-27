@@ -7,6 +7,7 @@ Expected context variables:
 - form_categories: Existing categories, offered as suggestions
 - form_part: The part to edit. Leave unset for a new part.
 - form_season: The season a new part goes into (new part only)
+- form_seasons: Seasons to choose from (when editing)
 
 The modal's id is "partFormModal". static/js/parts.js shows the tube length
 field only when the chosen material is a tube.
@@ -45,6 +46,16 @@ field only when the chosen material is a tube.
                         </datalist>
                         <div class="form-text">Pick an existing category, or type a new one to create it.</div>
                     </div>
+                    {% if form_part %}
+                    <div class="mb-3">
+                        <label class="form-label" for="partFormSeason">Season</label>
+                        <select class="form-select" id="partFormSeason" name="season_id">
+                            {% for season in form_seasons %}
+                            <option value="{{ season.id }}" {% if season.id == form_part.season.id %}selected{% endif %}>{{ season.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    {% endif %}
                     <div class="mb-3">
                         <label class="form-label" for="partFormMaterial">Material</label>
                         <select class="form-select" id="partFormMaterial" name="material_id" data-part-material>

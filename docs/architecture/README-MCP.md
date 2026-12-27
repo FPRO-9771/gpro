@@ -93,6 +93,12 @@ of unsaved work. What is sent is still validated in full.
 A new op with a flat answer needs nothing: `_record` renders it. Add a renderer only for
 one that is nested or wordy. The web pages and the JSON API are not affected.
 
+### Onshape
+
+Uploading and updating spend the team's limited calls, so they are refused without `approved_calls`, and an update that
+would undo someone's work in Onshape is refused until it names it (`web/ops/onshape_export.py`,
+`plans/onshape-json/sync.md`). What Claude is told, warnings first, is in `web/mcp/render.py` ("Onshape").
+
 ### Not built yet
 
 - **A picture of the part.** Claude gets the drawing as SVG text (`preview_part`).

@@ -5,13 +5,14 @@ from typing import Annotated, Dict, List, Literal, Optional
 from pydantic import Field, WithJsonSchema
 
 from web.ops.core import (
-    FileOutput, OpContext, OpError, OpInput, OpInvalid, OpKind, OpOutput, op, require
+    SOURCE_MCP, FileOutput, OpContext, OpError, OpInput, OpInvalid, OpKind, OpOutput, op, require
 )
 from web.ops.jobs import JobRef, SavedJob, saved_job_changes
 from web.ops.operations import Operation, dump_operations
 from web.ops.parts import PartRef
 from web.services.gcode_service import GCodeService
 from web.services.job_service import JobService
+from web.services.onshape_export_service import OnshapeExportService
 from web.services.part_service import PartService
 from web.services.settings_service import SettingsService
 
@@ -116,9 +117,11 @@ class JobValidation(ValidationResult):
 
 class PartValidation(OpOutput):
     """``valid`` is true when every job can be generated. ``warnings`` are
-    about the part as a whole, such as a side of a tube with nothing decided."""
+    about the part as a whole, such as a side of a tube with nothing decided.
+    ``onshape_problems``, for AI only, is why Onshape would refuse it: it may be fine to cut."""
     valid: bool
     warnings: List[str] = Field(default_factory=list)
+    onshape_problems: List[str] = Field(default_factory=list)
     jobs: List[JobValidation]
 
 
@@ -227,6 +230,8 @@ def validate_part(params: ValidatePartInput, ctx: OpContext):
         results = GCodeService.validate_part(jobs)
         warnings = GCodeService.part_warnings(part, jobs)
     return {'valid': all(result['valid'] for result in results), 'warnings': warnings,
+            # A person sees these in the Onshape window. Working them out for every edit would be slow
+            'onshape_problems': OnshapeExportService.refusals(part, jobs) if ctx.source == SOURCE_MCP else [],
             'jobs': results}
 
 

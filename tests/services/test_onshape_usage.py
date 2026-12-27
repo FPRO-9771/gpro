@@ -113,7 +113,7 @@ def test_what_is_left_counts_on_from_what_onshape_said():
     add(3, hour=18)             # after it was set
     summary = OnshapeUsage.summary()
     assert (summary['used'], summary['checked_at'].hour) == (503, 12)
-    assert (summary['plates_left'], summary['tubes_left']) == (1997 // 6, 1997 // 15)
+    assert (summary['plates_left'], summary['tubes_left']) == (1997 // 5, 1997 // 9)
 
 
 def test_onshapes_number_from_last_year_is_forgotten(monkeypatch):

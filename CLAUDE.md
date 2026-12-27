@@ -39,7 +39,7 @@ This project has comprehensive documentation. Reading it first will save time an
 | MCP / AI access | `docs/architecture/README-MCP.md`, `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Machine control, the CNC screen, the shop-laptop agent | `plans/machine-control/README.md` and its sub-plans |
 | 3D printing, the Bambu printer | `plans/3d-printing/STATUS.md`, `docs/architecture/README-PRINTING.md` |
-| Sending parts to Onshape | `plans/onshape-json/README.md` |
+| Sending parts to Onshape, and updating them | `plans/onshape-json/README.md`, `plans/onshape-json/sync.md` |
 | A guide or shop standard (`guides/`) | `docs/usage/README-GUIDES.md` |
 | Tubes | `plans/tubes.md`, `docs/usage/README-PARTS.md` ("Tube Stock") |
 | Frontend/template issue | `docs/architecture/README-UI.md` |
@@ -104,7 +104,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `static/js/part-editor.js` - Part screen: state, saving, job actions (`PartEditor`)
    - `static/js/part-editor-tree.js` - Part screen: the accordion of jobs, operations and points (`PartTree`)
    - `static/js/part-editor-preview.js` - Part screen: live drawing, zoom, validation list, pointing (`PartPreview`)
-   - `static/js/part-onshape.js` - Part screen: the Onshape button, its upload window and Unlink (`PartOnshape`)
+   - `static/js/part-onshape.js` - Part screen: the Onshape button, its upload and update window, and Unlink (`PartOnshape`)
    - `static/js/unsaved-changes.js` - Dirty state tracking
    - `static/js/materials-compare.js` - Compare Materials controller
 

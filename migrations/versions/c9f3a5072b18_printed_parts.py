@@ -1,7 +1,7 @@
 """Printed parts: parts from Onshape to be 3D printed
 
 Revision ID: c9f3a5072b18
-Revises: b8e2d4f61a07
+Revises: c93f7a1e5d28
 Create Date: 2026-12-25 15:00:00.000000
 
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = 'c9f3a5072b18'
-down_revision = 'b8e2d4f61a07'
+down_revision = 'c93f7a1e5d28'
 branch_labels = None
 depends_on = None
 
