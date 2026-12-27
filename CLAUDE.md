@@ -75,7 +75,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `mcp_allowlist.py` - Which ops AI may use (default deny)
    - `web_adapter.py` - `run_web_op`, `flash_op`, `form_data` for routes
    - `operations.py` - The shape of a job's operations (type, shared settings, points)
-   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `users.py` - The ops
+   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `users.py`, `printing.py`, `printers.py` - The ops
 
 3. **Check for existing patterns** in services:
    - `web/services/part_service.py` - Part CRUD, duplicate, version bump (`touch`)

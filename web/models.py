@@ -222,7 +222,7 @@ class User(db.Model):
     username = db.Column(db.String(80), nullable=True, unique=True)
     password_hash = db.Column(db.String(255), nullable=True)
 
-    # Mentors manage the list of users. Nothing else depends on it yet.
+    # Mentors manage users, 3D printers and Onshape limits.
     is_mentor = db.Column(db.Boolean, nullable=False, default=False)
 
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
@@ -358,3 +358,16 @@ class PrintedPart(db.Model):
     def url(self) -> str:
         """The part's tab in Onshape."""
         return document_url(self.document_id, self.workspace_id, self.element_id)
+
+
+class Printer(db.Model):
+    """One of the team's 3D printers, and what it takes to connect to it on the lab's network."""
+    __tablename__ = 'printer'
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(30), nullable=False, unique=True)    # Short, as people call it
+
+    # From the printer's own screen. Blank until a mentor fills them in
+    ip_address = db.Column(db.String(15), nullable=True)
+    access_code = db.Column(db.String(20), nullable=True)           # Its only protection
+    serial_number = db.Column(db.String(30), nullable=True)

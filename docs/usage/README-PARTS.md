@@ -75,7 +75,11 @@ The team's Onshape folders, from a copy GPRO keeps.
    **Download to GPRO**.
 2. Choose the filament, the strength and how many. The first of each is the usual choice.
 3. **Get it ready** says how long it prints and how much filament it takes.
-4. **Download print file**, open it in Bambu Studio, look it over, and print.
+4. **Send to 3D Printer** (beta) downloads the print file and opens a window with the printer's access
+   code and address, and what to do in Bambu Studio. With several printers, choose one. GPRO doesn't
+   send the file itself yet.
+
+**Download print file** gets the file alone. Mentors add printers under **Settings > 3D Printers**.
 
 Supports are added where the part needs them. **Turn it the best way up** lets GPRO choose which side
 goes on the bed. **Get the latest** fetches the part again after it changes in Onshape.

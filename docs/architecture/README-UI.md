@@ -338,7 +338,7 @@ the login card.
 
 **Who is signed in.** Every template has `current_user` (`name`, `email`, `username`,
 `is_mentor`, `has_password`). The header shows the name with Account and Logout under
-it; the Users link and card show only to mentors (`settings/users.html`).
+it; the 3D Printers, Users and Onshape Usage links and cards show only to mentors.
 
 **Download links.** A link with a `data-download` attribute downloads in place through
 `API.download`, so a failure is an error notification with the server's reason instead

@@ -316,3 +316,41 @@ def set_onshape_calls_used():
     """Correct the count with Onshape's own."""
     flash_op('set_onshape_calls_used', form_data(['used']), 'Count corrected')
     return redirect(url_for('settings.onshape_usage'))
+
+
+# --- 3D printers (mentors only) ---
+
+PRINTER_FIELDS = ['name', 'ip_address', 'access_code', 'serial_number']
+
+
+@settings_bp.route('/printers')
+@mentor_required
+def printers():
+    """The team's 3D printers."""
+    return render_template('settings/printers.html', printers=run_web_op('list_printers').printers,
+                           options=run_web_op('get_print_options'))
+
+
+@settings_bp.route('/printers/create', methods=['POST'])
+@mentor_required
+def create_printer():
+    """Add a printer."""
+    flash_op('create_printer', form_data(PRINTER_FIELDS), 'Printer added')
+    return redirect(url_for('settings.printers'))
+
+
+@settings_bp.route('/printers/<int:printer_id>/update', methods=['POST'])
+@mentor_required
+def update_printer(printer_id):
+    """Change a printer."""
+    data = {'printer_id': printer_id, **form_data(PRINTER_FIELDS, blank_as_none=True)}
+    flash_op('update_printer', data, 'Printer saved')
+    return redirect(url_for('settings.printers'))
+
+
+@settings_bp.route('/printers/<int:printer_id>/delete', methods=['POST'])
+@mentor_required
+def delete_printer(printer_id):
+    """Remove a printer."""
+    flash_op('delete_printer', {'printer_id': printer_id}, 'Printer removed')
+    return redirect(url_for('settings.printers'))

@@ -313,6 +313,18 @@ Only mentors see **Settings > Users**. It lists everyone who can sign in to GPRO
 
 You can't remove yourself or stop being a mentor yourself; ask another mentor.
 
+## 3D Printers
+
+Only mentors see **Settings > 3D Printers**. Add each of the team's printers, with a short name people
+will recognize. Name it the same in Bambu Studio, and label the printer.
+
+The **IP address**, **access code** and **serial number** are on the printer's own screen. They can be left
+blank and filled in later. Students see them when they press **Send to 3D Printer**
+(`README-PARTS.md`, "3D Printing"). The access code is the printer's only protection once it is in Developer
+Mode, so don't post it anywhere else.
+
+Print files are made for the Bambu Lab A1. Don't add another model.
+
 ## Setting Relationships
 
 ### Material + Tool = G-Code Parameters

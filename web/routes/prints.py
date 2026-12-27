@@ -16,7 +16,8 @@ def view(id):
         part = run_web_op('get_printed_part', {'id': id})
     except OpNotFound:
         abort(404)
-    return render_template('print/view.html', part=part, options=run_web_op('get_print_options'))
+    return render_template('print/view.html', part=part, options=run_web_op('get_print_options'),
+                           printers=run_web_op('list_printers').printers)
 
 
 @prints_bp.route('/add', methods=['POST'])

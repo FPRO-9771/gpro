@@ -1,5 +1,6 @@
 /**
- * 3D print page: slicing the part with the choices made, then offering its print file.
+ * 3D print page: slicing the part with the choices made, then offering its print file and the
+ * window that says how to send it to a printer.
  */
 (() => {
     const form = document.getElementById('print-form');
@@ -15,6 +16,15 @@
 
     // What is ready is for the choices it was made with
     form.addEventListener('input', () => { ready.hidden = true; });
+
+    // Sending: the file downloads as the window opens, which then follows the printer chosen
+    const panels = [...document.querySelectorAll('[data-printer]')];
+    document.getElementById('send-print').addEventListener('click', () => {
+        if (panels.length) document.getElementById('print-file').click();
+    });
+    document.getElementById('send-printer')?.addEventListener('change', (event) => {
+        panels.forEach((panel) => { panel.hidden = panel.dataset.printer !== event.target.value; });
+    });
 
     form.addEventListener('submit', async (event) => {
         event.preventDefault();

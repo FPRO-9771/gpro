@@ -1,6 +1,7 @@
 # Plan 01: The Coding
 
-**Status:** 1 and 2 built 25 December 2026 (`docs/architecture/README-PRINTING.md`); 3 and 4 not started · Part of [3d-printing](README.md)
+**Status:** 1 and 2 built 25 December 2026 (`docs/architecture/README-PRINTING.md`); 27 December: printer settings, and a guided **Send to 3D Printer** (beta).
+The list of prints and the helper are not started · Part of [3d-printing](README.md)
 
 Four pieces: printed parts in GPRO, the slicer, the list of prints, the helper.
 
@@ -87,7 +88,8 @@ Ops in a new `web/ops/printing.py`, service in `web/services/print_service.py`.
 | `prepare_print` | Anyone signed in | Slice; returns time, grams, picture |
 | `send_print`, `cancel_print` | Anyone signed in | Put in the list; take out |
 | `get_printer_status` | Anyone signed in | Free, printing (what, whose, %), or not connected |
-| `update_printer_settings` | Mentors | Address, serial number, access code |
+| `list_printers` (built) | Anyone signed in | Every printer, and how to connect to it |
+| `create_printer`, `update_printer`, `delete_printer` (built) | Mentors | Name, address, serial number, access code |
 | `claim_print`, `report_print` | Helpers, with their key | Take the next print; say how it went |
 
 Rules:
@@ -103,8 +105,9 @@ Rules:
   After the start command it is `unknown`, and a person looks.
 - **Status stays in memory**, like the CNC plan: writing progress to the database would copy it to the
   bucket every few seconds. Only a change of state is written.
-- **The access code** is stored in GPRO so changing it once reaches all 8 helpers. It goes only to
-  helpers: never to a browser, a log, the MCP or this repo.
+- **The access code** is stored in GPRO so changing it once reaches all 8 helpers. It goes to helpers
+  and, while students type it into Bambu Studio, to anyone signed in (27 December 2026). Never to a log, the
+  MCP or this repo. Once helpers send every print, stop showing it.
 - **AI never prints.** None of these ops go on the MCP allow list. Reading parts and status may, later.
 
 ## 4. The helper
@@ -146,8 +149,9 @@ Python, in a new top-level package, tested with pytest against a pretend printer
 - [ ] Delete old print files
 - [x] **Download print file**
 - [ ] Helper: claim, send, start, report; pretend printer for tests
-- [ ] **Send to 3D Printer**, bed check, busy, expiry, status
-- [ ] Printer settings for mentors
+- [x] **Send to 3D Printer** (beta), guided: file, printer details, steps in Bambu Studio
+- [ ] **Send to 3D Printer** for real, to the printer chosen: bed check, busy, expiry, status
+- [x] Printer settings for mentors, for several printers
 - [ ] Install, update and uninstall for all users; the setup page
 - [ ] Docs: `README-DATA.md`, `README-OPS.md`, `README-SERVER.md`, `docs/deploy.md`, `README-PARTS.md`,
       `guides/making-parts.md` (3D printed parts are "Onshape by hand" there now)

@@ -1,6 +1,6 @@
 # 3D Printing: Where We Are
 
-**Start here to pick the work up.** Last updated 25 December 2026.
+**Start here to pick the work up.** Last updated 27 December 2026.
 
 - **Branch:** `claude/3d-printing`, which has everything, the plan included. No pull request, not
   merged, not deployed. (`claude/great-johnson-74l2a0` holds only the plan's first two commits.)
@@ -9,7 +9,16 @@
 - **How the code works:** `docs/architecture/README-PRINTING.md` · **Deploying:** `docs/deploy.md`,
   "The slicer"
 
-## The next thing to do
+## 27 December
+
+Brian can't test yet, and asked to put the tests on hold, assume they will work, and add:
+
+- **Settings > 3D Printers** (mentors): several printers, each with a short name, IP address, access code and
+  serial number.
+- **Send to 3D Printer (beta):** downloads the print file and shows the chosen printer's details and the steps
+  in Bambu Studio. **GPRO does not send it.** The steps are from our research; nobody has followed them.
+
+## The next thing to test
 
 **Find out whether Bambu Studio opens GPRO's print file as already sliced.** Brian is testing
 `Test_Plate_pla_standard.gcode.3mf` (a 100 mm square plate, 5 holes, made for the A1).
@@ -33,14 +42,15 @@ Project** (not drag, not Import), "as a project" if it asks. **No answer yet.**
 ## Built
 
 Onshape part → **Download to GPRO** → filament, strength, how many → **Get it ready** (time and grams)
-→ **Download print file**.
+→ **Send to 3D Printer** (beta) or **Download print file**.
 
 | Checked | How |
 |---|---|
 | Slicing with A1 settings, no screen, on Linux | All 6 presets on a 1" cube, with the real OrcaSlicer 2.5.4 |
 | A real team part | The plate in `Test_Cut`: 42 min, 29.2 g in Standard PLA |
 | The pages, start to finish | In a browser with the real slicer; Onshape stood in for |
-| Tests | All 1,323 passed |
+| Printer settings and the Send window | In a browser, with two made-up printers |
+| Tests | All passed |
 
 ## Not proven
 
@@ -59,14 +69,14 @@ Onshape part → **Download to GPRO** → filament, strength, how many → **Get
 2. Merge, and deploy the slicer and GPRO. Try one part from Onshape to a print.
 3. In the lab ([checklist](02-lab-setup.md#checklist)): firmware version; can the Macs reach the printer;
    one print from Bambu Studio in Developer Mode with only the access code.
-4. Only if those pass: the helper on each Mac and **Send to 3D Printer** ([01-gpro.md](01-gpro.md), 3 and 4).
+4. Only if those pass: the helper on each Mac, so **Send to 3D Printer** needs no Bambu Studio ([01-gpro.md](01-gpro.md), 3 and 4).
 
 ## What Brian has said
 
 - **The goal:** from any of about 8 lab computers, under any user account: browse Onshape in GPRO, download
   the part, click Send to 3D Printer. Simple, with no expertise needed.
 - **No** print station, **no** memory cards, **no** Bambu sign-in for students.
-- One **Bambu Lab A1**. Assume the latest firmware.
+- One **Bambu Lab A1** today; GPRO should handle several printers. Assume the latest firmware.
 - Developer Mode, giving up Bambu's cloud, "might be a good approach". Final once the lab tests pass.
 - The lab is on the school's private, password-protected network.
 

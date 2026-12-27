@@ -1,7 +1,7 @@
 # 3D Printing Architecture
 
-From a part in Onshape to a file that prints on the team's Bambu Lab A1. Sending the file to the
-printer is not built: see `plans/3d-printing/`.
+From a part in Onshape to a file that prints on the team's Bambu Lab A1. A person sends the file with
+Bambu Studio: GPRO sending it is not built (`plans/3d-printing/`).
 
 ```
 Onshape ──STL, mm──► PrintService ──► SlicerClient ──HTTP──► slicer/ (OrcaSlicer) ──► .gcode.3mf
@@ -16,6 +16,16 @@ Onshape ──STL, mm──► PrintService ──► SlicerClient ──HTTP─
 | `web/services/print_service.py` | `PrintedPart`s, their models, their print files |
 | `web/services/slicer_client.py` | The one place that calls the slicer |
 | `web/ops/printing.py`, `web/routes/prints.py`, `templates/print/`, `static/js/print.js` | The ops and the pages |
+
+## Printers, and Send to 3D Printer (beta)
+
+`Printer` rows are kept by mentors (`web/services/printer_service.py`, `web/ops/printers.py`, Settings >
+3D Printers). The button only downloads the print file and opens `templates/print/_send_modal.html`: the
+printer's details and the steps in Bambu Studio. GPRO is in Google's cloud and can't reach the lab's network,
+so sending for real takes the planned helper, which will use the same rows.
+
+Everyone signed in can read the access code, because Bambu Studio asks them for it. None of these ops is on
+the MCP allow list. All printers are taken to be A1s, the only model `presets.json` has.
 
 ## PrintedPart
 

@@ -57,11 +57,13 @@
                 <button class="btn btn-primary mt-3"><i class="bi bi-gear"></i> Get it ready</button>
                 <div id="print-ready" class="mt-3" aria-live="polite" hidden>
                     <p class="mb-2"><i class="bi bi-check-circle text-success"></i> <span id="print-about"></span></p>
-                    <a class="btn btn-success" id="print-file" data-download><i class="bi bi-download"></i> Download print file</a>
-                    <div class="form-text">Open it in Bambu Studio and look it over before printing. It is for the {{ options.printer }} only.</div>
+                    <button type="button" class="btn btn-success" id="send-print" data-bs-toggle="modal" data-bs-target="#send-modal"><i class="bi bi-send"></i> Send to 3D Printer <span class="badge text-bg-warning">Beta</span></button>
+                    <a class="btn btn-outline-success" id="print-file" data-download><i class="bi bi-download"></i> Download print file</a>
+                    <div class="form-text">The file is for the {{ options.printer }} only.</div>
                 </div>
             </div>
         </form>
+        {% include 'print/_send_modal.html' %}
         {% endif %}
     </div>
 </div>

@@ -1,7 +1,7 @@
 # Plan: 3D Printing
 
-**Status:** Step 2 (up to **Download print file**) built 25 December 2026, not deployed; nothing
-printed from it yet. Sending to the printer waits for the lab tests · **Priority:** not set
+**Status:** Step 2 built 25 December 2026, and a guided **Send to 3D Printer** (beta) 27 December; not
+deployed; nothing printed from it yet. GPRO sending prints by itself waits for the lab tests · **Priority:** not set
 
 | File | For |
 |------|-----|
