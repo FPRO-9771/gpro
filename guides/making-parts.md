@@ -15,8 +15,9 @@ The finished part should be in **GPRO**, which writes the G-code to cut it, and 
 | Flat plate: holes, cutouts, pockets, any outline | **GPRO first** | About 5 |
 | Rectangular tube with holes or cuts in its sides | **GPRO first** | About 9 |
 | A part GPRO already sent to Onshape needs a change | **Change it in GPRO**, then update it | 2 to 4 |
-| Already in Onshape, flat or a tube | **Import it** into GPRO, then change it there | 1 to 3 |
-| Bent, 3D printed, turned, or cut on its edges | **Onshape by hand** | 0 |
+| Drawn in Onshape, flat or a tube, and to be cut | **Change it in Onshape,** then import it into GPRO | 1 to 3 |
+| Bent, turned, or cut on its edges | **Onshape by hand** | 0 |
+| 3D printed | **Onshape by hand,** then print it from its page in GPRO | A few |
 | A drawing, an assembly, measuring, checking for clashes | **Onshape by hand** | 0 |
 | A small change to a part someone drew in Onshape | **Onshape by hand** | 0 |
 
@@ -25,6 +26,9 @@ minutes by hand in Onshape. Don't draw a plate or a tube in Onshape unless the p
 
 **One part in GPRO is one part in Onshape, for good.** To change it, change that part. Never make a
 copy or a "v2", and don't mark one as old: updating keeps the same part in the robot.
+
+**A part is changed where it was made.** One made in GPRO is changed in GPRO. One drawn in Onshape is changed
+in Onshape and imported again: GPRO can't send changes back to it.
 
 Next, read one of these:
 
