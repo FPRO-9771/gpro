@@ -198,8 +198,7 @@ class ImportOnshapePartInput(OpInput):
 
 @op(
     name='browse_onshape',
-    description="List a folder of the team's Onshape documents, or search them, from "
-                "GPRO's saved copy. Does not call Onshape.",
+    description="List a folder of the team's Onshape documents, or search them, from GPRO's saved copy. Free.",
     kind=OpKind.READ,
     input=BrowseOnshapeInput,
     output=OnshapeListing,

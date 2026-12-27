@@ -112,13 +112,16 @@ def extrude(name, sketch_name, depth, remove=False, backwards=False, offset=None
 def _loop(name: str, cut: Cut, move, flipped: bool = False) -> List[Dict]:
     """A cut's loop as sketch entities. ``move`` takes a point of the part to
     its place in the sketch; ``flipped`` says that it turns the part over, so
-    arcs go round the other way."""
+    arcs go round the other way. ``_key`` says which cut of the part each is; it is
+    taken off before anything is sent (onshape_export/changes.py)."""
     if cut.edges is None:
-        return circle(name, *move(cut.center), cut.diameter)
-    return [entity for i, edge in enumerate(cut.edges) for entity in (
-        arc(f'{name}_{i}', move(edge.start), move(edge.end), move(edge.center),
-            edge.clockwise != flipped)
-        if edge.center else line(f'{name}_{i}', move(edge.start), move(edge.end)))]
+        return [{**entity, '_key': cut.key} for entity in circle(name, *move(cut.center), cut.diameter)]
+    # An edge is known by its place in the loop only while the loop has as many
+    return [{**entity, '_key': f'{cut.key}:{i}/{len(cut.edges)}'} for i, edge in enumerate(cut.edges)
+            for entity in (
+                arc(f'{name}_{i}', move(edge.start), move(edge.end), move(edge.center),
+                    edge.clockwise != flipped)
+                if edge.center else line(f'{name}_{i}', move(edge.start), move(edge.end)))]
 
 
 def _layers(cuts: List[Cut]) -> List[List[Cut]]:
@@ -138,7 +141,7 @@ def _layers(cuts: List[Cut]) -> List[List[Cut]]:
     return layers
 
 
-def _bottom_left(cut: Cut):
+def bottom_left(cut: Cut):
     """The lowest X and Y of a loop, exactly."""
     if cut.edges is None:
         return cut.center[0] - cut.diameter / 2, cut.center[1] - cut.diameter / 2
@@ -156,16 +159,17 @@ def _bottom_left(cut: Cut):
     return tuple(low)
 
 
-def plate_features(shape: Shape) -> List[Dict]:
+def plate_features(shape: Shape, origin=None) -> List[Dict]:
     """
     The features of a flat part that has passed the guards: the plate with its
     holes, then a cut for each depth of pocket.
 
     The bottom left of the outline is at the origin and the top face, the one
-    GPRO cuts from, is on the Top plane.
+    GPRO cuts from, is on the Top plane. ``origin`` puts another point of the
+    part there instead.
     """
     outline = shape.outlines[0]
-    origin = _bottom_left(outline)
+    origin = origin or bottom_left(outline)
 
     def move(point):
         return point[0] - origin[0], point[1] - origin[1]

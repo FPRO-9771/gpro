@@ -42,7 +42,9 @@ The parts of one season, with a card for each category that has any.
 - **Download**: the G-code for every job of the part, as one ZIP.
 - **New Part**: name, category, material. For the category, pick one from the list or
   type a new name to create it. The part is created in the season being shown.
-- The **Onshape logo** by a part's name opens it in Onshape.
+- The **Onshape logo** by a part's name opens it in Onshape. **Out of date** beside it: the part has been
+  changed in GPRO since it was sent.
+- **Deleted parts**, at the bottom: parts anyone deleted, Claude included, each with a button to restore it.
 
 ### In Onshape
 
@@ -89,7 +91,13 @@ first.
 - **Duplicate** (in the "..." menu): copies the part and all of its jobs. When you are
   looking at a part from an earlier season, **Duplicate into <current season>** copies
   it into this year's parts.
-- **Delete**: deletes the part and all of its jobs.
+- **Delete**: deletes the part and all of its jobs. It can be restored from **Deleted parts** on the
+  Parts page. Nothing in Onshape is deleted.
+- **Edit** also moves the part to another season.
+- **Onshape**: sends the part there. Once it is there, the button is red when the part has been changed since,
+  and its menu says what changed. **Update in Onshape** shows what will change and the calls it uses, then
+  changes the same part there, so assemblies in that document follow. If someone has changed the part in
+  Onshape, it asks before undoing that.
 - **+ Drill Job** / **+ Cut Job**: add an empty job with a name and a tool.
 
 **A job**

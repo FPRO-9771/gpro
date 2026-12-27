@@ -43,7 +43,8 @@ def onshape(monkeypatch, tmp_path):
     state.calls = []
 
     def call(method, path, body=None):
-        step = ('features' if path.endswith('/features') else 'document' if path == '/documents'
+        step = ('features' if path.endswith('/features') else 'name' if path.startswith('/metadata')
+                else 'document' if path == '/documents'
                 else 'tab' if method == 'POST' else 'find')
         state.calls.append(step)
         if step == 'document':
@@ -54,7 +55,7 @@ def onshape(monkeypatch, tmp_path):
             raise ConflictError('Onshape said no.')
         return {'features': {'feature': {'featureId': 'F'}, 'featureState': {'featureStatus': 'OK'}},
                 'document': {'id': NEW_ID, 'defaultWorkspace': {'id': 'b' * 24}, 'owner': {'id': state.owner}},
-                'tab': {'id': TAB}, 'find': [{'partId': 'JHD', 'microversionId': 'd' * 24, 'elementId': TAB,
+                'tab': {'id': TAB}, 'name': {}, 'find': [{'partId': 'JHD', 'microversionId': 'd' * 24, 'elementId': TAB,
                           'name': 'Part 1', 'bodyType': 'solid'}]}[step]
     monkeypatch.setattr(sender, 'call', call)
     return state
@@ -71,7 +72,7 @@ def check(part):
 def test_upload_saves_the_link(plate, onshape):
     before = plate.version
     link = upload(plate)
-    assert onshape.calls == ['tab', 'features', 'features', 'find']
+    assert onshape.calls == ['tab', 'features', 'features', 'find', 'name']
     assert link.url == f'{DOCUMENT}/e/{TAB}'
     assert (link.onshape_part_id, link.microversion) == ('JHD', 'd' * 24)
     assert (link.linked_by, link.finished, link.changed_in_gpro) == ('Sam', True, False)
@@ -157,7 +158,7 @@ def test_upload_into_a_new_document(plate, onshape, folder_id):
     tree['folders']['arm'] = {'name': 'Arm', 'parent': None}
     OnshapeLibrary._save('tree.json', tree)
     link = upload_new(plate, folder_id=folder_id)
-    assert onshape.calls == ['document', 'tab', 'features', 'features', 'find']
+    assert onshape.calls == ['document', 'tab', 'features', 'features', 'find', 'name']
     assert onshape.made == {'name': 'Arm 2027', 'isPublic': False, 'ownerId': TEAM_ID, 'ownerType': 1,
                             **({'parentId': 'arm'} if folder_id else {})}
     assert link.finished and link.document_id == NEW_ID and link.url.endswith(f'/e/{TAB}')

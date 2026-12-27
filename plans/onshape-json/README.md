@@ -235,9 +235,11 @@ kept off the part's own table, so nothing about parts depends on Onshape.
 | `check_onshape_upload` | Everything in the way, and the link if there is one. No calls |
 | `get_onshape_link` | The link, if there is one. No calls |
 | `upload_part_to_onshape` | Uploads into a new tab, of a document in the library or a new one, and saves the link. 6 calls for a plate with one pocket depth |
+| `check_onshape_update` | What sending a linked part again would change. No calls |
+| `update_onshape_part` | Sends the changes into the same tab: [sync.md](sync.md) |
 | `unlink_onshape_part` | Forgets the link. Changes nothing in Onshape |
 
-None is offered over MCP: an upload writes to the team's Onshape and spends calls.
+Uploading and updating are offered over MCP, with a person's yes each time: [sync.md](sync.md). Unlinking isn't.
 
 - **No duplicates.** A linked part is refused before any call. The link is taken *before*
   Onshape is asked for anything, so a double click is refused too.
@@ -290,12 +292,11 @@ Onshape part and the G-code can't disagree.
 
 ### Next
 
-- [ ] Name the Onshape part after the GPRO part. It arrives as "Part 1"; only the tab is
-      named.
+- [x] Name the Onshape part after the GPRO part.
 - [ ] Set the part's material in Onshape.
 - [x] Tubes: a side at a time, the tube ending where it is cut off. See [tubes.md](../tubes.md).
 
-Keeping the two sides the same afterwards is for later: [sync.md](sync.md).
+A part that is changed afterwards is sent again into the same tab: [sync.md](sync.md).
 
 Placing it in an assembly is left to the person: GPRO doesn't know where it belongs.
 
@@ -314,7 +315,7 @@ locally first, and look at the result in Chrome.
 - [x] Drawings, and an assembly with parts from another document
 - [x] A GPRO part made through MCP, turned into JSON and sent
 - [x] Partial-depth pocket
-- [ ] Change a sent part in place, and see whether an assembly mate survives
+- [x] Change a sent part in place, and see whether an assembly mate survives
 
 ## Open questions
 

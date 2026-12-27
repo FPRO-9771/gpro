@@ -170,7 +170,7 @@ class OnshapeService:
                 TubeService.cut_off(part.id, tube['length'], 'start', tube['cut_off_tool_id'])
             OnshapeLinkService.link_import(part.id, plan['part'], linked_by)
         except Exception:
-            PartService.delete(part.id)   # not half a part
+            PartService.delete(part.id, keep=False)   # not half a part
             raise
         return PartService.get(part.id)
 

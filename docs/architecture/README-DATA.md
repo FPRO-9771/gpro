@@ -7,7 +7,7 @@ This document describes the database models, schemas, and data conventions in GP
 GPRO uses SQLAlchemy ORM with Flask-Migrate for database management. The data layer includes:
 
 - SQLAlchemy models: `Season`, `Category`, `Part`, `Job`, `Material`, `Tool`,
-  `MachineSettings`, `GeneralSettings`, `User`, `OnshapeLink`, `OnshapeCall`, `OnshapeAllowance`
+  `MachineSettings`, `GeneralSettings`, `User`, `OnshapeLink`, `OnshapeCall`, `OnshapeAllowance`, `DeletedPart`
 - JSON fields for nested data (a job's operations, a material's cutting parameters)
 - Singleton pattern for settings
 - UUID-based part and job identification
@@ -338,6 +338,15 @@ writes it once the part is made (`made_in` is `onshape`). An upload (`gpro`) wri
 before its first call to Onshape. Until the upload finishes, `onshape_part_id`, `microversion` and
 `part_version` are empty, and for a new document its ids are too until Onshape has made it. Deleted with its part, and not copied with it. Why it is a table
 of its own is in `plans/onshape-json/README.md`.
+
+`sent` (JSON), `sent_name` and `sent_at` are what was last sent, to work out what has changed since
+(`onshape_export/changes.py`, `plans/onshape-json/sync.md`). Empty for imports, and for uploads from before 26
+December 2026 until their first update.
+
+### DeletedPart
+
+A part someone deleted, so that it can be put back (`PartService.delete`, `restore`): its id, name, who and when,
+and `data`, the columns of the part, its jobs and its Onshape link. Restoring removes the row.
 
 ### OnshapeCall and OnshapeAllowance
 

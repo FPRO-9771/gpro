@@ -32,7 +32,7 @@ LEAST_PACE_DAYS = 7      # ...or since the first call, but never judged on less 
 CHART_DAYS = 30
 RECENT = 50              # things done, in the list on the usage page
 WARN_AT = 0.8            # of the year's calls
-PLATE_CALLS, TUBE_CALLS = 6, 15    # about what an upload takes (plans/onshape-json/README.md)
+PLATE_CALLS, TUBE_CALLS = 5, 9    # about what an upload takes (plans/onshape-json/README.md)
 
 
 @dataclass

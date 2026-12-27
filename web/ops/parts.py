@@ -5,10 +5,11 @@ from typing import List, Literal, Optional
 from pydantic import Field, model_validator
 
 from web.ops.core import (
-    NoInput, OpContext, OpInput, OpKind, OpNotFound, OpOutput, op, require
+    SOURCE_MCP, NoInput, OpContext, OpInput, OpInvalid, OpKind, OpOutput, op, require
 )
 from web.ops.jobs import Job
 from web.models import Part as PartModel
+from web.services.onshape_export_service import OnshapeExportService
 from web.services.part_service import PartService
 from web.services.settings_service import SettingsService
 from web.services.tube_service import TubeService
@@ -36,7 +37,8 @@ class CategoryList(OpOutput):
 
 
 class PartSummary(OpOutput):
-    """A part without its jobs."""
+    """A part without its jobs. ``onshape`` is how it stands there: null (not in Onshape),
+    'current', 'changed' (since it was sent), 'imported', 'unfinished' or 'unknown'."""
     id: str
     name: str
     season: Season
@@ -47,6 +49,8 @@ class PartSummary(OpOutput):
     job_count: int
     created_at: Optional[datetime] = None
     modified_at: Optional[datetime] = None
+    onshape: Optional[str] = None
+    onshape_changes: List[str] = Field(default_factory=list)
 
 
 class TubeSide(OpOutput):
@@ -59,6 +63,11 @@ class TubeSide(OpOutput):
     answer: Optional[str] = None
 
 
+def _onshape(link) -> dict:
+    link = OnshapeExportService.with_state(link)
+    return {'onshape': link.state, 'onshape_changes': link.changes} if link else {}
+
+
 class Part(PartSummary):
     jobs: List[Job]
     tube_sides: List[TubeSide] = Field(default_factory=list)
@@ -68,7 +77,8 @@ class Part(PartSummary):
     def _sides(cls, part):
         # From a database part, the four sides are worked out, not read
         if isinstance(part, PartModel):
-            return {**{name: getattr(part, name) for name in PartSummary.model_fields},
+            return {**{name: getattr(part, name) for name in PartSummary.model_fields
+                       if not name.startswith('onshape')}, **_onshape(part.onshape_link),
                     'jobs': part.jobs, 'tube_sides': TubeService.sides(part)}
         return part
 
@@ -79,7 +89,24 @@ class PartList(OpOutput):
 
 class PartDeleted(OpOutput):
     part_id: str
+    name: str
     deleted: bool = True
+
+
+class DeletedPart(OpOutput):
+    id: str
+    name: str
+    deleted_at: datetime
+    deleted_by: Optional[str] = None
+
+
+class DeletedPartList(OpOutput):
+    parts: List[DeletedPart]
+
+
+class DeletePartInput(OpInput):
+    part_id: str = Field(description='Part id.')
+    name: str = Field(default=None, description="The part's name, to be sure it is the right one.")
 
 
 class PartRef(OpInput):
@@ -128,6 +155,7 @@ class UpdatePartInput(OpInput):
     category: str = Field(
         default=None, min_length=1, max_length=100,
         description='Category name. A new name creates one.')
+    season_id: int = Field(default=None, description='From list_seasons, to move it to another season.')
     material_id: Optional[str] = Field(
         default=None, description='From list_materials. Null for none.')
     working_length: Optional[float] = Field(
@@ -238,7 +266,9 @@ def rename_category(params: RenameCategoryInput, ctx: OpContext):
     output=PartList,
 )
 def list_parts(params: ListPartsInput, ctx: OpContext):
-    return {'parts': PartService.get_all(params.season_id, params.category_id)}
+    states = OnshapeExportService.states()
+    return {'parts': [PartSummary.model_validate(part).model_copy(update={'onshape': states.get(part.id)})
+                      for part in PartService.get_all(params.season_id, params.category_id)]}
 
 
 @op(
@@ -265,7 +295,7 @@ def create_part(params: CreatePartInput, ctx: OpContext):
 
 @op(
     name='update_part',
-    description="Change a part's name, category, material or tube length. Only "
+    description="Change a part's name, category, season, material or tube length. Only "
                 'the fields sent change.',
     kind=OpKind.WRITE,
     input=UpdatePartInput,
@@ -313,12 +343,39 @@ def duplicate_part(params: DuplicatePartInput, ctx: OpContext):
 
 @op(
     name='delete_part',
-    description='Permanently delete a part and all of its jobs.',
+    description='Delete a part and its jobs. A person can restore it in GPRO. Nothing in Onshape changes.',
     kind=OpKind.DESTRUCTIVE,
-    input=PartRef,
+    input=DeletePartInput,
     output=PartDeleted,
 )
-def delete_part(params: PartRef, ctx: OpContext):
-    if not PartService.delete(params.part_id):
-        raise OpNotFound('Part not found')
-    return {'part_id': params.part_id}
+def delete_part(params: DeletePartInput, ctx: OpContext):
+    part = require(PartService.get(params.part_id), 'Part')
+    if ctx.source == SOURCE_MCP and not params.name:
+        raise OpInvalid("Send the part's name too, to be sure it is the right one.")
+    if params.name and params.name.strip().lower() != part.name.strip().lower():
+        raise OpInvalid(f'That part is called "{part.name}", not "{params.name}". Nothing was deleted.')
+    name = part.name
+    PartService.delete(params.part_id, ctx.actor)
+    return {'part_id': params.part_id, 'name': name}
+
+
+@op(
+    name='list_deleted_parts',
+    description='Deleted parts that can be put back, the latest first.',
+    kind=OpKind.READ,
+    input=NoInput,
+    output=DeletedPartList,
+)
+def list_deleted_parts(params: NoInput, ctx: OpContext):
+    return {'parts': PartService.get_deleted()}
+
+
+@op(
+    name='restore_part',
+    description='Put a deleted part back, with its jobs and its link to Onshape.',
+    kind=OpKind.WRITE,
+    input=PartRef,
+    output=Part,
+)
+def restore_part(params: PartRef, ctx: OpContext):
+    return PartService.restore(params.part_id)

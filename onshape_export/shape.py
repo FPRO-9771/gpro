@@ -61,6 +61,7 @@ class Cut:
         self.center = center        # A circle
         self.diameter = diameter    # None if it isn't known (a drill job with no drill)
         self.closed = closed
+        self.key = None             # Which cut of the part it is, the same from one edit to the next
 
     @property
     def outside(self) -> bool:
@@ -202,6 +203,14 @@ def _read_tube(part: Dict, material: Dict, by_job: Dict, thickness: Optional[flo
 def _read_operation(job: Dict, operation: Dict, thickness: Optional[float],
                     tool_size: Optional[float]) -> List[Cut]:
     """Every loop an operation cuts, with rows and grids spread out."""
+    cuts = _spread_out(job, operation, thickness, tool_size)
+    for i, cut in enumerate(cuts):
+        cut.key = f'{operation.get("id")}:{i}'
+    return cuts
+
+
+def _spread_out(job: Dict, operation: Dict, thickness: Optional[float],
+                tool_size: Optional[float]) -> List[Cut]:
     found = expand_all_operations(OperationService.to_engine([operation]))
     if job['job_type'] == JOB_TYPE_DRILL:
         return [Cut(job, operation, 'interior', None, center=point, diameter=tool_size)

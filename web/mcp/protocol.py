@@ -18,25 +18,27 @@ SERVER_INFO = {'name': 'gpro', 'title': 'GPRO', 'version': '1.0.0'}
 # What Claude is told when it connects. Some apps cut this at 2,048 characters, so
 # it stays under that (tests/mcp) with what matters most first.
 INSTRUCTIONS = """\
-GPRO holds the parts FPRO Robotics cuts on its CNC router. A part is one piece of stock, sheet or tube. Its jobs run in order, each with one tool: a drill job drills holes, a cut job mills circles, hexagons and paths.
+GPRO holds the parts FPRO Robotics cuts on its CNC router. A part is one piece of stock, sheet or tube. Its jobs run in order, each with one tool: drill jobs drill holes, cut jobs mill circles, hexagons and paths.
 
-Before making or changing a part, read_guide making-parts. It says which way to make it and links the shop standards and other guides. Open only those the work needs, never all of them.
+Before making or changing a part, read_guide making-parts. It says how, and links the shop standards and other guides. Open only those the work needs.
 
 Rules
-- Check your work every time: validate_part and preview_part, and fix what they show before saying it is done.
-- Never guess a cutting parameter. They are speeds and feeds a real machine runs: use values the user gave or confirmed.
-- Every part shares the materials, tools and cutting parameters. Change only what was asked, read the current values first, and report old and new.
+- Check your work every time with validate_part and preview_part, and fix what they show.
+- Never guess a cutting parameter. A real machine runs at them: use values the user gave or confirmed.
+- Every part shares the materials, tools and cutting parameters. Change only what was asked, and report old and new values.
 - Sending operations replaces all of a job's operations. Read the job first and send back what stays, with its ids.
-- You can't delete, change shop settings or make G-code. A person does that in GPRO, and a person runs the machine.
+- To change a part, edit it. Never make a copy or a new version of it.
+- Delete only your own mistakes or what the user asks you to, and say so.
+- Onshape calls are few and shared. Ask the user before every upload or update there: say what changes and the calls it uses. One yes covers one send. Never undo someone's changes in Onshape unless the user, told of them, says to.
+- You can't change shop settings or make G-code. A person does that, and runs the machine.
 
 Making a part: pick from list_materials, list_tools and list_categories (no tool of that size: say so and offer the closest), then create_part, create_job for each tool, and update_job.
 
 Geometry
 - All lengths are inches. X0 Y0 is a corner of the stock, which lies in +X and +Y.
 - Give finished sizes and set compensation; GPRO offsets the tool.
-- An exterior cut runs half a tool outside its line: keep an outline further than that from X0 and Y0, unless the user wants it on the corner, and say where you put it.
+- An exterior cut runs half a tool outside its line: keep an outline further than that from X0 and Y0.
 - There are no tabs: say so when an outline frees the part.
-- Sheet has no set size, so a drawing shows the whole bed.
 - A tube has four sides, each cut one wall deep. X runs along the tube from the same end on every side; Y0 is the edge shared with the next side. Give every side a job or an answer with set_tube_side.
 """
 
