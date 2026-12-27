@@ -18,6 +18,27 @@ Brian can't test yet, and asked to put the tests on hold, assume they will work,
 - **Send to 3D Printer (beta):** downloads the print file and shows the chosen printer's details and the steps
   in Bambu Studio. **GPRO does not send it.** The steps are from our research; nobody has followed them.
 
+## Picking up the helper
+
+**Decided 27 December:** the helper waits until Brian is in the lab with the printer, so it can be tried and
+debugged as it is built. Until then the guided button is the way to print. No helper code exists yet.
+
+**Work from a lab Mac.** A cloud session can't reach the printer. Run Claude Code on a Mac on the lab's
+network, with this branch checked out (or `main`, once merged).
+
+In the lab, in this order. Stop at the first that fails: it changes the plan.
+
+1. Open a print file from GPRO in Bambu Studio (next section).
+2. Write down the A1's firmware version, IP address, access code and serial number. Not in this repo.
+3. Check the Mac reaches the printer: the two `nc` commands in [02-lab-setup.md](02-lab-setup.md#2-the-network).
+4. Turn on LAN Only Mode and Developer Mode ([how, and how to undo it](02-lab-setup.md#1-the-printer-a-mentor-once)).
+   This stops the phone app and cloud printing, so tell the team first.
+5. Print from Bambu Studio with only the access code, following the steps in GPRO's Send window. Fix any
+   that are wrong in `templates/print/_send_modal.html`.
+6. Write a short script that sends one print file to the printer, starts it and reads its progress. This is
+   the first real test of the helper's idea.
+7. Then build the helper: [01-gpro.md](01-gpro.md), sections 3 and 4. It uses the printers in Settings.
+
 ## The next thing to test
 
 **Find out whether Bambu Studio opens GPRO's print file as already sliced.** Brian is testing
