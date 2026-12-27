@@ -25,8 +25,13 @@ Claude: send all the operations together. Many small edits cost more and go wron
 
 ## Send it to Onshape
 
-Claude can't do this step. The person opens the part in GPRO, checks it, and presses
-**Onshape**. GPRO lists anything to fix first.
+A person presses **Onshape** in GPRO, or asks Claude to do it. GPRO lists anything to fix first.
+
+**Claude: ask every time.** Calls to Onshape are few, and the whole team shares them.
+
+1. Run `check_onshape_upload`. It is free.
+2. Tell the person the calls it uses, and ask which document it goes in.
+3. Send it only after a yes. One yes is for one part, once: not for the next part, or for trying again.
 
 - **If the upload is refused, fix the part.** Don't redraw it by hand in Onshape.
 - **Putting it into an assembly** is done in Onshape, by a person.
@@ -35,7 +40,10 @@ Claude can't do this step. The person opens the part in GPRO, checks it, and pre
 
 1. **Change the same part in GPRO.** Don't copy it or start again. GPRO marks it **Out of date**, and says
    what changed.
-2. The person opens it, presses **Onshape**, then **Update in Onshape**. Claude can't do this step.
+2. A person opens it and presses **Onshape**, then **Update in Onshape**, or asks Claude to do it.
+
+**Claude:** run `check_onshape_update`, tell the person what will change, every warning it gives and the calls it
+uses, and update only after a yes. Finish all the changes first, so that one update covers them.
 
 The part keeps its place in Onshape, so assemblies in the same document follow by themselves, and mates
 stay on their holes. An assembly in another document needs a new version there, as for any part.
@@ -44,8 +52,9 @@ stay on their holes. An assembly in another document needs a new version there, 
   known to be the same hole.
 - **Removing a hole that something is mated to** breaks that mate, and Onshape shows an error on it. Say so
   first.
-- **If someone has changed the part in Onshape,** GPRO says so and asks before undoing it. Steps they added
-  after GPRO's, such as a fillet, are kept.
+- **If someone has changed the part in Onshape,** the update is refused, and GPRO says which steps they changed.
+  Updating would destroy that work. Claude: tell the person and let them decide. Steps added after GPRO's, such
+  as a fillet, are kept.
 - **Wrong season?** Move the part with its Season setting. Don't copy it.
 
 ## Delete a mistake
@@ -55,7 +64,7 @@ back: **Deleted parts**, at the bottom of the Parts page. A deleted job can't. N
 
 ## Import one from Onshape
 
-Claude can't do this step either. On GPRO's Parts page, open **In Onshape**, find the part and
+Claude can't do this step. On GPRO's Parts page, open **In Onshape**, find the part and
 press **Import**. Then check:
 
 - **The material.** Onshape parts rarely have one set.

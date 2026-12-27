@@ -49,6 +49,7 @@ The team gets a fixed number a year. When they run out, everything that uses the
 - **Don't load, refresh or upload again just to check.** Look in Onshape itself, which is free.
 - **Onshape's own Claude connectors use calls too,** 10 to 30 a part. Use one only for a
   shape no other way can make, and say so first.
+- **Claude asks a person before every send,** and says how many calls it uses.
 - **If a call fails twice, stop** and tell the person what it said.
 
 ## For Claude: never

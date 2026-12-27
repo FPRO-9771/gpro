@@ -31,6 +31,9 @@ logger = logging.getLogger(__name__)
 NOT_SENT, UNFINISHED, IMPORTED, CURRENT, CHANGED, UNKNOWN = (
     'not_sent', 'unfinished', 'imported', 'current', 'changed', 'unknown')
 
+# Stands for what someone may have changed in a part sent before GPRO kept what it sent
+UNSEEN = 'changes GPRO cannot see'
+
 _updating = threading.Lock()
 _compared = {}              # What comparing a part with what was sent found, until either changes
 MOST_COMPARED = 500
@@ -198,29 +201,51 @@ class OnshapeExportService:
         Doesn't call Onshape, so it doesn't know what someone has done there."""
         part = PartService.require(part_id)
         link = OnshapeExportService._updatable(part)
-        problems, update = (OnshapeExportService._export_update(part, link.sent) if link.sent
-                            else (OnshapeExportService._export(part, linked=True).problems, None))
-        blocked = any(problem.severity == 'error' for problem in problems)
+        exported = OnshapeExportService._export(part, linked=True)
+        problems, blocked = exported.problems, exported.features is None
+        update = (OnshapeExportService._export_update(part, link.sent).update
+                  if link.sent and not blocked else None)
         naming = 0 if link.sent_name == part.name else 2
         return {
             'part_id': part.id, 'can_update': not blocked,
             'problems': [problem._asdict() for problem in problems],
-            # Before what was sent was kept: it has to be read first
+            # Not known if what was sent wasn't kept, until it is read. Then it is at most all of it
             'calls': None if blocked or not update else 1 + len(update.changes) + naming,
+            'most_calls': None if blocked else (
+                1 + (len(update.changes) if update else len(exported.features)) + naming),
+            'warnings': [] if blocked else OnshapeExportService._warnings(update),
             'link': OnshapeExportService.with_state(link)}
 
     @staticmethod
-    def update(part_id: str, overwrite: bool = False) -> Dict:
+    def _warnings(update) -> List[str]:
+        """What could go wrong for someone in Onshape. ``update`` is None if it isn't known yet."""
+        if not update:
+            return ['This part was sent before GPRO kept track of changes. If someone has changed it by hand in '
+                    'Onshape, GPRO cannot tell, and updating undoes that.']
+        found = []
+        if any('removed' in text for text in update.said):
+            found.append('Something is removed. A mate in an assembly that holds on to it will show an error.')
+        if any(change.action == 'delete' for change in update.changes):
+            found.append('A sketch and cut GPRO made are deleted. Anything someone built on them in Onshape will '
+                         'show an error.')
+        return found
+
+    @staticmethod
+    def update(part_id: str, overwrite: Optional[List[str]] = None,
+               most_calls: Optional[int] = None) -> Dict:
         """
         Change a part that is in Onshape already so that it matches GPRO: the same tab and the
         same part, so assemblies that use it follow.
 
         Args:
-            overwrite: Undo what someone has changed in Onshape in the features GPRO made
+            overwrite: Features GPRO made that someone has changed in Onshape, and whose changes
+                may be undone, by name: what 'edited' gave when the update was refused
+            most_calls: Stop if it turns out to need more than this. No limit if left out
 
         Returns:
             'updated', the 'link', and 'edited': features changed in Onshape since, which stop
-            the update unless ``overwrite``. Features a person added are always left alone
+            the update unless all are in ``overwrite``. UNSEEN is among them if GPRO can't
+            tell. Features a person added are always left alone
 
         Raises:
             InvalidError: If a guard blocks the part, or it isn't one GPRO made in Onshape
@@ -243,6 +268,9 @@ class OnshapeExportService:
             tab = sender.Tab(link.document_id, link.workspace_id, link.element_id)
             naming = 0 if link.sent_name == name else 2
             sent = copy.deepcopy(link.sent)
+            overwrite = set(overwrite or ())
+            if not sent and UNSEEN not in overwrite:
+                return {'updated': False, 'edited': [UNSEEN], 'link': OnshapeExportService.with_state(link)}
             if sent and not naming and not OnshapeExportService._export_update(part, sent).update.changes:
                 return {'updated': False, 'edited': [], 'link': OnshapeExportService.with_state(link)}
             OnshapeUsage.about(name)
@@ -251,7 +279,7 @@ class OnshapeExportService:
             read = sender.read_features(tab)
             if sent:
                 names = edited(sent, read)
-                if names and not overwrite:
+                if set(names) - overwrite:
                     return {'updated': False, 'edited': names, 'link': OnshapeExportService.with_state(link)}
                 # What is there now is what has to be changed
                 now = {feature['featureId']: feature for feature in read['features']}
@@ -263,7 +291,11 @@ class OnshapeExportService:
                     raise ConflictError("GPRO doesn't recognise what is in this part's tab in Onshape. "
                                         f'Unlink the part and upload it again. {link.url}')
             update = OnshapeExportService._export_update(part, sent).update
-            OnshapeUsage.require(len(update.changes) + naming)
+            needed = len(update.changes) + naming
+            OnshapeUsage.require(needed)
+            if most_calls is not None and 1 + needed > most_calls:
+                raise ConflictError(f'Not updated. It needs {1 + needed} Onshape calls, not {most_calls}; looking '
+                                    'has used 1 of them.')
 
             # Kept after every call, so that if one fails GPRO still knows what is there
             keys = {**sent['keys'], **update.sent['keys']}

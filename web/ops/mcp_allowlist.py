@@ -61,6 +61,15 @@ MCP_ALLOWED_OPS = frozenset({
     'list_deleted_parts',
     'restore_part',
 
+    # Sending parts to Onshape, since 2026-12-27. Uploading and updating are refused without the
+    # number of calls a person has agreed to (web/ops/onshape_export.py). The rest are free
+    'browse_onshape',
+    'get_onshape_allowance',
+    'check_onshape_upload',
+    'upload_part_to_onshape',
+    'check_onshape_update',
+    'update_onshape_part',
+
     # The list of users, for a connection signed in as a mentor: these ops are
     # mentor_only, so the funnel refuses them to anyone else
     'list_users',
@@ -68,8 +77,8 @@ MCP_ALLOWED_OPS = frozenset({
     'update_user',
 
     # Deliberately not listed:
-    #   upload_part_to_onshape,
-    #   update_onshape_part                 a person looks first, and they spend Onshape calls
+    #   unlink_onshape_part                 leads to a second copy of the part in Onshape
+    #   read/import_onshape_part, load_*    spend Onshape calls to look around
     #   generate_gcode, download_gcode,
     #   download_part                       undecided, see plans/mcp-access.md
     #   create_season, set_current_season,

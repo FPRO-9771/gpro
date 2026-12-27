@@ -175,8 +175,17 @@ class TestRegisteredOps:
         destructive = {o.name for o in all_ops() if o.kind is OpKind.DESTRUCTIVE}
         assert destructive & set(MCP_ALLOWED_OPS) == {'delete_part', 'delete_job'}
 
-    def test_ai_does_not_send_to_onshape(self):
-        assert not {'upload_part_to_onshape', 'update_onshape_part', 'unlink_onshape_part'} & set(MCP_ALLOWED_OPS)
+    def test_ai_is_told_to_ask_before_anything_that_spends_onshape_calls(self):
+        """And it is refused if it doesn't: tests/ops/test_onshape_mcp.py."""
+        spend = {'upload_part_to_onshape', 'update_onshape_part'}
+        onshape = {name for name in MCP_ALLOWED_OPS if 'onshape' in name}
+        assert spend <= onshape
+        for definition in tool_definitions(SOURCE_MCP):
+            if definition['name'] in spend:
+                assert 'ASK THE USER FIRST' in definition['description']
+                assert 'approved_calls' in definition['inputSchema']['properties']
+            elif definition['name'] in onshape:
+                assert 'Free.' in definition['description']
 
     def test_mentor_only_ops_allowed_over_mcp_are_these(self):
         """A mentor's AI may keep the list of users, but sets no passwords."""

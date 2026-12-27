@@ -239,7 +239,7 @@ kept off the part's own table, so nothing about parts depends on Onshape.
 | `update_onshape_part` | Sends the changes into the same tab: [sync.md](sync.md) |
 | `unlink_onshape_part` | Forgets the link. Changes nothing in Onshape |
 
-None is offered over MCP: an upload writes to the team's Onshape and spends calls.
+Uploading and updating are offered over MCP, with a person's yes each time: [sync.md](sync.md). Unlinking isn't.
 
 - **No duplicates.** A linked part is refused before any call. The link is taken *before*
   Onshape is asked for anything, so a double click is refused too.

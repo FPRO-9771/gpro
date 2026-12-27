@@ -27,7 +27,10 @@ from web.ops.gcode import JobValidation, PartPreview, PartValidation, Preview, V
 from web.ops.guides import Guide
 from web.ops.jobs import Job, JobList
 from web.ops.library import CuttingParamsTable, Material, MaterialList
+from web.ops.onshape import OnshapeListing
+from web.ops.onshape_export import OnshapeLink, OnshapeUpdateCheck, OnshapeUpdated, OnshapeUploadCheck
 from web.ops.parts import Part, PartList
+from web.services.onshape_export_service import UNSEEN
 from web.services.preview_service import UNITS_PER_INCH
 
 
@@ -245,6 +248,80 @@ def _operation(operation: Any) -> str:
     return _json(data)
 
 
+# --- Onshape ---
+
+_ASK = ('ASK THE USER before going on: say what will change and that it uses {calls} of their Onshape calls ({left}). '
+        'Only after a yes, call {tool} with approved_calls: {number}. One yes covers this one send.')
+
+
+def _ask(output, tool: str, calls: str, number: int) -> str:
+    allowance = output.allowance
+    left = f'{allowance.left} left this year'
+    if allowance.left_today is not None:
+        left += f', {allowance.left_today} for them today'
+    return _ASK.format(calls=calls, left=left, tool=tool, number=number)
+
+
+def _refused(problems) -> List[str]:
+    return ['## In the way, to fix first', *(f'- {p.message}' for p in problems if p.severity == 'error')]
+
+
+def _cautions(warnings: List[str], problems) -> List[str]:
+    found = [*warnings, *(p.message for p in problems if p.severity != 'error')]
+    return ['## WARNINGS, to tell the user', *(f'- {text}' for text in found)] if found else []
+
+
+def _upload_check(check: OnshapeUploadCheck, read: bool, arguments: Dict) -> str:
+    if not check.can_upload:
+        return _text(['can_upload: false', *_refused(check.problems)])
+    return _text(['can_upload: true', *_cautions([], check.problems),
+                  'Ask which document it goes in too (browse_onshape). A new document is one call more.',
+                  _ask(check, 'upload_part_to_onshape', str(check.calls), check.calls)])
+
+
+def _update_check(check: OnshapeUpdateCheck, read: bool, arguments: Dict) -> str:
+    if not check.can_update:
+        return _text(['can_update: false', *_refused(check.problems)])
+    if check.link.state == 'current' and check.calls is not None:
+        return 'Onshape has this part as it is now. There is nothing to update.'
+    number = check.calls or check.most_calls
+    return _text([
+        'can_update: true', '## What will change in Onshape',
+        *(f'- {text}' for text in check.link.changes or ['not known until it is compared']),
+        *_cautions(check.warnings, check.problems),
+        _ask(check, 'update_onshape_part', str(number) if check.calls else f'up to {number}', number)])
+
+
+def _updated(output: OnshapeUpdated, read: bool, arguments: Dict) -> str:
+    if output.updated:
+        return f'Updated in Onshape, in the same tab: {output.link.url}'
+    if not output.edited:
+        return 'Onshape has this part as it is now. Nothing was sent.'
+    if UNSEEN in output.edited:
+        why = ('This part was sent before GPRO kept track of changes. If someone has changed it by hand in Onshape, '
+               'GPRO cannot tell, and updating DESTROYS those changes.')
+    else:
+        why = (f"SOMEONE HAS CHANGED THIS PART IN ONSHAPE since GPRO sent it: {', '.join(output.edited)}. "
+               'Updating DESTROYS those changes. Steps they added after them, such as a fillet, are kept.')
+    return _text([
+        'NOT UPDATED.', why, f'See it: {output.link.url}',
+        'Tell the user this and ask what to do. Do not decide for them. Only if they say to lose those changes, call '
+        f'again with overwrite: {_json(output.edited)} and the calls they agree to.'])
+
+
+def _onshape_link(link: OnshapeLink, read: bool, arguments: Dict) -> str:
+    return f'In Onshape: {link.url}'
+
+
+def _listing(output: OnshapeListing, read: bool, arguments: Dict) -> str:
+    """Folders and documents by name: enough to choose where a part goes."""
+    lines = _lines({'in': ' / '.join(folder.name for folder in output.trail) or 'top level',
+                    'copied_from_onshape': output.refreshed_at})
+    return _text([*lines, '## Folders', *_table({'id': f.id, 'name': f.name} for f in output.folders),
+                  '## Documents', *_table({'id': d.id, 'name': d.name, 'parts': d.part_count}
+                                          for d in output.documents)])
+
+
 # --- Checks and drawings ---
 
 def _validation(result: ValidationResult, read: bool, arguments: Dict) -> str:
@@ -375,4 +452,9 @@ _RENDERERS = {
     PartValidation: _part_validation,
     Preview: _preview,
     PartPreview: _preview,
+    OnshapeUploadCheck: _upload_check,
+    OnshapeUpdateCheck: _update_check,
+    OnshapeUpdated: _updated,
+    OnshapeLink: _onshape_link,
+    OnshapeListing: _listing,
 }

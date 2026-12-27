@@ -18,6 +18,18 @@ into the same tab, as often as needed. Before this, a change meant a new part in
 - **Parts sent before this** are taken over at their first update, from what is in the tab. Their hole ids are kept. What
   someone changed there by hand can't be told, so it is undone.
 
+## Claude
+
+Since 27 December 2026 Claude can upload and update over MCP. GPRO holds it to these, whatever its instructions say:
+
+- **A person's yes, each time.** Without `approved_calls`, the number of calls the person agreed to, it is refused. The
+  free checks give the number. If more turn out to be needed, the update stops before changing anything.
+- **Someone's changes are never lost by accident.** An update that would undo them is refused and names them. Only sending
+  those names back in `overwrite` goes ahead. The same goes for parts sent before GPRO kept what it sent.
+- **Unlinking, and reading or importing from Onshape,** are not offered to it.
+
+GPRO can't tell whether Claude really asked. The Usage page shows what it sent, as "Claude for" whoever it was.
+
 ## Entities keep their ids
 
 Tried on 26 December 2026, two plates fastened hole to hole:
@@ -41,5 +53,4 @@ A plate that grows to the left keeps its 0,0, so it stays put in the robot. One 
 - [ ] **Imported parts** are changed in Onshape and can't be updated from GPRO, or refreshed from Onshape.
 - [ ] **Fewer calls for a first send.** One custom feature in FeatureScript could make it about 3 whatever the part. Someone
       would have to maintain it, and people would see one step in place of sketches. Not needed for updates.
-- [ ] Should Claude be able to update? It can see that a part is out of date; a person presses the button.
 - [ ] A changed material or tool size isn't noticed until the part itself is edited.

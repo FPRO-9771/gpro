@@ -1,19 +1,25 @@
-"""Onshape upload and link ops: check a part, upload it, and read or forget its link.
+"""Onshape upload and link ops: check a part, upload it, update it, and read or forget its link.
 
-Not on the MCP allow list: an upload writes to the team's Onshape and spends
-calls from its yearly allowance.
+AI may upload and update only with a person's yes each time, because calls to
+Onshape are few and shared and what it changes is the team's robot. That isn't
+left to its instructions: ``_approved`` refuses it without the number of calls
+the person agreed to, and an update names the changes it may undo, which can
+only be learned from being refused.
 """
 from datetime import datetime
 from typing import List, Optional
 
 from pydantic import Field, model_validator
 
-from web.ops.core import NoInput, OpContext, OpInput, OpKind, OpOutput, op
+from web.ops.core import (
+    SOURCE_MCP, NoInput, OpContext, OpInput, OpInvalid, OpKind, OpOutput, op
+)
 from web.ops.gcode import ValidationIssue
-from web.ops.onshape_usage import spending
+from web.ops.onshape_usage import OnshapeAllowance, spending
 from web.ops.parts import PartRef
 from web.services.onshape_export_service import OnshapeExportService
 from web.services.onshape_link_service import OnshapeLinkService
+from web.services.onshape_usage import OnshapeUsage
 
 
 class OnshapeLink(OpOutput):
@@ -48,22 +54,44 @@ class OnshapeUploadCheck(OpOutput):
     part_id: str
     can_upload: bool
     calls: Optional[int] = None
+    allowance: Optional[OnshapeAllowance] = None
     problems: List[UploadProblem]
     link: Optional[OnshapeLink] = None
 
 
 class OnshapeUpdateCheck(OpOutput):
-    """``calls`` is null if it isn't known until the part has been read from Onshape."""
+    """``calls`` is null if it isn't known until the part has been read from Onshape;
+    ``most_calls`` is then the most it could be."""
     part_id: str
     can_update: bool
     calls: Optional[int] = None
+    most_calls: Optional[int] = None
+    allowance: Optional[OnshapeAllowance] = None
+    warnings: List[str]
     problems: List[UploadProblem]
     link: OnshapeLink
 
 
+_APPROVED = ('AI only: how many Onshape calls the user said yes to, for this part, this time, after you told '
+             'them the number. Never fill it in without asking.')
+
+
 class UpdateOnshapeInput(PartRef):
-    overwrite: bool = Field(
-        default=False, description='True to undo what someone changed in Onshape in the part GPRO made.')
+    approved_calls: Optional[int] = Field(default=None, ge=1, description=_APPROVED)
+    overwrite: List[str] = Field(
+        default_factory=list,
+        description="Someone's changes in Onshape that the user agreed to lose, exactly as a refused update named "
+                    'them. Leave out otherwise.')
+
+
+def _approved(ctx: OpContext, approved: Optional[int], needed: int, doing: str) -> None:
+    """Refuse AI unless a person has agreed to at least the calls this needs."""
+    if ctx.source == SOURCE_MCP and (approved or 0) < needed:
+        said = f'The user agreed to {approved}. ' if approved else ''
+        raise OpInvalid(
+            f"Not sent: this needs the user's approval. {said}{doing} uses up to {needed} of the team's limited "
+            'Onshape calls. Tell the user that number and what will change, and wait for a yes. Then call again '
+            f'with approved_calls: {needed}.')
 
 
 class OnshapeUpdated(OpOutput):
@@ -99,6 +127,7 @@ class UploadPartInput(PartRef):
         default=None, description='Id of the Onshape document to put the part in, from browse_onshape.')
     new_document: Optional[NewDocument] = Field(
         default=None, description='Make a new document for the part instead.')
+    approved_calls: Optional[int] = Field(default=None, ge=1, description=_APPROVED)
 
     @model_validator(mode='after')
     def _one_place(self):
@@ -132,25 +161,27 @@ def list_onshape_links(params: NoInput, ctx: OpContext):
 
 @op(
     name='check_onshape_upload',
-    description='Check whether a part can be uploaded to Onshape: everything in its way, and '
-                'the Onshape part it is linked to, if any. Does not call Onshape.',
+    description='Whether a part can go to Onshape, what is in its way, and the calls it would use. Free.',
     kind=OpKind.READ,
     input=PartRef,
     output=OnshapeUploadCheck,
 )
 def check_onshape_upload(params: PartRef, ctx: OpContext):
-    return OnshapeExportService.check(params.part_id)
+    return {**OnshapeExportService.check(params.part_id), 'allowance': OnshapeUsage.summary(ctx.user_id, ctx.mentor)}
 
 
 @op(
     name='upload_part_to_onshape',
-    description='Make a flat part in a new tab of an Onshape document, or of a new one, and link the '
-                'two. Refused if the part is already linked. Spends about 6 Onshape calls.',
+    description="Make a part in Onshape. ASK THE USER FIRST, each time: it spends the team's limited "
+                'calls. See check_onshape_upload.',
     kind=OpKind.WRITE,
     input=UploadPartInput,
     output=OnshapeLink,
 )
 def upload_part_to_onshape(params: UploadPartInput, ctx: OpContext):
+    check = OnshapeExportService.check(params.part_id)
+    if check['can_upload']:     # If not, the service says why
+        _approved(ctx, params.approved_calls, check['calls'] + bool(params.new_document), 'Uploading it')
     with spending(ctx, 'upload'):
         return OnshapeExportService.with_state(OnshapeExportService.upload(
             params.part_id, params.document_id,
@@ -159,27 +190,34 @@ def upload_part_to_onshape(params: UploadPartInput, ctx: OpContext):
 
 @op(
     name='check_onshape_update',
-    description='What sending a part to Onshape again would change, and everything in its way. '
-                'Does not call Onshape.',
+    description='What updating a part in Onshape would change, with warnings, and the calls it would use. Free.',
     kind=OpKind.READ,
     input=PartRef,
     output=OnshapeUpdateCheck,
 )
 def check_onshape_update(params: PartRef, ctx: OpContext):
-    return OnshapeExportService.check_update(params.part_id)
+    return {**OnshapeExportService.check_update(params.part_id),
+            'allowance': OnshapeUsage.summary(ctx.user_id, ctx.mentor)}
 
 
 @op(
     name='update_onshape_part',
-    description='Send a changed part to Onshape again, into the same tab, so that assemblies using it '
-                'follow. Spends a call to look, and one for each sketch or cut that changed.',
+    description='Send a changed part to Onshape again. ASK THE USER FIRST, each time: it spends limited '
+                'calls. See check_onshape_update.',
     kind=OpKind.WRITE,
     input=UpdateOnshapeInput,
     output=OnshapeUpdated,
 )
 def update_onshape_part(params: UpdateOnshapeInput, ctx: OpContext):
+    most_calls = None
+    if ctx.source == SOURCE_MCP:
+        check = OnshapeExportService.check_update(params.part_id)
+        if check['can_update'] and not (check['link'].state == 'current' and check['calls'] is not None):
+            # If what is there has to be read first, the service stops at what was agreed to
+            _approved(ctx, params.approved_calls, check['most_calls'], 'Updating it')
+            most_calls = params.approved_calls
     with spending(ctx, 'update'):
-        return OnshapeExportService.update(params.part_id, params.overwrite)
+        return OnshapeExportService.update(params.part_id, params.overwrite, most_calls)
 
 
 @op(

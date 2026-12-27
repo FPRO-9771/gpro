@@ -100,8 +100,7 @@ class SetOnshapeCallsUsedInput(OpInput):
 
 @op(
     name='get_onshape_allowance',
-    description='How many Onshape calls the team has left this year, and the caller today. '
-                "GPRO's own count: it does not call Onshape.",
+    description='How many Onshape calls the team has left this year, and the user today. Free.',
     kind=OpKind.READ,
     input=NoInput,
     output=OnshapeAllowance,

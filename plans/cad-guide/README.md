@@ -50,9 +50,7 @@ because that is what the team already draws. Tap sizes are the usual ones for al
 ## Next
 
 - [ ] Deploy
-- [ ] Let Claude upload to Onshape over MCP: allow `check_onshape_upload` and
-      `upload_part_to_onshape` once the daily limits are in. Then change "Send it to Onshape" in
-      [parts-in-gpro.md](../../guides/parts-in-gpro.md)
+- [x] Let Claude upload to Onshape over MCP, with a person's yes each time
 - [ ] Pilot: one student follows [setup.md](../../guides/setup.md) alone and makes a plate and a
       tube. Note time and calls, and what confused them
 - [ ] Changes live without a deploy? Today a merged edit waits for one

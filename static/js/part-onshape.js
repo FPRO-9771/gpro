@@ -177,7 +177,8 @@ class PartOnshape {
             const { state, changes } = check.link;
             const nothing = state === 'current' && check.calls !== null;
             this.updating = true;
-            this.overwrite = false;
+            // Said in the window: GPRO can't see what was changed in a part sent before it kept track
+            this.overwrite = check.calls === null ? ['changes GPRO cannot see'] : [];
             document.getElementById('onshapeTitle').textContent = 'Update in Onshape';
             this.confirm.hidden = !check.can_update || nothing;
             this.confirm.disabled = false;
@@ -189,11 +190,10 @@ class PartOnshape {
             } else {
                 const what = changes.length
                     ? `<p class="mb-1">What will change:</p><ul>${changes.map(text => `<li>${API.escapeHtml(text)}</li>`).join('')}</ul>`
-                    : `<p>This part was sent before GPRO kept track of changes, so GPRO will compare it with
-                        what is in Onshape first. Anything someone changed there by hand in the part itself will be undone.</p>`;
-                this.body.innerHTML = this.list(check.problems, 'warning', 'Worth checking first') + what + `
-                    <p>The same part in Onshape is changed, so assemblies in its document follow. If a hole
-                        that something is mated to is removed, that mate will show an error.</p>`
+                    : '<p>GPRO will compare the part with what is in Onshape, and change what differs.</p>';
+                const warnings = [...check.problems, ...check.warnings.map(message => ({ message }))];
+                this.body.innerHTML = this.list(warnings, 'warning', 'Worth checking first') + what + `
+                    <p>The same part in Onshape is changed, so assemblies in its document follow.</p>`
                     + (check.calls === null ? '' : this.cost(check.calls, allowance, ''));
             }
             this.show();
@@ -210,11 +210,11 @@ class PartOnshape {
             window.location.reload();
             return;
         }
-        this.overwrite = true;
+        this.overwrite = result.edited;
         this.confirm.textContent = 'Undo those and update';
         this.body.innerHTML = `<div class="alert alert-warning mb-0"><strong>Someone has changed this part in Onshape</strong>
             since GPRO sent it: ${result.edited.map(name => API.escapeHtml(name)).join(', ')}. Nothing has been updated.
-            ${this.withLinks(result.link.url)} to see. Updating now would undo those changes. Steps people added
+            To see, ${this.withLinks(result.link.url)}. Updating now would undo those changes. Steps people added
             after them, such as a fillet, are kept.</div>`;
     }
 

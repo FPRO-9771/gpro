@@ -12,7 +12,7 @@ from web.ops import SOURCE_MCP, SOURCE_WEB, OpConflict, OpContext, OpInvalid, ru
 from web.services.errors import ConflictError
 from web.services.job_service import JobService
 from web.services.onshape_client import OnshapeClient
-from web.services.onshape_export_service import OnshapeExportService
+from web.services.onshape_export_service import UNSEEN, OnshapeExportService
 from web.services.onshape_library import OnshapeLibrary
 from web.services.onshape_usage import OnshapeUsage
 
@@ -164,7 +164,8 @@ def test_what_someone_changed_in_onshape_is_not_undone_unasked(plate, onshape):
     result = update(plate)
     assert (result.updated, result.edited) == (False, ['Plate sketch'])
     assert onshape.shapes() == before and state(plate)[0] == 'changed'
-    assert update(plate, overwrite=True).updated
+    assert update(plate, overwrite=['Something else']).edited == ['Plate sketch']
+    assert update(plate, overwrite=result.edited).updated
     assert state(plate)[0] == 'current' and onshape.shapes() != before
 
 
@@ -173,8 +174,9 @@ def test_a_feature_deleted_in_onshape_is_put_back_if_asked(plate, onshape):
     update(plate)
     onshape.features = onshape.features[:2]
     edit(plate, f.circle(0.5, f.single(2, 2)), f.circle(1, f.single(3, 3), depth=0.03))
-    assert update(plate).edited == ['Pocket 0.03 deep sketch', 'Pocket 0.03 deep']
-    assert update(plate, overwrite=True).updated
+    edited = update(plate).edited
+    assert edited == ['Pocket 0.03 deep sketch', 'Pocket 0.03 deep']
+    assert update(plate, overwrite=edited).updated
     assert len(onshape.features) == 4
 
 
@@ -222,7 +224,8 @@ def test_a_part_uploaded_before_this_is_taken_over(plate, onshape):
     assert state(plate) == ('unknown', [])
     assert run_op('check_onshape_update', {'part_id': plate.id}, WEB).calls is None
     ids = {e['entityId'] for e in onshape.features[0]['entities']}
-    assert update(plate).updated and state(plate) == ('current', [])
+    assert update(plate).edited == [UNSEEN] and onshape.calls == []
+    assert update(plate, overwrite=[UNSEEN]).updated and state(plate) == ('current', [])
     assert {e['entityId'] for e in onshape.features[0]['entities']} == ids and len(onshape.features) == 2
 
 
