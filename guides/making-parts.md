@@ -5,7 +5,7 @@ order: 1
 status: draft
 ---
 
-The finished part should be in **GPRO**, which writes the G-code to cut it, and in
+The finished part should be in **GPRO**, which writes the file that cuts or prints it, and in
 **Onshape**, where the robot is put together. This guide picks the way to get there.
 
 ## Pick the way
@@ -17,7 +17,7 @@ The finished part should be in **GPRO**, which writes the G-code to cut it, and 
 | A part GPRO already sent to Onshape needs a change | **Change it in GPRO**, then update it | 2 to 4 |
 | Drawn in Onshape, flat or a tube, and to be cut | **Change it in Onshape,** then import it into GPRO | 1 to 3 |
 | Bent, turned, or cut on its edges | **Onshape by hand** | 0 |
-| 3D printed | **Onshape by hand,** then print it from its page in GPRO | A few |
+| 3D printed | **Onshape by hand,** then print it from its page in GPRO | 3 to 5 |
 | A drawing, an assembly, measuring, checking for clashes | **Onshape by hand** | 0 |
 | A small change to a part someone drew in Onshape | **Onshape by hand** | 0 |
 
@@ -34,6 +34,7 @@ Next, read one of these:
 
 - GPRO first, or importing: [Parts in GPRO](parts-in-gpro.md)
 - By hand: [Onshape by hand](onshape-by-hand.md)
+- 3D printed: [3D printing a part](printing-parts.md)
 
 ## Ask only what you can't work out
 

@@ -154,7 +154,7 @@ Python, in a new top-level package, tested with pytest against a pretend printer
 - [x] Printer settings for mentors, for several printers
 - [ ] Install, update and uninstall for all users; the setup page
 - [ ] Docs: `README-DATA.md`, `README-OPS.md`, `README-SERVER.md`, `docs/deploy.md`, `README-PARTS.md`,
-      `guides/making-parts.md` (3D printed parts are "Onshape by hand" there now)
+      `guides/printing-parts.md` (says today's guided steps)
 
 ## Open questions
 

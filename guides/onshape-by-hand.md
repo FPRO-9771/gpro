@@ -7,7 +7,7 @@ status: draft
 
 For what [Making a part](making-parts.md) sends here: 3D parts, drawings, assemblies and
 measuring. It uses no Onshape calls, but it is slow. Claude needs the Claude extension in the
-person's own Chrome.
+person's own Chrome. To print a 3D part afterwards, see [3D printing a part](printing-parts.md).
 
 **Works well:** folders, documents, tabs and names; measuring; drawings with suggested views;
 Check interference. **Doesn't:** placing many exact holes, or drawing anything freehand.

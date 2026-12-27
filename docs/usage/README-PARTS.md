@@ -88,6 +88,8 @@ Supports are added where the part needs them. **Turn it the best way up** lets G
 goes on the bed. **Get the latest** fetches the part again after it changes in Onshape.
 Printed parts are listed under the CNC parts in **In GPRO**.
 
+The steps for students, and for their Claude, are in `guides/printing-parts.md`: change both together.
+
 ## The Part Screen
 
 One screen for the whole part. On the left, its jobs in run order; open a job to see
