@@ -1,7 +1,7 @@
 ---
 title: Shop standards
-about: The sizes, screws, stock and names we use unless someone says otherwise.
-when: Choosing any size, material, screw, corner or name that the person didn't give.
+about: The sizes, screws, stock, names and folders we use unless someone says otherwise.
+when: Choosing any size, material, screw, corner or name that the person didn't give, or organizing an Onshape document.
 group: shop
 order: 4
 status: draft
@@ -27,9 +27,20 @@ screw and the stock are already in the shop.
 **What is really in the shop** is in GPRO, under Settings: materials, drills and end mills,
 with their speeds and feeds. If this page and GPRO disagree, go by GPRO and tell a mentor.
 
-## Names
+## Names and folders
 
 - **Say what it is and where it goes:** "Intake Pivot Arm", "Shooter Side Plate". Not "Part 1"
   or "test".
 - **Use the same name** in GPRO and in Onshape.
-- **File it** under the mechanism it belongs to.
+- **No "v2", "old" or "draft".** Onshape keeps the history: save a named version there before a big change.
+- **File it** under the mechanism it belongs to: its category in GPRO, and a folder of tabs in Onshape.
+
+**Every robot's Onshape document is laid out the same way,** so anyone can find a part. GPRO shows the same folders.
+
+| Where | What is in it |
+|---|---|
+| At the top, in no folder | The main assembly |
+| A folder for each area, such as **Chassis**, **Battery**, **Cameras**, **Sensors**, **Raceways and cables**, **Intake** | Its parts and their drawings. Each part is in one tab only |
+| **Scripts and imports** | Scripts, and files from other makers |
+
+Use the same folder names for the parts listed in the assembly.

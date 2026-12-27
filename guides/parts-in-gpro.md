@@ -36,12 +36,11 @@ A person presses **Onshape** in GPRO, or asks Claude to do it. GPRO lists anythi
 3. Send it only after a yes. One yes is for one part, once: not for the next part, or for trying again.
 
 - **If the upload is refused, fix the part.** Don't redraw it by hand in Onshape.
-- **Putting it into an assembly** is done in Onshape, by a person.
+- **Putting it into an assembly** is done in Onshape, by a person, as many times as the robot needs it.
 
 ## Change it later
 
-1. **Change the same part in GPRO.** Don't copy it or start again. GPRO marks it **Out of date**, and says
-   what changed.
+1. **Change the same part in GPRO.** GPRO marks it **Out of date**, and says what changed.
 2. A person opens it and presses **Onshape**, then **Update in Onshape**, or asks Claude to do it.
 
 **Claude:** run `check_onshape_update`, tell the person what will change, every warning it gives and the calls it
@@ -66,9 +65,9 @@ back: **Deleted parts**, at the bottom of the Parts page. A deleted job can't. N
 
 ## Import one from Onshape
 
-Claude can't do this step. On GPRO's Parts page, open **In Onshape** and find the document. If it isn't
-loaded, **Load Parts** lists its parts (2 calls) without adding them to GPRO. Then press **Import** on the part,
-and check:
+Claude can find the part, but a person imports it. On GPRO's Parts page, open **In Onshape** and find the document.
+If it isn't loaded, **Load Parts** lists its parts (2 calls) without adding them to GPRO. If it has changed since, a
+mentor presses **Refresh This Document** (2 calls). Then press **Import** on the part, and check:
 
 - **The material.** Onshape parts rarely have one set.
 - **The drills.** GPRO picks a close one, so a size may differ by a few thousandths. A hole that

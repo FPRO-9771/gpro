@@ -16,6 +16,7 @@ make a printed part with `create_part`: that is for stock the CNC router cuts.
 ## Draw it
 
 - Draw it in Onshape, in the team's documents. Claude can help [by hand](onshape-by-hand.md).
+- **Draw it once,** however many you need. You choose how many when you print.
 - **It must fit the printer:** about 10 inches each way.
 - **Flat plates and tubes** are usually better cut from aluminum. See [Making a part](making-parts.md).
 
