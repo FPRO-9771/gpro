@@ -1,6 +1,8 @@
 ---
 title: Onshape by hand
+about: How Claude works in Onshape's own screens: 3D parts, drawings, assemblies.
 when: Claude is working in Onshape's own screens, through the person's Chrome.
+group: claude
 order: 3
 status: draft
 ---

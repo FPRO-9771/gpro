@@ -1,7 +1,8 @@
 """The team's guides: Markdown files in guides/, for people and for Claude.
 
-Each starts with a few ``key: value`` lines between two ``---``: its title,
-when to read it, its place in the list, and whether it is still a draft.
+Each starts with a few ``key: value`` lines between two ``---``: its title, what it is
+about (for people), when to read it (for Claude), its group and place in the list, and
+whether it is still a draft.
 """
 import re
 from pathlib import Path
@@ -38,9 +39,9 @@ class GuideService:
     def _read(path: Path) -> Dict:
         _, head, text = path.read_text(encoding='utf-8').split('---\n', 2)
         about = dict(line.split(': ', 1) for line in head.strip().splitlines())
-        return {'name': path.stem, 'title': about['title'], 'when': about['when'],
-                'order': int(about['order']), 'draft': about.get('status') == 'draft',
-                'text': text.strip()}
+        return {'name': path.stem, 'title': about['title'], 'about': about['about'],
+                'when': about['when'], 'group': about['group'], 'order': int(about['order']),
+                'draft': about.get('status') == 'draft', 'text': text.strip()}
 
     @staticmethod
     def as_markdown(guide: Dict) -> str:

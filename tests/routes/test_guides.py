@@ -1,10 +1,12 @@
 """The guides: public pages, plain Markdown, Claude's tools, and the files themselves."""
+import html
 import re
 
 import pytest
 
 from web.mcp.render import render
 from web.ops import SOURCE_MCP, OpContext, OpNotFound, run_op
+from web.routes.guides import GROUPS, START
 from web.services.guide_service import FOLDER, GuideService
 
 NAMES = sorted(path.stem for path in FOLDER.glob('*.md'))
@@ -36,6 +38,23 @@ def test_the_index_says_when_to_read_each(anon_client):
         assert f'({guide["name"]}.md): {guide["when"]}' in index
 
 
+def test_the_page_offers_the_start_file_then_every_guide_under_its_heading(anon_client):
+    page = anon_client.get('/guides/').get_data(as_text=True)
+    assert f'href="/guides/{START}.md" download="FPRO-GPRO.md"' in page
+    copied = html.unescape(re.search(r'<textarea[^>]*>(.*?)</textarea>', page, re.S).group(1))
+    assert copied == anon_client.get(f'/guides/{START}.md').get_data(as_text=True)
+    for guide in GuideService.list_guides():
+        if guide['name'] != START:
+            section = page.split(f'id="group-{guide["group"]}"')[1].split('</section>')[0]
+            assert f'href="/guides/{guide["name"]}"' in section
+
+
+def test_an_old_start_file_sends_claude_to_the_newest():
+    text = GuideService.get(START)['text']
+    assert '`start-here` with `read_guide`' in text
+    assert '.md)' not in text, 'A downloaded file needs whole addresses'
+
+
 @pytest.mark.parametrize('name', ['nothing', '../CLAUDE', '..%2FCLAUDE', 'Standards', 'a/b', '.env'])
 def test_nothing_else_can_be_read(anon_client, name):
     assert anon_client.get(f'/guides/{name}').status_code == 404
@@ -47,6 +66,7 @@ def test_nothing_else_can_be_read(anon_client, name):
 def test_claude_gets_the_list_then_one_guide_as_it_is_written(app):
     listed = render('list_guides', run_op('list_guides', {}, MCP), {})
     assert 'making-parts' in listed and 'Pick the way' not in listed
+    assert GuideService.get('making-parts')['about'] not in listed      # for people
     text = render('read_guide', run_op('read_guide', {'name': 'standards'}, MCP), {})
     assert text == GuideService.as_markdown(GuideService.get('standards'))
     assert run_op('read_guide', {'name': 'standards.md'}, MCP).name == 'standards'
@@ -70,6 +90,10 @@ class TestFiles:
         text = (FOLDER / f'{name}.md').read_text()
         assert not re.search(r'[\w.]+@[\w.]+\.\w+', text), 'An email address'
         assert 'cad.onshape.com/documents' not in text, 'A link to a document'
+
+    def test_each_is_in_a_group_the_page_shows(self):
+        for guide in GuideService.list_guides():
+            assert guide['group'] in GROUPS or guide['name'] == START, guide['name']
 
     def test_each_has_its_own_place_in_the_list(self):
         orders = [guide['order'] for guide in GuideService.list_guides()]

@@ -24,7 +24,7 @@ from src.constants import CUTTING_PARAMS
 from web.ops import OpKind, get_op
 from web.ops.core import OpOutput
 from web.ops.gcode import JobValidation, PartPreview, PartValidation, Preview, ValidationResult
-from web.ops.guides import Guide
+from web.ops.guides import Guide, GuideList
 from web.ops.jobs import Job, JobList
 from web.ops.library import CuttingParamsTable, Material, MaterialList
 from web.ops.onshape import OnshapeDocument, OnshapeListing, OnshapePart
@@ -130,6 +130,12 @@ def _text(lines: Iterable[str]) -> str:
 def _guide(output: Guide, read: bool, arguments: Dict) -> str:
     """Markdown already."""
     return output.markdown
+
+
+def _guides(output: GuideList, read: bool, arguments: Dict) -> str:
+    """Without what only the page for people needs."""
+    return _text([output.intro, '', *_table(
+        [guide.model_dump(include={'name', 'title', 'when', 'draft'}) for guide in output.guides])])
 
 
 def _record(output: OpOutput, read: bool, arguments: Dict) -> str:
@@ -484,6 +490,7 @@ def _fold_holes(group: ElementTree.Element) -> None:
 
 _RENDERERS = {
     Guide: _guide,
+    GuideList: _guides,
     Material: _material,
     MaterialList: _materials,
     CuttingParamsTable: _params_table,

@@ -1,6 +1,8 @@
 ---
 title: Making a part
+about: How Claude picks the way to make a part, and what it asks you.
 when: Before making or changing any part. Which way to make it, and what to ask.
+group: claude
 order: 1
 status: draft
 ---
