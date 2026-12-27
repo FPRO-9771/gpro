@@ -20,7 +20,7 @@
     // Sending: the file downloads as the window opens, which then follows the printer chosen
     const panels = [...document.querySelectorAll('[data-printer]')];
     document.getElementById('send-print').addEventListener('click', () => {
-        if (panels.length) document.getElementById('print-file').click();
+        document.getElementById('print-file').click();
     });
     document.getElementById('send-printer')?.addEventListener('change', (event) => {
         panels.forEach((panel) => { panel.hidden = panel.dataset.printer !== event.target.value; });

@@ -21,7 +21,7 @@ Onshape ──STL, mm──► PrintService ──► SlicerClient ──HTTP─
 
 `Printer` rows are kept by mentors (`web/services/printer_service.py`, `web/ops/printers.py`, Settings >
 3D Printers). The button only downloads the print file and opens `templates/print/_send_modal.html`: the
-printer's details and the steps in Bambu Studio. GPRO is in Google's cloud and can't reach the lab's network,
+printer's details, if any printers are added, and the steps in Bambu Studio. GPRO is in Google's cloud and can't reach the lab's network,
 so sending for real takes the planned helper, which will use the same rows.
 
 Everyone signed in can read the access code, because Bambu Studio asks them for it. None of these ops is on

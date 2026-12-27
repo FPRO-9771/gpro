@@ -72,11 +72,13 @@ def test_sending(onshape, client, add_user, app):  # noqa: F811
     page = f'/prints/{add().id}'
     student = app.test_client()
     sign_in(student, add_user('Sam', email='sam@example.com'))
-    assert 'Ask a mentor to add one' in student.get(page).get_data(as_text=True)
-    assert 'Add one in Settings' in client.get(page).get_data(as_text=True)
+    html = student.get(page).get_data(as_text=True)     # with no printers, the steps alone
+    assert 'choose your printer' in html and 'data-printer' not in html
+    assert '/settings/printers' not in html
+    assert "Add the team's printers" in client.get(page).get_data(as_text=True)
     create(**DETAILS)
     html = student.get(page).get_data(as_text=True)
-    assert 'Beta' in html and all(value in html for value in DETAILS.values())
+    assert 'Beta' in html and 'choose the printer above' in html and all(value in html for value in DETAILS.values())
     assert 'id="send-printer"' not in html          # nothing to choose between
     create('Gold')
     assert 'id="send-printer"' in student.get(page).get_data(as_text=True)

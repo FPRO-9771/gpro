@@ -8,7 +8,6 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                {% if printers %}
                 <p>The print file is downloading. Bambu Studio sends it to the printer.</p>
                 {% if printers | length > 1 %}
                 <label class="form-label" for="send-printer">Printer</label>
@@ -33,15 +32,15 @@
                     <li class="mb-2"><strong>Go and look at the printer.</strong> The bed is empty and the right filament is in.</li>
                     <li class="mb-2">In Bambu Studio, choose the <strong>{{ options.printer }}</strong>, then <strong>File &gt; Open Project</strong> and pick the file you just downloaded.</li>
                     <li class="mb-2">Check <strong>Preview</strong> already shows the layers. If it doesn't, stop and ask a mentor.</li>
-                    <li class="mb-2">Press <strong>Print plate</strong>, choose the printer above, and send it.</li>
+                    <li class="mb-2">Press <strong>Print plate</strong>, choose {{ 'the printer above' if printers else 'your printer' }}, and send it.</li>
                     <li>Watch the first layer go down.</li>
                 </ol>
                 <details>
                     <summary>The printer isn't there, or it asks for a code</summary>
-                    <p class="mt-2 mb-0">Open <strong>Device</strong> in Bambu Studio, click the printer and type its access code. If it isn't in the list, choose <strong>Bind with Access Code</strong> and type its IP address and access code. The computer has to be on the lab's network.</p>
+                    <p class="mt-2 mb-0">Open <strong>Device</strong> in Bambu Studio, click the printer and type its access code. If it isn't in the list, choose <strong>Bind with Access Code</strong> and type its IP address and access code.{% if not printers %} Both are on the printer's own screen, in its settings.{% endif %} The computer has to be on the lab's network.</p>
                 </details>
-                {% else %}
-                <p class="mb-0">No 3D printers are set up in GPRO yet. {% if current_user.is_mentor %}<a href="{{ url_for('settings.printers') }}">Add one in Settings</a>.{% else %}Ask a mentor to add one in Settings.{% endif %}</p>
+                {% if not printers and current_user.is_mentor %}
+                <p class="form-text mt-3 mb-0"><a href="{{ url_for('settings.printers') }}">Add the team's printers in Settings</a> to show their access codes and addresses here.</p>
                 {% endif %}
             </div>
             <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button></div>
