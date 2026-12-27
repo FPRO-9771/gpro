@@ -49,6 +49,17 @@
 {% endif %}
 {% endmacro %}
 
+{# A folder of tabs: a row that opens the table body with this id #}
+{% macro folder(name, tabs, id) %}
+<tr>
+    <td class="part-name">
+        <span class="part-picture"><i class="bi bi-folder"></i></span><button type="button" class="btn btn-link collapsed" data-bs-toggle="collapse" data-bs-target="#{{ id }}" aria-expanded="false">{{ name }}</button></td>
+    <td class="part-material text-muted">{{ tabs | length }} tab{{ 's' if tabs | length != 1 }}</td>
+    <td class="part-modified"></td>
+    <td class="text-end"><button type="button" class="btn btn-sm collapsed" data-bs-toggle="collapse" data-bs-target="#{{ id }}" aria-expanded="false" aria-label="Tabs in {{ name }}"><i class="bi bi-chevron-down"></i></button></td>
+</tr>
+{% endmacro %}
+
 {# A document, not opened out. say_state says how many parts, or why none, if nothing round it does #}
 {% macro document(document, say_state=true) %}
 {% set url = url_for('onshape.document', id=document.id) %}

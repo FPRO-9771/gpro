@@ -294,6 +294,23 @@ body {
     font-weight: 400;
 }
 
+/* A long name is cut short, not left out whole. The rest is the picture beside it */
+.part-table .part-name .btn-link {
+    max-width: calc(100% - 4rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+}
+
+/* The tabs of a folder, under its row, and the parts of one of them */
+.part-table .folder-tabs .part-name {
+    padding-left: 2rem;
+}
+
+.part-table .folder-tabs .tab-parts .part-name {
+    padding-left: 4rem;
+}
+
 .part-table .collapsing {
     display: none;    /* Rows can't slide open */
     transition: none;

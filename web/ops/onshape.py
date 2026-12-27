@@ -1,7 +1,7 @@
 """Onshape ops: browse the saved library, read a part, make it a GPRO part.
 
-ROUGH TEST (plans/onshape-import.md). Not on the MCP allow list: opening a part
-can spend a call from the team's yearly Onshape allowance.
+ROUGH TEST (plans/onshape-import.md). Only what reads the saved copy is on the MCP allow
+list: loading a document or opening a part spends the team's yearly Onshape allowance.
 """
 from datetime import datetime
 from typing import List, Literal, Optional
@@ -25,7 +25,7 @@ class GproPart(OpOutput):
 
 class OnshapePart(OpOutput):
     """``title`` is the name to show: the tab's, or the document's if the tab has no real name.
-    ``element_id`` is its tab. ``bought`` is a guess from its name. ``gpro_parts`` is the
+    ``element_id`` is its tab, and ``tab_folder`` the folder that is in, if any. ``bought`` is a guess from its name. ``gpro_parts`` is the
     GPRO parts already linked to it."""
     id: str
     url: str
@@ -34,6 +34,7 @@ class OnshapePart(OpOutput):
     document: str
     document_id: str
     studio: str
+    tab_folder: str = ''
     name: str
     material: Optional[str] = None
     has_thumbnail: bool = False
@@ -198,7 +199,8 @@ class ImportOnshapePartInput(OpInput):
 
 @op(
     name='browse_onshape',
-    description="List a folder of the team's Onshape documents, or search them, from GPRO's saved copy. Free.",
+    description="List a folder of the team's Onshape documents, or search them and their parts, from GPRO's "
+                'saved copy. Free.',
     kind=OpKind.READ,
     input=BrowseOnshapeInput,
     output=OnshapeListing,
@@ -217,8 +219,7 @@ def _linked(document):
 
 @op(
     name='get_onshape_document',
-    description="Get one Onshape document and its parts from GPRO's saved copy. Does "
-                'not call Onshape; load_onshape_document fetches the parts.',
+    description="List a document's tabs, the folders they are in and their parts, from GPRO's saved copy. Free.",
     kind=OpKind.READ,
     input=OnshapeDocumentRef,
     output=OnshapeDocument,

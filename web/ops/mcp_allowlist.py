@@ -64,6 +64,7 @@ MCP_ALLOWED_OPS = frozenset({
     # Sending parts to Onshape, since 2026-12-27. Uploading and updating are refused without the
     # number of calls a person has agreed to (web/ops/onshape_export.py). The rest are free
     'browse_onshape',
+    'get_onshape_document',
     'get_onshape_allowance',
     'check_onshape_upload',
     'upload_part_to_onshape',

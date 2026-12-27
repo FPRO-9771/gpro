@@ -27,7 +27,7 @@ from web.ops.gcode import JobValidation, PartPreview, PartValidation, Preview, V
 from web.ops.guides import Guide, GuideList
 from web.ops.jobs import Job, JobList
 from web.ops.library import CuttingParamsTable, Material, MaterialList
-from web.ops.onshape import OnshapeListing
+from web.ops.onshape import OnshapeDocument, OnshapeListing, OnshapePart
 from web.ops.onshape_export import OnshapeLink, OnshapeUpdateCheck, OnshapeUpdated, OnshapeUploadCheck
 from web.ops.parts import Part, PartList
 from web.services.onshape_export_service import UNSEEN
@@ -256,6 +256,8 @@ def _operation(operation: Any) -> str:
 
 # --- Onshape ---
 
+_MOST_FOUND = 60       # parts of a search, before it is asked to be narrower
+
 _ASK = ('ASK THE USER before going on: say what will change and that it uses {calls} of their Onshape calls ({left}). '
         'Only after a yes, call {tool} with approved_calls: {number}. One yes covers this one send.')
 
@@ -320,12 +322,53 @@ def _onshape_link(link: OnshapeLink, read: bool, arguments: Dict) -> str:
 
 
 def _listing(output: OnshapeListing, read: bool, arguments: Dict) -> str:
-    """Folders and documents by name: enough to choose where a part goes."""
+    """Folders and documents by name: enough to choose where a part goes. A search has the parts it found."""
     lines = _lines({'in': ' / '.join(folder.name for folder in output.trail) or 'top level',
                     'copied_from_onshape': output.refreshed_at})
-    return _text([*lines, '## Folders', *_table({'id': f.id, 'name': f.name} for f in output.folders),
-                  '## Documents', *_table({'id': d.id, 'name': d.name, 'parts': d.part_count}
-                                          for d in output.documents)])
+    lines += ['## Folders', *_table({'id': f.id, 'name': f.name} for f in output.folders),
+              '## Documents', *_table({'id': d.id, 'name': d.name, 'parts': d.part_count}
+                                      for d in output.documents)]
+    if output.parts:
+        lines += ['## Parts', *_table({'document_id': p.document_id, 'document': p.document, **_place(p), 'part': p.name,
+                                       'in_gpro': _in_gpro([p])} for p in output.parts[:_MOST_FOUND])]
+        if len(output.parts) > _MOST_FOUND:
+            lines.append(f'{len(output.parts) - _MOST_FOUND} more: search for more words, or use get_onshape_document.')
+    return _text(lines)
+
+
+def _document(output: OnshapeDocument, read: bool, arguments: Dict) -> str:
+    """A row for each tab, folder by folder. Bought parts come last: there can be a lot of them."""
+    lines = _lines({'id': output.id, 'name': output.name, 'url': output.url,
+                    'copied_from_onshape': output.loaded_at})
+    if not output.loaded_at:
+        return _text([*lines, 'Its parts are not in GPRO yet. A person can press Load Parts, in GPRO under In Onshape.'])
+    tabs = {}
+    for part in output.parts:
+        tabs.setdefault(part.element_id, []).append(part)
+    tabs = sorted(tabs.values(), key=lambda parts: (not parts[0].tab_folder, parts[0].tab_folder.lower(),
+                                                    parts[0].studio.lower()))
+    bought = [parts for parts in tabs if all(part.bought for part in parts)]
+    lines += ['## Tabs with solid parts', *_table(_tab(parts) for parts in tabs if parts not in bought)]
+    if bought:
+        lines += ['## Tabs of bought parts, going by their names', *_table(_tab(parts) for parts in bought)]
+    listed = {found.id for part in output.parts for found in part.gpro_parts}
+    unlisted = [part for part in output.gpro_parts if part.id not in listed]
+    if unlisted:
+        lines += ['## GPRO parts linked here but not in this copy', *_table({'id': p.id, 'name': p.name} for p in unlisted)]
+    return _text(lines)
+
+
+def _place(part: OnshapePart) -> Dict:
+    return {'folder': part.tab_folder, 'tab': part.studio}
+
+
+def _tab(parts: List[OnshapePart]) -> Dict:
+    return {**_place(parts[0]), 'parts': ', '.join(part.name for part in parts), 'in_gpro': _in_gpro(parts)}
+
+
+def _in_gpro(parts: List[OnshapePart]) -> str:
+    """The ids of the GPRO parts linked to these."""
+    return ', '.join(dict.fromkeys(found.id for part in parts for found in part.gpro_parts))
 
 
 # --- Checks and drawings ---
@@ -464,4 +507,5 @@ _RENDERERS = {
     OnshapeUpdated: _updated,
     OnshapeLink: _onshape_link,
     OnshapeListing: _listing,
+    OnshapeDocument: _document,
 }
