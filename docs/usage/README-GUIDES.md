@@ -27,7 +27,7 @@ Each fact has one home, so two places can't disagree.
 |---|---|---|
 | How a chat starts, and getting connected | `guides/start-here.md` | Code team |
 | How we make parts: which way, in what order, when to ask | `guides/` | Code team |
-| What we prefer: units, sizes, screws, names | `guides/standards.md`, `guides/hole-sizes.md` | A mentor decides, the code team edits |
+| What we prefer: units, sizes, screws, names, folders | `guides/standards.md`, `guides/hole-sizes.md` | A mentor decides, the code team edits |
 | What is in the shop: materials, drills, end mills, speeds and feeds | GPRO, under Settings | Mentors |
 | How GPRO's tools work, and rules Claude must never miss | GPRO's connector (`docs/architecture/README-MCP.md`) | Whoever changes the tools |
 | How to change GPRO's code | `CLAUDE.md`, `docs/` | Code team |
@@ -46,8 +46,8 @@ Add `guides/<name>.md`, with a name of small letters and hyphens. It is listed b
 ```
 ---
 title: Shop standards
-about: The sizes, screws, stock and names we use unless someone says otherwise.
-when: Choosing any size, material, screw, corner or name that the person didn't give.
+about: The sizes, screws, stock, names and folders we use unless someone says otherwise.
+when: Choosing any size, material, screw, corner or name that the person didn't give, or organizing an Onshape document.
 group: shop
 order: 4
 status: draft

@@ -52,8 +52,22 @@ first shape in a sketch.
 
 ## Assemblies
 
+- **Insert the same part as often as it is needed,** and put each one in its place.
+  [One of each part](making-parts.md) says why.
+- **Hold small hardware with one Group:** the spacers, their bolts, and a part they bolt to. If that part moves,
+  they go with it.
+- **Type `:errors` in the filter box** above the list of parts after each change. Errors inside a bought part
+  aren't ours.
 - **Measure the real thing first.** Click an edge and its length shows at the bottom right.
 - **Read a maker's drawing carefully:** a dimension may run to the centre of a hole, not to the
   end of the tube.
 - **Run Check interference** at the end. Tick **Show top level only** to leave out clashes
   inside bought parts.
+
+## Leave it tidy
+
+- **Before a big change,** save a named version, such as "Before new battery mount". It is the way back.
+- **Put each new tab in its folder.** The [shop standards](standards.md) say which.
+- **Delete test tabs when they have done their job,** such as a fit check. First make sure the assembly doesn't use
+  the tab: right-click a part there, and **Switch to** names the tab it comes from.
+- **Ask before deleting** a tab you didn't make.

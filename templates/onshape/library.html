@@ -24,8 +24,8 @@
     <span class="d-flex gap-2">
     {% if mentor %}
     <button type="button" class="btn btn-sm btn-outline-onshape text-nowrap" data-onshape-op="refresh_onshape_folders"
-            data-busy="Copying folders..." title="Copy the folders and list of documents from Onshape again. Last copied {{ listing.refreshed_at }}">
-        <i class="bi bi-arrow-clockwise"></i> Refresh Folders
+            data-busy="Copying folders..." title="Copy the folders and list of documents from Onshape again, not what is in them. Last copied {{ listing.refreshed_at }}">
+        <i class="bi bi-arrow-clockwise"></i> Refresh Document List
     </button>
     {% endif %}
     {% if listing.trail %}{{ rows.onshape_link((listing.trail | last).url, (listing.trail | last).name) }}{% endif %}

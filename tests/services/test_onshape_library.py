@@ -183,6 +183,7 @@ def test_a_document_opens_to_a_row_for_each_tab_with_bought_ones_apart(copied, c
     assert b'data-from="/onshape/document?id=robot&amp;fragment=1"' in client.get('/onshape/?folder=f26').data
     page = client.get('/onshape/?folder=f26&open=robot&open=nope').data.decode()
     assert 'data-from' not in page and '1 bought item' in page
+    assert page.index('Refresh This Document') < page.index('2 parts')
     assert page.index('2 parts') < page.index('Left') < page.index('Right') < page.index('id="bought-robot"') < page.index('WCP-0990')
 
 
@@ -247,8 +248,8 @@ def test_a_hidden_folder_hides_all_below_it_from_all_but_mentors(copied):
 def test_pages_for_a_student_and_a_mentor(app, copied, client, add_user):
     student = app.test_client()
     sign_in(student, add_user('Student', email='s@example.com'))
-    assert b'Refresh Folders' in client.get('/onshape/').data
-    assert b'Refresh Folders' not in student.get('/onshape/').data
+    assert b'Refresh Document List' in client.get('/onshape/').data
+    assert b'Refresh Document List' not in student.get('/onshape/').data
     assert b'Load Parts' in student.get('/onshape/?folder=f26').data
     assert student.post('/api/ops/refresh_onshape_folders', json={}).status_code == 403
     assert student.post('/api/ops/hide_onshape_folder',

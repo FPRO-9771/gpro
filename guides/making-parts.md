@@ -26,17 +26,22 @@ The finished part should be in **GPRO**, which writes the file that cuts or prin
 **GPRO first is the default.** The same plate took Claude 13 seconds in GPRO and nearly 8
 minutes by hand in Onshape. Don't draw a plate or a tube in Onshape unless the person asks.
 
-**One part in GPRO is one part in Onshape, for good.** To change it, change that part. Never make a
-copy or a "v2", and don't mark one as old: updating keeps the same part in the robot.
-
-**A part is changed where it was made.** One made in GPRO is changed in GPRO. One drawn in Onshape is changed
-in Onshape and imported again: GPRO can't send changes back to it.
-
 Next, read one of these:
 
 - GPRO first, or importing: [Parts in GPRO](parts-in-gpro.md)
 - By hand: [Onshape by hand](onshape-by-hand.md)
 - 3D printed: [3D printing a part](printing-parts.md)
+
+## One of each part
+
+- **Each different part is drawn once, for good.** To change it, change that part. Never make a copy or
+  a "v2", and don't mark one as old: updating keeps the same part in the robot.
+- **Needed ten times? It is still one part,** put into the assembly ten times. Don't draw a copy for each
+  spot, by hand or with a script.
+- **Parts that differ at all are different parts:** a left and a right, or mounts with their own number on them.
+  Look closely before calling two the same.
+- **A part is changed where it was made.** One made in GPRO is changed in GPRO. One drawn in Onshape is changed
+  in Onshape and imported again: GPRO can't send changes back to it.
 
 ## Ask only what you can't work out
 
@@ -44,7 +49,7 @@ You need the shape and size, the material and thickness, what each hole is for, 
 anything it must line up with.
 
 - Ask for what is missing **once, in one message**.
-- Use the [shop standards](standards.md) for everything else, and say which you used.
+- Use the [shop standards](standards.md) for everything else, its name and folder too, and say which you used.
 - If it must fit something that exists, get the real measurement. Don't estimate one from
   a picture.
 
@@ -53,10 +58,10 @@ anything it must line up with.
 The team gets a fixed number a year. When they run out, everything that uses them stops.
 
 - **Make all the changes in GPRO first,** then send or update once.
-- **Don't load, refresh or upload again just to check.** Look in Onshape itself, which is free.
+- **Don't load, refresh or upload again just to check.** Looking in Onshape itself is free, and so is GPRO's saved
+  copy: `browse_onshape` finds a part, and `get_onshape_document` lists a document's folders, tabs and parts.
 - **Onshape's own Claude connectors use calls too,** 10 to 30 a part. Use one only for a
   shape no other way can make, and say so first.
-- **Claude asks a person before every send,** and says how many calls it uses.
 - **If a call fails twice, stop** and tell the person what it said.
 
 ## For Claude: never
@@ -66,5 +71,3 @@ The team gets a fixed number a year. When they run out, everything that uses the
 - **Say a part is safe to cut.** A person checks the G-code and runs the machine.
 - **Change the shared materials or tools** to make one part work.
 - **Delete, move or rename** someone else's work. Clean up your own mistakes, and say what you deleted.
-
-Many of the people you help are students. Use plain words, and say what you decided and why.
