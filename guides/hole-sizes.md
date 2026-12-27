@@ -1,7 +1,7 @@
 ---
 title: Hole sizes
 about: What size to draw a hole for each screw, rivet and bearing.
-when: Any hole for a screw, bolt, rivet or bearing other than a plain #10 bolt hole.
+when: Any hole for a screw, bolt, rivet or bearing.
 group: shop
 order: 5
 status: draft
@@ -9,6 +9,14 @@ status: draft
 
 Draw every hole at one of these sizes. Each one matches a real drill, so GPRO can pick the
 drill for you. A mentor still has to check this chart against the screws and drills in the shop.
+
+## Drill it or mill it
+
+**Every hole a screw, bolt or rivet goes through, or is tapped for, is drilled.** In GPRO that is a **drill job**,
+never a circle in a cut job, even when an end mill could make the same size.
+
+Mill only what a drill can't make: bearing holes, slots, and the wide recess for a screw head or nut. The bolt hole
+in the middle of a recess is still drilled.
 
 ## Screws and bolts
 
@@ -38,4 +46,8 @@ not on one part.
 
 ## If GPRO doesn't have the drill
 
-Say so, and offer the closest one it has. Don't change the hole without telling the person.
+Say so, and offer the closest one it has that the screw still fits through. For a #10 screw that is the #9 drill,
+0.196". Don't change the hole without telling the person.
+
+**Don't mill the hole to get round it.** The same goes for a drill with no speeds and feeds for the material: keep
+the drill job, and ask a mentor to add them. If no drill comes close, ask before milling.

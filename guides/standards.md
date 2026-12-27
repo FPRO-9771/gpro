@@ -17,6 +17,7 @@ screw and the stock are already in the shop.
 | Units | Inches |
 | Screws | #10-32, socket or button head |
 | A "bolt hole" or "screw hole" | 0.201", which clears a #10 **(?)** |
+| How bolt and screw holes are made | Always drilled, never milled. See [Hole sizes](hole-sizes.md) |
 | Other holes | [Hole sizes](hole-sizes.md) |
 | Bearing holes | The bearing's outside diameter, milled |
 | Sheet | Aluminum: 1/8", 3/16" or 1/4" **(?)** |
