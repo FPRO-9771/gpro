@@ -153,7 +153,7 @@ class TestPolicy:
 
     def test_denied_op_is_refused_before_input_is_looked_at(self, app):
         with pytest.raises(OpDenied):
-            run_op('delete_part', {'not': 'even valid'}, MCP)
+            run_op('delete_material', {'not': 'even valid'}, MCP)
 
     def test_allowed_op_runs_over_mcp(self, app, sample_part):
         result = run_op('get_part', {'part_id': sample_part.id}, MCP)
@@ -171,9 +171,12 @@ class TestRegisteredOps:
         registered = {o.name for o in all_ops()}
         assert set(MCP_ALLOWED_OPS) <= registered
 
-    def test_no_destructive_op_is_allowed_over_mcp(self):
+    def test_ai_may_delete_only_parts_and_jobs(self):
         destructive = {o.name for o in all_ops() if o.kind is OpKind.DESTRUCTIVE}
-        assert not destructive & set(MCP_ALLOWED_OPS)
+        assert destructive & set(MCP_ALLOWED_OPS) == {'delete_part', 'delete_job'}
+
+    def test_ai_does_not_send_to_onshape(self):
+        assert not {'upload_part_to_onshape', 'update_onshape_part', 'unlink_onshape_part'} & set(MCP_ALLOWED_OPS)
 
     def test_mentor_only_ops_allowed_over_mcp_are_these(self):
         """A mentor's AI may keep the list of users, but sets no passwords."""

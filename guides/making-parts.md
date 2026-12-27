@@ -12,8 +12,9 @@ The finished part should be in **GPRO**, which writes the G-code to cut it, and 
 
 | The part | Way | Onshape calls |
 |---|---|---|
-| Flat plate: holes, cutouts, pockets, any outline | **GPRO first** | About 6 |
-| Rectangular tube with holes or cuts in its sides | **GPRO first** | About 15 |
+| Flat plate: holes, cutouts, pockets, any outline | **GPRO first** | About 5 |
+| Rectangular tube with holes or cuts in its sides | **GPRO first** | About 9 |
+| A part GPRO already sent to Onshape needs a change | **Change it in GPRO**, then update it | 2 to 4 |
 | Already in Onshape, flat or a tube | **Import it** into GPRO, then change it there | 1 to 3 |
 | Bent, 3D printed, turned, or cut on its edges | **Onshape by hand** | 0 |
 | A drawing, an assembly, measuring, checking for clashes | **Onshape by hand** | 0 |
@@ -21,6 +22,9 @@ The finished part should be in **GPRO**, which writes the G-code to cut it, and 
 
 **GPRO first is the default.** The same plate took Claude 13 seconds in GPRO and nearly 8
 minutes by hand in Onshape. Don't draw a plate or a tube in Onshape unless the person asks.
+
+**One part in GPRO is one part in Onshape, for good.** To change it, change that part. Never make a
+copy or a "v2", and don't mark one as old: updating keeps the same part in the robot.
 
 Next, read one of these:
 
@@ -41,7 +45,7 @@ anything it must line up with.
 
 The team gets a fixed number a year. When they run out, everything that uses them stops.
 
-- **Get the part right in GPRO first,** then send it to Onshape once.
+- **Make all the changes in GPRO first,** then send or update once.
 - **Don't load, refresh or upload again just to check.** Look in Onshape itself, which is free.
 - **Onshape's own Claude connectors use calls too,** 10 to 30 a part. Use one only for a
   shape no other way can make, and say so first.
@@ -53,6 +57,6 @@ The team gets a fixed number a year. When they run out, everything that uses the
   so. A mentor adds them.
 - **Say a part is safe to cut.** A person checks the G-code and runs the machine.
 - **Change the shared materials or tools** to make one part work.
-- **Delete, move or rename** someone else's work.
+- **Delete, move or rename** someone else's work. Clean up your own mistakes, and say what you deleted.
 
 Many of the people you help are students. Use plain words, and say what you decided and why.

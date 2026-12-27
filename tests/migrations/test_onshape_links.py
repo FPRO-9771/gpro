@@ -18,7 +18,7 @@ def test_up_and_down(tmp_path):
         upgrade(revision=AFTER)
         inspector = sa.inspect(db.engine)
         assert {c['name']: c['nullable'] for c in inspector.get_columns('onshape_link')} == {
-            c.name: c.nullable for c in OnshapeLink.__table__.columns}
+            c.name: c.nullable for c in OnshapeLink.__table__.columns if not c.name.startswith('sent')}   # Added later
         assert [u['column_names'] for u in inspector.get_unique_constraints('onshape_link')] == [['part_id']]
         downgrade(revision=BEFORE)
         assert not sa.inspect(db.engine).has_table('onshape_link')

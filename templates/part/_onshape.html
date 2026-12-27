@@ -8,7 +8,12 @@ Expects part and onshape_link (null if there is none). Behaviour: static/js/part
 </button>
 {% else %}
 <div class="dropdown">
-    {% if onshape_link.finished %}
+    {% set out_of_date = onshape_link.state in ('changed', 'unknown') %}
+    {% if out_of_date %}
+    <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="dropdown" title="Changed since it was sent to Onshape">
+        {% include 'partials/onshape_logo.html' %} Onshape <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+    </button>
+    {% elif onshape_link.finished %}
     <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="dropdown" title="Linked to a part in Onshape">
         {% include 'partials/onshape_logo.html' %} Onshape <i class="bi bi-check-lg" aria-hidden="true"></i>
     </button>
@@ -23,6 +28,13 @@ Expects part and onshape_link (null if there is none). Behaviour: static/js/part
             {{ 'Imported from Onshape' if onshape_link.made_in == 'onshape' else 'Uploaded' }}
             {%- if onshape_link.linked_by %} by {{ onshape_link.linked_by }}{% endif %}
             {%- if onshape_link.created_at %}, {{ onshape_link.created_at.strftime('%b %d, %Y') }}{% endif %}
+            {%- if onshape_link.made_in == 'gpro' %}
+            <div class="{{ 'text-danger' if out_of_date }}">
+                {%- if onshape_link.state == 'changed' %}Out of date: {{ onshape_link.changes | join(', ') }}
+                {%- elif onshape_link.state == 'unknown' %}Changed in GPRO since
+                {%- else %}Up to date{% endif -%}
+            </div>
+            {% endif %}
             {% else %}
             An upload was started and has not finished. Give it a minute. If it is still like
             this, delete what it left in Onshape, then unlink the part here.
@@ -32,6 +44,11 @@ Expects part and onshape_link (null if there is none). Behaviour: static/js/part
         <a class="dropdown-item" href="{{ onshape_link.url }}" target="_blank" rel="noopener">
             <i class="bi bi-box-arrow-up-right"></i> Open in Onshape
         </a>
+        {% endif %}
+        {% if onshape_link.finished and onshape_link.made_in == 'gpro' %}
+        <button type="button" class="dropdown-item" id="onshapeUpdate">
+            <i class="bi bi-arrow-repeat"></i> Update in Onshape
+        </button>
         {% endif %}
         <button type="button" class="dropdown-item" id="onshapeUnlink">
             <i class="bi bi-link-45deg"></i> Unlink

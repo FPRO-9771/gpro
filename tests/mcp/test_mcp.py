@@ -335,7 +335,7 @@ class TestTools:
         assert '"x":3,"y":3' in call('get_job', job_id=sample_job.id)[0]
 
     def test_a_denied_op_is_not_a_tool(self, rpc, sample_part):
-        reply = rpc('tools/call', {'name': 'delete_part', 'arguments': {'part_id': sample_part.id}}).json
+        reply = rpc('tools/call', {'name': 'update_onshape_part', 'arguments': {'part_id': sample_part.id}}).json
         assert reply['error']['code'] == protocol.INVALID_PARAMS
         assert db.session.get(Part, sample_part.id) is not None
 

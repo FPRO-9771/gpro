@@ -263,6 +263,12 @@ class OnshapeLink(db.Model):
     microversion = db.Column(db.String(24), nullable=True)  # Onshape's state then
     part_version = db.Column(db.Integer, nullable=True)     # Part.version then
 
+    # What was sent, to work out later what has changed (onshape_export/changes.py), and the
+    # name the part was given. Empty for an import, and for uploads from before 26 December 2026
+    sent = db.Column(db.JSON, nullable=True)
+    sent_name = db.Column(db.String(200), nullable=True)
+    sent_at = db.Column(db.DateTime, nullable=True)
+
     linked_by = db.Column(db.String(100), nullable=True)    # A name: it outlives the user
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
 
@@ -323,3 +329,15 @@ class OnshapeAllowance(db.Model):
     # count carries on from there, since it can't see calls made without it
     onshape_said = db.Column(db.Integer, nullable=True)
     onshape_said_at = db.Column(db.DateTime, nullable=True)
+
+
+class DeletedPart(db.Model):
+    """A part someone deleted, kept so that it can be put back. Read and written by
+    web/services/part_service.py."""
+    __tablename__ = 'deleted_part'
+
+    id = db.Column(db.String(36), primary_key=True)     # The part's own, which it gets back
+    name = db.Column(db.String(200), nullable=False)
+    deleted_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
+    deleted_by = db.Column(db.String(150), nullable=True)   # A name, "Claude for Sam" if it was Claude
+    data = db.Column(db.JSON, nullable=False)   # The part, its jobs and its Onshape link: their columns

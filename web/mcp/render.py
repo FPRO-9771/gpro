@@ -181,11 +181,15 @@ def _params_table(output: CuttingParamsTable, read: bool, arguments: Dict) -> st
 
 # --- Parts and jobs ---
 
+# How a part stands with Onshape, as said in a list
+_ONSHAPE = {'current': 'up to date', 'changed': 'out of date', 'imported': 'imported from there',
+            'unfinished': 'upload did not finish', 'unknown': 'may be out of date'}
+
 def _parts(output: PartList, read: bool, arguments: Dict) -> str:
     return _text(_table({
         'id': part.id, 'name': part.name, 'category': part.category.name,
         'material_id': part.material_id, 'working_length': part.working_length,
-        'jobs': part.job_count,
+        'jobs': part.job_count, 'onshape': _ONSHAPE.get(part.onshape),
         'modified': part.modified_at.date().isoformat() if part.modified_at else None,
     } for part in output.parts))
 
@@ -194,7 +198,9 @@ def _part(part: Part, read: bool, arguments: Dict) -> str:
     lines = _lines({
         'id': part.id, 'name': part.name, 'season': part.season.name,
         'category': part.category.name, 'material_id': part.material_id,
-        'working_length': part.working_length})
+        'working_length': part.working_length,
+        'onshape': ': '.join(filter(None, (_ONSHAPE.get(part.onshape), ', '.join(part.onshape_changes))))
+        or 'not sent'})
     if part.tube_sides:
         lines += ['## Tube sides', *_table({
             'side': side.side, 'width': side.width, 'jobs': side.job_count,
@@ -249,6 +255,9 @@ def _validation(result: ValidationResult, read: bool, arguments: Dict) -> str:
 
 def _part_validation(result: PartValidation, read: bool, arguments: Dict) -> str:
     lines = [_verdict(result.valid), *(f'- warning: {message}' for message in result.warnings)]
+    if result.onshape_problems:
+        lines += ['## Onshape would refuse it (it may still be cut)',
+                  *(f'- {message}' for message in result.onshape_problems)]
     for number, job in enumerate(result.jobs, 1):
         lines += [f'## Job {number}: {_value(job.name)} ({job.job_id})', *_issues(job)]
     return _text(lines)

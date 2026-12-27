@@ -23,6 +23,11 @@ class OnshapeLink(OpOutput):
     made_in: str
     url: Optional[str] = None
     finished: bool
+    state: Optional[str] = Field(
+        default=None, description="'unfinished', 'imported', 'current', 'changed' (GPRO's part has "
+                                  "been changed since it was sent) or 'unknown'.")
+    changes: List[str] = Field(default_factory=list, description='What has changed, in words.')
+    sent_at: Optional[datetime] = None
     changed_in_gpro: bool
     document_id: Optional[str] = None
     workspace_id: Optional[str] = None
@@ -45,6 +50,27 @@ class OnshapeUploadCheck(OpOutput):
     calls: Optional[int] = None
     problems: List[UploadProblem]
     link: Optional[OnshapeLink] = None
+
+
+class OnshapeUpdateCheck(OpOutput):
+    """``calls`` is null if it isn't known until the part has been read from Onshape."""
+    part_id: str
+    can_update: bool
+    calls: Optional[int] = None
+    problems: List[UploadProblem]
+    link: OnshapeLink
+
+
+class UpdateOnshapeInput(PartRef):
+    overwrite: bool = Field(
+        default=False, description='True to undo what someone changed in Onshape in the part GPRO made.')
+
+
+class OnshapeUpdated(OpOutput):
+    """``edited``: features someone has changed in Onshape since, which stopped the update."""
+    updated: bool
+    edited: List[str]
+    link: OnshapeLink
 
 
 class PartOnshapeLink(OpOutput):
@@ -89,7 +115,8 @@ class UploadPartInput(PartRef):
     output=PartOnshapeLink,
 )
 def get_onshape_link(params: PartRef, ctx: OpContext):
-    return {'part_id': params.part_id, 'link': OnshapeLinkService.get(params.part_id)}
+    return {'part_id': params.part_id,
+            'link': OnshapeExportService.with_state(OnshapeLinkService.get(params.part_id))}
 
 
 @op(
@@ -100,7 +127,7 @@ def get_onshape_link(params: PartRef, ctx: OpContext):
     output=OnshapeLinkList,
 )
 def list_onshape_links(params: NoInput, ctx: OpContext):
-    return {'links': OnshapeLinkService.get_all()}
+    return {'links': [OnshapeExportService.with_state(link) for link in OnshapeLinkService.get_all()]}
 
 
 @op(
@@ -125,9 +152,34 @@ def check_onshape_upload(params: PartRef, ctx: OpContext):
 )
 def upload_part_to_onshape(params: UploadPartInput, ctx: OpContext):
     with spending(ctx, 'upload'):
-        return OnshapeExportService.upload(
+        return OnshapeExportService.with_state(OnshapeExportService.upload(
             params.part_id, params.document_id,
-            params.new_document.model_dump() if params.new_document else None, ctx.mentor, ctx.actor)
+            params.new_document.model_dump() if params.new_document else None, ctx.mentor, ctx.actor))
+
+
+@op(
+    name='check_onshape_update',
+    description='What sending a part to Onshape again would change, and everything in its way. '
+                'Does not call Onshape.',
+    kind=OpKind.READ,
+    input=PartRef,
+    output=OnshapeUpdateCheck,
+)
+def check_onshape_update(params: PartRef, ctx: OpContext):
+    return OnshapeExportService.check_update(params.part_id)
+
+
+@op(
+    name='update_onshape_part',
+    description='Send a changed part to Onshape again, into the same tab, so that assemblies using it '
+                'follow. Spends a call to look, and one for each sketch or cut that changed.',
+    kind=OpKind.WRITE,
+    input=UpdateOnshapeInput,
+    output=OnshapeUpdated,
+)
+def update_onshape_part(params: UpdateOnshapeInput, ctx: OpContext):
+    with spending(ctx, 'update'):
+        return OnshapeExportService.update(params.part_id, params.overwrite)
 
 
 @op(

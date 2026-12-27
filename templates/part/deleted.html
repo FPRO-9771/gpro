@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}Deleted Parts - GPRO{% endblock %}
+
+{% block content %}
+<div class="d-flex align-items-center gap-3 mb-3">
+    <a href="{{ url_for('main.index') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i> Parts</a>
+    <h1 class="mb-0"><i class="bi bi-trash"></i> Deleted Parts</h1>
+</div>
+<p class="text-muted">Restoring puts a part back as it was, with its jobs and its link to Onshape.</p>
+{% if parts %}
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead><tr><th class="ps-3">Part</th><th>Deleted by</th><th>When</th><th></th></tr></thead>
+            <tbody>
+                {% for part in parts %}
+                <tr>
+                    <td class="ps-3">{{ part.name }}</td>
+                    <td>{{ part.deleted_by or '' }}</td>
+                    <td class="text-muted text-nowrap">{{ part.deleted_at.strftime('%b %d, %Y') }}</td>
+                    <td class="text-end pe-3">
+                        <form action="{{ url_for('parts.restore', part_id=part.id) }}" method="POST">
+                            <button type="submit" class="btn btn-sm btn-outline-primary" aria-label="Restore {{ part.name }}">Restore</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="empty-state"><i class="bi bi-trash"></i><h4>Nothing here</h4></div>
+{% endif %}
+{% endblock %}

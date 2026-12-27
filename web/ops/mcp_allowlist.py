@@ -54,6 +54,13 @@ MCP_ALLOWED_OPS = frozenset({
     'preview_part',
     'validate_part',
 
+    # Deleting, since 2026-12-26, for when AI has made a mistake. A part goes to a list a person can
+    # restore it from, and its name has to be sent with its id
+    'delete_part',
+    'delete_job',
+    'list_deleted_parts',
+    'restore_part',
+
     # The list of users, for a connection signed in as a mentor: these ops are
     # mentor_only, so the funnel refuses them to anyone else
     'list_users',
@@ -61,7 +68,8 @@ MCP_ALLOWED_OPS = frozenset({
     'update_user',
 
     # Deliberately not listed:
-    #   delete_part, delete_job             destructive
+    #   upload_part_to_onshape,
+    #   update_onshape_part                 a person looks first, and they spend Onshape calls
     #   generate_gcode, download_gcode,
     #   download_part                       undecided, see plans/mcp-access.md
     #   create_season, set_current_season,

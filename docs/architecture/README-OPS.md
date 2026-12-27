@@ -152,13 +152,15 @@ done by the op's input model, not by the route.
 | `list_parts` | read | allow | One season's parts (the current one by default), by category then name, without jobs |
 | `get_part` | read | allow | A part with its jobs in run order and their operations |
 | `create_part`, `update_part`, `duplicate_part` | write | allow | `category` is a **name**: matched ignoring case, created if new. `duplicate_part` can copy into another season |
-| `delete_part` | destructive | deny | Deletes its jobs too |
+| `delete_part` | destructive | **allow** | Deletes its jobs too. Kept for `restore_part`. AI must send the name with the id |
+| `list_deleted_parts` | read | allow | |
+| `restore_part` | write | allow | With its jobs and its Onshape link |
 | `get_job` | read | allow | |
 | `create_job` | write | allow | Empty with a `job_type`, or a copy (`copy_from_job_id`) of a job in the same part. Goes last |
 | `update_job` | write | allow | Sending `operations` replaces all of the job's operations |
 | `save_part_jobs` | write | allow | Every job of a part in one step (order, settings, operations): all saved or none. The part screen's Save |
 | `move_job`, `reorder_jobs` | write | allow | To another part; run order within a part |
-| `delete_job` | destructive | deny | |
+| `delete_job` | destructive | **allow** | Not kept |
 | `preview_job`, `validate_job` | read | allow | Both take optional unsaved `operations` |
 | `preview_part`, `validate_part` | read | allow | Every job of a part: one drawing, one check per job. Both take optional unsaved `jobs`, in the shape `save_part_jobs` takes, and save nothing. `validate_part` also returns `issues`: each error and warning with the `operation_id` and `point_id` it is about |
 | `generate_gcode`, `download_gcode` | output | deny | One job |
@@ -285,7 +287,7 @@ def test_archive_part_not_found(self, app):
 
 - `tests/ops/test_core.py`: the registration standards, the funnel, and policy (MCP tool
   list equals the allow list, every allow-list name is a real op, new ops default to
-  deny, no destructive or password op is allowed over MCP).
+  deny, the only destructive ops allowed over MCP are deleting a part or a job, and no password op is).
 - `tests/ops/test_ops.py`: each op's behaviour.
 - `tests/factories.py`: builders for operations (`f.drill(f.single(1, 1))`); the
   `sample_part`, `sample_job`, `add_part` and `add_job` fixtures are in `tests/conftest.py`.

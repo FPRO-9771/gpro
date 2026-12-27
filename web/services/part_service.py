@@ -4,7 +4,7 @@ from typing import Dict, List, Optional
 
 from src.constants import MATERIAL_FORM_TUBE
 from web.extensions import db
-from web.models import Category, Job, Material, Part
+from web.models import Category, DeletedPart, Job, Material, OnshapeLink, Part
 from web.services.errors import InvalidError, NotFoundError
 from web.services.operation_service import OperationService
 from web.services.settings_service import SettingsService
@@ -82,6 +82,8 @@ class PartService:
             part.material_id = data['material_id']
         if 'name' in data:
             part.name = data['name']
+        if data.get('season_id') is not None:
+            part.season_id = PartService._season_id(data['season_id'])
         if 'category' in data:
             part.category = SettingsService.get_or_create_category(data['category'])
         if 'working_length' in data:
@@ -95,15 +97,68 @@ class PartService:
         return part
 
     @staticmethod
-    def delete(part_id: str) -> bool:
-        """Delete a part and all of its jobs."""
+    def delete(part_id: str, deleted_by: Optional[str] = None, keep: bool = True) -> bool:
+        """Delete a part and all of its jobs. A copy is kept, for ``restore``, unless
+        ``keep`` is false. What is in Onshape stays there."""
         part = Part.query.get(part_id)
         if not part:
             return False
 
+        def columns(record):
+            """A row as JSON."""
+            return {c.name: value.isoformat() if isinstance(value, datetime) else value
+                    for c in record.__table__.columns for value in [getattr(record, c.name)]}
+        if keep:
+            link = part.onshape_link
+            db.session.add(DeletedPart(id=part.id, name=part.name, deleted_by=deleted_by, data={
+                'part': columns(part), 'jobs': [columns(job) for job in part.jobs],
+                # An upload that never finished has nothing worth going back to
+                'link': columns(link) if link and link.finished else None}))
         db.session.delete(part)
         db.session.commit()
         return True
+
+    @staticmethod
+    def get_deleted() -> List[DeletedPart]:
+        """Deleted parts that can be put back, the latest first."""
+        return DeletedPart.query.order_by(DeletedPart.deleted_at.desc()).all()
+
+    @staticmethod
+    def restore(part_id: str) -> Part:
+        """Put a deleted part back as it was, with its jobs and its link to Onshape. What it
+        used that has gone since (a tool, a material) is left blank."""
+        kept = db.session.get(DeletedPart, part_id)
+        if not kept:
+            raise NotFoundError('Deleted part')
+
+        def record(model, data):
+            values = {}
+            for column in model.__table__.columns:
+                value = data.get(column.name)
+                if value is not None and isinstance(column.type, db.DateTime):
+                    value = datetime.fromisoformat(value)
+                for key in column.foreign_keys if value is not None else ():
+                    if key.column.table.name in ('tool', 'material') and not db.session.query(
+                            key.column).filter(key.column == value).first():
+                        value = None
+                values[column.name] = value
+            return model(**values)
+        data = kept.data
+        part = record(Part, data['part'])
+        if not SettingsService.get_season(part.season_id):
+            part.season_id = PartService._season_id(None)
+        if not db.session.get(Category, part.category_id):
+            category = SettingsService.get_or_create_category('Restored')
+            db.session.flush()
+            part.category_id = category.id
+        db.session.add(part)
+        db.session.flush()
+        db.session.add_all(record(Job, job) for job in data['jobs'])
+        if data['link']:
+            db.session.add(record(OnshapeLink, {**data['link'], 'id': None}))
+        db.session.delete(kept)
+        db.session.commit()
+        return part
 
     @staticmethod
     def duplicate(part_id: str, new_name: Optional[str] = None,

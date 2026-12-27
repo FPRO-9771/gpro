@@ -1,6 +1,6 @@
 /**
  * The Onshape button on the part screen (templates/part/_onshape.html): checks
- * the saved part, asks which document to put it in, uploads it, and unlinks it.
+ * the saved part, asks which document to put it in, uploads it, updates it, and unlinks it.
  *
  * What stops an upload is about Onshape only, so it is shown here and nowhere
  * else on the screen: the part may be perfectly good to cut.
@@ -17,7 +17,8 @@ class PartOnshape {
 
         document.getElementById('onshapeUpload')?.addEventListener('click', () => this.start());
         document.getElementById('onshapeUnlink')?.addEventListener('click', () => this.unlink());
-        this.confirm.addEventListener('click', () => this.upload());
+        document.getElementById('onshapeUpdate')?.addEventListener('click', () => this.startUpdate());
+        this.confirm.addEventListener('click', () => (this.updating ? this.update() : this.upload()));
         this.body.addEventListener('click', event => {
             const folder = event.target.closest('[data-folder]');
             const chosen = event.target.closest('[data-document]');
@@ -45,6 +46,7 @@ class PartOnshape {
         try {
             const check = await API.op('check_onshape_upload', this.params);
             this.document = null;
+            this.updating = false;
             this.confirm.hidden = !check.can_upload;
             if (check.can_upload) {
                 const allowance = await API.op('get_onshape_allowance');
@@ -52,13 +54,9 @@ class PartOnshape {
                     + this.cost(check.calls, allowance);
                 await this.browse(null);
             } else {
-                this.body.innerHTML = this.list(
-                    check.problems.filter(problem => problem.severity === 'error'), 'danger',
-                    "This part can't go to Onshape yet") + `
-                    <p class="text-muted small mb-0">This is only about Onshape. It doesn't stop you
-                        downloading G-code.</p>`;
+                this.showRefused(check);
             }
-            bootstrap.Modal.getOrCreateInstance(document.getElementById('onshapeModal')).show();
+            this.show();
         } catch (error) {
             Notify.error(error.message);
         }
@@ -70,13 +68,25 @@ class PartOnshape {
             ${problems.map(problem => `<li>${API.escapeHtml(problem.message)}</li>`).join('')}</ul></div>`;
     }
 
-    /** What the upload uses, and what there is. */
-    cost(calls, { left, left_today: today }) {
+    showRefused(check) {
+        this.body.innerHTML = this.list(
+            check.problems.filter(problem => problem.severity === 'error'), 'danger',
+            "This part can't go to Onshape as it is") + `
+            <p class="text-muted small mb-0">This is only about Onshape. It doesn't stop you
+                downloading G-code.</p>`;
+    }
+
+    show() {
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('onshapeModal')).show();
+    }
+
+    /** What it uses, and what there is. */
+    cost(calls, { left, left_today: today }, more = ', one more in a new document') {
         const short = today !== null && calls > today;
         const have = today === null ? `The team has about ${left.toLocaleString('en-US')} left this year`
             : `You have ${today} left today`;
-        return `<p class="small ${short ? 'text-danger' : 'text-muted'}">Uses ${calls} Onshape calls, one more in a
-            new document. ${have}.${short ? ' Ask a mentor to upload it, or try again tomorrow.' : ''}</p>`;
+        return `<p class="small ${short ? 'text-danger' : 'text-muted'}">Uses ${calls} Onshape calls${more}.
+            ${have}.${short ? ' Ask a mentor to do it, or try again tomorrow.' : ''}</p>`;
     }
 
     // --- Choosing a document ---
@@ -156,26 +166,89 @@ class PartOnshape {
             : naming ? 'Create and upload' : 'Upload';
     }
 
+    // --- Updating a part that is there already ---
+
+    /** Show what sending the saved part again would change. */
+    async startUpdate() {
+        if (!await this.editor.savedFirst()) return;
+        try {
+            const [check, allowance] = await Promise.all([
+                API.op('check_onshape_update', this.params), API.op('get_onshape_allowance')]);
+            const { state, changes } = check.link;
+            const nothing = state === 'current' && check.calls !== null;
+            this.updating = true;
+            this.overwrite = false;
+            document.getElementById('onshapeTitle').textContent = 'Update in Onshape';
+            this.confirm.hidden = !check.can_update || nothing;
+            this.confirm.disabled = false;
+            this.confirm.textContent = 'Update';
+            if (!check.can_update) {
+                this.showRefused(check);
+            } else if (nothing) {
+                this.body.innerHTML = '<p class="mb-0">Onshape has this part as it is now. There is nothing to update.</p>';
+            } else {
+                const what = changes.length
+                    ? `<p class="mb-1">What will change:</p><ul>${changes.map(text => `<li>${API.escapeHtml(text)}</li>`).join('')}</ul>`
+                    : `<p>This part was sent before GPRO kept track of changes, so GPRO will compare it with
+                        what is in Onshape first. Anything someone changed there by hand in the part itself will be undone.</p>`;
+                this.body.innerHTML = this.list(check.problems, 'warning', 'Worth checking first') + what + `
+                    <p>The same part in Onshape is changed, so assemblies in its document follow. If a hole
+                        that something is mated to is removed, that mate will show an error.</p>`
+                    + (check.calls === null ? '' : this.cost(check.calls, allowance, ''));
+            }
+            this.show();
+        } catch (error) {
+            Notify.error(error.message);
+        }
+    }
+
+    async update() {
+        const result = await this.working('Updating...', () => API.op(
+            'update_onshape_part', { ...this.params, overwrite: this.overwrite }));
+        if (!result) return;
+        if (!result.edited.length) {
+            window.location.reload();
+            return;
+        }
+        this.overwrite = true;
+        this.confirm.textContent = 'Undo those and update';
+        this.body.innerHTML = `<div class="alert alert-warning mb-0"><strong>Someone has changed this part in Onshape</strong>
+            since GPRO sent it: ${result.edited.map(name => API.escapeHtml(name)).join(', ')}. Nothing has been updated.
+            ${this.withLinks(result.link.url)} to see. Updating now would undo those changes. Steps people added
+            after them, such as a fillet, are kept.</div>`;
+    }
+
     // --- Uploading and unlinking ---
 
     async upload() {
         const where = this.document ? { document_id: this.document.id }
             : { new_document: { name: this.newName, folder_id: this.folder.id || null } };
+        if (await this.working('Uploading...', () => API.op(
+            'upload_part_to_onshape', { ...this.params, ...where }))) window.location.reload();
+    }
+
+    /** Do something in Onshape with the window held open. Returns its answer, or null if it failed. */
+    async working(label, action) {
         const modal = document.getElementById('onshapeModal');
         const buttons = modal.querySelectorAll('button, input');
         const stay = event => event.preventDefault();   // Leaving would hide how it went
-        buttons.forEach(button => { button.disabled = true; });
-        modal.addEventListener('hide.bs.modal', stay);
-        this.confirm.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Uploading...';
-        try {
-            await API.op('upload_part_to_onshape', { ...this.params, ...where });
-            window.location.reload();
-        } catch (error) {
-            // Kept on the page, not in a toast: it may name something to delete
+        const free = () => {
             modal.removeEventListener('hide.bs.modal', stay);
             buttons.forEach(button => { button.disabled = false; });
+        };
+        buttons.forEach(button => { button.disabled = true; });
+        modal.addEventListener('hide.bs.modal', stay);
+        this.confirm.innerHTML = `<span class="spinner-border spinner-border-sm"></span> ${label}`;
+        try {
+            const result = await action();
+            free();
+            return result;
+        } catch (error) {
+            // Kept on the page, not in a toast: it may name something to delete
+            free();
             this.body.innerHTML = `<div class="alert alert-danger mb-0">${this.withLinks(error.message)}</div>`;
             this.confirm.hidden = true;
+            return null;
         }
     }
 

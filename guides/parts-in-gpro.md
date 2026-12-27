@@ -28,10 +28,30 @@ Claude: send all the operations together. Many small edits cost more and go wron
 Claude can't do this step. The person opens the part in GPRO, checks it, and presses
 **Onshape**. GPRO lists anything to fix first.
 
-- **It goes once.** GPRO can't update a part it has already sent. A change means unlinking it,
-  sending it again, and replacing it wherever it was used.
 - **If the upload is refused, fix the part.** Don't redraw it by hand in Onshape.
 - **Putting it into an assembly** is done in Onshape, by a person.
+
+## Change it later
+
+1. **Change the same part in GPRO.** Don't copy it or start again. GPRO marks it **Out of date**, and says
+   what changed.
+2. The person opens it, presses **Onshape**, then **Update in Onshape**. Claude can't do this step.
+
+The part keeps its place in Onshape, so assemblies in the same document follow by themselves, and mates
+stay on their holes. An assembly in another document needs a new version there, as for any part.
+
+- **Keep the ids** of operations and points you don't mean to change: that is how a hole that moves is
+  known to be the same hole.
+- **Removing a hole that something is mated to** breaks that mate, and Onshape shows an error on it. Say so
+  first.
+- **If someone has changed the part in Onshape,** GPRO says so and asks before undoing it. Steps they added
+  after GPRO's, such as a fillet, are kept.
+- **Wrong season?** Move the part with its Season setting. Don't copy it.
+
+## Delete a mistake
+
+Claude can delete a part or a job it made by mistake, or one the person asks it to. A deleted part can be put
+back: **Deleted parts**, at the bottom of the Parts page. A deleted job can't. Nothing in Onshape is deleted.
 
 ## Import one from Onshape
 
