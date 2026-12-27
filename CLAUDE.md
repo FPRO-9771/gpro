@@ -106,6 +106,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `static/js/part-editor-preview.js` - Part screen: live drawing, zoom, validation list, pointing (`PartPreview`)
    - `static/js/part-onshape.js` - Part screen: the Onshape button, its upload and update window, and Unlink (`PartOnshape`)
    - `static/js/unsaved-changes.js` - Dirty state tracking
+   - `static/js/guides.js` - Guides: `data-copy` buttons
    - `static/js/materials-compare.js` - Compare Materials controller
 
 ### Creating Reusable Code

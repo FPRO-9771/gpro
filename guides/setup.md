@@ -1,11 +1,13 @@
 ---
 title: Getting set up
+about: Connect Claude to GPRO and make your first part. About ten minutes, once.
 when: Someone is new, or Claude can't see GPRO.
+group: team
 order: 6
 status: draft
 ---
 
-For a team member who wants Claude's help designing parts. It takes about ten minutes.
+For a team member who wants Claude's help designing parts. It takes about ten minutes, and you do it once.
 
 ## You need
 
@@ -14,7 +16,13 @@ For a team member who wants Claude's help designing parts. It takes about ten mi
 - **A Claude account.**
 - **An Onshape account** in the team's classroom, to see finished parts. Ask a mentor.
 
-## Connect GPRO to Claude
+## Let Claude walk you through it
+
+1. Download the [start file](start-here.md).
+2. Add it to a new Claude chat and say *"Let's get set up"*.
+3. Do each step as Claude gives it.
+
+## Or connect it yourself
 
 1. In GPRO, open the menu under your name and choose **Account**.
 2. Press **Add GPRO to Claude** and follow the steps. When GPRO asks, press **Allow**.
@@ -24,7 +32,8 @@ You never need an Onshape key. GPRO has the team's.
 
 ## Make a first part
 
-1. **Start a new chat for each part.** Long chats get slow and use up your Claude limit.
+1. **Start a new chat for each part,** and add the start file. Long chats get slow and use up your
+   Claude limit.
 2. **Say what it is, in numbers:** *"Make a 6 by 4 plate in 1/8 aluminum with a bolt hole in each
    corner, half an inch in."* Claude fills in the rest from the [shop standards](standards.md).
 3. **Open the part in GPRO** and look at the drawing.

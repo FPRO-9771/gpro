@@ -1,0 +1,6 @@
+{# Download or copy the start file. Needs `start`, the start-here guide, and guides.js. #}
+<div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-primary" href="{{ url_for('guides.guide_markdown', name=start_name) }}" download="{{ start_file }}"><i class="bi bi-download"></i> Download the start file</a>
+    <button type="button" class="btn btn-outline-primary" data-copy="#startText"><i class="bi bi-clipboard"></i> Copy it instead</button>
+</div>
+<textarea id="startText" hidden readonly>{{ start.markdown }}</textarea>

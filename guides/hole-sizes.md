@@ -1,6 +1,8 @@
 ---
 title: Hole sizes
+about: What size to draw a hole for each screw, rivet and bearing.
 when: Any hole for a screw, bolt, rivet or bearing other than a plain #10 bolt hole.
+group: shop
 order: 5
 status: draft
 ---
