@@ -29,6 +29,8 @@ You never need an Onshape key. GPRO has the team's.
    corner, half an inch in."* Claude fills in the rest from the [shop standards](standards.md).
 3. **Open the part in GPRO** and look at the drawing.
 4. **Ask for changes** in the same chat, or make them yourself in GPRO.
-5. **Press Onshape** in GPRO when it is right.
+5. **When it is right,** press **Onshape** in GPRO, or ask Claude to send it. Claude tells you how many of the
+   team's Onshape calls it uses, and waits for your yes.
+6. **To change it later,** change the same part and update it. Don't make a new one.
 
 **Before anything is cut,** a mentor checks it with you.

@@ -64,11 +64,15 @@ back: **Deleted parts**, at the bottom of the Parts page. A deleted job can't. N
 
 ## Import one from Onshape
 
-Claude can't do this step. On GPRO's Parts page, open **In Onshape**, find the part and
-press **Import**. Then check:
+Claude can't do this step. On GPRO's Parts page, open **In Onshape** and find the document. If it isn't
+loaded, **Load Parts** lists its parts (2 calls) without adding them to GPRO. Then press **Import** on the part,
+and check:
 
 - **The material.** Onshape parts rarely have one set.
 - **The drills.** GPRO picks a close one, so a size may differ by a few thousandths. A hole that
   suits none has no drill chosen.
 - **What was left out:** countersinks, chamfers, and curves GPRO can't cut. The import page
   lists them.
+
+**Onshape stays in charge of its shape.** Change it there and import it again. What you change in GPRO is only
+for cutting it, and can't be sent back.
