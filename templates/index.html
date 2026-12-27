@@ -21,9 +21,9 @@
         {% endfor %}
     </select>
 </form>
-{% if categories %}
 {% include 'partials/part_cards.html' %}
-{% elif season %}
+{% include 'partials/print_cards.html' %}
+{% if season and not categories and not prints %}
 <div class="empty-state">
     <i class="bi bi-puzzle"></i>
     <h4>No parts in {{ season.name }} yet</h4>

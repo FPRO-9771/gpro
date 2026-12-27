@@ -4,7 +4,7 @@ from flask import Blueprint, make_response, redirect, render_template, request, 
 from web.auth import login_required
 from web.ops.web_adapter import run_web_op
 from web.routes.parts_page import (
-    SEASON_COOKIE, by_category, onshape_tabs, onshape_urls, page_frame
+    SEASON_COOKIE, by_category, onshape_tabs, onshape_urls, page_frame, printed_parts
 )
 
 main_bp = Blueprint('main', __name__)
@@ -42,7 +42,7 @@ def search():
     linked = {part.id for found in listing.parts for part in found.gpro_parts}
     words = query.lower().split()
     shown = frame['season']
-    seasons = []
+    seasons, prints = [], []
     for season in sorted(frame['seasons'], key=lambda season: season != shown):
         parts = (frame['parts'] if season == shown
                  else run_web_op('list_parts', {'season_id': season.id}).parts)
@@ -50,12 +50,16 @@ def search():
                  or all(word in part.name.lower() for word in words)]
         if parts:
             seasons.append((season, by_category(parts)))
+        prints += [part for part in (frame['prints'] if season == shown
+                                         else printed_parts(season))
+                   if all(word in part.name.lower() for word in words)]
 
     tabs = onshape_tabs([part for part in listing.parts if not part.gpro_parts])
     tabs.sort(key=lambda tab: tab['bought'])
     results = {
-        'query': query, 'found_seasons': seasons, 'onshape_urls': onshape_urls(),
-        'gpro_count': sum(len(parts) for _, groups in seasons for _, parts in groups),
+        'query': query, 'found_seasons': seasons, 'onshape_urls': onshape_urls(), 'prints': prints,
+        'gpro_count': len(prints) + sum(
+            len(parts) for _, groups in seasons for _, parts in groups),
         'tabs': tabs[:MOST_ONSHAPE_RESULTS], 'more_tabs': len(tabs[MOST_ONSHAPE_RESULTS:]),
         # A document with one part is that part's row
         'documents': [document for document in listing.documents if document.part_count != 1],

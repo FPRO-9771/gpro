@@ -62,6 +62,16 @@
     <div class="col-md-6">
         <div class="card h-100">
             <div class="card-body">
+                <h5 class="card-title"><i class="bi bi-printer text-primary"></i> 3D Printers</h5>
+                <p class="card-text">Add the team's 3D printers, and how to connect to each.</p>
+                <a href="{{ url_for('settings.printers') }}" class="btn btn-outline-primary">Manage 3D Printers</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-body">
                 <h5 class="card-title"><i class="bi bi-people text-primary"></i> Users</h5>
                 <p class="card-text">Choose who can sign in, set passwords, and name mentors.</p>
                 <a href="{{ url_for('settings.users') }}" class="btn btn-outline-primary">Manage Users</a>

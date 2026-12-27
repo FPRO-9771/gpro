@@ -1,0 +1,23 @@
+{# Parts to be 3D printed: one card. Expects prints. #}
+{% if prints %}
+<div class="card mb-3 gpro-card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0"><i class="bi bi-printer"></i> 3D printed</h5>
+        <span class="text-muted small">{{ prints | length }} part{% if prints | length != 1 %}s{% endif %}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle part-table mb-0">
+            <tbody>
+                {% for part in prints %}
+                <tr>
+                    <td class="part-name"><a href="{{ url_for('prints.view', id=part.id) }}">{{ part.name }}</a></td>
+                    <td class="part-material text-muted">{{ part.category.name }}</td>
+                    <td class="part-modified text-muted text-nowrap">{{ part.model_from.strftime('%b %d, %Y') }}</td>
+                    <td class="text-end text-nowrap"><a href="{{ url_for('prints.view', id=part.id) }}" class="btn btn-sm btn-outline-primary">Open</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}

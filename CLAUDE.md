@@ -16,6 +16,7 @@ This project has comprehensive documentation. Reading it first will save time an
 - `docs/architecture/README-SERVER.md` - Flask routes, services, API design
 - `docs/architecture/README-OPS.md` - Ops: the single set of actions behind the UI, API and MCP
 - `docs/architecture/README-MCP.md` - MCP: the `/mcp` endpoint for Claude, its sign-in, what AI can do
+- `docs/architecture/README-PRINTING.md` - 3D printing: models from Onshape, the slicer, print files
 - `docs/architecture/README-UI.md` - Templates, JavaScript, styling
 - `docs/architecture/README-DATA.md` - Database models, schemas, relationships
 
@@ -37,6 +38,7 @@ This project has comprehensive documentation. Reading it first will save time an
 | Sign-in, users, mentors | `docs/architecture/README-SERVER.md` ("Signing in"), `docs/deploy.md` ("Sign-in") |
 | MCP / AI access | `docs/architecture/README-MCP.md`, `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Machine control, the CNC screen, the shop-laptop agent | `plans/machine-control/README.md` and its sub-plans |
+| 3D printing, the Bambu printer | `plans/3d-printing/STATUS.md`, `docs/architecture/README-PRINTING.md` |
 | Sending parts to Onshape, and updating them | `plans/onshape-json/README.md`, `plans/onshape-json/sync.md` |
 | A guide or shop standard (`guides/`) | `docs/usage/README-GUIDES.md` |
 | Tubes | `plans/tubes.md`, `docs/usage/README-PARTS.md` ("Tube Stock") |
@@ -73,7 +75,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `mcp_allowlist.py` - Which ops AI may use (default deny)
    - `web_adapter.py` - `run_web_op`, `flash_op`, `form_data` for routes
    - `operations.py` - The shape of a job's operations (type, shared settings, points)
-   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `users.py` - The ops
+   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `users.py`, `printing.py`, `printers.py` - The ops
 
 3. **Check for existing patterns** in services:
    - `web/services/part_service.py` - Part CRUD, duplicate, version bump (`touch`)
@@ -137,6 +139,7 @@ web/                    # Flask application
 ├── routes/             # Blueprints (main, parts, settings, api)
 └── services/           # Business logic layer
 
+slicer/                 # Its own service: a 3D model → a print file, with OrcaSlicer
 onshape_export/         # GPRO part → Onshape. Walled off: only web/services/onshape_export_service.py may import it
 ```
 

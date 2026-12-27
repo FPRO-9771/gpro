@@ -28,9 +28,11 @@ def page_frame():
     for the New Part form."""
     seasons = run_web_op('list_seasons')
     season_id = _selected_season(seasons)
+    season = next((season for season in seasons.seasons if season.id == season_id), None)
     return {
         'seasons': seasons.seasons,
-        'season': next((season for season in seasons.seasons if season.id == season_id), None),
+        'season': season,
+        'prints': printed_parts(season),
         'parts': run_web_op('list_parts', {'season_id': season_id}).parts if season_id else [],
         'all_categories': run_web_op('list_categories').categories,
         'materials': run_web_op('list_materials').materials,
@@ -48,6 +50,11 @@ def onshape_urls():
     """Where each part that is in Onshape is there, by part id."""
     return {link.part_id: link.url for link in run_web_op('list_onshape_links').links
             if link.finished}
+
+
+def printed_parts(season):
+    """A season's parts to be 3D printed."""
+    return run_web_op('list_printed_parts', {'season_id': season.id}).parts if season else []
 
 
 def onshape_tabs(parts):

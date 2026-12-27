@@ -1,0 +1,194 @@
+"""Parts to be 3D printed: getting their models from Onshape, and their print files.
+
+Files are kept on disk, not in the database, which is copied whole to storage on every
+change (web/db_backup.py). A model is named by its own hash. A print file is named by
+everything that went into it, so asking again for the same thing slices nothing.
+"""
+import hashlib
+import json
+import os
+import re
+import struct
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Dict, List, Optional
+
+import numpy as np
+
+from slicer import slicing
+from web.extensions import db
+from web.models import Category, PrintedPart
+from web.services.errors import ConflictError, InvalidError, NotFoundError
+from web.services.onshape_client import OnshapeClient
+from web.services.onshape_library import OnshapeLibrary
+from web.services.onshape_usage import OnshapeUsage
+from web.services.settings_service import SettingsService
+from web.services.slicer_client import SlicerClient
+
+# What getting one model takes: the request, and the redirect Onshape answers it with
+MODEL_CALLS = 2
+MOST_MODEL_BYTES = 20 * 1024 * 1024    # as much as fits in one request to the slicer
+MM_PER_INCH = 25.4
+
+
+def files_dir() -> Path:
+    """Where models and print files are kept."""
+    return Path(os.environ.get('PRINT_FILES_DIR')
+                or Path(__file__).resolve().parents[2] / 'output' / 'prints')
+
+
+def model_size(model: bytes) -> List[float]:
+    """The box a binary STL fits in: x, y and z in millimeters.
+
+    Raises:
+        InvalidError: If it isn't a binary STL with something in it
+    """
+    count = struct.unpack('<I', model[80:84])[0] if len(model) >= 84 else 0
+    if not count or len(model) != 84 + 50 * count:
+        raise InvalidError('Onshape did not send a model that can be printed.')
+    triangles = np.frombuffer(model, offset=84, dtype=[('v', '<f4', (4, 3)), ('_', '<u2')])
+    corners = triangles['v'][:, 1:].reshape(-1, 3)      # the first of the four is the normal
+    if not np.isfinite(corners).all():
+        raise InvalidError('Onshape did not send a model that can be printed.')
+    return [round(float(side), 2) for side in np.ptp(corners, axis=0)]
+
+
+class PrintService:
+
+    @staticmethod
+    def options() -> Dict:
+        """The printer, and the filaments and strengths there are, the usual ones first."""
+        presets = slicing.presets()
+        return {'printer': presets['printer']['label'], 'size_mm': presets['printer']['size_mm'],
+                **{kind: [{'id': id, 'label': choice['label'], 'about': choice['about']}
+                          for id, choice in presets[kind].items()]
+                   for kind in ('filaments', 'strengths')},
+                'most_copies': slicing.MOST_COPIES}
+
+    @staticmethod
+    def too_big(size_mm: List[float]) -> bool:
+        """Whether a part can't fit the printer whichever way it is turned, square on."""
+        room = slicing.presets()['printer']['size_mm']
+        return any(side > most for side, most in zip(sorted(size_mm), sorted(room)))
+
+    @staticmethod
+    def get_all(season_id: Optional[int] = None) -> List[PrintedPart]:
+        """One season's parts to print, the current one's by default, by category then name."""
+        if season_id is None:
+            season = SettingsService.get_current_season()
+            if not season:
+                return []
+            season_id = season.id
+        return PrintedPart.query.join(Category).filter(PrintedPart.season_id == season_id).order_by(
+            db.func.lower(Category.name), db.func.lower(PrintedPart.name)).all()
+
+    @staticmethod
+    def require(id: str) -> PrintedPart:
+        part = db.session.get(PrintedPart, id)
+        if not part:
+            raise NotFoundError('Printed part')
+        return part
+
+    @staticmethod
+    def of_onshape_part(entry: Dict) -> List[PrintedPart]:
+        """The parts to print that were made from an entry of the Onshape library."""
+        return PrintedPart.query.filter_by(
+            element_id=entry['element_id'], onshape_part_id=entry['part_id']).order_by(
+            PrintedPart.created_at).all()
+
+    @staticmethod
+    def add(onshape_id: str, name: str, category: str, mentor: bool = False,
+            added_by: Optional[str] = None) -> PrintedPart:
+        """Get a part's model from Onshape, to print."""
+        entry = OnshapeLibrary.part(onshape_id, mentor)
+        season = SettingsService.get_current_season()
+        if not season:
+            raise ConflictError('Add a season first, under Settings.')
+        where = {'document_id': entry['document_id'], 'workspace_id': entry['workspace_id'],
+                 'element_id': entry['element_id'], 'onshape_part_id': entry['part_id']}
+        part = PrintedPart(name=name, season_id=season.id, added_by=added_by, **where,
+                           **PrintService._get_model(**where))
+        part.category = SettingsService.get_or_create_category(category)
+        db.session.add(part)
+        db.session.commit()
+        return part
+
+    @staticmethod
+    def refresh(id: str) -> PrintedPart:
+        """Get the model again, for a part that has changed in Onshape."""
+        part = PrintService.require(id)
+        for field, value in PrintService._get_model(
+                part.document_id, part.workspace_id, part.element_id, part.onshape_part_id).items():
+            setattr(part, field, value)
+        db.session.commit()
+        return part
+
+    @staticmethod
+    def delete(id: str) -> None:
+        """Forget a part to print. Its files stay: another may share them."""
+        db.session.delete(PrintService.require(id))
+        db.session.commit()
+
+    @staticmethod
+    def _get_model(document_id: str, workspace_id: str, element_id: str,
+                   onshape_part_id: str) -> Dict:
+        OnshapeUsage.require(MODEL_CALLS)
+        model = OnshapeClient.model(document_id, 'w', workspace_id, element_id, onshape_part_id)
+        size = model_size(model)
+        if len(model) > MOST_MODEL_BYTES:
+            raise InvalidError('This part is too detailed for GPRO to print.')
+        name = hashlib.sha256(model).hexdigest()
+        PrintService._write(files_dir() / f'{name}.stl', model)
+        return {'model': name, 'size_mm': size, 'model_from': datetime.now(UTC)}
+
+    @staticmethod
+    def _write(path: Path, content: bytes) -> None:
+        """Whole or not at all, in case two people ask at once."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        part = path.with_name(f'{path.name}.{os.getpid()}-{os.urandom(4).hex()}')
+        part.write_bytes(content)
+        os.replace(part, path)
+
+    # --- Print files ---
+
+    @staticmethod
+    def _file(part: PrintedPart, choices: Dict) -> Path:
+        made_from = json.dumps([part.model, choices, slicing.presets()], sort_keys=True)
+        return files_dir() / f'{hashlib.sha256(made_from.encode()).hexdigest()}.gcode.3mf'
+
+    @staticmethod
+    def prepare(id: str, **choices) -> Dict:
+        """
+        Make a part's print file, or find the one made before.
+
+        Args:
+            choices: strength, filament, copies and orient, as the slicer takes them
+
+        Returns:
+            How long it prints ('seconds') and the filament it takes ('grams')
+        """
+        part = PrintService.require(id)
+        if PrintService.too_big(part.size_mm):
+            raise InvalidError('This part is too big for the printer.')
+        file = PrintService._file(part, choices)
+        about = file.with_suffix('.json')
+        if file.exists() and about.exists():
+            return json.loads(about.read_text())
+        model = files_dir() / f'{part.model}.stl'
+        if not model.exists():
+            raise ConflictError("This part's model is missing. Get it from Onshape again.")
+        made = SlicerClient.slice(model.read_bytes(), **choices)
+        PrintService._write(file, made.pop('file'))
+        PrintService._write(about, json.dumps(made).encode())
+        return made
+
+    @staticmethod
+    def download(id: str, **choices) -> Dict:
+        """The print file, made now if it hasn't been, and a name for it."""
+        PrintService.prepare(id, **choices)
+        part = PrintService.require(id)
+        name = re.sub(r'[^\w-]+', '_', part.name).strip('_') or 'part'
+        copies = f'_x{choices["copies"]}' if choices['copies'] > 1 else ''
+        return {'content': PrintService._file(part, choices).read_bytes(),
+                'filename': f'{name}_{choices["filament"]}_{choices["strength"]}{copies}.gcode.3mf',
+                'mimetype': 'model/3mf'}

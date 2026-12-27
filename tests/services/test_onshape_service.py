@@ -233,7 +233,7 @@ def test_opposite_faces_that_match_are_shown_once(library):
 def test_a_part_gpro_cannot_import_still_shows_what_it_is(library, client):
     library['bodies'][0] = (body := Body(1.7)).build(slot_end_plate(body), [((1, 1), .5, None)])
     html = client.get('/onshape/part?id=e.JHD').data.decode()
-    assert "can't import this yet" in html and '1.700"' in html and 'face-drawing' in html
+    assert "can't cut this on the CNC yet" in html and '1.700"' in html and 'face-drawing' in html
     for face in library['bodies'][0]['faces']:
         face['surface']['type'] = 'CYLINDER'
     html = client.get('/onshape/part?id=e.JHD').data.decode()

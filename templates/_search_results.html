@@ -3,9 +3,9 @@
 {% for found_season, categories in found_seasons %}
 {% if found_season != season %}<h6 class="text-muted">{{ found_season.name }}</h6>{% endif %}
 {% include 'partials/part_cards.html' %}
-{% else %}
-<p class="text-muted">No parts match.</p>
 {% endfor %}
+{% include 'partials/print_cards.html' %}
+{% if not gpro_count %}<p class="text-muted">No parts match.</p>{% endif %}
 
 {% import 'onshape/_rows.html' as rows %}
 <h5 class="mt-4 mb-2">{% include 'partials/onshape_logo.html' %} In Onshape</h5>

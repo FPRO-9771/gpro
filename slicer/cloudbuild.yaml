@@ -1,0 +1,5 @@
+# Builds the slicer's image. See docs/deploy.md, "The slicer".
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, -f, slicer/Dockerfile, -t, $_IMAGE, .]
+images: [$_IMAGE]

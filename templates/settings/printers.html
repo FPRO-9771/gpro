@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}3D Printers - GPRO{% endblock %}
+
+{% macro printer_modal(id, title, action, confirm_text, printer=None) %}
+<div class="modal fade" id="{{ id }}" tabindex="-1" aria-labelledby="{{ id }}-title">
+    <div class="modal-dialog">
+        <form class="modal-content" action="{{ action }}" method="POST" autocomplete="off">
+            <div class="modal-header">
+                <h5 class="modal-title" id="{{ id }}-title">{{ title }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label" for="{{ id }}-name">Short name</label>
+                    <input class="form-control" id="{{ id }}-name" name="name" value="{{ printer.name if printer }}" required maxlength="30">
+                    <div class="form-text">Name the printer the same in Bambu Studio, and put a label on it.</div>
+                </div>
+                <p class="mb-2">The rest is on the printer's own screen, in its settings. You can fill it in later.</p>
+                <div class="mb-3">
+                    <label class="form-label" for="{{ id }}-ip">IP address</label>
+                    <input class="form-control" id="{{ id }}-ip" name="ip_address" value="{{ printer.ip_address or '' if printer }}" maxlength="15" placeholder="e.g., 192.168.1.50">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label" for="{{ id }}-code">Access code</label>
+                    <input class="form-control" id="{{ id }}-code" name="access_code" value="{{ printer.access_code or '' if printer }}" maxlength="20">
+                    <div class="form-text">Everyone who can sign in to GPRO can see this when they print.</div>
+                </div>
+                <div>
+                    <label class="form-label" for="{{ id }}-serial">Serial number</label>
+                    <input class="form-control" id="{{ id }}-serial" name="serial_number" value="{{ printer.serial_number or '' if printer }}" maxlength="30">
+                </div>
+            </div>
+            {% include 'partials/modal_footer.html' %}
+        </form>
+    </div>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1><i class="bi bi-printer"></i> 3D Printers</h1>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#add-printer"><i class="bi bi-plus-lg"></i> Add Printer</button>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <p class="text-muted">Shown to students when they press Send to 3D Printer. Print files are made for the {{ options.printer }}, so add only printers of that model.</p>
+        {% if printers %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead><tr><th>Name</th><th>IP address</th><th>Access code</th><th>Serial number</th><th></th></tr></thead>
+                <tbody>
+                    {% for printer in printers %}
+                    <tr>
+                        <td>{{ printer.name }}</td>
+                        {% for value in (printer.ip_address, printer.access_code, printer.serial_number) %}
+                        <td>{% if value %}{{ value }}{% else %}<span class="text-muted">Not set</span>{% endif %}</td>
+                        {% endfor %}
+                        <td class="text-end text-nowrap">
+                            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#edit-printer-{{ printer.id }}" aria-label="Edit {{ printer.name }}"><i class="bi bi-pencil"></i></button>
+                            <form action="{{ url_for('settings.delete_printer', printer_id=printer.id) }}" method="POST" class="d-inline" data-confirm="Remove {{ printer.name }} from GPRO?" data-confirm-text="Remove">
+                                <button class="btn btn-sm btn-outline-danger" aria-label="Remove {{ printer.name }}"><i class="bi bi-trash"></i></button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="mb-0">No printers yet.</p>
+        {% endif %}
+    </div>
+</div>
+
+{{ printer_modal('add-printer', 'Add Printer', url_for('settings.create_printer'), 'Add') }}
+{% for printer in printers %}
+{{ printer_modal('edit-printer-%d' % printer.id, 'Edit ' ~ printer.name, url_for('settings.update_printer', printer_id=printer.id), 'Save', printer) }}
+{% endfor %}
+{% endblock %}

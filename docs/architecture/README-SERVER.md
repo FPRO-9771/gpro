@@ -246,7 +246,7 @@ bad ones is the op input model's job, so a bad value becomes a flashed error.
 | `main` | `/` (parts of one season) | |
 | `auth` | `/login`, `/login/google`, `/login/google/callback`, `/logout`, `/account` | `login` (username and password), `account/password` |
 | `parts` | `/parts/<id>` | `create`, `<id>/update`, `<id>/duplicate`, `<id>/delete`; `<id>/jobs/create`. Everything else about jobs is done by the part screen's editor through `/api/ops` |
-| `settings` | `materials`, `materials/compare`, `materials/<id>/edit`, `machine`, `general`, `tools`, `seasons`, `users` (mentors only) | create/update/delete for materials and tools, `machine/save`, `general/save`, `seasons/create`, `seasons/<id>/current`, `categories/<id>/rename`, `users/create`, `users/<id>/mentor`, `users/<id>/password`, `users/<id>/delete` |
+| `settings` | `materials`, `materials/compare`, `materials/<id>/edit`, `machine`, `general`, `tools`, `seasons`, `printers` and `users` (mentors only) | create/update/delete for materials and tools, `machine/save`, `general/save`, `seasons/create`, `seasons/<id>/current`, `categories/<id>/rename`, `users/create`, `users/<id>/mentor`, `users/<id>/password`, `users/<id>/delete`, `printers/create`, `printers/<id>/update`, `printers/<id>/delete` |
 
 There is no page for editing a job's operations yet; that is the part screen in
 `plans/ux-redo/06-part-screen.md`.

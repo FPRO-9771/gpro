@@ -67,6 +67,9 @@
                                 <i class="bi bi-sliders"></i> General
                             </a></li>
                             {% if current_user and current_user.is_mentor %}
+                            <li><a class="dropdown-item" href="{{ url_for('settings.printers') }}">
+                                <i class="bi bi-printer"></i> 3D Printers
+                            </a></li>
                             <li><a class="dropdown-item" href="{{ url_for('settings.users') }}">
                                 <i class="bi bi-people"></i> Users
                             </a></li>

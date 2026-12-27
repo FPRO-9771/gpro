@@ -25,7 +25,7 @@
     <ul class="nav source-tabs source-{{ tab }} mb-3">
         <li class="nav-item">
             <a class="nav-link {% if tab == 'gpro' %}active{% endif %}" {% if tab == 'gpro' %}aria-current="page"{% endif %} href="{{ url_for('main.index') }}">
-                <span class="gpro-mark brand-logo" aria-hidden="true">GPRO</span> In GPRO <small>{{ parts | length }}</small>
+                <span class="gpro-mark brand-logo" aria-hidden="true">GPRO</span> In GPRO <small>{{ parts | length + prints | length }}</small>
             </a>
         </li>
         <li class="nav-item">

@@ -363,6 +363,16 @@ through a session of its own, so undoing the work it was part of doesn't undo th
 `daily_per_person` and `daily_team`, and `onshape_said` / `onshape_said_at`: what a mentor read off
 Onshape's own usage page. The count goes on from there until the year renews.
 
+### PrintedPart
+
+A part from Onshape to be 3D printed (`printed_part`): name, season, category, where it is in
+Onshape, `size_mm`, and `model`, the hash that names its file. See `README-PRINTING.md`.
+
+### Printer
+
+One of the team's 3D printers (`printer`): a short unique `name`, and `ip_address`, `access_code` and
+`serial_number`, each blank until a mentor fills it in.
+
 ### User
 
 Someone who may sign in (`web/auth.py`, `README-SERVER.md`). The table is `users`,
@@ -375,7 +385,7 @@ because `user` is a reserved word in Postgres.
 | `email` | Google account address, lower case, unique. Blank for someone with no Google account |
 | `username` | Lower case, unique. Blank for someone who only uses Google |
 | `password_hash` | Werkzeug hash of the password that goes with `username`. Never sent anywhere |
-| `is_mentor` | Mentors manage users. Nothing else depends on it yet |
+| `is_mentor` | Mentors manage users, 3D printers and Onshape limits |
 | `created_at` | |
 
 A user has an `email`, a `username` with a password, or both (`UserService.create`).
