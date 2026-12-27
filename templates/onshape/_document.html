@@ -15,6 +15,24 @@
     </table>
 </div>
 {% endmacro %}
+{% set mentor = current_user and current_user.is_mentor %}
+<div class="d-flex flex-wrap justify-content-end gap-2 px-3 py-2 border-bottom">
+    {% if document.pictures_to_get %}
+    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" data-onshape-op="load_onshape_pictures"
+            data-id="{{ document.id }}" data-busy="Getting pictures..." data-then="{{ url_for('onshape.document', id=document.id) }}"
+            title="Uses {{ document.pictures_to_get }} Onshape call{{ 's' if document.pictures_to_get != 1 }}">
+        <i class="bi bi-image"></i> Get {{ document.pictures_to_get }} Picture{{ 's' if document.pictures_to_get != 1 }}
+    </button>
+    {% endif %}
+    {% if mentor %}
+    <button type="button" class="btn btn-sm btn-outline-onshape text-nowrap" data-onshape-op="load_onshape_document"
+            data-id="{{ document.id }}" data-refresh="true" data-busy="Loading parts..." data-then="{{ url_for('onshape.document', id=document.id) }}"
+            title="Copy this document's tabs, folders and parts from Onshape again. Uses 2 Onshape calls. Last copied {{ document.loaded_at }}">
+        <i class="bi bi-arrow-clockwise"></i> Refresh This Document
+    </button>
+    {% endif %}
+    {{ rows.onshape_link(document.url, document.name) }}
+</div>
 {% set bought = tabs | selectattr('bought') | list %}
 {% call table(tabs | rejectattr('bought') | list, grouped=true) %}
 {% for part in unlisted %}
@@ -29,31 +47,9 @@
 {% endcall %}
 {% if bought %}
 <div class="collapse" id="bought-{{ document.id }}">{{ table(bought) }}</div>
-{% endif %}
-{% set mentor = current_user and current_user.is_mentor %}
-<div class="d-flex justify-content-between align-items-center px-3 py-2 small">
-    <span>
-        {% if bought %}
-        <button type="button" class="btn btn-sm btn-link p-0 collapsed" data-bs-toggle="collapse" data-bs-target="#bought-{{ document.id }}" aria-expanded="false">
-            <span class="when-closed">Show</span><span class="when-open">Hide</span> {{ bought | length }} bought item{{ 's' if bought | length != 1 }}</button>
-        <span class="text-muted">named like WCP, REV or AndyMark parts</span>
-        {% endif %}
-    </span>
-    <span class="d-flex gap-2">
-    {% if document.pictures_to_get %}
-    <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" data-onshape-op="load_onshape_pictures"
-            data-id="{{ document.id }}" data-busy="Getting pictures..." data-then="{{ url_for('onshape.document', id=document.id) }}"
-            title="Uses {{ document.pictures_to_get }} Onshape call{{ 's' if document.pictures_to_get != 1 }}">
-        <i class="bi bi-image"></i> Get {{ document.pictures_to_get }} Picture{{ 's' if document.pictures_to_get != 1 }}
-    </button>
-    {% endif %}
-    {% if mentor %}
-    <button type="button" class="btn btn-sm btn-outline-onshape text-nowrap" data-onshape-op="load_onshape_document"
-            data-id="{{ document.id }}" data-refresh="true" data-busy="Loading parts..." data-then="{{ url_for('onshape.document', id=document.id) }}"
-            title="Copy the parts from Onshape again. Uses 2 Onshape calls. Last copied {{ document.loaded_at }}">
-        <i class="bi bi-arrow-clockwise"></i> Refresh Parts
-    </button>
-    {% endif %}
-    {{ rows.onshape_link(document.url, document.name) }}
-    </span>
+<div class="px-3 py-2 small">
+    <button type="button" class="btn btn-sm btn-link p-0 collapsed" data-bs-toggle="collapse" data-bs-target="#bought-{{ document.id }}" aria-expanded="false">
+        <span class="when-closed">Show</span><span class="when-open">Hide</span> {{ bought | length }} bought item{{ 's' if bought | length != 1 }}</button>
+    <span class="text-muted">named like WCP, REV or AndyMark parts</span>
 </div>
+{% endif %}
