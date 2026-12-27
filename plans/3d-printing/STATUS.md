@@ -2,8 +2,11 @@
 
 **Start here to pick the work up.** Last updated 27 December 2026.
 
-- **Branch:** `claude/3d-printing`, which has everything, the plan included. No pull request, not
-  merged, not deployed. (`claude/great-johnson-74l2a0` holds only the plan's first two commits.)
+- **Merged into `main`** 27 December 2026. **Not deployed.** Start new work from `main`.
+- **Pull request #7 (`onshape-sync`) needs a fix before it is merged:** its migration `c93f7a1e5d28` and this
+  work's `c9f3a5072b18` both follow `b8e2d4f61a07`, and the site won't start with two last migrations. Point
+  #7's `down_revision` at `d1a4b6183c29`. It also has small conflicts in `CLAUDE.md`, `web/models.py` and
+  `web/routes/settings.py`: keep both sides.
 - **Why, and what was ruled out:** [README.md](README.md) · **Coding:** [01-gpro.md](01-gpro.md) ·
   **The lab:** [02-lab-setup.md](02-lab-setup.md)
 - **How the code works:** `docs/architecture/README-PRINTING.md` · **Deploying:** `docs/deploy.md`,
@@ -24,7 +27,7 @@ Brian can't test yet, and asked to put the tests on hold, assume they will work,
 debugged as it is built. Until then the guided button is the way to print. No helper code exists yet.
 
 **Work from a lab Mac.** A cloud session can't reach the printer. Run Claude Code on a Mac on the lab's
-network, with this branch checked out (or `main`, once merged).
+network, with `main` checked out.
 
 In the lab, in this order. Stop at the first that fails: it changes the plan.
 
