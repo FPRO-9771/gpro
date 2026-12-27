@@ -69,6 +69,8 @@ The team's Onshape folders, from a copy GPRO keeps.
   them. If you run out, ask a mentor or wait until tomorrow.
 - **Load Parts**: a document GPRO hasn't looked inside yet. Its parts can't be found by
   searching until someone loads it.
+- **Tabs in a folder in Onshape** are under one row that opens, with the folder's name. Sort tabs into folders in
+  Onshape, then press **Refresh Parts**. A document copied before 27 December 2026 shows none until then.
 - **Refresh Folders**, **Refresh Parts** and hiding a folder from students are for mentors.
 
 ## 3D Printing

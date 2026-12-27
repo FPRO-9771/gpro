@@ -67,6 +67,7 @@ def onshape_tabs(parts):
     return sorted(({
         'id': element_id, 'title': group[0].title, 'document': group[0].document, 'parts': group,
         'bought': all(part.bought for part in group),
+        'folder': group[0].tab_folder,
         'part_name': '' if _UNNAMED.match(group[0].name) or group[0].name == group[0].title
                      else group[0].name,
         'picture': next((part for part in group if part.has_thumbnail), group[0]),

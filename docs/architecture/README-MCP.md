@@ -95,6 +95,9 @@ one that is nested or wordy. The web pages and the JSON API are not affected.
 
 ### Onshape
 
+Looking around is free: `browse_onshape` finds documents, and parts by name; `get_onshape_document` lists a document's
+tabs, their folders and their parts. Both read GPRO's saved copy, which only a person can load or refresh.
+
 Uploading and updating spend the team's limited calls, so they are refused without `approved_calls`, and an update that
 would undo someone's work in Onshape is refused until it names it (`web/ops/onshape_export.py`,
 `plans/onshape-json/sync.md`). What Claude is told, warnings first, is in `web/mcp/render.py` ("Onshape").

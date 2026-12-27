@@ -1,15 +1,22 @@
 {# What is in a document, for the inside of its card. Expects document, tabs and unlisted (web/routes/onshape.py). #}
 {% import 'onshape/_rows.html' as rows %}
-{% macro table(tabs) %}
+{# Tabs in a folder in Onshape are under a row that opens; grouped is false to leave folders out #}
+{% macro table(tabs, grouped=false) %}
 <div class="table-responsive">
     <table class="table table-hover table-sm align-middle part-table mb-0"><tbody>
         {{ caller() if caller }}
-        {% for tab in tabs %}{{ rows.tab(tab) }}{% endfor %}
-    </tbody></table>
+        {% for tab in tabs if not (grouped and tab.folder) %}{{ rows.tab(tab) }}{% endfor %}
+    </tbody>
+    {% if grouped %}{% for folder, inside in tabs | selectattr('folder') | groupby('folder') %}
+    {% set id = 'folder-' ~ document.id ~ '-' ~ loop.index %}
+    <tbody>{{ rows.folder(folder, inside, id) }}</tbody>
+    <tbody class="collapse folder-tabs" id="{{ id }}">{% for tab in inside %}{{ rows.tab(tab) }}{% endfor %}</tbody>
+    {% endfor %}{% endif %}
+    </table>
 </div>
 {% endmacro %}
 {% set bought = tabs | selectattr('bought') | list %}
-{% call table(tabs | rejectattr('bought')) %}
+{% call table(tabs | rejectattr('bought') | list, grouped=true) %}
 {% for part in unlisted %}
 <tr>
     <td class="part-name"><span class="part-picture"><i class="bi bi-box"></i></span><a href="{{ url_for('parts.view', part_id=part.id) }}">{{ part.name }}</a>

@@ -308,10 +308,11 @@ class OnshapeLibrary:
                 OnshapeUsage.about(document['name'])
                 OnshapeUsage.require(2)
                 where = f'/d/{document_id}/w/{document["workspace_id"]}'
-                tabs = json.loads(OnshapeClient.get(f'/documents{where}/elements'))
+                listed = json.loads(OnshapeClient.get(f'/documents{where}/contents'))
                 raw = json.loads(OnshapeClient.get(
                     f'/parts{where}', {'withThumbnails': 'true'}, timeout=240))
-                parts = OnshapeLibrary.entries(document_id, document, tabs, raw)
+                parts = OnshapeLibrary.entries(document_id, document, listed['elements'], raw,
+                                               OnshapeLibrary.tab_folders(listed.get('folders')))
                 # Geometry read before a change is out of date
                 if {p['version'] for p in parts} != {p.get('version') for p in before['parts']}:
                     OnshapeClient.forget(document_id)
@@ -325,8 +326,23 @@ class OnshapeLibrary:
         return OnshapeLibrary.document(document_id, mentor)
 
     @staticmethod
-    def entries(document_id: str, document: Dict, tabs: List[Dict], raw: List[Dict]) -> List[Dict]:
-        """Onshape's list of parts, as the library keeps them."""
+    def tab_folders(group: Optional[Dict], inside: str = '') -> Dict[str, str]:
+        """The folder each tab of a document is in, by tab id: 'Chassis', or 'Chassis / Rails'
+        for a folder in a folder. ``group`` is Onshape's tree of them, whose top has no name to
+        show. A tab in no folder is left out."""
+        found = {}
+        for item in (group or {}).get('groups') or []:
+            if 'groups' in item or 'groupName' in item:
+                name = item.get('groupName') or 'Folder'
+                found.update(OnshapeLibrary.tab_folders(item, f'{inside} / {name}' if inside else name))
+            elif inside and item.get('elementId'):
+                found[item['elementId']] = inside
+        return found
+
+    @staticmethod
+    def entries(document_id: str, document: Dict, tabs: List[Dict], raw: List[Dict],
+                folders: Optional[Dict[str, str]] = None) -> List[Dict]:
+        """Onshape's list of parts, as the library keeps them. ``folders`` is from ``tab_folders``."""
         studios = {tab['id']: tab['name'] for tab in tabs}
         parts = []
         for part in raw:
@@ -339,6 +355,7 @@ class OnshapeLibrary:
                 'document_id': document_id, 'workspace_id': document['workspace_id'],
                 'element_id': part['elementId'], 'part_id': part['partId'],
                 'studio': studios.get(part['elementId'], '?'), 'name': part['name'],
+                'tab_folder': (folders or {}).get(part['elementId'], ''),
                 'material': (part.get('material') or {}).get('displayName'),
                 'version': part.get('microversionId'), 'picture_url': pictures.get('300x170'),
             })

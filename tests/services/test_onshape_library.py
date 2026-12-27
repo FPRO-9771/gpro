@@ -4,6 +4,8 @@ import json
 import pytest
 
 from tests.conftest import sign_in
+from web.mcp.render import render
+from web.ops.core import SOURCE_MCP, OpContext, run_op
 from web.services.errors import ConflictError, InvalidError, NotFoundError
 from web.services.onshape_client import OnshapeClient
 from web.models import OnshapeCall
@@ -27,7 +29,7 @@ def onshape(app, monkeypatch, tmp_path):
     """FPro with 2026 / Shooter inside it, 21 loose documents (so two pages), and
     documents that must not be copied."""
     class Fake:
-        calls, folder_names = [], True
+        calls, folder_names, tab_folders = [], True, None
         parts = [part('t1', 'A', 'Part 1'), part('t2', 'B', 'Bracket')]
         documents = [document('robot', 'Robot 2026', 'f26'), document('hood', 'Hood', 'shoot'),
                      document('mine', 'Private', owner='someone'),
@@ -49,8 +51,9 @@ def onshape(app, monkeypatch, tmp_path):
                     {'id': f, 'name': self.names[f], 'resourceType': 'folder'}
                     for f in self.paths[url.split('/')[-1]]] + [
                     {'id': TEAM_ID, 'name': 'FPro', 'resourceType': 'resourcecompanyowner'}]}
-            elif url.endswith('/elements'):
-                answer = [{'id': 't1', 'name': 'Side Plate'}, {'id': 't2', 'name': 'Part Studio 2'}]
+            elif url.endswith('/contents'):
+                answer = {'elements': [{'id': 't1', 'name': 'Side Plate'}, {'id': 't2', 'name': 'Part Studio 2'}],
+                          'folders': self.tab_folders}
             elif url.startswith('/parts'):
                 answer = self.parts
             else:
@@ -181,6 +184,48 @@ def test_a_document_opens_to_a_row_for_each_tab_with_bought_ones_apart(copied, c
     page = client.get('/onshape/?folder=f26&open=robot&open=nope').data.decode()
     assert 'data-from' not in page and '1 bought item' in page
     assert page.index('2 parts') < page.index('Left') < page.index('Right') < page.index('id="bought-robot"') < page.index('WCP-0990')
+
+
+def in_folder(name, *items):
+    """A folder of tabs as Onshape gives it. Its top one is called something too."""
+    return {'btType': 'BTElementGroup-1458', 'groupName': name, 'groups': [
+        {'btType': 'BTDocumentElementReference-2484', 'elementId': item} if isinstance(item, str) else item
+        for item in items]}
+
+
+def test_tabs_in_an_onshape_folder_are_together_on_the_page(copied, client):
+    copied.tab_folders = in_folder('ROOT', in_folder('Chassis', in_folder('Rails', 't2')), 't1')
+    folders = {p['name']: p['tab_folder'] for p in Library.load_document('robot')['parts']}
+    assert folders == {'Part 1': '', 'Bracket': 'Chassis / Rails'} and len(copied.calls) == 2
+    page = client.get('/onshape/?folder=f26&open=robot').data.decode()
+    assert 'ROOT' not in page
+    assert page.index('Side Plate') < page.index('Chassis / Rails') < page.index('id="folder-robot-1"') < page.index('Bracket')
+
+
+def test_a_copy_made_before_folders_were_kept_still_opens(copied, client):
+    Library.load_document('robot')
+    contents = Library._contents('robot')
+    for entry in contents['parts']:
+        del entry['tab_folder']
+    Library._save('document-robot.json', contents)
+    assert 'Side Plate' in client.get('/onshape/?folder=f26&open=robot').data.decode()
+
+
+def test_claude_sees_tabs_folders_and_parts_without_calling_onshape(copied):
+    copied.tab_folders = in_folder('ROOT', in_folder('Chassis', 't1'), 't2')
+    copied.parts = [part('t1', 'A', 'Left'), part('t1', 'B', 'Right'), part('t2', 'C', 'WCP-0990')]
+
+    def say(name, **params):
+        return render(name, run_op(name, params, OpContext(source=SOURCE_MCP, actor='Claude for Sam')), params)
+
+    assert 'press Load Parts' in say('get_onshape_document', id='robot')
+    Library.load_document('robot')
+    copied.calls.clear()
+    text = say('get_onshape_document', id='robot')
+    assert 'Chassis|Side Plate|Left, Right' in text
+    assert text.index('Left, Right') < text.index('bought parts') < text.index('WCP-0990')
+    assert 'robot|Robot 2026|Chassis|Side Plate|Left' in say('browse_onshape', query='left', everywhere=True)
+    assert copied.calls == []
 
 
 def test_a_hidden_folder_hides_all_below_it_from_all_but_mentors(copied):
