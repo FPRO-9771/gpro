@@ -13,7 +13,9 @@ from web.services.guide_service import INTRO, GuideService
 class GuideSummary(OpOutput):
     name: str
     title: str
-    when: str = Field(description='When to read it.')
+    about: str = Field(description='What it is, for people.')
+    when: str = Field(description='When Claude should read it.')
+    group: str
     draft: bool
 
 

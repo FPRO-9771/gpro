@@ -3,19 +3,40 @@
 {% block title %}Guides - GPRO{% endblock %}
 
 {% block content %}
-<h1 class="mb-3"><i class="bi bi-book"></i> Guides</h1>
-<p class="mb-4">{{ listing.intro }}</p>
+<h1 class="mb-4"><i class="bi bi-book"></i> Guides</h1>
 
-<div class="list-group mb-4">
-    {% for guide in listing.guides %}
-    <a class="list-group-item list-group-item-action py-3" href="{{ url_for('guides.guide', name=guide.name) }}">
-        <span class="h5 text-primary">{{ guide.title }}</span>
-        {% if guide.draft %}<span class="badge text-bg-warning ms-1">Draft</span>{% endif %}
-        <div class="text-muted mt-1">{{ guide.when }}</div>
-    </a>
-    {% endfor %}
-</div>
+<section class="guide-start mb-5" aria-labelledby="start">
+    <h2 class="h4" id="start">Designing a part with Claude? Start here</h2>
+    <ol class="guide-steps">
+        <li><strong>Download the start file.</strong> Get it fresh each time, so it is always the latest.</li>
+        <li><strong>Add it to a new Claude chat.</strong> One chat for each part.</li>
+        <li><strong>Say what you need.</strong> First time: <q>Let's get set up.</q> After that: <q>I need a 6 by 4 plate in 1/8 aluminum with a bolt hole in each corner.</q></li>
+    </ol>
+    {% include "guides/_start_buttons.html" %}
+    <p class="small mt-3 mb-0"><a href="{{ url_for('guides.guide', name=start_name) }}">See what's in it</a></p>
+</section>
 
-<p class="text-muted small">No sign-in needed. Claude reads these by itself once GPRO is connected. For any other AI, give it
+{% for key, (heading, icon, about) in groups.items() %}
+<section class="mb-5" aria-labelledby="group-{{ key }}">
+    <h2 class="h4 mb-1" id="group-{{ key }}"><i class="bi {{ icon }}"></i> {{ heading }}</h2>
+    <p class="text-muted">{{ about }}</p>
+    <div class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-3">
+        {% for guide in listing.guides if guide.group == key %}
+        <div class="col">
+            <a class="guide-card" href="{{ url_for('guides.guide', name=guide.name) }}">
+                <span class="guide-card-title">{{ guide.title }}</span>
+                {% if guide.draft %}<span class="badge text-bg-warning ms-1">Draft</span>{% endif %}
+                <span class="d-block text-muted mt-1">{{ guide.about }}</span>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endfor %}
+
+<p class="text-muted small"><strong>Draft</strong> means a mentor hasn't agreed it yet. Anyone can read these pages without signing in.
+    For an AI that isn't connected to GPRO, give it
     <a href="{{ url_for('guides.index_markdown') }}">{{ url_for('guides.index_markdown', _external=True) }}</a>.</p>
 {% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/guides.js') }}"></script>{% endblock %}

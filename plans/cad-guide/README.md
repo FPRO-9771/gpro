@@ -50,6 +50,8 @@ because that is what the team already draws. Tap sizes are the usual ones for al
 ## Next
 
 - [ ] Deploy
+- [x] The start file is in GPRO (`guides/start-here.md`), downloaded from `/guides`; the page sorts the guides
+      by who they are for (27 December 2026)
 - [x] Let Claude upload to Onshape over MCP, with a person's yes each time
 - [ ] Pilot: one student follows [setup.md](../../guides/setup.md) alone and makes a plate and a
       tube. Note time and calls, and what confused them

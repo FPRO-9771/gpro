@@ -1,6 +1,8 @@
 ---
 title: 3D printing a part
+about: From a drawing in Onshape to a print on the bed.
 when: A part will be 3D printed, or something printed needs a change.
+group: team
 order: 7
 status: draft
 ---

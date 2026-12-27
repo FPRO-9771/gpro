@@ -1,6 +1,8 @@
 ---
 title: Shop standards
+about: The sizes, screws, stock and names we use unless someone says otherwise.
 when: Choosing any size, material, screw, corner or name that the person didn't give.
+group: shop
 order: 4
 status: draft
 ---

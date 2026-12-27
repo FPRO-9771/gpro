@@ -1,6 +1,8 @@
 ---
 title: Parts in GPRO
+about: Plates and tubes: making them, sending them to Onshape, changing them later.
 when: Making a plate or tube in GPRO, sending it to Onshape, or importing one from Onshape.
+group: claude
 order: 2
 status: draft
 ---
