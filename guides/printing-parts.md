@@ -1,0 +1,49 @@
+---
+title: 3D printing a part
+when: A part will be 3D printed, or something printed needs a change.
+order: 7
+status: draft
+---
+
+A printed part is **drawn in Onshape** and **printed from GPRO**. GPRO makes the print file, so nobody
+needs to know the printer's settings. This is new: have a mentor with you for your first print.
+
+**Claude can help with the design, but has no tools for printing.** A person does the steps in GPRO. Don't
+make a printed part with `create_part`: that is for stock the CNC router cuts.
+
+## Draw it
+
+- Draw it in Onshape, in the team's documents. Claude can help [by hand](onshape-by-hand.md).
+- **It must fit the printer:** about 10 inches each way.
+- **Flat plates and tubes** are usually better cut from aluminum. See [Making a part](making-parts.md).
+
+## Print it
+
+1. On GPRO's Parts page, open **In Onshape** and find the part. If its document isn't loaded yet, press
+   **Load Parts**.
+2. Under **3D print it**, give it a name and category, and press **Download to GPRO**.
+3. Choose the filament, the strength and how many:
+
+   | Choice | For |
+   |---|---|
+   | **PLA** | Most parts. It softens in a hot car |
+   | **PETG** | Tougher, and takes more heat. Slower |
+   | **Standard** | Most parts |
+   | **Strong** | Parts that carry a load on the robot |
+   | **Draft** | A quick check that something fits |
+
+4. Press **Get it ready**. GPRO says how long it takes and how much filament it uses.
+5. **Go and look at the printer:** the bed is empty, and the right filament is in.
+6. Press **Send to 3D Printer**. The file downloads, and GPRO shows what to do in Bambu Studio. GPRO doesn't
+   start the print itself.
+7. **Watch the first layer go down.** When it is done, leave the bed clear for the next person.
+
+## Change it later
+
+Change the same part in Onshape. Then open it in GPRO, under **3D printed** on the Parts page, and press
+**Get the latest**. Don't download it a second time.
+
+## Onshape calls
+
+About 3 to get a part the first time, and 2 more if its document wasn't loaded. **Get the latest** uses
+about 2. Printing again uses none, so finish the changes in Onshape before you get it.
