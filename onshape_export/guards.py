@@ -177,7 +177,8 @@ def paths_are_closed(shape):
     # A cut straight across every side of a tube is where the tube ends
     ends = [] if not _sized(shape) else [
         cut for side, cuts in shape.tube.sides.items() for cut in cuts if shape.tube.is_end(side, cut)]
-    for cut in _one_each([c for c in shape.cuts if not c.closed and not any(c is end for end in ends)]):
+    for cut in _one_each([c for c in shape.cuts if not c.closed and not c.is_mark
+                          and not any(c is end for end in ends)]):
         yield _about(cut, 'is not closed, so it has no inside. End it on the point where it starts.'
                      + (' (A cut across a tube counts only if it is on all four sides.)'
                         if shape.tube else ''))
@@ -194,16 +195,15 @@ def paths_enclose_something(shape):
 
 @guard
 def tool_has_a_side(shape):
-    for cut in _one_each([c for c in shape.cuts if c.side == 'none' and c.closed]):
+    for cut in _one_each([c for c in shape.cuts if c.side == 'none' and c.closed and not c.is_mark]):
         yield _about(cut, 'is cut on the line, so it is not clear which side is kept. Set the tool to '
                           'the inside or the outside.')
 
 
 @guard
-def marks_are_left_out(shape):
-    for cut in _one_each(shape.marks):
-        yield _about(cut, 'runs on the line and stops part-way, so it is taken as a mark, such as an etched '
-                          "label. It is cut, but won't show in Onshape.", WARNING)
+def marks_have_a_tool(shape):
+    for cut in _one_each([c for c in shape.cuts if c.is_mark]):
+        yield _about(cut, 'runs on the line, so it is as wide as the tool, and its job has none. Choose the end mill.')
 
 
 @guard
@@ -238,6 +238,8 @@ def _overlaps(holes: List[Cut]) -> Iterator[Problem]:
     said = set()
     for i, j in overlapping(holes):
         one, other = holes[i], holes[j]
+        if one.is_stroke and other.is_stroke:
+            continue        # The strokes of a letter meet
         # A hole in the floor of a pocket, such as a counterbore, is ordinary
         if one.depth != other.depth and not crosses(one, other):
             inner, outer = (one, other) if inside(one, other) else (other, one)
