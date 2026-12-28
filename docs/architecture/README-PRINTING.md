@@ -32,6 +32,12 @@ the MCP allow list. All printers are taken to be A1s, the only model `presets.js
 Not a `Part`: that is stock with jobs to cut. A printed part is a model, and where it is in Onshape.
 None of its ops is on the MCP allow list.
 
+**Several at once.** `add_printed_parts` gets any number of parts of one tab for the two calls one part
+takes. Onshape's Part Studio export with `grouping=false` answers with a zip of one STL per part, named
+`<Part Studio> - <part>.stl`. The files don't carry part ids, so they are matched to the library by name,
+ignoring punctuation. A name that isn't there, or that two files share, is reported in `missing`, never
+guessed. A part already here this season is updated in place, so its address stays the same.
+
 ## Files
 
 In `PRINT_FILES_DIR` (`output/prints/` if unset), not the database, which is copied to the bucket on

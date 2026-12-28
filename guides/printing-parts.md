@@ -20,6 +20,9 @@ make a printed part with `create_part`: that is for stock the CNC router cuts.
 - **It must fit the printer:** about 10 inches each way.
 - **Flat plates and tubes** are usually better cut from aluminum. See [Making a part](making-parts.md).
 
+**Several parts in one tab?** Get them together: open the tab in GPRO's **In Onshape** list and press
+**3D Print Several**. It costs the same as getting one.
+
 ## Print it
 
 1. On GPRO's Parts page, open **In Onshape** and find the part. If its document isn't loaded yet, press
@@ -44,9 +47,11 @@ make a printed part with `create_part`: that is for stock the CNC router cuts.
 ## Change it later
 
 Change the same part in Onshape. Then open it in GPRO, under **3D printed** on the Parts page, and press
-**Get the latest**. Don't download it a second time.
+**Get the latest**. Don't download it a second time. If several parts of one tab changed, **3D Print Several**
+updates them together.
 
 ## Onshape calls
 
 About 3 to get a part the first time, and 2 more if its document wasn't loaded. **Get the latest** uses
-about 2. Printing again uses none, so finish the changes in Onshape before you get it.
+about 2. **3D Print Several** uses about 2 for a whole tab.
+Printing again uses none, so finish the changes in Onshape before you get it.

@@ -365,6 +365,11 @@ class PrintedPart(db.Model):
         """The part's tab in Onshape."""
         return document_url(self.document_id, self.workspace_id, self.element_id)
 
+    @property
+    def onshape_id(self) -> str:
+        """Its id in the Onshape library."""
+        return f'{self.element_id}.{self.onshape_part_id}'
+
 
 class Printer(db.Model):
     """One of the team's 3D printers, and what it takes to connect to it on the lab's network."""

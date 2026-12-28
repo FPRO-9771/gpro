@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}{{ parts[0].title }} - 3D print - GPRO{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('onshape.document', id=document.id) }}"><i class="bi bi-arrow-left"></i> {{ document.name }}</a>
+<h1 class="mt-2"><i class="bi bi-printer"></i> {{ parts[0].title }}</h1>
+<p>Tick the parts to 3D print. All of them together use about 2 Onshape calls, the same as one.</p>
+<form method="POST" action="{{ url_for('prints.add_tab') }}">
+    <input type="hidden" name="document" value="{{ document.id }}">
+    <input type="hidden" name="tab" value="{{ parts[0].element_id }}">
+    <div class="card gpro-card mb-3">
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th></th><th>In Onshape</th><th>Name in GPRO</th></tr></thead>
+                <tbody>
+                    {% for part in parts %}
+                    <tr>
+                        <td class="text-center"><input class="form-check-input" type="checkbox" id="part-{{ loop.index }}" name="part" value="{{ part.id }}" {% if not part.bought %}checked{% endif %}></td>
+                        <td><label for="part-{{ loop.index }}">{{ part.name }}</label></td>
+                        <td>
+                            {% if part.id in here %}
+                            <input type="hidden" name="name-{{ part.id }}" value="{{ here[part.id].name }}">
+                            <a href="{{ url_for('prints.view', id=here[part.id].id) }}">{{ here[part.id].name }}</a>
+                            <span class="text-muted small">Already in GPRO: gets the latest shape</span>
+                            {% else %}
+                            <input class="form-control form-control-sm" name="name-{{ part.id }}" value="{{ part.name }}" required maxlength="200" aria-label="Name in GPRO for {{ part.name }}">
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <div class="mb-3">
+        <label class="form-label" for="category">Category for the new ones</label>
+        <input class="form-control" id="category" name="category" required maxlength="100" list="categories" autocomplete="off" placeholder="e.g., Shooter">
+        <datalist id="categories">{% for category in categories %}<option value="{{ category.name }}">{% endfor %}</datalist>
+    </div>
+    <button class="btn btn-primary"><i class="bi bi-download"></i> Download to GPRO</button>
+</form>
+{% endblock %}

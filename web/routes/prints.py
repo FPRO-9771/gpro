@@ -1,5 +1,5 @@
 """Parts to be 3D printed - each one's page and its form posts. All data access goes through ops."""
-from flask import Blueprint, abort, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from web.auth import login_required
 from web.ops import OpNotFound
@@ -28,6 +28,41 @@ def add():
     if not part:
         return redirect(url_for('onshape.part', id=request.form.get('onshape_id', '')))
     return redirect(url_for('prints.view', id=part.id))
+
+
+@prints_bp.route('/tab')
+@login_required
+def tab():
+    """Choose parts of one Onshape tab to get together."""
+    try:
+        document = run_web_op('get_onshape_document', {'id': request.args.get('document', '')})
+    except OpNotFound:
+        abort(404)
+    parts = [part for part in document.parts if part.element_id == request.args.get('id')]
+    if not parts:
+        abort(404)
+    return render_template(
+        'print/tab.html', document=document, parts=parts,
+        here={part.onshape_id: part for part in run_web_op('list_printed_parts').parts},
+        categories=run_web_op('list_categories').categories)
+
+
+@prints_bp.route('/tab', methods=['POST'])
+@login_required
+def add_tab():
+    """Get the chosen parts, and show them on the parts page."""
+    chosen = [{'onshape_id': id, 'name': request.form.get(f'name-{id}', '')}
+              for id in request.form.getlist('part')]
+    made = flash_op('add_printed_parts', {'parts': chosen, **form_data(['category'])})
+    if not made:
+        return redirect(url_for('prints.tab', id=request.form.get('tab', ''),
+                                document=request.form.get('document', '')))
+    count = len(made.parts)
+    flash(f'Got {count} part{"s" if count != 1 else ""} from Onshape', 'success')
+    if made.missing:
+        flash(f'Onshape did not send: {", ".join(made.missing)}. If a part was renamed there, a '
+              'mentor can press Refresh This Document, then try again.', 'warning')
+    return redirect(url_for('main.index', season=made.parts[0].season.id))
 
 
 @prints_bp.route('/<id>/refresh', methods=['POST'])
