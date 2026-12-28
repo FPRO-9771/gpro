@@ -19,6 +19,8 @@ Read [Making a part](making-parts.md) first: it says when this is the right way.
 4. **Give finished sizes** and let GPRO allow for the tool.
 5. **Give a plate exactly one outside outline,** all the way through. Onshape refuses it
    otherwise.
+   - **To etch a label,** put letters in a cut job before the outline: a path **on the line**, with a
+     shallow depth. It is cut, but isn't sent to Onshape.
 6. **For a tube, decide all four sides:** cuts, none, or the same as the opposite side. If
    the stock is longer than the part, finish with a cut-off.
 7. **Validate it and look at the drawing.** Fix what they show before saying it is done.

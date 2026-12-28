@@ -81,6 +81,25 @@ def test_cut_on_the_line():
     assert set(found(cuts(outline(), f.circle(1, f.single(3, 2), compensation='none')))) == {'tool_has_a_side'}
 
 
+def test_marks_are_left_out_of_onshape_with_a_warning():
+    letter = f.line(f.straight(2, 3), f.straight(2, 2), f.straight(3, 2), compensation='none', depth=0.015)
+    ring = f.circle(1, f.single(4, 2), compensation='none', depth=0.015)
+    result = export(cuts(letter, ring, outline()))
+    assert [(p.guard, p.severity) for p in result.problems] == [('marks_are_left_out', WARNING)] * 2
+    assert result.features == export(cuts(outline())).features
+
+
+def test_a_mark_as_deep_as_the_stock_is_a_cut():
+    letter = f.line(f.straight(2, 3), f.straight(2, 2), f.straight(3, 2), compensation='none',
+                    depth=SHEET['thickness'])
+    assert set(found(cuts(letter, outline()))) == {'paths_are_closed'}
+
+
+def test_marks_on_a_tube_are_left_out_of_the_mirrored_side_too():
+    letter = f.line(f.straight(2, 1), f.straight(3, 1), compensation='none', depth=0.015)
+    assert set(tube_found(tube(on_side(1, cuts(letter)), side3='same'))) == {'marks_are_left_out'}
+
+
 def test_corner_that_cannot_be_rounded_names_its_point():
     problem = found(cuts(outline(radius=3)))['paths_can_be_drawn']
     assert problem.point_id
