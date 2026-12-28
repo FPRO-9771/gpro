@@ -1,6 +1,7 @@
 """The features a part becomes: right loops, right places, right depths."""
 import math
 
+import numpy as np
 import pytest
 
 from onshape_export.features import INCH
@@ -125,6 +126,106 @@ def test_overlapping_holes_go_in_sketches_of_their_own():
     assert value(features['More holes 1'], 'operationType') == 'REMOVE'
 
 
+# --- Marks: tool 2 is 0.125 wide ---
+
+def grooves(features, depth='0.015'):
+    """Every loop of a mark, as lists of segments, from however many sketches it took."""
+    found = []
+    for name, feature in features.items():
+        if name.startswith(f'Pocket {depth} deep') and name.endswith('sketch'):
+            loops = {}
+            for e in feature['entities']:
+                loops.setdefault(e['entityId'].rsplit('_', 1)[0], []).append(e)
+            found += loops.values()
+    return found
+
+
+def covered(loops, x, y):
+    """Whether places, in inches on the plate, are inside any of the loops."""
+    x, y = np.atleast_1d(x) * INCH, np.atleast_1d(y) * INCH
+    found = np.zeros(len(x), bool)
+    for loop in loops:
+        inside = np.zeros(len(x), bool)
+        for e in loop:
+            g, t = e['geometry'], np.linspace(e['startParam'], e['endParam'], 61)
+            px, py = ((g['pntX'] + t * g['dirX'], g['pntY'] + t * g['dirY']) if 'pntX' in g else
+                      (g['xCenter'] + g['radius'] * np.cos(t), g['yCenter'] + g['radius'] * np.sin(t)))
+            ax, ay, bx, by = px[:-1, None], py[:-1, None], px[1:, None], py[1:, None]
+            level = by == ay
+            across = ax + (y - ay) / np.where(level, 1, by - ay) * (bx - ax)
+            inside ^= (((ay > y) != (by > y)) & (x < across)).sum(axis=0) % 2 == 1
+        found |= inside
+    return found
+
+
+def on_the_way(points):
+    """Whether each place is within a tool's radius of a line of many points."""
+    line = np.array(points)
+    return lambda x, y: np.hypot(x[:, None] - line[:, 0], y[:, None] - line[:, 1]).min(axis=1) < 0.0625
+
+
+def arc_points(cx, cy, radius, first, last):
+    return [(cx + radius * math.cos(math.radians(first + (last - first) * i / 720)),
+             cy + radius * math.sin(math.radians(first + (last - first) * i / 720))) for i in range(721)]
+
+
+def assert_covers(loops, near, x0, y0, x1, y1):
+    """The loops cover just the places the tool goes. Places on the very edge are passed over."""
+    for loop in loops:
+        assert_closed(loop)
+    x, y = (each.ravel() for each in np.meshgrid(np.arange(x0, x1, 0.0173), np.arange(y0, y1, 0.0173)))
+    around = [near(x + dx, y + dy) for dx in (-0.002, 0, 0.002) for dy in (-0.002, 0, 0.002)]
+    clear = np.all(around, axis=0) | ~np.any(around, axis=0)
+    wrong = clear & (covered(loops, x, y) != around[4])
+    assert not wrong.any(), list(zip(x[wrong], y[wrong]))[:5]
+    assert (clear & around[4]).sum() > 5
+
+
+def etched(*points):
+    return built(cuts(f.line(*points, compensation='none', depth=0.015), outline()))
+
+
+def test_a_mark_is_the_groove_the_tool_leaves():
+    features = etched(f.straight(1.5, 2.5), f.straight(1.5, 1.5), f.straight(2.5, 1.5))
+    # Its two strokes meet, so they are in sketches of their own
+    assert list(features)[2:] == ['Pocket 0.015 deep sketch', 'Pocket 0.015 deep',
+                                  'Pocket 0.015 deep 2 sketch', 'Pocket 0.015 deep 2']
+    assert value(features['Pocket 0.015 deep'], 'depth') == '0.015 in'
+    line = [(1, 1 + i / 500) for i in range(501)] + [(1 + i / 500, 1) for i in range(501)]
+    assert_covers(grooves(features), on_the_way(line), 0.9, 0.9, 2.1, 2.1)
+
+
+@pytest.mark.parametrize('radius', [0.5, 0.0625, 0.03])
+@pytest.mark.parametrize('direction, long_way, first, last', [
+    ('ccw', False, 0, 90), ('cw', False, 90, 0), ('ccw', True, 0, 270), ('ccw', False, 0, 180)])
+def test_an_arc_in_a_mark(radius, direction, long_way, first, last):
+    """However tight: under half the tool's width there is no inside edge left."""
+    start, end = ((2.5 + radius * math.cos(math.radians(t)), 2.5 + radius * math.sin(math.radians(t)))
+                  for t in (first, last))
+    arc = {**f.arc_r(*end, radius, direction), 'long_way': long_way}
+    features = etched(f.straight(*start), arc)
+    points = arc_points(2, 2, radius, first, last)
+    reach = radius + 0.1
+    assert_covers(grooves(features), on_the_way(points), 2 - reach, 2 - reach, 2 + reach, 2 + reach)
+
+
+def test_a_circle_on_the_line_is_a_ring():
+    features = built(cuts(f.circle(1, f.single(2.5, 2.5), compensation='none', depth=0.015), outline()))
+    loops = grooves(features)
+    assert_covers(loops, on_the_way(arc_points(2, 2, 0.5, 0, 360)), 1.4, 1.4, 2.6, 2.6)
+    assert not covered(loops, 2, 2)
+
+
+def test_a_letter_that_meets_itself_keeps_its_middles():
+    """A B in one line, with a sharp point between its bowls."""
+    features = etched(
+        f.straight(2, 2.7), f.straight(2, 3.9), f.straight(2.75, 3.9), f.arc_r(2.75, 2.7, 0.6, 'cw'),
+        f.arc_r(2.75, 1.4, 0.65, 'cw'), f.straight(2, 1.4), f.straight(2, 2.7), f.straight(2.75, 2.7))
+    loops = grooves(features)
+    assert all(covered(loops, *at) for at in ((1.5, 3), (1.5, 1.2), (2, 2.2), (2.85, 2.8), (2.9, 1.55)))
+    assert not covered(loops, 2, 2.8) and not covered(loops, 2, 1.5)
+
+
 def test_round_part():
     """A disc: its edge is a circle, and 0,0 is the corner of the square round it."""
     sketch = built(cuts(f.circle(3, f.single(2, 2), compensation='exterior'), f.circle(1, f.single(2, 2))))[
@@ -211,3 +312,14 @@ def test_an_arc_on_a_side_that_is_seen_from_behind_still_closes():
     made = built_tube(tube(on_side(4, cuts(slot))))
 
     assert_closed(segments(made['Side 4 holes sketch'], 'loop0'))
+
+
+def test_a_mark_on_a_tube_is_on_the_side_that_is_the_same_too():
+    letter = f.line(f.straight(2, 0.5), f.straight(3, 0.5), compensation='none', depth=0.015)
+    made = built_tube(tube(on_side(1, cuts(letter)), side3='same'))
+
+    for side in (1, 3):
+        assert value(made[f'Side {side} pocket 0.015 deep'], 'startOffsetDistance') == '0.485 in'
+        groove = made[f'Side {side} pocket 0.015 deep sketch']
+        assert_closed(groove['entities'])
+        assert {round(y / INCH, 4) for e in groove['entities'] for _, y in ends(e)} == {-0.5625, -0.4375}

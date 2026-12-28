@@ -26,6 +26,7 @@ SAME_ANGLE = 1e-6
 _CHECKED = ('operationType', 'endBound', 'depth', 'oppositeDirection', 'startOffset',
             'startOffsetDistance', 'startOffsetOppositeDirection', 'defaultScope')
 _SKETCH = 'BTMSketch-151'
+_ETCHED = 'pockets or etching changed'
 
 
 class Change(NamedTuple):
@@ -255,12 +256,15 @@ def plan(sent: Dict, features: List[Dict], origin, dxs: Tuple = (0.0,)) -> Updat
             changes.append(Change('add', name, {**definition, 'feature': feature}))
         elif not same(before['feature'], feature):
             changes.append(Change('replace', name, {**definition, 'feature': feature}, before['id']))
-        said += _in_words(before and before['feature'], feature)
+        # One label can take several sketches, which is no news the second time
+        said += [words for words in _in_words(before and before['feature'], feature)
+                 if words not in said or not words.endswith(_ETCHED)]
         kept.append({'id': before and before['id'], 'feature': feature})
     # What uses a sketch goes before the sketch
     for gone in reversed([f for f in sent['features'] if f['feature']['name'] not in taken]):
         changes.append(Change('delete', gone['feature']['name'], None, gone['id']))
-        said += _in_words(gone['feature'], None)
+        said += [words for words in _in_words(gone['feature'], None)
+                 if words not in said or not words.endswith(_ETCHED)]
     return Update(changes, said, {'features': kept, 'keys': keys, 'origin': list(origin),
                                   'next': counter[0]}, disturbed)
 
@@ -313,5 +317,6 @@ def _in_words(old: Optional[Dict], new: Optional[Dict]) -> List[str]:
     straight = {k: v for k, v in a.items() if v[0] != 'circle'}, {k: v for k, v in b.items() if v[0] != 'circle'}
     if straight[0].keys() != straight[1].keys() or any(
             not _near(straight[0][k][1], straight[1][k][1]) for k in straight[0]):
-        said.append(f'{where}{"section" if feature["name"] == "Tube section" else "outline or cutouts"} changed')
+        said.append(where + (_ETCHED if hole == 'pocket' else 'section changed' if feature['name'] == 'Tube section'
+                             else 'outline or cutouts changed'))
     return said

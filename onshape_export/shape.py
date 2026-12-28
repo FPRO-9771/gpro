@@ -2,6 +2,7 @@
 
 GPRO stores cuts, not a solid. This reads them as the geometry they leave
 behind, as designed: tool compensation, lead-ins and passes play no part.
+A mark, such as an etched label, is the groove the tool leaves along its line.
 Rows, grids, arcs and rounded corners are worked out by the code that makes the
 G-code, so the two can't disagree.
 
@@ -10,7 +11,7 @@ guards (guards.py) to report.
 """
 import math
 from functools import cached_property
-from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
+from typing import Dict, List, NamedTuple, Optional, Tuple
 
 import numpy as np
 
@@ -61,6 +62,7 @@ class Cut:
         self.center = center        # A circle
         self.diameter = diameter    # None if it isn't known (a drill job with no drill)
         self.closed = closed
+        self.is_stroke = False      # Part of a mark: see ``_strokes``
         self.key = None             # Which cut of the part it is, the same from one edit to the next
 
     @property
@@ -70,8 +72,8 @@ class Cut:
 
     @property
     def is_mark(self) -> bool:
-        """Run on the line and stopping part-way, such as an etched label: it
-        changes nothing about how the part fits, so Onshape does without it."""
+        """Run on the line and stopping part-way, such as an etched label. It is
+        read as strokes, so one that is still here had no tool to give it a width."""
         return self.side == 'none' and self.depth is not None
 
     @cached_property
@@ -147,11 +149,10 @@ class Shape(NamedTuple):
     part: Dict
     material: Optional[Dict]
     thickness: Optional[float]
-    cuts: List[Cut]             # All but the marks
+    cuts: List[Cut]
     path_problems: List[Tuple[Dict, Dict, Optional[str], str]]  # job, operation, point id, message
     linked_to: Optional[str] = None     # Where in Onshape it already is, in words
     tube: Optional[Tube] = None         # Set if the stock is a tube: then ``thickness`` is its wall
-    marks: Sequence[Cut] = ()           # Left out of Onshape: see ``Cut.is_mark``
 
     @property
     def outlines(self) -> List[Cut]:
@@ -171,19 +172,17 @@ def read_shape(part: Dict, material: Optional[Dict], tools: List[Dict],
     thickness = (material or {}).get('wall_thickness' if is_tube else 'thickness')
     sizes = {tool['id']: mm_to_inches(tool['size']) if tool.get('size_unit') == 'mm' else tool['size']
              for tool in tools}
-    cuts, marks, path_problems, by_job = [], [], [], {}
+    cuts, path_problems, by_job = [], [], {}
     for job in part['jobs']:
         for operation in job['operations']:
-            read = _read_operation(job, operation, thickness, sizes.get(job.get('tool_id')))
-            found = [cut for cut in read if not cut.is_mark]
+            found = _read_operation(job, operation, thickness, sizes.get(job.get('tool_id')))
             cuts += found
-            marks += [cut for cut in read if cut.is_mark]
             by_job.setdefault(job['id'], []).extend(found)
             if operation['type'] == 'line':
                 path_problems += [(job, operation, point_id, message) for point_id, message
                                   in OperationService.path_problems(operation)]
     tube = _read_tube(part, material, by_job, thickness, sizes) if is_tube else None
-    return Shape(part, material, thickness, cuts, path_problems, linked_to, tube, marks)
+    return Shape(part, material, thickness, cuts, path_problems, linked_to, tube)
 
 
 def _read_tube(part: Dict, material: Dict, by_job: Dict, thickness: Optional[float],
@@ -204,15 +203,16 @@ def _read_tube(part: Dict, material: Dict, by_job: Dict, thickness: Optional[flo
         for job in part['jobs']:
             if (job.get('tube_side') or 1) == (side + 1) % 4 + 1:
                 for operation in OperationService.mirror(job['operations'], across):
-                    tube.sides[side] += [cut for cut in _read_operation(
-                        job, operation, thickness, sizes.get(job.get('tool_id'))) if not cut.is_mark]
+                    tube.sides[side] += _read_operation(
+                        job, operation, thickness, sizes.get(job.get('tool_id')))
     return tube
 
 
 def _read_operation(job: Dict, operation: Dict, thickness: Optional[float],
                     tool_size: Optional[float]) -> List[Cut]:
     """Every loop an operation cuts, with rows and grids spread out."""
-    cuts = _spread_out(job, operation, thickness, tool_size)
+    cuts = [each for cut in _spread_out(job, operation, thickness, tool_size)
+            for each in (_strokes(cut, tool_size) if cut.is_mark and tool_size else [cut])]
     for i, cut in enumerate(cuts):
         cut.key = f'{operation.get("id")}:{i}'
     return cuts
@@ -236,6 +236,63 @@ def _spread_out(job: Dict, operation: Dict, thickness: Optional[float],
             h['center_x'], h['center_y'], h['flat_to_flat']))) for h in found['hexagonal_cuts']]
         + [Cut(*common, edges=_path(cut['points']), closed=is_closed_path(cut['points'], SAME_PLACE))
            for cut in found['line_cuts'] if cut['points']])
+
+
+def _strokes(mark: Cut, width: float) -> List[Cut]:
+    """A mark as pockets: for each edge of its line, the slot with round ends
+    that a tool this wide leaves. They overlap where the edges meet, as pockets may."""
+    edges = mark.edges
+    if edges is None:
+        (x, y), radius = mark.center, mark.diameter / 2
+        right, left = (x + radius, y), (x - radius, y)
+        edges = [Edge(right, left, mark.center), Edge(left, right, mark.center)]
+    strokes = [Cut(mark.job, mark.operation, 'interior', mark.depth, edges=_slot(half, width / 2))
+               for edge in edges for half in _halves(edge)]
+    for stroke in strokes:
+        stroke.is_stroke = True
+    return strokes
+
+
+def _halves(edge: Edge) -> List[Edge]:
+    """An arc of more than half a circle as two, so that the ends of its slot can't meet.
+    Arcs come back counterclockwise."""
+    if not edge.center:
+        return [edge]
+    start, end = (edge.end, edge.start) if edge.clockwise else (edge.start, edge.end)
+    (cx, cy), radius = edge.center, math.dist(edge.start, edge.center)
+    first, last = (math.atan2(y - cy, x - cx) for x, y in (start, end))
+    sweep = (last - first) % math.tau
+    if sweep <= math.pi + 1e-6:
+        return [Edge(start, end, edge.center)]
+    middle = (cx + radius * math.cos(first + sweep / 2), cy + radius * math.sin(first + sweep / 2))
+    return [Edge(start, middle, edge.center), Edge(middle, end, edge.center)]
+
+
+def _slot(edge: Edge, reach: float) -> List[Edge]:
+    """The outline, counterclockwise, of everywhere within ``reach`` of an edge."""
+    a, b = edge.start, edge.end
+    if not edge.center:
+        length = math.dist(a, b)
+        x, y = (b[1] - a[1]) / length * reach, (a[0] - b[0]) / length * reach     # To its right
+        corners = (a[0] + x, a[1] + y), (b[0] + x, b[1] + y), (b[0] - x, b[1] - y), (a[0] - x, a[1] - y)
+        return [Edge(corners[0], corners[1]), Edge(corners[1], corners[2], b),
+                Edge(corners[2], corners[3]), Edge(corners[3], corners[0], a)]
+
+    cx, cy = edge.center
+    radius = math.dist(a, edge.center)
+
+    def out(end, far):
+        return cx + (end[0] - cx) / radius * far, cy + (end[1] - cy) / radius * far
+    outer = Edge(out(a, radius + reach), out(b, radius + reach), edge.center)
+    if radius - reach > 1e-6:
+        inner = Edge(out(b, radius - reach), out(a, radius - reach), edge.center, True)
+        return [outer, Edge(outer.end, inner.start, b), inner, Edge(inner.end, outer.start, a)]
+    # Too tight for an inside edge: the round ends meet each other instead, behind the centre
+    first, last = (math.atan2(y - cy, x - cx) for x, y in (a, b))
+    half = (last - first) % math.tau / 2
+    behind = math.sqrt(max(0.0, reach ** 2 - (radius * math.sin(half)) ** 2)) - radius * math.cos(half)
+    meet = cx - behind * math.cos(first + half), cy - behind * math.sin(first + half)
+    return [outer, Edge(outer.end, meet, b), Edge(meet, outer.start, a)]
 
 
 def _sides(corners: List[XY]) -> List[Edge]:

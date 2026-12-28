@@ -81,23 +81,28 @@ def test_cut_on_the_line():
     assert set(found(cuts(outline(), f.circle(1, f.single(3, 2), compensation='none')))) == {'tool_has_a_side'}
 
 
-def test_marks_are_left_out_of_onshape_with_a_warning():
+def test_a_mark_is_as_good_as_a_pocket():
     letter = f.line(f.straight(2, 3), f.straight(2, 2), f.straight(3, 2), compensation='none', depth=0.015)
-    ring = f.circle(1, f.single(4, 2), compensation='none', depth=0.015)
-    result = export(cuts(letter, ring, outline()))
-    assert [(p.guard, p.severity) for p in result.problems] == [('marks_are_left_out', WARNING)] * 2
-    assert result.features == export(cuts(outline())).features
+    ring = f.circle(1, f.single(4.5, 2.5), compensation='none', depth=0.015)
+    assert found(cuts(letter, ring, outline())) == {}
+
+
+def test_a_mark_needs_a_tool_for_its_width():
+    letter = f.line(f.straight(2, 3), f.straight(2, 2), f.straight(3, 2), compensation='none', depth=0.015)
+    ring = f.circle(1, f.single(4.5, 2.5), compensation='none', depth=0.015)
+    result = export({**cuts(letter, ring), 'tool_id': None}, cuts(outline(), name='Outline'))
+    assert [p.guard for p in result.problems] == ['marks_have_a_tool'] * 2 and result.features is None
+
+
+def test_a_mark_off_the_plate():
+    letter = f.line(f.straight(2, 3), f.straight(2, 0.55), compensation='none', depth=0.015)
+    assert set(found(cuts(letter, outline()))) == {'cuts_are_inside_the_outline'}
 
 
 def test_a_mark_as_deep_as_the_stock_is_a_cut():
     letter = f.line(f.straight(2, 3), f.straight(2, 2), f.straight(3, 2), compensation='none',
                     depth=SHEET['thickness'])
     assert set(found(cuts(letter, outline()))) == {'paths_are_closed'}
-
-
-def test_marks_on_a_tube_are_left_out_of_the_mirrored_side_too():
-    letter = f.line(f.straight(2, 1), f.straight(3, 1), compensation='none', depth=0.015)
-    assert set(tube_found(tube(on_side(1, cuts(letter)), side3='same'))) == {'marks_are_left_out'}
 
 
 def test_corner_that_cannot_be_rounded_names_its_point():

@@ -144,6 +144,22 @@ def test_a_new_pocket_is_added():
         ('add', 'Pocket 0.1 deep sketch'), ('add', 'Pocket 0.1 deep')]
 
 
+def etched(x=2, depth=0.015):
+    letter = f.line(f.straight(x, 3), f.straight(x, 2), f.straight(x + 1, 2), compensation='none', depth=depth)
+    return part(cuts(outline(), letter))
+
+
+def test_an_etched_label():
+    plain, first = part(cuts(outline())), etched()
+    u = update(plain, first)
+    assert [change.action for change in u.changes] == ['add'] * 4 and u.said == ['pockets or etching changed']
+    assert update(first, etched()).changes == []
+    assert update(first, etched(x=2.5)).said == ['pockets or etching changed']
+    gone = update(first, plain)
+    assert [change.action for change in gone.changes] == ['delete'] * 4
+    assert gone.said == ['pockets or etching changed']
+
+
 def test_thickness():
     u = updated(sent_as(plate(ROW)), plate(ROW), {**SHEET, 'thickness': 0.125})
     assert made(u) == [('replace', 'Plate')] and u.said == ['thickness 0.25" to 0.125"']

@@ -206,6 +206,12 @@ same place and at the same depth.
   corner the tool leaves rounded is sharp in Onshape.
 - **The plate's bottom left corner is at 0,0,** wherever it was in GPRO, and its top face
   is on the Top plane.
+- **A mark** is a cut on the line that stops part-way, open or closed, such as an etched "BL".
+  Each edge of its line is sent as a pocket: the slot with round ends that the tool leaves.
+  They overlap where the edges meet, so a letter takes two or three sketches. Onshape's own
+  thin extrude would take one, but it offsets the whole line at once, and by its source a line
+  that meets itself or doubles back, as a B does, is likely to fail there (not tried). A line
+  that goes all the way through is still blocked.
 - **Cuts that overlap** go in separate sketches, because in one they would leave pieces
   standing.
 
@@ -221,10 +227,7 @@ stops part-way, no drill chosen, an open or self-crossing path, a cut on the lin
 or corner that can't be drawn, and a cut that touches or is outside the outline. Cuts that
 overlap are only a warning.
 
-**A mark is left out,** with a warning: a cut on the line that stops part-way, open or closed,
-such as an etched "BL". It changes nothing about how the part fits, and a line has no inside
-for Onshape to remove. One that goes all the way through is still blocked, since without it
-the part in Onshape would be wrong.
+A mark with no tool is blocked too, since its width isn't known.
 
 On the first try they caught a hole placed exactly on the plate's edge, which GPRO's own
 validation had passed.
