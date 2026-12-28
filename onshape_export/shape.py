@@ -10,7 +10,7 @@ guards (guards.py) to report.
 """
 import math
 from functools import cached_property
-from typing import Dict, List, NamedTuple, Optional, Tuple
+from typing import Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -67,6 +67,12 @@ class Cut:
     def outside(self) -> bool:
         """Cut round the outside, all the way through: the edge of the part."""
         return self.side == 'exterior' and self.depth is None
+
+    @property
+    def is_mark(self) -> bool:
+        """Run on the line and stopping part-way, such as an etched label: it
+        changes nothing about how the part fits, so Onshape does without it."""
+        return self.side == 'none' and self.depth is not None
 
     @cached_property
     def polygon(self) -> Optional[np.ndarray]:
@@ -141,10 +147,11 @@ class Shape(NamedTuple):
     part: Dict
     material: Optional[Dict]
     thickness: Optional[float]
-    cuts: List[Cut]
+    cuts: List[Cut]             # All but the marks
     path_problems: List[Tuple[Dict, Dict, Optional[str], str]]  # job, operation, point id, message
     linked_to: Optional[str] = None     # Where in Onshape it already is, in words
     tube: Optional[Tube] = None         # Set if the stock is a tube: then ``thickness`` is its wall
+    marks: Sequence[Cut] = ()           # Left out of Onshape: see ``Cut.is_mark``
 
     @property
     def outlines(self) -> List[Cut]:
@@ -164,17 +171,19 @@ def read_shape(part: Dict, material: Optional[Dict], tools: List[Dict],
     thickness = (material or {}).get('wall_thickness' if is_tube else 'thickness')
     sizes = {tool['id']: mm_to_inches(tool['size']) if tool.get('size_unit') == 'mm' else tool['size']
              for tool in tools}
-    cuts, path_problems, by_job = [], [], {}
+    cuts, marks, path_problems, by_job = [], [], [], {}
     for job in part['jobs']:
         for operation in job['operations']:
-            found = _read_operation(job, operation, thickness, sizes.get(job.get('tool_id')))
+            read = _read_operation(job, operation, thickness, sizes.get(job.get('tool_id')))
+            found = [cut for cut in read if not cut.is_mark]
             cuts += found
+            marks += [cut for cut in read if cut.is_mark]
             by_job.setdefault(job['id'], []).extend(found)
             if operation['type'] == 'line':
                 path_problems += [(job, operation, point_id, message) for point_id, message
                                   in OperationService.path_problems(operation)]
     tube = _read_tube(part, material, by_job, thickness, sizes) if is_tube else None
-    return Shape(part, material, thickness, cuts, path_problems, linked_to, tube)
+    return Shape(part, material, thickness, cuts, path_problems, linked_to, tube, marks)
 
 
 def _read_tube(part: Dict, material: Dict, by_job: Dict, thickness: Optional[float],
@@ -195,8 +204,8 @@ def _read_tube(part: Dict, material: Dict, by_job: Dict, thickness: Optional[flo
         for job in part['jobs']:
             if (job.get('tube_side') or 1) == (side + 1) % 4 + 1:
                 for operation in OperationService.mirror(job['operations'], across):
-                    tube.sides[side] += _read_operation(
-                        job, operation, thickness, sizes.get(job.get('tool_id')))
+                    tube.sides[side] += [cut for cut in _read_operation(
+                        job, operation, thickness, sizes.get(job.get('tool_id'))) if not cut.is_mark]
     return tube
 
 

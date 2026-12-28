@@ -221,6 +221,11 @@ stops part-way, no drill chosen, an open or self-crossing path, a cut on the lin
 or corner that can't be drawn, and a cut that touches or is outside the outline. Cuts that
 overlap are only a warning.
 
+**A mark is left out,** with a warning: a cut on the line that stops part-way, open or closed,
+such as an etched "BL". It changes nothing about how the part fits, and a line has no inside
+for Onshape to remove. One that goes all the way through is still blocked, since without it
+the part in Onshape would be wrong.
+
 On the first try they caught a hole placed exactly on the plate's edge, which GPRO's own
 validation had passed.
 

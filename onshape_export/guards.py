@@ -200,6 +200,13 @@ def tool_has_a_side(shape):
 
 
 @guard
+def marks_are_left_out(shape):
+    for cut in _one_each(shape.marks):
+        yield _about(cut, 'runs on the line and stops part-way, so it is taken as a mark, such as an etched '
+                          "label. It is cut, but won't show in Onshape.", WARNING)
+
+
+@guard
 def paths_can_be_drawn(shape):
     for job, operation, point_id, message in shape.path_problems:
         yield Problem(f'{_name(job, operation)}: {message}', ERROR, job['id'], operation.get('id'), point_id)
