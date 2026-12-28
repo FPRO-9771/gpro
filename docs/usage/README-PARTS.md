@@ -88,6 +88,11 @@ The team's Onshape folders, from a copy GPRO keeps.
 
 **Download print file** gets the file alone. Mentors add printers under **Settings > 3D Printers**.
 
+**Several parts of one tab:** open the tab in **In Onshape** and press **3D Print Several**. Tick the parts
+and check their names. All of them together use about 2 Onshape calls, the same as one part. Parts already
+in GPRO this season get their latest shape and keep their name and page, so this is also the cheap way to
+update several after a change.
+
 Supports are added where the part needs them. **Turn it the best way up** lets GPRO choose which side
 goes on the bed. **Get the latest** fetches the part again after it changes in Onshape.
 Printed parts are listed under the CNC parts in **In GPRO**.

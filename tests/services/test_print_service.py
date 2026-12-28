@@ -1,5 +1,8 @@
 """Parts to be 3D printed, from Onshape's model to the print file. Onshape and the slicer are
 stood in for."""
+import io
+import zipfile
+
 import pytest
 
 from scripts.try_slicer import cube
@@ -127,7 +130,7 @@ def test_no_slicer_says_so(onshape, monkeypatch):
 
 def test_ai_cannot_print():
     ours = [op.name for op in all_ops() if op.handler.__module__ == 'web.ops.printing']
-    assert len(ours) == 9 and not any(is_allowed(name, SOURCE_MCP) for name in ours)
+    assert len(ours) == 10 and not any(is_allowed(name, SOURCE_MCP) for name in ours)
 
 
 def test_pages(onshape, slicer, client):
@@ -148,3 +151,97 @@ def test_signed_out(onshape, anon_client):
     id = add().id
     assert anon_client.get(f'/prints/{id}').status_code == 302
     assert anon_client.get(f'/api/ops/download_print_file?id={id}').status_code != 200
+
+
+# --- A whole tab at once ---
+
+def zipped(**files):
+    content = io.BytesIO()
+    with zipfile.ZipFile(content, 'w') as archive:
+        for name, model in files.items():
+            archive.writestr(name, model)
+    return content.getvalue()
+
+
+@pytest.fixture
+def tab(onshape):
+    """A tab of three parts. Onshape's file names lose the slash in one."""
+    names = {'A': 'R01 Left raceway', 'B': 'R02 Lid, in/out', 'C': 'Radio strap'}
+    OnshapeLibrary._save('document-d.json', {'loaded_at': 'today', 'parts': [{
+        'id': f't.{id}', 'document': 'Robot', 'document_id': 'd', 'workspace_id': 'w',
+        'element_id': 't', 'part_id': id, 'studio': 'Raceways', 'name': name, 'material': None,
+    } for id, name in names.items()]})
+    onshape.model = zipped(**{'Raceways - R01 Left raceway.stl': cube(),
+                              'Raceways - R02 Lid, in_out.stl': cube(50.8),
+                              'Raceways - Radio strap.stl': cube(76.2)})
+    return onshape
+
+
+def add_tab(*ids, **fields):
+    return run_op('add_printed_parts', {
+        'parts': [{'onshape_id': f't.{id}', 'name': f'Part {id}'} for id in ids],
+        'category': 'Raceways', **fields}, WEB)
+
+
+def test_a_tab_comes_in_one_request(tab):
+    made = add_tab('A', 'B', 'C')
+    assert [(part.name, round(part.size[0])) for part in made.parts] == [
+        ('Part A', 1), ('Part B', 2), ('Part C', 3)]
+    assert made.missing == [] and made.parts[0].onshape_id == 't.A'
+    [(url, params)] = tab.asked
+    assert url == '/partstudios/d/d/w/w/e/t/stl'
+    assert (params['grouping'], params['units'], params['mode']) == ('false', 'millimeter', 'binary')
+
+
+def test_getting_a_tab_again_keeps_the_parts_and_their_names(tab):
+    before = add_tab('A', 'B').parts
+    tab.model = zipped(**{'Raceways - R01 Left raceway.stl': cube(101.6),
+                          'Raceways - Radio strap.stl': cube()})
+    made = add_tab('A', 'B', 'C')
+    assert (made.parts[0].id, made.parts[0].name) == (before[0].id, 'Part A')
+    assert made.parts[0].size[0] == pytest.approx(4, abs=.001)
+    assert made.missing == ['R02 Lid, in/out']      # not sent this time, so left as it was
+    assert PrintedPart.query.count() == 3
+
+
+def test_names_that_cannot_be_told_apart_are_not_guessed(tab):
+    tab.model = zipped(**{'Raceways - R01 Left raceway.stl': cube(),
+                          'Raceways - Radio strap.stl': cube(), 'Raceways - Radio_strap.stl': cube(50)})
+    assert add_tab('A', 'C').missing == ['Radio strap']
+
+
+@pytest.mark.parametrize('model', [b'not a zip', zipped(), zipped(**{'Raceways - R01 Left raceway.stl': b'x'})])
+def test_a_tab_with_nothing_to_print_adds_nothing(tab, model):
+    tab.model = model
+    with pytest.raises((OpInvalid, OpConflict)):
+        add_tab('A', 'B')
+    assert PrintedPart.query.count() == 0
+
+
+def test_one_part_of_a_tab_is_asked_for_alone(tab):
+    tab.model = cube()
+    assert len(add_tab('A').parts) == 1
+    assert '/partid/A/' in tab.asked[0][0]
+
+
+def test_parts_of_different_tabs_are_refused(tab):
+    contents = OnshapeLibrary._contents('d')
+    contents['parts'][1]['element_id'] = 'other'
+    OnshapeLibrary._save('document-d.json', contents)
+    with pytest.raises(OpInvalid, match='one Onshape tab'):
+        add_tab('A', 'B')
+    assert not tab.asked
+
+
+def test_the_tab_page(tab, client):
+    assert '/prints/tab?' in client.get('/onshape/document?id=d&fragment').get_data(as_text=True)
+    html = client.get('/prints/tab?id=t&document=d').get_data(as_text=True)
+    assert 'R02 Lid, in/out' in html and 'Already in GPRO' not in html
+    answer = client.post('/prints/tab', data={
+        'document': 'd', 'tab': 't', 'part': ['t.A', 't.C'], 'name-t.A': 'R01 Right raceway',
+        'name-t.B': 'x', 'name-t.C': 'Radio strap', 'category': 'Raceways'}, follow_redirects=True)
+    assert 'Got 2 parts' in answer.get_data(as_text=True)
+    assert {part.name for part in PrintedPart.query} == {'R01 Right raceway', 'Radio strap'}
+    assert 'Already in GPRO' in client.get('/prints/tab?id=t&document=d').get_data(as_text=True)
+    assert client.get('/prints/tab?id=none&document=d').status_code == 404
+    assert client.get('/prints/tab?id=t&document=none').status_code == 404

@@ -169,3 +169,12 @@ class OnshapeClient:
             f'/parts/d/{did}/{wvm}/{wvmid}/e/{eid}/partid/{quote(part_id, safe="")}/stl',
             {'mode': 'binary', 'grouping': 'true', 'scale': '1', 'units': 'millimeter'},
             accept='*/*', timeout=120)
+
+    @staticmethod
+    def models(did: str, wvm: str, wvmid: str, eid: str) -> bytes:
+        """Every part in a Part Studio, for the same calls as one: a zip of binary STLs in
+        millimeters, each named 'Part Studio - Part.stl'."""
+        return OnshapeClient.get(
+            f'/partstudios/d/{did}/{wvm}/{wvmid}/e/{eid}/stl',
+            {'mode': 'binary', 'grouping': 'false', 'scale': '1', 'units': 'millimeter'},
+            accept='*/*', timeout=300)

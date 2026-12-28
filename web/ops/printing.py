@@ -16,6 +16,7 @@ from web.services.print_service import MM_PER_INCH, PrintService
 class PrintedPart(OpOutput):
     """A part to 3D print. ``size`` is the box it fits in, in inches, as drawn in Onshape."""
     id: str
+    onshape_id: str
     name: str
     season: Season
     category: Category
@@ -28,6 +29,11 @@ class PrintedPart(OpOutput):
 
 class PrintedPartList(OpOutput):
     parts: List[PrintedPart]
+
+
+class PrintedTab(PrintedPartList):
+    """``missing`` is the Onshape names of parts that couldn't be got."""
+    missing: List[str]
 
 
 class PrintedPartDeleted(OpOutput):
@@ -70,6 +76,18 @@ class ListPrintsOfInput(OpInput):
 class AddPrintedPartInput(OpInput):
     onshape_id: str = Field(description='Part id from browse_onshape or get_onshape_document.')
     name: str = Field(min_length=1, max_length=200, description='Name for the part in GPRO.')
+    category: str = Field(
+        min_length=1, max_length=100, description='Category name, as for create_part.')
+
+
+class PartToPrint(OpInput):
+    onshape_id: str = Field(description='Part id from browse_onshape or get_onshape_document.')
+    name: str = Field(min_length=1, max_length=200, description='Name for the part in GPRO.')
+
+
+class AddPrintedPartsInput(OpInput):
+    parts: List[PartToPrint] = Field(
+        min_length=1, max_length=200, description='Parts that are all in one Onshape tab.')
     category: str = Field(
         min_length=1, max_length=100, description='Category name, as for create_part.')
 
@@ -154,6 +172,22 @@ def add_printed_part(params: AddPrintedPartInput, ctx: OpContext):
     with spending(ctx, 'get_model'):
         return _shown(PrintService.add(
             params.onshape_id, params.name, params.category, ctx.mentor, ctx.actor))
+
+
+@op(
+    name='add_printed_parts',
+    description='Copy the models of several parts of one Onshape tab into GPRO, to 3D print. '
+                'Those already in GPRO this season get their latest model. Spends about two '
+                'Onshape calls, however many parts there are.',
+    kind=OpKind.WRITE,
+    input=AddPrintedPartsInput,
+    output=PrintedTab,
+)
+def add_printed_parts(params: AddPrintedPartsInput, ctx: OpContext):
+    with spending(ctx, 'get_model'):
+        made = PrintService.add_tab({part.onshape_id: part.name for part in params.parts},
+                                    params.category, ctx.mentor, ctx.actor)
+    return {'parts': [_shown(part) for part in made['parts']], 'missing': made['missing']}
 
 
 @op(

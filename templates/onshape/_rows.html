@@ -45,6 +45,11 @@
     <td class="part-modified"></td>
     <td class="text-end"><button type="button" class="btn btn-sm collapsed" data-bs-toggle="collapse" data-bs-target=".tab-{{ tab.id }}" aria-expanded="false" aria-label="Parts of {{ tab.title }}"><i class="bi bi-chevron-down"></i></button></td>
 </tr>
+{% if not tab.bought %}
+<tr class="collapse tab-parts tab-{{ tab.id }}">
+    <td colspan="4" class="text-end"><a href="{{ url_for('prints.tab', id=tab.id, document=tab.parts[0].document_id) }}" class="btn btn-sm btn-outline-onshape"><i class="bi bi-printer"></i> 3D Print Several</a></td>
+</tr>
+{% endif %}
 {% for item in tab.parts %}{{ part(item, item.name, inside=tab.id) }}{% endfor %}
 {% endif %}
 {% endmacro %}

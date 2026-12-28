@@ -5,10 +5,12 @@ change (web/db_backup.py). A model is named by its own hash. A print file is nam
 everything that went into it, so asking again for the same thing slices nothing.
 """
 import hashlib
+import io
 import json
 import os
 import re
 import struct
+import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -25,7 +27,8 @@ from web.services.onshape_usage import OnshapeUsage
 from web.services.settings_service import SettingsService
 from web.services.slicer_client import SlicerClient
 
-# What getting one model takes: the request, and the redirect Onshape answers it with
+# What getting one model, or a whole tab of them, takes: the request, and the redirect
+# Onshape answers it with
 MODEL_CALLS = 2
 MOST_MODEL_BYTES = 20 * 1024 * 1024    # as much as fits in one request to the slicer
 MM_PER_INCH = 25.4
@@ -51,6 +54,11 @@ def model_size(model: bytes) -> List[float]:
     if not np.isfinite(corners).all():
         raise InvalidError('Onshape did not send a model that can be printed.')
     return [round(float(side), 2) for side in np.ptp(corners, axis=0)]
+
+
+def _file_key(name: str) -> str:
+    """A name without what a file name may lose or change: spaces and punctuation."""
+    return re.sub(r'[\W_]+', '', name).lower()
 
 
 class PrintService:
@@ -114,6 +122,56 @@ class PrintService:
         return part
 
     @staticmethod
+    def add_tab(names: Dict[str, str], category: str, mentor: bool = False,
+                added_by: Optional[str] = None) -> Dict:
+        """
+        Get several parts of one Onshape tab, for the calls one part takes.
+
+        A part already here this season gets its latest model, and keeps its id and name.
+
+        Args:
+            names: The name to give each part in GPRO, by its id in the Onshape library
+
+        Returns:
+            'parts', and 'missing': the Onshape names of those that couldn't be got
+        """
+        entries = [OnshapeLibrary.part(id, mentor) for id in names]
+        first = entries[0]
+        if any(entry['element_id'] != first['element_id'] for entry in entries):
+            raise InvalidError('Those parts are not all in one Onshape tab.')
+        season = SettingsService.get_current_season()
+        if not season:
+            raise ConflictError('Add a season first, under Settings.')
+        OnshapeUsage.about(first['studio'])
+        where = {key: first[key] for key in ('document_id', 'workspace_id', 'element_id')}
+        if len(entries) == 1:       # Its tab may hold nothing else, and then there is no zip
+            models = {first['id']: PrintService._get_model(**where, onshape_part_id=first['part_id'])}
+        else:
+            models = PrintService._get_models(entries, **where)
+        if not models:
+            raise ConflictError('Onshape sent none of those parts. If they were renamed there, a mentor '
+                                'can press Refresh This Document, then try again.')
+
+        category = SettingsService.get_or_create_category(category)
+        parts = []
+        for entry in entries:
+            if entry['id'] not in models:
+                continue
+            here = PrintedPart.query.filter_by(season_id=season.id, element_id=entry['element_id'],
+                                               onshape_part_id=entry['part_id']).all()
+            if not here:
+                here = [PrintedPart(name=names[entry['id']], season_id=season.id, category=category,
+                                    added_by=added_by, onshape_part_id=entry['part_id'], **where)]
+                db.session.add(here[0])
+            for part in here:
+                for field, value in models[entry['id']].items():
+                    setattr(part, field, value)
+            parts += here
+        db.session.commit()
+        return {'parts': parts,
+                'missing': [entry['name'] for entry in entries if entry['id'] not in models]}
+
+    @staticmethod
     def refresh(id: str) -> PrintedPart:
         """Get the model again, for a part that has changed in Onshape."""
         part = PrintService.require(id)
@@ -134,6 +192,35 @@ class PrintService:
                    onshape_part_id: str) -> Dict:
         OnshapeUsage.require(MODEL_CALLS)
         model = OnshapeClient.model(document_id, 'w', workspace_id, element_id, onshape_part_id)
+        return PrintService._keep(model)
+
+    @staticmethod
+    def _get_models(entries: List[Dict], document_id: str, workspace_id: str,
+                    element_id: str) -> Dict[str, Dict]:
+        """The models of these parts of a tab, by library id. One that isn't there, that shares
+        its name with another, or that can't be printed is left out."""
+        OnshapeUsage.require(MODEL_CALLS)
+        content = OnshapeClient.models(document_id, 'w', workspace_id, element_id)
+        try:
+            archive = zipfile.ZipFile(io.BytesIO(content))
+        except zipfile.BadZipFile:
+            raise InvalidError('Onshape did not send models that can be printed.')
+        files: Dict[str, List] = {}
+        for item in archive.infolist():
+            files.setdefault(_file_key(item.filename.removesuffix('.stl')), []).append(item)
+        models = {}
+        for entry in entries:
+            found = files.get(_file_key(f'{entry["studio"]}{entry["name"]}'), [])
+            if len(found) == 1 and found[0].file_size <= MOST_MODEL_BYTES:
+                try:
+                    models[entry['id']] = PrintService._keep(archive.read(found[0]))
+                except InvalidError:
+                    pass
+        return models
+
+    @staticmethod
+    def _keep(model: bytes) -> Dict:
+        """Save a model's file. Returns what a PrintedPart says about it."""
         size = model_size(model)
         if len(model) > MOST_MODEL_BYTES:
             raise InvalidError('This part is too detailed for GPRO to print.')
