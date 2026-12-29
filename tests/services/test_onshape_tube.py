@@ -179,7 +179,8 @@ def test_an_imported_tube_has_its_length_sides_and_gcode(tools, monkeypatch, tmp
     first, mirrored = (next(job for job in run if job.tube_side == side) for side in (1, 3))
     y = first.operations[0]['points'][0]['y']
     assert mirrored.operations[0]['points'][0]['y'] == pytest.approx(2.0 - y)
-    assert f'Y{2.0 - y:.4f}' in GCodeService.generate(mirrored).main_gcode
+    # It lies along Y, so across the face is X, from the far edge
+    assert f'X{y:.4f}' in GCodeService.generate(mirrored).main_gcode
 
 
 def test_a_tube_is_cut_to_length_unless_the_stock_already_is(tools, monkeypatch, tmp_path):

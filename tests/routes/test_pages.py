@@ -376,3 +376,16 @@ class TestSettingsRoutes:
         with app.app_context():
             tool = Tool.query.get(tool_id)
             assert tool is None
+
+
+def test_the_part_screen_says_how_a_tube_lies(client, sample_tube_job, sample_job):
+    url = f'/parts/{sample_tube_job.part_id}'
+    assert b'away from' in client.get(url).data
+
+    client.post(f'{url}/update', data={
+        'name': 'Rail', 'category': 'Shooter', 'material_id': 'test_tube_2x1',
+        'working_length': '24', 'tube_axis': 'x'})
+
+    page = client.get(url).data
+    assert b'lies along X' in page and b'away from' not in page
+    assert b'id="tubeSetup"' not in client.get(f'/parts/{sample_job.part_id}').data

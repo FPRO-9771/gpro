@@ -521,6 +521,16 @@ G01 X... F45        ← Continue profile cut (smooth transition)
 **Lead-Out:**
 For closed profiles (circles, hexagons, closed line paths), after completing the cut the tool returns to the lead-in point at cutting depth before the next pass. Open line paths simply retract at the endpoint.
 
+### placement.py
+```python
+turn_to_y(lines, width) → List[str]
+```
+Turns a finished program a quarter turn, for a tube that lies along the machine's Y:
+(x, y) becomes (width - y, x), so the stock's corner stays at X0 Y0. `generate()` does it
+last, to the cuts and the subroutines, when the generator is given `along_y_width`. The
+header and footer are left alone. It is a turn, not a swap of X and Y, which would cut the
+mirror image. The operations can't be turned instead: hexagons are only cut point-up.
+
 ### validators.py
 ```python
 validate_bounds(x, y, max_x, max_y) → bool

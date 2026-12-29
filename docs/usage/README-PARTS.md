@@ -358,26 +358,39 @@ to the next. Nothing is ever cut through the whole tube.
 
 **On the machine**
 
+- A tube lies along the machine's **Y** or its **X**: **Tube Lies Along**, on the part. Y
+  is what a new tube gets, and suits long ones. All four sides are cut the same way.
 - The tube lies against the fence with one end on the stop. **The same end stays on the
   stop** for every side.
-- **X** is along the tube from the stop. **Y** is across the side that is up, from the
-  fence. That is so on every side.
-- **To get to the next side, roll the side that was against the fence up.** Side 2
-  follows side 1, and so on.
+
+  | | Along Y | Along X |
+  |---|---|---|
+  | Fence | On the left | At the front |
+  | Stop | At the front | On the left |
+  | X0 Y0 | The tube's front left corner | The tube's front left corner |
+  | Next side: roll up the side | **away from** the fence | **against** the fence |
+
+- Side 2 follows side 1, and so on. The part screen says all this for the way the tube lies.
+- **Don't run a file with the tube lying the other way.** The folder's name says which way
+  it is for.
 - **Set Z again for each side.** Z0 is the top of the side that is up, and that moves when
   the tube is rolled: an inch, on a 2 x 1.
 - Sides 1 and 3 are the wide ones.
 
 **In GPRO**
 
-- Set the **tube length** on the part.
+- Set the **tube length** on the part, and which way it lies.
+- **X is along the tube** from the stop, and **Y across the side** that is up, whichever
+  way it lies. Only the G-code is turned, so for a tube along Y the machine shows other
+  numbers than the drawing. Y0 is the edge shared with the next side: at the fence along
+  X, away from it along Y.
 - The part screen lists Side 1 to Side 4, each with its jobs. A job's **Side** is beside
   its name and tool; dragging a job to another side moves it there.
 - **Every side needs an answer.** A side with a job has its own cuts. For a side with
   none, choose **No cuts** or **Same as side N** (the opposite one). Until then the side
   is marked and the part has a warning. It does not stop a download.
 - **Same as** the opposite side is for holes that line up through the tube. The side
-  gets the opposite side's jobs, mirrored across the face: a hole 0.5" from the fence on
+  gets the opposite side's jobs, mirrored across the face: a hole 0.5" from Y0 on
   side 1 is 0.5" from the far edge on side 3. They follow every change to the side they
   come from, and can't be edited by themselves.
 - The drawing shows the four sides one above another, each from its own X0 Y0. The gray
@@ -387,7 +400,7 @@ to the next. Nothing is ever cut through the whole tube.
   tube, with the tool on the piece you are not keeping. Run all four and the tube is cut
   through. They are ordinary cuts afterwards.
 - **Download** has a folder for each job, numbered in the order to run them, a side at a
-  time: `3_Rail_Side2_Drill`. A side that is the same as its opposite has folders of its
+  time: `3_Rail_Side2_AlongY_Drill`. A side that is the same as its opposite has folders of its
   own.
 - A tube from Onshape comes in with all four sides answered (see "In Onshape").
 - A tube goes **to Onshape** once every side is answered. It ends where it is cut off:

@@ -16,7 +16,7 @@ from src.gcode_generator import (
 )
 from src.pattern_expander import expand_all_operations
 from src.constants import (
-    CUTTING_PARAMS, JOB_TYPE_DRILL, TOOL_TYPE_DRILL, TOOL_TYPE_INFO
+    CUTTING_PARAMS, JOB_TYPE_DRILL, TOOL_TYPE_DRILL, TOOL_TYPE_INFO, TUBE_AXIS_Y
 )
 from src.utils.multipass import get_material_depth, get_stored_material_depth
 from src.utils.gcode_format import sanitize_project_name
@@ -256,7 +256,13 @@ class GCodeService:
         side = TubeService.job_side(job)
         if side:
             bounds = f'side {side} of the tube'
-            max_x = min(max_x, job.part.working_length or max_x)
+            along = TubeService.axis(job.part)
+            if along == TUBE_AXIS_Y:    # X here is along the tube, whichever way it lies
+                max_x, max_y = max_y, max_x
+            length = job.part.working_length
+            if length and length > max_x:
+                bounds += f' (the machine reaches {max_x:g}" along it, in {along.upper()})'
+            max_x = min(max_x, length or max_x)
             max_y = min(max_y, TubeService.face_width(job.part, side))
 
         def check_extent(label: str, operation: Dict, point_id: Optional[str],
@@ -715,14 +721,16 @@ class GCodeService:
         """
         The name of the folder a job's G-code files go in, which is also in
         the path of every M98 subroutine call: "<part>_<job>". On a tube the
-        side comes between them: "<part>_Side2_<job>".
+        side, and the machine axis the tube has to lie along, come between
+        them: "<part>_Side2_AlongY_<job>".
 
         Args:
             numbered: Put the job's place in the run order first
                 ("1_<part>_<job>"), for a download of every job of a part
         """
         side = TubeService.job_side(job)
-        name = f"{job.part.name}_Side{side}_{job.name}" if side else f"{job.part.name}_{job.name}"
+        place = f"_Side{side}_Along{TubeService.axis(job.part).upper()}" if side else ''
+        name = f"{job.part.name}{place}_{job.name}"
         if numbered:
             # A tube's run order is side by side (TubeService.run_jobs)
             name = f"{getattr(job, 'run_number', job.position + 1)}_{name}"
@@ -801,7 +809,9 @@ class GCodeService:
         generator = WebGCodeGenerator(
             settings=gen_settings,
             project_name=GCodeService.output_name(job, numbered) + output_name_suffix,
-            material_depth=material_depth
+            material_depth=material_depth,
+            along_y_width=TubeService.face_width(job.part, job.tube_side)
+            if TubeService.axis(job.part) == TUBE_AXIS_Y else None
         )
 
         # Generate G-code
@@ -887,7 +897,8 @@ class GCodeService:
                 'name': f"{job.part.name} / {job.name}",
                 'type': job.job_type,
                 'working_length': job.part.working_length,
-                'tube_side': TubeService.job_side(job)
+                'tube_side': TubeService.job_side(job),
+                'tube_axis': TubeService.axis(job.part)
             },
             'material': {
                 'display_name': material.display_name if material else None,

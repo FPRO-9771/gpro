@@ -75,6 +75,13 @@ field only when the chosen material is a tube.
                             <span class="input-group-text">in</span>
                         </div>
                         <div class="form-text">Length of the piece of tube being machined.</div>
+                        <label class="form-label mt-3" for="partFormAxis">Tube Lies Along</label>
+                        <select class="form-select" id="partFormAxis" name="tube_axis">
+                            {% set axis = form_part.tube_axis if form_part and form_part.tube_axis else 'y' %}
+                            <option value="y" {% if axis == 'y' %}selected{% endif %}>Y: front to back</option>
+                            <option value="x" {% if axis == 'x' %}selected{% endif %}>X: left to right</option>
+                        </select>
+                        <div class="form-text">Which way the tube lies on the machine. Y suits long tubes.</div>
                     </div>
                 </div>
                 {% set confirm_text = "Save" if form_part else "Create Part" %}

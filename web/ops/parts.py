@@ -22,6 +22,11 @@ class Season(OpOutput):
     name: str
 
 
+TubeAxis = Literal['x', 'y']
+_TUBE_AXIS_HELP = ('Tubes only: the machine axis the tube lies along. Operations have X along '
+                   'the tube either way.')
+
+
 class SeasonList(OpOutput):
     seasons: List[Season]
     current_season_id: Optional[int] = None
@@ -71,6 +76,7 @@ def _onshape(link) -> dict:
 class Part(PartSummary):
     jobs: List[Job]
     tube_sides: List[TubeSide] = Field(default_factory=list)
+    tube_axis: Optional[str] = None
 
     @model_validator(mode='before')
     @classmethod
@@ -79,7 +85,8 @@ class Part(PartSummary):
         if isinstance(part, PartModel):
             return {**{name: getattr(part, name) for name in PartSummary.model_fields
                        if not name.startswith('onshape')}, **_onshape(part.onshape_link),
-                    'jobs': part.jobs, 'tube_sides': TubeService.sides(part)}
+                    'jobs': part.jobs, 'tube_sides': TubeService.sides(part),
+                    'tube_axis': TubeService.axis(part)}
         return part
 
 
@@ -146,6 +153,7 @@ class CreatePartInput(OpInput):
         description='From list_seasons. Default: the current season.')
     working_length: Optional[float] = Field(
         default=None, gt=0, description='Tubes only: length in inches.')
+    tube_axis: TubeAxis = Field(default='y', description=_TUBE_AXIS_HELP + ' Default: y.')
 
 
 class UpdatePartInput(OpInput):
@@ -161,6 +169,7 @@ class UpdatePartInput(OpInput):
     working_length: Optional[float] = Field(
         default=None, gt=0,
         description='Tubes only: length in inches. Null to clear.')
+    tube_axis: TubeAxis = Field(default=None, description=_TUBE_AXIS_HELP)
 
 
 class SetTubeSideInput(OpInput):
@@ -295,8 +304,8 @@ def create_part(params: CreatePartInput, ctx: OpContext):
 
 @op(
     name='update_part',
-    description="Change a part's name, category, season, material or tube length. Only "
-                'the fields sent change.',
+    description="Change a part's name, category, season, material, tube length "
+                'or tube axis. Only the fields sent change.',
     kind=OpKind.WRITE,
     input=UpdatePartInput,
     output=Part,

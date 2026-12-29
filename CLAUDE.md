@@ -66,6 +66,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `file_manager.py` - File output handling
    - `lead_in.py` - Ramp lead-in points, approach angle conversion
    - `trace.py` - Trace lead-in: down along the cut's own line (any cut type)
+   - `placement.py` - Turns a finished program for a tube that lies along the machine's Y
    - `corner_detection.py` - Corner analysis and feed reduction
    - `config_writer.py` - Debug config file generation
    - `svg_arc.py` - SVG arc parameter conversion for previews

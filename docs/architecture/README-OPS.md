@@ -184,7 +184,8 @@ done by the op's input model, not by the route.
   as its opposite shows that side's shapes mirrored, under the same ids.
 - **Tubes.** `get_part` gives a tube's four sides (`tube_sides`: width, answer, job
   count). `set_tube_side` says a side has no cuts or is the same as its opposite;
-  `cut_off_tube` adds a cut across every side. `validate_part` has `warnings` about the
+  `cut_off_tube` adds a cut across every side. `tube_axis` (`create_part`,
+  `update_part`) is the machine axis it lies along: it turns the G-code and nothing else. `validate_part` has `warnings` about the
   part as a whole: a side with nothing decided.
 - **Ids are optional on the way in.** Operations and points sent without an id get one
   when saved; ids that are sent are kept.

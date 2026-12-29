@@ -5,6 +5,7 @@ from flask_migrate import downgrade, upgrade
 from tests.migrations.test_parts_and_jobs import old_database, rows  # noqa: F401
 from web.extensions import db
 
+AXIS = 'e5b2c8d70f46'
 BEFORE, AFTER = 'f3b6d90c2e41', 'a7d1c3e95b20'
 
 
@@ -46,3 +47,15 @@ def test_wide_is_side_1_and_narrow_is_side_2_and_back(old_database):  # noqa: F8
     jobs = {job['id']: job for job in rows('job')}
     assert (jobs['wide']['tube_orientation'], jobs['narrow']['tube_orientation']) == ('wide', 'narrow')
     assert 'tube_side' not in jobs['wide']
+
+
+def test_every_tube_lies_along_y(old_database):  # noqa: F811
+    upgrade(revision=BEFORE)
+    add_tube_jobs()
+
+    upgrade(revision=AXIS)
+
+    assert {part['tube_axis'] for part in rows('part')} == {'y'}
+
+    downgrade(revision='d1a4b6183c29')
+    assert 'tube_axis' not in rows('part')[0]

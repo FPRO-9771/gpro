@@ -57,6 +57,7 @@ The two chassis tubes of `Robot 2026` and the 2027 long tube, all 2 x 1 x 1/8":
 | Z zero | The top of the side that is up. It moves when the tube is rolled (1" on a 2 x 1), so it is set again for each side. Depths are measured down from it, so the G-code doesn't change. |
 | Does the fence get in the tool's way? | Assume not: the tool can run off both edges of a face. |
 | Bed size | The dev setting (15") is wrong; the bed is about 30". Not part of this. |
+| Which way does it lie? (28 December 2026) | Along the machine's Y or X, chosen for each part. Y unless it says: better for long tubes. See "Along Y". |
 | Ends, mitres | Saw work. Out, except "Cut the tube at X" below. |
 
 ## How a tube is described
@@ -78,6 +79,17 @@ stop│                                           │  ↑
   is the edge shared with the next side.
 - **Opposite sides are mirrored in Y.** A hole 0.5" from the fence on side 1 is 0.5"
   from the far edge on side 3. X is the same.
+
+### Along Y
+
+The drawing above is a tube along X. Along Y the same cuts are turned a quarter turn, as
+the last step of making the G-code (`src/utils/placement.py`). Nothing else knows.
+
+- The fence is on the left and the stop at the front. X0 Y0 is still the tube's front left
+  corner, with everything in +X and +Y.
+- The far edge is now the one at the fence, so the side **away from** the fence comes up
+  next. The part screen says so.
+- The folder's name says which way the tube has to lie: `3_Rail_Side2_AlongY_Drill`.
 
 ## Approach
 
@@ -167,7 +179,9 @@ label. After that they are ordinary operations.
 - [x] Import asks whether to cut the tube to length
 - [x] Made a tube over MCP, uploaded it, and read it back
 - [x] Docs: `README-DATA.md`, `README-GCODE.md`, `README-PARTS.md`, `README-UI.md`
-- [ ] Cut a tube from it in scrap
+- [x] Lie along Y or X (28 December 2026)
+- [ ] Cut a tube from it in scrap, along Y: check the way it is rolled, and that side 1's holes
+      are not mirrored
 
 ### Onshape, both ways (23 December 2026)
 

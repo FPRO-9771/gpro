@@ -23,6 +23,7 @@ Read [Making a part](making-parts.md) first: it says when this is the right way.
      shallow depth. Its strokes are as wide as the tool, and show in Onshape too.
 6. **For a tube, decide all four sides:** cuts, none, or the same as the opposite side. If
    the stock is longer than the part, finish with a cut-off.
+   - **It lies along the machine's Y** unless you say X. In GPRO, X is along the tube either way.
 7. **Validate it and look at the drawing.** Fix what they show before saying it is done.
 8. **Tell the person** what you made, the sizes you chose for them, and any warning left.
 

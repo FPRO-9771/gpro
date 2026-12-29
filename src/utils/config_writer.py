@@ -58,6 +58,8 @@ def _format_project_section(lines: list, project: Dict) -> None:
     lines.append(f"Type: {project.get('type', 'N/A')}")
     if project.get('tube_side'):
         lines.append(f"Tube Side: {project['tube_side']}")
+        lines.append(f"Tube Lies Along: {project['tube_axis'].upper()} "
+                     "(the operations below have X along the tube)")
     lines.append("")
 
 
