@@ -22,7 +22,7 @@
                             {% if part.id in here %}
                             <input type="hidden" name="name-{{ part.id }}" value="{{ here[part.id].name }}">
                             <a href="{{ url_for('prints.view', id=here[part.id].id) }}">{{ here[part.id].name }}</a>
-                            <span class="text-muted small">Already in GPRO: gets the latest shape</span>
+                            <span class="text-muted small">Already in GPRO{% if here[part.id].onshape_id != part.id %}, found by its name{% endif %}: gets the latest shape</span>
                             {% else %}
                             <input class="form-control form-control-sm" name="name-{{ part.id }}" value="{{ part.name }}" required maxlength="200" aria-label="Name in GPRO for {{ part.name }}">
                             {% endif %}

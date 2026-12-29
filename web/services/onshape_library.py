@@ -224,6 +224,12 @@ class OnshapeLibrary:
         raise NotFoundError('Onshape part')
 
     @staticmethod
+    def tab(document_id: str, element_id: str, mentor: bool = False) -> List[Dict]:
+        """Every part of one tab of a document that can be seen."""
+        return [part for part in OnshapeLibrary.document(document_id, mentor)['parts']
+                if part['element_id'] == element_id]
+
+    @staticmethod
     def picture(part_id: str, mentor: bool = False) -> bytes:
         if not OnshapeLibrary.part(part_id, mentor)['has_thumbnail']:
             raise NotFoundError('Picture')
