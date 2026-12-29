@@ -50,6 +50,18 @@ Send window ──send_print──► PrintRun: waiting ◄──check_in_print_
 With no helper connected, the window says so and offers the steps for Bambu Studio. **Bambu Studio opens our
 file as a project but not as already sliced**, so those steps press Slice plate.
 
+### Following a print
+
+`static/js/printers.js` is on every page once there is a printer. It asks `list_printer_status` every 4
+seconds while something prints, every 20 when nothing does, and not at all in a hidden tab. It fills in:
+
+- **The menu item**, left of the user's name. Quiet, like the CNC's on the machine-control branch: a dot and
+  a few words, never a filled pill. It speaks for a printer that needs help, then your own print, then the
+  others; several at once is "2 printing". When machine control is merged, the two sit side by side, and
+  their styles (`.printer-nav`, `.machine-nav`) should become one.
+- **Pop-ups**, only for the person who sent the print: it is done, needs help, or didn't finish.
+- **The 3D Printers page** (`/prints/printers`), a card for each printer.
+
 ### Talking to an A1
 
 Bambu documents none of this. `print_helper/bambu.py` was worked out on a real A1, firmware 01.09, in

@@ -21,9 +21,11 @@ His own full-size A1 with an AMS lite, firmware 01.09, LAN Only and Developer Mo
 | Our slicing against Bambu Studio's, same plate | 42 min and 29.2 g, against 44 min and 29.3 g. Same 32 layers |
 | The file in Bambu Studio 2.9.2 | Opens as a project with our settings, but wants slicing again. Four settings have names it doesn't know |
 | A jam | Black stuck in slot 2 (1200-8014). Not our file. The printer said exactly what was wrong |
+| A clog | Green paused on layer 2 (1200-8016, slot 4), perhaps left from the jam. Resumed at the printer |
 
 The helper's own code has read that printer's status, but **has not yet sent it a print**: the script did.
-The Send window has been through a whole print, a jam included, with a pretend printer.
+The Send window, the menu item and the 3D Printers page have been through whole prints with two pretend
+printers at once, one of them jamming.
 
 ## Next, in order
 

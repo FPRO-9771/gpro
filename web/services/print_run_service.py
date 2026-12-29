@@ -63,8 +63,11 @@ class PrintRunService:
         if not status or time.monotonic() - status['at'] > FRESH_FOR:
             status = {'state': 'offline', 'problem': 'No computer in the lab is connected to it.'}
         run = PrintRunService._active(printer.id)
+        last = PrintRun.query.filter(
+            PrintRun.printer_id == printer.id, PrintRun.state.not_in(ACTIVE)).order_by(
+            PrintRun.changed_at.desc()).first()
         return {'spools': [], **status, 'printer_id': printer.id, 'name': printer.name,
-                'run': run and {'id': run.id, 'part_name': run.part_name, 'sent_by': run.sent_by}}
+                'run': run, 'last': last}
 
     @staticmethod
     def _active(printer_id: int) -> Optional[PrintRun]:
@@ -81,8 +84,8 @@ class PrintRunService:
             printer = PrinterService.require(printer_id)
             now = PrintRunService._shown(printer)
             if now['run']:
-                raise ConflictError(f'{printer.name} is busy with {now["run"]["part_name"]}, sent by '
-                                    f'{now["run"]["sent_by"] or "someone"}.')
+                raise ConflictError(f'{printer.name} is busy with {now["run"].part_name}, sent by '
+                                    f'{now["run"].sent_by or "someone"}.')
             if now['state'] == 'offline':
                 raise ConflictError(f'GPRO cannot reach {printer.name}. {now["problem"] or ""}'.strip())
             if now['state'] != 'free':

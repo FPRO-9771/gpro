@@ -29,6 +29,8 @@ const PrintSend = (() => {
         ['loading', 'form', 'progress', 'by-hand'].forEach((part) => { find(part).hidden = part !== name; });
         find('go').hidden = name !== 'form';
         find('cancel').hidden = name !== 'progress' || run?.state !== 'waiting';
+        // Not while it is on its way: the first press is still being acted on
+        find('another').hidden = name !== 'progress' || ['waiting', 'sending'].includes(run?.state);
     }
 
     function minutes(count) {
@@ -137,6 +139,7 @@ const PrintSend = (() => {
             printing: run.paused ? 'Go and look at its screen.' : left,
             done: 'Let the bed cool, take your part off, and leave the bed empty.',
         }[run.state] || '';
+        find('later').hidden = OVER.includes(run.state);
         show('progress');
     }
 
@@ -180,6 +183,7 @@ const PrintSend = (() => {
                 spool: Number(form.querySelector('[name=spool]:checked').value),
                 bed_clear: find('looked').checked,
             }));
+            document.dispatchEvent(new Event('print-sent'));
         } catch (error) {
             Notify.error(error.message);
         } finally {
@@ -197,18 +201,11 @@ const PrintSend = (() => {
         }
     });
 
-    function open() {
-        bootstrap.Modal.getOrCreateInstance(modal).show();
-    }
-
-    // A print that is under way when the page opens
-    document.getElementById('follow-print')?.addEventListener('click', async (event) => {
-        try {
-            follow(await API.op('get_print_run', { print_id: event.currentTarget.dataset.id }));
-            open();
-        } catch (error) {
-            Notify.error(error.message);
-        }
+    // The one before goes on printing, and is on the 3D Printers page
+    find('another').addEventListener('click', () => {
+        run = null;
+        show('loading');
+        tick();
     });
 
     return {
@@ -221,7 +218,7 @@ const PrintSend = (() => {
         open() {
             if (run && OVER.includes(run.state)) run = null;
             if (!run) show('loading');
-            open();
+            bootstrap.Modal.getOrCreateInstance(modal).show();
         },
     };
 })();

@@ -36,6 +36,10 @@ def problem(state: Dict) -> Optional[str]:
         if code.startswith('1200-1') and code.endswith('00-0002-0002') and code[6] in '0123':
             return (f'The filament in slot {int(code[6]) + 1} is tangled or stuck. Free it, then do what '
                     "the printer's screen says.")
+        # 1200-2x00-0002-0006: slot x + 1 feeds, but the nozzle isn't putting it out
+        if code.startswith('1200-2') and code.endswith('00-0002-0006') and code[6] in '0123':
+            return (f'The filament in slot {int(code[6]) + 1} is not coming out of the nozzle properly. It may '
+                    "be clogged. Do what the printer's screen says.")
     code = _parts(error)
     return _ERRORS.get(code) or f"The printer has stopped (code {code}). Its screen says what to do."
 

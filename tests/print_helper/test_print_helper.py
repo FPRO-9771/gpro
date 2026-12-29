@@ -109,6 +109,16 @@ def test_silence_after_the_start_may_be_a_print(files, monkeypatch):
     assert len(printer.client.asked) == 1
 
 
+def test_two_printers_do_not_wait_for_each_other(files):
+    """One jams while the other prints."""
+    first, second = make(started()), make(started(ID[::-1]))
+    first.print(ID, 'Bracket', 0, b'one')
+    second.print(ID[::-1], 'Gear', 1, b'two')
+    first.hear(json.dumps({'print': {'gcode_state': 'PAUSE', 'print_error': 0x12008014}}))
+    assert (first.status()['state'], second.status()['state']) == ('paused', 'printing')
+    assert second.status()['print_id'] == ID[::-1] and second.status()['problem'] is None
+
+
 # --- What the printer says ---
 
 def test_how_a_print_ended_is_told_with_its_id():
@@ -144,6 +154,8 @@ def test_the_jam_of_29_december_in_words():
                                                {'attr': 301994240, 'code': 131074}]}
     assert words.problem(state).startswith('The filament in slot 2 is tangled or stuck')
     assert "can't tell which filament" in words.problem({'print_error': 302022676})
+    clog = {'print_error': 0x12008016, 'hms': [{'attr': 301998848, 'code': 131078}]}
+    assert words.problem(clog).startswith('The filament in slot 4 is not coming out')
     assert 'code 0300-0001' in words.problem({'print_error': 0x03000001})
     assert words.problem({'print_error': 0, 'hms': state['hms']}) is None
 

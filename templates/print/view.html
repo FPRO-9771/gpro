@@ -41,8 +41,8 @@
         {% else %}
         {% if running %}
         <div class="alert alert-info d-flex justify-content-between align-items-center">
-            <span><i class="bi bi-printer"></i> This part is on {{ running.printer_name }} now.</span>
-            <button type="button" class="btn btn-sm btn-primary" id="follow-print" data-id="{{ running.id }}">See how it's going</button>
+            <span><i class="bi bi-printer"></i> This part is on {{ running | map(attribute='printer_name') | join(' and ') }} now.</span>
+            <a class="btn btn-sm btn-primary" href="{{ url_for('prints.printers') }}">See how it's going</a>
         </div>
         {% endif %}
         <form class="card gpro-card" id="print-form" data-id="{{ part.id }}">

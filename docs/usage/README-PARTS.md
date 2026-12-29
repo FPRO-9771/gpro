@@ -83,7 +83,10 @@ The team's Onshape folders, from a copy GPRO keeps.
 3. **Get it ready** says how long it prints and how much filament it takes.
 4. **Send to 3D Printer** (beta): choose the printer and the filament in it, tick that you looked at the bed,
    and press **Print it now**. The window shows the part, how far along it is, and what is wrong if it stops.
-   Close it whenever you like; the part's page has **See how it's going**.
+   **Print another** sends it to a second printer.
+
+   Close the window whenever you like. **3D Printer**, at the top of every page, says how your print is going;
+   press it to see every printer. A message pops up when yours is done or needs help.
 
    This needs the print helper running on a lab computer (`docs/architecture/README-PRINTING.md`). Without it,
    the window says so and gives the steps for Bambu Studio.

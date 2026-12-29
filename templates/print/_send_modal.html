@@ -27,6 +27,7 @@
                     <h5 id="send-state"></h5>
                     <div class="progress my-3" id="send-bar" role="progressbar" aria-label="Printed" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-success"></div></div>
                     <p id="send-detail" class="mb-0"></p>
+                    <p id="send-later" class="form-text mb-0">You can close this and carry on. To see it again, press <strong>3D Printer</strong> at the top of any page.</p>
                 </div>
 
                 <div id="send-by-hand" hidden>
@@ -59,6 +60,7 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-danger me-auto" id="send-cancel" hidden>Take it back</button>
+                <button type="button" class="btn btn-outline-primary" id="send-another" hidden>Print another</button>
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
                 <button type="submit" class="btn btn-success" id="send-go" form="send-form" hidden><i class="bi bi-printer"></i> Print it now</button>
             </div>

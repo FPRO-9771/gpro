@@ -8,6 +8,13 @@ from web.ops.web_adapter import flash_op, form_data, run_web_op
 prints_bp = Blueprint('prints', __name__)
 
 
+@prints_bp.route('/printers')
+@login_required
+def printers():
+    """What every 3D printer is doing. Filled in by static/js/printers.js."""
+    return render_template('print/printers.html', printers=run_web_op('list_printer_status').printers)
+
+
 @prints_bp.route('/<id>')
 @login_required
 def view(id):
@@ -17,7 +24,7 @@ def view(id):
     except OpNotFound:
         abort(404)
     runs = run_web_op('list_print_runs', {'id': id}).runs
-    running = next((run for run in runs if run.state in ('waiting', 'sending', 'printing')), None)
+    running = [run for run in runs if run.state in ('waiting', 'sending', 'printing')]
     return render_template('print/view.html', part=part, running=running, options=run_web_op('get_print_options'),
                            printers=run_web_op('list_printers').printers)
 

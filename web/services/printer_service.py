@@ -35,6 +35,11 @@ class PrinterService:
         return Printer.query.order_by(db.func.lower(Printer.name)).all()
 
     @staticmethod
+    def any() -> bool:
+        """Whether there are any, so the menu shows them."""
+        return db.session.query(Printer.id).first() is not None
+
+    @staticmethod
     def require(printer_id: int) -> Printer:
         printer = db.session.get(Printer, printer_id)
         if not printer:

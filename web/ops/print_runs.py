@@ -21,12 +21,20 @@ class Spool(OpOutput):
 
 
 class RunOnPrinter(OpOutput):
+    """``mine`` is whether the person asking sent it."""
     id: str
+    printed_part_id: Optional[str] = None
     part_name: str
     sent_by: Optional[str] = None
+    mine: bool = False
+    state: str
+    problem: Optional[str] = None
+    changed_at: datetime
 
 
 class PrinterStatus(OpOutput):
+    """``run`` is GPRO's print on it now, and ``last`` the one before. It can be printing with no
+    ``run``: someone used Bambu Studio."""
     printer_id: int
     name: str
     state: Literal['free', 'printing', 'paused', 'offline']
@@ -36,6 +44,7 @@ class PrinterStatus(OpOutput):
     problem: Optional[str] = None
     spools: List[Spool]
     run: Optional[RunOnPrinter] = None
+    last: Optional[RunOnPrinter] = None
 
 
 class PrinterStatusList(OpOutput):
@@ -86,7 +95,11 @@ class SendPrintInput(PrintInput):
     output=PrinterStatusList,
 )
 def list_printer_status(params: NoInput, ctx: OpContext):
-    return {'printers': PrintRunService.printers()}
+    def shown(run):
+        return run and {**{name: getattr(run, name) for name in RunOnPrinter.model_fields if name != 'mine'},
+                        'mine': bool(ctx.actor) and run.sent_by == ctx.actor}
+    return {'printers': [{**printer, 'run': shown(printer['run']), 'last': shown(printer['last'])}
+                         for printer in PrintRunService.printers()]}
 
 
 @op(

@@ -49,7 +49,8 @@ def create_app(config_class=Config):
 
     # Every template can show who is signed in
     from web.auth import current_user
-    app.context_processor(lambda: {'current_user': current_user()})
+    from web.services.printer_service import PrinterService
+    app.context_processor(lambda: {'current_user': current_user(), 'has_printers': PrinterService.any})
 
     from web import cli
     cli.init_app(app)

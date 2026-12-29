@@ -35,6 +35,41 @@ def lab(app, season, category, tmp_path, monkeypatch):
     service.forget()
 
 
+def test_two_printers_with_two_jobs(lab):
+    """Each has its own print, and one jamming doesn't touch the other."""
+    part, first = lab
+    second = Printer(name='Second A1', ip_address='10.0.0.10', access_code='secret')
+    db.session.add(second)
+    db.session.commit()
+
+    def say(*reports, first_is=None, second_is=None):
+        return run_op('check_in_print_helper', {'helper': 'one', 'reports': list(reports), 'printers': [
+            {'printer_id': printer.id, 'state': 'free', 'spools': SPOOLS, **(status or {})}
+            for printer, status in ((first, first_is), (second, second_is))]}, HELPER).print
+    say()
+    one, two = send(lab), send((part, second), copies=2)    # the same part, on both
+    jobs = [say(), say()]
+    assert [(job.id, job.printer_id) for job in jobs] == [(one.id, first.id), (two.id, second.id)]
+    say(*({'print_id': run.id, 'state': 'printing'} for run in (one, two)),
+        first_is={'state': 'paused', 'print_id': one.id, 'problem': 'Slot 1 is stuck'},
+        second_is={'state': 'printing', 'print_id': two.id, 'percent': 60})
+    shown = {printer.name: printer for printer in run_op('list_printer_status', {}, WEB).printers}
+    assert shown['Lab A1'].problem == 'Slot 1 is stuck' and shown['Lab A1'].run.id == one.id
+    assert shown['Second A1'].percent == 60 and shown['Second A1'].problem is None
+    say(first_is={'state': 'paused', 'print_id': one.id}, second_is={'print_id': two.id, 'ended': 'done'})
+    assert (state(one).state, state(two).state) == ('printing', 'done')
+    done = run_op('list_printer_status', {}, OpContext(source=SOURCE_WEB, actor='Alex')).printers[1]
+    assert done.run is None and done.last.id == two.id and not done.last.mine
+
+
+def test_the_printers_page_and_the_menu(lab, client, app):
+    html = client.get('/').get_data(as_text=True)
+    assert 'id="printer-nav"' in html
+    assert 'Lab A1' in client.get('/prints/printers').get_data(as_text=True)
+    service.PrinterService.delete(lab[1].id)
+    assert 'id="printer-nav"' not in client.get('/').get_data(as_text=True)
+
+
 def check_in(printer=None, helper='one', reports=(), **status):
     printers = [{'printer_id': printer.id, 'state': 'free', 'spools': SPOOLS, **status}] if printer else []
     return run_op('check_in_print_helper',
@@ -184,7 +219,7 @@ def test_status_never_shows_the_access_code(lab):
 
 
 def test_the_page_offers_a_print_under_way(lab, client):
-    assert 'follow-print' not in client.get(f'/prints/{lab[0].id}').get_data(as_text=True)
+    assert 'on Lab A1 now' not in client.get(f'/prints/{lab[0].id}').get_data(as_text=True)
     check_in(lab[1])
     send(lab)
-    assert 'follow-print' in client.get(f'/prints/{lab[0].id}').get_data(as_text=True)
+    assert 'on Lab A1 now' in client.get(f'/prints/{lab[0].id}').get_data(as_text=True)
