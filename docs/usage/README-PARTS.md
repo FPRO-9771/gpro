@@ -88,8 +88,8 @@ The team's Onshape folders, from a copy GPRO keeps.
    Close the window whenever you like. **3D Printer**, at the top of every page, says how your print is going;
    press it to see every printer. A message pops up when yours is done or needs help.
 
-   This needs the print helper running on a lab computer (`docs/architecture/README-PRINTING.md`). Without it,
-   the window says so and gives the steps for Bambu Studio.
+   This needs one lab Mac awake, any of those set up in Settings. If GPRO can't reach the printer, the window
+   says how to get it back.
 
 **Download print file** gets the file alone. Mentors add printers under **Settings > 3D Printers**.
 

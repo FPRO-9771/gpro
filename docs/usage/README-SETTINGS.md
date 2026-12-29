@@ -323,6 +323,10 @@ blank and filled in later. Students see them when they press **Send to 3D Printe
 (`README-PARTS.md`, "3D Printing"). The access code is the printer's only protection once it is in Developer
 Mode, so don't post it anywhere else.
 
+**Lab Macs** pass prints from GPRO to the printers. Press **Set Up a Mac** and paste the line it gives into
+Terminal on each Mac, once, with its admin password. The list shows which are on. Nobody has to start anything
+afterwards; if none is on, the 3D Printers page tells students what to do.
+
 Print files are made for the Bambu Lab A1. Don't add another model.
 
 ## Setting Relationships

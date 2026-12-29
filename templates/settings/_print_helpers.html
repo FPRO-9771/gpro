@@ -1,0 +1,58 @@
+{# The Macs that send prints, and setting one up. Kept up to date by static/js/print-helpers.js.
+   Needs: helpers #}
+<div class="card mt-4" id="print-helpers">
+    <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-3">
+            <div>
+                <h5>Lab Macs</h5>
+                <p class="text-muted">These pass prints from GPRO to the printers. Set up every Mac in the lab, once: then whichever one is awake does it, for every account on it. Nobody has to start anything.</p>
+            </div>
+            <button type="button" class="btn btn-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#set-up-mac"><i class="bi bi-plus-lg"></i> Set Up a Mac</button>
+        </div>
+        <div id="helper-list">
+            {% for helper in helpers %}
+            <div class="d-flex align-items-center gap-3 py-2 border-top" data-helper="{{ helper.id }}">
+                <span class="fw-bold">{{ helper.computer }}</span>
+                <span class="small printer-{{ 'ok' if helper.on else 'off' }}" data-is="on"><span class="printer-dot"></span> <span>{{ 'On' if helper.on else 'Off or asleep' }}</span></span>
+                <span class="text-muted small ms-auto">{% if helper.set_up_by %}Set up by {{ helper.set_up_by }}{% endif %}</span>
+                <form action="{{ url_for('settings.delete_print_helper', helper_id=helper.id) }}" method="POST" data-confirm="Stop {{ helper.computer }} from sending prints?" data-confirm-text="Remove">
+                    <button class="btn btn-sm btn-outline-danger" aria-label="Remove {{ helper.computer }}"><i class="bi bi-trash"></i></button>
+                </form>
+            </div>
+            {% else %}
+            <p class="mb-0">None yet. GPRO can't send a print until one is set up.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="set-up-mac" tabindex="-1" aria-labelledby="set-up-mac-title">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="set-up-mac-title">Set Up a Mac</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p>Do this <strong>on the Mac you are setting up</strong>, on the lab's Wi-Fi. You need its admin password.</p>
+                <ol>
+                    <li class="mb-3">Copy this line. It works for <span id="setup-hours">2</span> hours, on as many Macs as you like. Don't share it.
+                        <div class="input-group mt-2">
+                            <input class="form-control font-monospace small" id="setup-line" readonly aria-label="Setup line" placeholder="Getting it...">
+                            <button type="button" class="btn btn-primary" id="setup-copy" disabled><i class="bi bi-clipboard"></i> Copy</button>
+                        </div>
+                    </li>
+                    <li class="mb-3">Open <strong>Terminal</strong>: press <kbd>⌘</kbd> <kbd>space</kbd>, type <strong>Terminal</strong> and press <kbd>return</kbd>.</li>
+                    <li class="mb-3">Paste the line and press <kbd>return</kbd>. Type the Mac's admin password when it asks (nothing shows as you type) and press <kbd>return</kbd>. It takes about a minute.</li>
+                </ol>
+                <p id="setup-waiting" aria-live="polite"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Waiting for the Mac to connect...</p>
+                <details>
+                    <summary>Fixing one, or taking it off</summary>
+                    <p class="mt-2">Pasting the line again on a Mac that is already set up repairs it. To take GPRO's helper off a Mac, paste this there instead:</p>
+                    <code id="remove-line" class="user-select-all"></code>
+                </details>
+            </div>
+            <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button></div>
+        </div>
+    </div>
+</div>

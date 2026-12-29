@@ -8,6 +8,7 @@
     {% if current_user.is_mentor %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('settings.printers') }}"><i class="bi bi-gear"></i> Settings</a>{% endif %}
 </div>
 {% if printers %}
+{% include 'print/_fix.html' %}
 {# Filled in, and kept up to date, by static/js/printers.js #}
 <div class="row g-4" id="printer-cards">
     {% for printer in printers %}

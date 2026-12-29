@@ -371,6 +371,11 @@ Onshape's own usage page. The count goes on from there until the year renews.
 A part from Onshape to be 3D printed (`printed_part`): name, season, category, where it is in
 Onshape, `size_mm`, and `model`, the hash that names its file. See `README-PRINTING.md`.
 
+### PrintHelper
+
+A lab Mac that can send prints (`print_helper`): `computer`, `key_hash`, `set_up_by`, `set_up_at` and
+`last_seen`, to the hour. See `README-PRINTING.md`.
+
 ### PrintRun
 
 One print sent to a printer (`print_run`): the part, printer and sender (names kept too, as it outlives

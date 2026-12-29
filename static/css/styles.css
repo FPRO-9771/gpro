@@ -1158,3 +1158,14 @@ a:hover {
         border-right: 1px solid rgba(255, 255, 255, 0.15);
     }
 }
+
+.printer-fix {
+    margin-bottom: 1.5rem;
+    padding: 1.1rem 1.4rem;
+    border-radius: 0.5rem;
+    background: #f1eef5;
+}
+
+.modal .printer-fix {
+    margin-bottom: 0;
+}

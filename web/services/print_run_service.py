@@ -1,8 +1,8 @@
 """Prints sent to the 3D printers, and what the printers are doing.
 
-GPRO can't reach a printer. A helper on a lab computer checks in every few seconds: it says
-what the printers are doing and is handed a print that is waiting. One helper at a time is in
-charge; if it stops checking in, the next one to do so takes over.
+GPRO can't reach a printer. The helper on each lab computer checks in every few seconds. Each
+printer is one helper's at a time: that one says what it is doing, and is handed its prints. If it
+goes quiet, or can't reach the printer, another helper gets the printer.
 
 What the printers are doing is kept in memory, not the database, which is copied whole to
 storage on every change. GPRO runs as one process, so there is one copy.
@@ -19,23 +19,30 @@ from web.services.errors import ConflictError, InvalidError, NotFoundError
 from web.services.print_service import PrintService
 from web.services.printer_service import PrinterService
 
-IN_CHARGE_FOR = 20      # Seconds without checking in before another helper takes over
+QUIET_FOR = 20          # Seconds without checking in before a helper is taken to be off
+OUT_OF_REACH_FOR = 30   # Seconds a helper gets to reach a printer before another tries
 FRESH_FOR = 30          # Seconds a printer's status is believed for
 WAIT_FOR = timedelta(minutes=2)     # A print no helper took. Later, the bed may not be clear
 SEND_FOR = timedelta(minutes=6)     # A print handed over and never heard of again
 ACTIVE = ('waiting', 'sending', 'printing')
-OUTSIDE_SPOOL = 254     # The spool that isn't on an AMS
 
 _lock = threading.RLock()
-_helper: Dict = {}              # name, at
+_seen: Dict[str, float] = {}    # when each helper last checked in, by id
+_charge: Dict[int, Dict] = {}   # by printer id: helper, since, and lost: when it lost the printer
+_tried: Dict[tuple, float] = {}     # when each (printer, helper) was last given a go
 _status: Dict[int, Dict] = {}   # by printer id
 
 
 def forget() -> None:
     """Start with no helper and no status, as GPRO does. For tests."""
     with _lock:
-        _helper.clear()
-        _status.clear()
+        for kept in (_seen, _charge, _tried, _status):
+            kept.clear()
+
+
+def seen(helper: str) -> bool:
+    """Whether a helper is on."""
+    return time.monotonic() - _seen.get(helper, -1e9) < QUIET_FOR
 
 
 def _now() -> datetime:
@@ -60,13 +67,26 @@ class PrintRunService:
     @staticmethod
     def _shown(printer: Printer) -> Dict:
         status = _status.get(printer.id)
+        trouble = None
         if not status or time.monotonic() - status['at'] > FRESH_FOR:
-            status = {'state': 'offline', 'problem': 'No computer in the lab is connected to it.'}
+            status = {'state': 'offline'}
+        if status['state'] == 'offline':
+            charge = _charge.get(printer.id)
+            if not any(map(seen, list(_seen))):
+                trouble, problem = 'computer', 'No lab Mac is connected to GPRO.'
+            elif not (printer.ip_address and printer.access_code):
+                trouble, problem = 'settings', 'A mentor still has to add its IP address and access code.'
+            elif charge and not charge['lost'] and time.monotonic() - charge['since'] < OUT_OF_REACH_FOR:
+                trouble, problem = 'connecting', 'Connecting to it. This takes a few seconds.'
+            else:
+                trouble, problem = 'printer', status.get('problem') or 'It is not answering.'
+            status = {**status, 'problem': problem}
         run = PrintRunService._active(printer.id)
         last = PrintRun.query.filter(
             PrintRun.printer_id == printer.id, PrintRun.state.not_in(ACTIVE)).order_by(
             PrintRun.changed_at.desc()).first()
-        return {'spools': [], **status, 'printer_id': printer.id, 'name': printer.name,
+        return {'spools': [], **status, 'trouble': trouble, 'ip_address': printer.ip_address,
+                'printer_id': printer.id, 'name': printer.name,
                 'run': run, 'last': last}
 
     @staticmethod
@@ -154,31 +174,54 @@ class PrintRunService:
         Hear from a helper, and tell it what to do.
 
         Args:
-            helper: A name of its own for this helper
-            printers: What each printer it is connected to is doing
+            helper: The helper's id
+            printers: What each printer it was given is doing
             reports: How prints it was handed have gone: print_id, state and problem
 
         Returns:
-            'in_charge'; and if it is, the 'printers' to connect to and a 'print' to send, or None
+            The 'printers' that are this helper's now, and a 'print' to send, or None
         """
         with _lock:
-            for report in reports:      # Even from one no longer in charge: it did the sending
+            _seen[helper] = time.monotonic()
+            for report in reports:      # Even about a printer that isn't its any more: it did the sending
                 PrintRunService._heard(report)
-            if _helper and _helper['name'] != helper and time.monotonic() - _helper['at'] < IN_CHARGE_FOR:
-                db.session.commit()
-                return {'in_charge': False, 'printers': [], 'print': None}
-            _helper.update(name=helper, at=time.monotonic())
             for status in printers:
-                _status[status['printer_id']] = {**status, 'at': time.monotonic()}
-                PrintRunService._follow(status)
+                charge = _charge.get(status['printer_id'])
+                if charge and charge['helper'] == helper:
+                    _status[status['printer_id']] = {**status, 'at': time.monotonic()}
+                    charge['lost'] = (charge['lost'] or time.monotonic()) if status['state'] == 'offline' else None
+                    PrintRunService._follow(status)
             PrintRunService._tidy()
-            run = PrintRun.query.filter_by(state='waiting').order_by(PrintRun.created_at).first()
+            ours = [printer for printer in PrinterService.get_all()
+                    if printer.ip_address and printer.access_code and PrintRunService._gets(helper, printer.id)]
+            # Only once this helper has said the printer is free, so it is connected to it
+            free = [printer.id for printer in ours if _status.get(printer.id, {}).get('state') == 'free']
+            run = PrintRun.query.filter(PrintRun.state == 'waiting', PrintRun.printer_id.in_(free)).order_by(
+                PrintRun.created_at).first()
             if run:     # Only ever handed over once, so nothing can start twice
                 _change(run, 'sending')
             db.session.commit()
-            return {'in_charge': True, 'print': run,
-                    'printers': [printer for printer in PrinterService.get_all()
-                                 if printer.ip_address and printer.access_code]}
+            return {'printers': ours, 'print': run}
+
+    @staticmethod
+    def _gets(helper: str, printer_id: int) -> bool:
+        """Whether a printer is this helper's, giving it the printer if it is up for grabs."""
+        now, charge = time.monotonic(), _charge.get(printer_id)
+        if charge and charge['helper'] == helper:
+            return True
+        if charge and seen(charge['helper']):
+            if not charge['lost'] or now - charge['lost'] < OUT_OF_REACH_FOR:
+                return False
+            if PrintRun.query.filter_by(printer_id=printer_id, state='sending').first():
+                return False
+            # Whoever's last go was longest ago, so that they all get one
+            others = [other for other in _seen if seen(other) and other != charge['helper']]
+            if helper != min(others, key=lambda other: _tried.get((printer_id, other), -1e9)):
+                return False
+        _charge[printer_id] = {'helper': helper, 'since': now, 'lost': None}
+        _tried[printer_id, helper] = now
+        _status.pop(printer_id, None)
+        return True
 
     @staticmethod
     def _heard(report: Dict) -> None:
@@ -189,9 +232,14 @@ class PrintRunService:
     @staticmethod
     def _follow(status: Dict) -> None:
         """Work out from a printer's status whether its print has ended."""
+        going = status['state'] in ('printing', 'paused')
+        if going and status.get('print_id'):
+            # The computer that sent it went off before it could say so
+            sent = db.session.get(PrintRun, status['print_id'])
+            if sent and sent.printer_id == status['printer_id'] and sent.state in ('sending', 'unknown'):
+                _change(sent, 'printing')
         run = PrintRun.query.filter_by(printer_id=status['printer_id'], state='printing').first()
-        if not run or status['state'] == 'offline' or status.get('print_id') == run.id and status[
-                'state'] in ('printing', 'paused'):
+        if not run or status['state'] == 'offline' or going and status.get('print_id') == run.id:
             return
         ended = status.get('ended') if status.get('print_id') == run.id else None
         if ended == 'done':

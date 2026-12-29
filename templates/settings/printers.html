@@ -74,8 +74,14 @@
     </div>
 </div>
 
+{% include 'settings/_print_helpers.html' %}
+
 {{ printer_modal('add-printer', 'Add Printer', url_for('settings.create_printer'), 'Add') }}
 {% for printer in printers %}
 {{ printer_modal('edit-printer-%d' % printer.id, 'Edit ' ~ printer.name, url_for('settings.update_printer', printer_id=printer.id), 'Save', printer) }}
 {% endfor %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/print-helpers.js') }}"></script>
 {% endblock %}

@@ -7,6 +7,7 @@ from pydantic import Field
 
 from web.ops.core import FileOutput, NoInput, OpContext, OpInput, OpInvalid, OpKind, OpOutput, op
 from web.ops.printing import PrintedPartRef, PrintInput
+from web.services.print_helper_service import PrintHelperService
 from web.services.print_run_service import PrintRunService
 
 
@@ -34,7 +35,7 @@ class RunOnPrinter(OpOutput):
 
 class PrinterStatus(OpOutput):
     """``run`` is GPRO's print on it now, and ``last`` the one before. It can be printing with no
-    ``run``: someone used Bambu Studio."""
+    ``run``: someone used Bambu Studio. ``trouble`` is where to look when it is offline."""
     printer_id: int
     name: str
     state: Literal['free', 'printing', 'paused', 'offline']
@@ -42,12 +43,38 @@ class PrinterStatus(OpOutput):
     percent: Optional[int] = None
     minutes_left: Optional[int] = None
     problem: Optional[str] = None
+    trouble: Optional[Literal['computer', 'printer', 'settings', 'connecting']] = None
+    ip_address: Optional[str] = None
     spools: List[Spool]
     run: Optional[RunOnPrinter] = None
     last: Optional[RunOnPrinter] = None
 
 
-class PrinterStatusList(OpOutput):
+class PrintHelper(OpOutput):
+    """A lab computer that can send prints."""
+    id: str
+    computer: str
+    on: bool
+    last_seen: Optional[datetime] = None
+    set_up_by: Optional[str] = None
+
+
+class PrintHelperList(OpOutput):
+    helpers: List[PrintHelper]
+
+
+class PrintHelperForgotten(OpOutput):
+    helper_id: str
+    deleted: bool = True
+
+
+class PrintHelperSetup(OpOutput):
+    """``code`` goes on the end of the line a mentor pastes into a computer to set it up."""
+    code: str
+    hours: int
+
+
+class PrinterStatusList(PrintHelperList):
     printers: List[PrinterStatus]
 
 
@@ -98,7 +125,7 @@ def list_printer_status(params: NoInput, ctx: OpContext):
     def shown(run):
         return run and {**{name: getattr(run, name) for name in RunOnPrinter.model_fields if name != 'mine'},
                         'mine': bool(ctx.actor) and run.sent_by == ctx.actor}
-    return {'printers': [{**printer, 'run': shown(printer['run']), 'last': shown(printer['last'])}
+    return {'helpers': PrintHelperService.get_all(), 'printers': [{**printer, 'run': shown(printer['run']), 'last': shown(printer['last'])}
                          for printer in PrintRunService.printers()]}
 
 
@@ -161,7 +188,62 @@ def get_print_picture(params: PrintRunRef, ctx: OpContext):
     return PrintRunService.picture(params.print_id)
 
 
+# --- The lab computers that send prints ---
+
+class PrintHelperRef(OpInput):
+    helper_id: str = Field(description='From list_print_helpers.')
+
+
+@op(
+    name='list_print_helpers',
+    description='The lab computers set up to send prints to the 3D printers, and which are on.',
+    kind=OpKind.READ,
+    input=NoInput,
+    output=PrintHelperList,
+)
+def list_print_helpers(params: NoInput, ctx: OpContext):
+    return {'helpers': PrintHelperService.get_all()}
+
+
+@op(
+    name='start_print_helper_setup',
+    description='Get a code that sets up lab computers to send prints, for a couple of hours. Mentors only.',
+    kind=OpKind.WRITE,
+    input=NoInput,
+    output=PrintHelperSetup,
+    mentor_only=True,
+)
+def start_print_helper_setup(params: NoInput, ctx: OpContext):
+    return {'code': PrintHelperService.setup_code(ctx.actor), 'hours': PrintHelperService.CODE_HOURS}
+
+
+@op(
+    name='delete_print_helper',
+    description='Stop a lab computer from sending prints, and forget it. Mentors only.',
+    kind=OpKind.DESTRUCTIVE,
+    input=PrintHelperRef,
+    output=PrintHelperForgotten,
+    mentor_only=True,
+)
+def delete_print_helper(params: PrintHelperRef, ctx: OpContext):
+    PrintHelperService.forget(params.helper_id)
+    return {'helper_id': params.helper_id}
+
+
 # --- For the print helper ---
+
+class EnrollInput(OpInput):
+    code: str = Field(max_length=300, description='From start_print_helper_setup.')
+    computer: str = Field(min_length=1, max_length=60, description="The computer's name.")
+    helper_id: Optional[str] = Field(
+        default=None, max_length=36, description='The id it had, if it is being set up again.')
+
+
+class Enrolled(OpOutput):
+    id: str
+    key: str
+
+
 
 class HelperSpool(OpInput):
     id: int = Field(description='As the printer numbers them; 254 is the spool outside an AMS.')
@@ -190,7 +272,6 @@ class HelperReport(OpInput):
 
 
 class CheckInInput(OpInput):
-    helper: str = Field(min_length=1, max_length=100, description='A name of its own for this helper.')
     printers: List[HelperPrinter] = Field(default=[], description='Those it is connected to.')
     reports: List[HelperReport] = Field(default=[], description='Prints it has sent, or could not.')
 
@@ -210,7 +291,8 @@ class PrintToSend(OpOutput):
 
 
 class CheckedIn(OpOutput):
-    in_charge: bool
+    """``version`` is the helper program GPRO has: one that runs another gets it."""
+    version: str
     printers: List[PrinterToReach]
     print: Optional[PrintToSend] = None
 
@@ -225,7 +307,33 @@ class CheckedIn(OpOutput):
 )
 def check_in_print_helper(params: CheckInInput, ctx: OpContext):
     said = params.model_dump()
-    return PrintRunService.check_in(said['helper'], said['printers'], said['reports'])
+    PrintHelperService.checked_in(ctx.actor)
+    return {'version': PrintHelperService.program()['version'],
+            **PrintRunService.check_in(ctx.actor, said['printers'], said['reports'])}
+
+
+@op(
+    name='enroll_print_helper',
+    description='Give a computer a key of its own to check in with. Only for setting up the print helper.',
+    kind=OpKind.WRITE,
+    input=EnrollInput,
+    output=Enrolled,
+)
+def enroll_print_helper(params: EnrollInput, ctx: OpContext):
+    return PrintHelperService.enroll(params.code, params.computer, params.helper_id)
+
+
+@op(
+    name='get_print_helper_program',
+    description='The print helper itself, a zip. Only for the print helper, to update itself.',
+    kind=OpKind.READ,
+    input=NoInput,
+    output=FileOutput,
+)
+def get_print_helper_program(params: NoInput, ctx: OpContext):
+    program = PrintHelperService.program()
+    return {'content': program['content'], 'filename': f'print_helper-{program["version"]}.zip',
+            'mimetype': 'application/zip'}
 
 
 @op(

@@ -5,6 +5,29 @@
  * The menu item is quiet, like the CNC's: a dot and a few words. With several printers it speaks
  * for the one that matters most: one that needs help, then your own print, then the rest.
  */
+/** The steps for getting a printer back, wherever templates/print/_fix.html is on the page. */
+window.PrinterFix = {
+    show(place, { printers, helpers }) {
+        const box = place.querySelector('[data-fix]');
+        if (!box) return;
+        const bad = printers.find((printer) => ['computer', 'printer', 'settings'].includes(printer.trouble));
+        const trouble = bad?.trouble === 'computer' && !helpers.length ? 'none' : bad?.trouble;
+        const was = !box.hidden;
+        box.hidden = !bad;
+        box.querySelectorAll('[data-trouble]').forEach((each) => { each.hidden = each.dataset.trouble !== trouble; });
+        if (!bad) {
+            if (was && printers.every((printer) => !printer.trouble)) Notify.success('Connected again. Nice work!');
+            return;
+        }
+        const say = (name, words) => box.querySelectorAll(`[data-is=${name}]`).forEach((each) => { each.textContent = words; });
+        say('name', bad.name);
+        // The steps already say what to do if it simply isn't answering
+        say('problem', /^It (is not|stopped) answering/.test(bad.problem || '') ? '' : (bad.problem || ''));
+        say('ip', bad.ip_address || 'none');
+        say('macs', helpers.length ? `These are set up: ${helpers.map((helper) => helper.computer).join(', ')}.` : '');
+    },
+};
+
 (() => {
     const link = document.getElementById('printer-nav');
     if (!link) return;
@@ -20,6 +43,7 @@
 
     /** A printer's tone, and a word or two for it. */
     function describe(printer) {
+        if (printer.trouble === 'connecting') return ['off', 'Connecting...'];
         if (printer.state === 'offline') return ['off', 'Not connected'];
         if (printer.state === 'paused') return ['help', 'Needs help'];
         if (printer.state === 'printing') return ['busy', printer.step || 'Printing'];
@@ -114,7 +138,8 @@
         bar.firstElementChild.textContent = percent > 12 ? `${percent}%` : '';
 
         let detail = '';
-        if (printer.problem) detail = printer.problem;
+        if (printer.trouble === 'computer') detail = '';
+        else if (printer.problem) detail = printer.problem;
         else if (going) detail = printer.minutes_left ? `About ${minutes(printer.minutes_left)} left` : '';
         else if (printer.run) detail = 'On its way to the printer.';
         else if (run?.state === 'done') detail = 'Done. If it is still on the bed, take it off.';
@@ -127,13 +152,15 @@
         clearTimeout(timer);
         let wait = LATER;
         try {
-            const { printers } = await API.op('list_printer_status');
+            const status = await API.op('list_printer_status');
+            const { printers } = status;
             showMenu(printers);
             announce(printers);
             printers.forEach((printer) => {
                 const card = cards?.querySelector(`[data-printer="${printer.printer_id}"]`);
                 if (card) showCard(card, printer);
             });
+            if (cards) PrinterFix.show(document.querySelector('main'), status);
             if (cards || printers.some((printer) => printer.run || printer.state === 'paused')) wait = SOON;
         } catch (error) {
             // Keep what is on screen: the next look may work

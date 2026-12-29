@@ -40,7 +40,8 @@ SOURCE_MCP = 'mcp'
 SOURCE_HELPER = 'helper'     # the program on a lab computer that talks to the 3D printers
 
 # The only ops the helper may run, and nobody else may: they say what the printers are doing
-HELPER_OPS = frozenset({'check_in_print_helper', 'get_print_run_file'})
+HELPER_OPS = frozenset({'enroll_print_helper', 'check_in_print_helper', 'get_print_run_file',
+                        'get_print_helper_program'})
 
 _NAME_PATTERN = re.compile(r'^[a-z]+(_[a-z]+)+$')
 _MIN_DESCRIPTION_LENGTH = 15

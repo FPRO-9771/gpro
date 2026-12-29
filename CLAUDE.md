@@ -106,6 +106,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `static/js/part-editor-tree.js` - Part screen: the accordion of jobs, operations and points (`PartTree`)
    - `static/js/part-editor-preview.js` - Part screen: live drawing, zoom, validation list, pointing (`PartPreview`)
    - `static/js/printers.js` - 3D printers: the menu item on every page, pop-ups, the 3D Printers page
+   - `static/js/print-helpers.js` - Settings > 3D Printers: the lab Macs, setting one up
    - `static/js/print-send.js` - 3D print page: the Send window, choosing a spool and following a print (`PrintSend`)
    - `static/js/part-onshape.js` - Part screen: the Onshape button, its upload and update window, and Unlink (`PartOnshape`)
    - `static/js/unsaved-changes.js` - Dirty state tracking

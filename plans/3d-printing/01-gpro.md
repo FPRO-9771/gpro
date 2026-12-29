@@ -1,7 +1,7 @@
 # Plan 01: The Coding
 
 **Status:** 1 and 2 built 25 December 2026 (`docs/architecture/README-PRINTING.md`); 27 December: printer settings, and a guided **Send to 3D Printer** (beta).
-29 December: 3 and 4 built, except installing the helper · Part of [3d-printing](README.md)
+29 December: 3 and 4 built, installer included · Part of [3d-printing](README.md)
 
 Four pieces: printed parts in GPRO, the slicer, the list of prints, the helper.
 
@@ -153,7 +153,8 @@ Python, in a new top-level package, tested with pytest against a pretend printer
 - [x] **Send to 3D Printer** for real, to the printer chosen: bed check, busy, expiry, status
 - [ ] A real print through the helper; the picture on the printer's screen
 - [x] Printer settings for mentors, for several printers
-- [ ] Install, update and uninstall for all users; the setup page
+- [x] Install, update and uninstall for all users; the setup page
+- [ ] Installed for real, with an admin password, on a Mac that is then restarted
 - [ ] Docs: `README-DATA.md`, `README-OPS.md`, `README-SERVER.md`, `docs/deploy.md`, `README-PARTS.md`,
       `guides/printing-parts.md` (says today's guided steps)
 

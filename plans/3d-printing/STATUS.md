@@ -27,14 +27,19 @@ The helper's own code has read that printer's status, but **has not yet sent it 
 The Send window, the menu item and the 3D Printers page have been through whole prints with two pretend
 printers at once, one of them jamming.
 
+**Decided 29 December:** the helper goes on all 8 lab Macs, set up once each by Brian. Not a Raspberry Pi.
+Students must be able to fix the usual problems without him. The first full test is on the live site, with
+his home printer standing in for the lab's: no private copies.
+
 ## Next, in order
 
 1. At home: a print sent with GPRO's own button through the helper. See if the part's picture shows on the
    printer's screen.
 2. Get the slicer running (this Mac has no Docker) or deployed, so GPRO can make new files.
 3. A part from Onshape to a print, start to finish.
-4. Install the helper for good: a mentor sets up two or three Macs once, for every account. Not a download for
-   students. One line to paste, starts by itself, updates itself.
+4. Set up this Mac from the live site, as a mentor would: the installer has only been rehearsed in a scratch
+   folder, without the steps that need an admin (its account, starting with the Mac, no question about the
+   local network).
 5. In the lab: [the checklist](02-lab-setup.md#checklist). The school's network is the biggest unknown.
 
 ## Built

@@ -24,7 +24,7 @@ Onshape ──STL, mm──► PrintService ──► SlicerClient ──HTTP─
 ## Printers, and Send to 3D Printer (beta)
 
 `Printer` rows are kept by mentors (`web/services/printer_service.py`, Settings > 3D Printers). GPRO is in
-Google's cloud and can't reach the lab's network, so a **helper** on a lab computer does.
+Google's cloud and can't reach the lab's network, so a **helper** on each lab Mac does.
 
 ```
 Send window ──send_print──► PrintRun: waiting ◄──check_in_print_helper, every 3 s── print_helper/ ──► A1
@@ -36,18 +36,22 @@ Send window ──send_print──► PrintRun: waiting ◄──check_in_print_
 - **Never twice.** A print is handed over once, and the start is sent once (MQTT QoS 0: a resend would be a
   second print). If nothing sure is heard after that it is `unknown`, and a person looks.
 - **Never late.** A print no helper took in 2 minutes expires: the bed may not be clear any more.
-- **One helper is in charge.** Others are told so and connect to nothing. If it is quiet for 20 seconds, the
-  next to check in takes over.
+- **Each printer is one helper's at a time**; the others leave it alone. If that helper is quiet for 20
+  seconds (its Mac went to sleep), the next to check in gets the printer. If it is on but can't reach the
+  printer for 30, the others each get a go in turn. A print already going is picked up by the new one, which
+  knows it by its file's name.
 - **Status is in memory**, in GPRO's one process. Only a change of state is written to the database.
-- **The helper has its own key** (`PRINT_HELPER_KEY`) and can run only `HELPER_OPS` (`web/ops/core.py`).
-  Nobody else can run those. It gets the access codes of all printers.
+- **Each helper has a key of its own**, kept hashed (`PrintHelper`), and can run only `HELPER_OPS`
+  (`web/ops/core.py`). Nobody else can run those. It gets the access codes of the printers that are its own.
 - **It checks which printer it is** before giving it the access code: the serial number, if Settings has it,
   and the certificate it had the first time. If a printer's certificate really has changed, delete
-  `~/.gpro-print-helper/helper.json` on that computer.
+  `certificates.json` from the helper's folder on each Mac.
 - None of these ops is on the MCP allow list. All printers are taken to be A1s, the only model
   `presets.json` has.
 
-With no helper connected, the window says so and offers the steps for Bambu Studio. **Bambu Studio opens our
+With no printer in reach, the window and the 3D Printers page say what to do (`templates/print/_fix.html`),
+in steps a student can follow with no password: `trouble` in `list_printer_status` says whether it is the
+Macs, the printer or a missing setting. The window also has the steps for Bambu Studio. **Bambu Studio opens our
 file as a project but not as already sliced**, so those steps press Slice plate.
 
 ### Following a print
@@ -75,14 +79,31 @@ Developer Mode, 29 December 2026.
 - What its error codes mean is in `print_helper/words.py`. Add one only when it has been seen or Bambu
   explains it; any other shows its code.
 
-### Running the helper
+### Installing the helper
+
+Settings > 3D Printers > **Set Up a Mac** gives a mentor one line to paste into Terminal:
 
 ```bash
-pip install -r print_helper/requirements.txt
-GPRO_URL=http://localhost:5001 PRINT_HELPER_KEY=<the same as GPRO's> python -m print_helper
+curl -fsSL https://cnc.fpro.team/helper/install | sudo bash -s -- <code>
 ```
 
-Installing it for good, for every account on a computer, isn't built yet.
+`print_helper/install.sh` puts everything in `/Library/Application Support/GPRO Print Helper`: a Python of its
+own and paho-mqtt (both pinned, and checked by hash), the program, `config.json` with its key, `log.txt`. It
+runs from `/Library/LaunchDaemons/team.fpro.print-helper.plist` as the hidden account `_gproprint`: from when
+the Mac starts, whoever is signed in. macOS lets programs it starts this way reach the local network without
+asking. The code is signed with GPRO's `SECRET_KEY` and lasts 2 hours. Pasting the line again repairs a Mac;
+`/helper/remove` is the script that takes it all off.
+
+**It looks after itself.**
+
+- If it ends, macOS starts it again. If it is stuck for 3 minutes, it ends itself.
+- Every check-in is told the `version` GPRO has: a hash of `print_helper/*.py`. If it runs another it gets that
+  one, makes sure it starts, and switches (`updates.py`). So **deploying GPRO updates every Mac.**
+- A version that starts 5 times and never checks in is given up on for the one before (`run.sh`).
+- `install.sh`, its Python and `run.sh` are not updated that way: paste the line again.
+
+To try it by hand: `pip install paho-mqtt`, then `GPRO_URL=... PRINT_HELPER_KEY=... python -m print_helper`. The
+key comes from the `enroll_print_helper` op.
 
 ## PrintedPart
 

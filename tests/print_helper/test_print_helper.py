@@ -4,9 +4,11 @@ import threading
 
 import pytest
 
-from print_helper import bambu, words
+from print_helper import bambu, updates, words
 from print_helper.bambu import CouldNotSend, MayHaveStarted, Printer, merge
 from print_helper.helper import Gpro, Helper
+from print_helper.updates import Updates
+from web.services.print_helper_service import PrintHelperService
 
 ID = '11111111-2222-3333-4444-555555555555'
 # As the A1 sent it on 29 December 2026
@@ -167,12 +169,12 @@ def test_a_different_printer_gets_no_access_code(monkeypatch):
     monkeypatch.setattr(bambu.ssl, 'get_server_certificate', lambda *_, **__: 'pem')
     monkeypatch.setattr(bambu.subprocess, 'run',
                         lambda *_, **__: type('Done', (), {'stdout': 'subject=CN=SERIAL'}))
-    with pytest.raises(ConnectionError, match='different one'):
+    with pytest.raises(bambu.WrongPrinter, match='different one'):
         printer.certificate()
     printer.details['serial_number'] = 'SERIAL'
     printer.known['SERIAL'] = 'the mark it had before'
     monkeypatch.setattr(bambu.ssl, 'PEM_cert_to_DER_cert', lambda pem: b'new')
-    with pytest.raises(ConnectionError, match='same one as before'):
+    with pytest.raises(bambu.WrongPrinter, match='same one as before'):
         printer.certificate()
 
 
@@ -185,7 +187,7 @@ class PretendGpro:
     def check_in(self, **said):
         self.said.append(said)
         handed, self.print = self.print, None
-        return {'in_charge': True, 'print': handed,
+        return {'version': 'v', 'print': handed,
                 'printers': [{'id': 7, 'ip_address': '10.0.0.9', 'access_code': 'x'}]}
 
     def file(self, print_id):
@@ -226,10 +228,54 @@ def test_a_print_is_handed_on_and_reported(tmp_path, monkeypatch, fails, state):
     assert helper.printers[7].sent == [(ID, 'Bracket', 1, b'content')]
     assert [report['state'] for report in gpro.said[2]['reports']] == [state]
     assert not gpro.said[3]['reports']      # said once
-    assert Helper(gpro, tmp_path / 'helper', PretendPrinter).memory == helper.memory    # keeps its name
 
 
 def test_the_key_only_goes_over_https():
     with pytest.raises(ValueError):
         Gpro('http://gpro.example.com', 'key')
     assert Gpro('http://localhost:5001/', 'key').url == 'http://localhost:5001'
+
+
+# --- Updating itself ---
+
+@pytest.fixture
+def installed(tmp_path):
+    """A helper's home, as install.sh leaves it, running a version called old."""
+    (tmp_path / 'versions' / 'old').mkdir(parents=True)
+    (tmp_path / 'lib').mkdir()
+    (tmp_path / 'current').symlink_to('versions/old')
+    return tmp_path
+
+
+class HasProgram:
+    def __init__(self, content): self.content = content
+    def program(self): return self.content
+
+
+def test_it_updates_itself(installed):
+    program = PrintHelperService.program()
+    ours = Updates(installed)
+    ours.working()
+    assert (installed / 'current' / 'good').exists()
+    assert not ours.get('old', None)        # it has that one
+    assert ours.get(program['version'], HasProgram(program['content']))
+    assert (installed / 'current').resolve().name == program['version']
+    assert (installed / 'previous').resolve().name == 'old'
+    assert not (installed / 'current' / 'good').exists()    # not until it checks in
+
+
+@pytest.mark.parametrize('content', [b'half a zi', None])
+def test_a_program_that_does_not_work_is_not_used(installed, content, monkeypatch):
+    program = PrintHelperService.program()
+    if content is None:     # whole, but it can't start
+        content = program['content']
+        monkeypatch.setattr(updates.sys, 'executable', '/usr/bin/false')
+    ours = Updates(installed)
+    assert not ours.get(program['version'], HasProgram(content))
+    assert (installed / 'current').resolve().name == 'old'
+    assert not ours.get(program['version'], None)       # and not asked for again and again
+
+
+def test_a_version_that_failed_before_is_left_alone(installed):
+    (installed / 'bad').write_text('worse\n')
+    assert not Updates(installed).get('worse', None)

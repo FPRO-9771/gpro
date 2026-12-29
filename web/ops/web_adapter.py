@@ -9,6 +9,7 @@ from flask import flash, request
 
 from web.auth import current_user
 from web.ops.core import SOURCE_WEB, OpContext, OpError, OpOutput, run_op
+from web.services.print_helper_service import PrintHelperService
 
 
 def run_web_op(name: str, data: Optional[Dict[str, Any]] = None) -> OpOutput:
@@ -62,3 +63,14 @@ def form_data(fields: Iterable[str] = (), checkboxes: Iterable[str] = (),
     for checkbox in checkboxes:
         data[checkbox] = request.form.get(checkbox) == 'on'
     return data
+
+
+def helper_from_key(key: str) -> Optional[str]:
+    """The id of the print helper with this key, or None."""
+    helper = PrintHelperService.by_key(key)
+    return helper.id if helper else None
+
+
+def helper_script(name: str, url: str) -> str:
+    """The script that installs or removes the print helper on a Mac."""
+    return PrintHelperService.script(name, url)

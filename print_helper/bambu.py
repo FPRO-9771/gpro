@@ -32,6 +32,10 @@ class CouldNotSend(Exception):
     """The print has certainly not started. Says why, for the person who sent it."""
 
 
+class WrongPrinter(OSError):
+    """What is at the address isn't the printer it should be."""
+
+
 class MayHaveStarted(Exception):
     """The start was sent, and then nothing sure was heard. A person has to look."""
 
@@ -102,6 +106,7 @@ class Printer:
         self.sending = False
         self.changed = threading.Condition(threading.RLock())
         self.tried_at = -1e9
+        self.connecting = self.closed = False
 
     # --- Staying connected ---
 
@@ -119,19 +124,22 @@ class Printer:
         serial = found.group(1) if found else ''
         wanted = self.details.get('serial_number')
         if not serial or wanted and serial != wanted:
-            raise ConnectionError('The printer at this address is a different one. Check its IP '
-                                  'address and serial number in Settings.')
+            raise WrongPrinter('The printer at this address is a different one. Check its IP '
+                               'address and serial number in Settings.')
         mark = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
         if self.known.setdefault(serial, mark) != mark:
-            raise ConnectionError("The printer doesn't prove it is the same one as before. Tell a mentor.")
+            raise WrongPrinter("The printer doesn't prove it is the same one as before. Tell a mentor.")
         self.remember()
         return serial
 
     def connect(self) -> None:
-        """Connect if it isn't, at most every 15 seconds. Keeps itself connected after that."""
-        if self.client or time.monotonic() - self.tried_at < 15:
-            return
-        self.tried_at = time.monotonic()
+        """Connect if it isn't, at most every 15 seconds, without waiting for it. Keeps itself
+        connected after that."""
+        if not self.client and not self.connecting and time.monotonic() - self.tried_at >= 15:
+            self.connecting, self.tried_at = True, time.monotonic()
+            threading.Thread(target=self._connect, daemon=True).start()
+
+    def _connect(self) -> None:
         import paho.mqtt.client as mqtt
         try:
             self.serial = self.certificate()
@@ -140,26 +148,32 @@ class Printer:
             client.tls_set_context(_tls())
             client.on_connect, client.on_disconnect = self._connected, self._disconnected
             client.on_message = lambda _client, _data, message: self.hear(message.payload)
-            client.connect(self.details['ip_address'], MESSAGES, keepalive=15)
-        except ConnectionError as error:
-            self.why_not = str(error) if type(error) is ConnectionError else 'It is not answering.'
-        except (OSError, subprocess.SubprocessError):
-            self.why_not = 'It is not answering. Is it on, and on the same network?'
-        else:
             self.client = client
+            client.connect(self.details['ip_address'], MESSAGES, keepalive=15)
             client.loop_start()
+        except (OSError, subprocess.SubprocessError) as error:
+            self.client = None
+            self.why_not = (str(error) if isinstance(error, WrongPrinter)
+                            else 'It is not answering. Is it on, and on the same network?')
+            log.info('Printer %s: %s (%s)', self.id, self.why_not, error)
+        finally:
+            self.connecting = False
+            if self.closed:
+                self.close()
 
     def close(self) -> None:
-        if self.client:
-            self.client.disconnect()
-            self.client.loop_stop()
-        self.client, self.online = None, False
+        self.closed = True
+        client, self.client, self.online = self.client, None, False
+        if client:
+            client.disconnect()
+            client.loop_stop()
 
     def _connected(self, client, _data, _flags, reason, _properties) -> None:
         if reason.is_failure:
             self.why_not = 'It refused the access code. A mentor can correct it in Settings.'
             return
         client.subscribe(f'device/{self.serial}/report')
+        log.info('Printer %s: connected', self.id)
         self.ask({'pushing': {'sequence_id': '0', 'command': 'pushall'}})
 
     def _disconnected(self, *_) -> None:
@@ -170,6 +184,8 @@ class Printer:
 
     def ask(self, message: Dict) -> None:
         # Never asked for twice: a start that is repeated is a second print
+        if not self.client:
+            raise CouldNotSend('The printer stopped answering.')
         sent = self.client.publish(f'device/{self.serial}/request', json.dumps(message), qos=0)
         if sent.rc:
             raise CouldNotSend('The printer stopped answering.')
@@ -206,7 +222,8 @@ class Printer:
             said = {'printer_id': self.id, 'spools': words.spools(self.state),
                     'problem': words.problem(self.state)}
             if doing in FREE:
-                ours = self.print_id if FREE[doing] else None
+                named = _NAME.search(self.state.get('gcode_file') or '')
+                ours = (named.group(1) if named else self.print_id) if FREE[doing] else None
                 return {**said, 'state': 'free', 'print_id': ours, 'ended': FREE[doing]}
             # Someone else's print, started another way, has no id
             named = _NAME.search(self.state.get('gcode_file') or '')

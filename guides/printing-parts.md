@@ -42,8 +42,8 @@ make a printed part with `create_part`: that is for stock the CNC router cuts.
 5. **Go and look at the printer:** the bed is empty, and the right filament is in.
 6. Press **Send to 3D Printer**, choose the printer and the filament, and press **Print it now**. GPRO shows
    how it is going. You can carry on working: **3D Printer** at the top of every page shows your print, and
-   says when it is done or needs help. If GPRO can't reach the printer, it shows how to
-   print with Bambu Studio instead.
+   says when it is done or needs help. If GPRO can't reach the printer, it says what
+   to do: usually, wake up any Mac in the lab.
 7. **Watch the first layer go down.** When it is done, leave the bed clear for the next person.
 
 ## Change it later

@@ -32,12 +32,12 @@
 
                 <div id="send-by-hand" hidden>
                     {% if printers %}
-                    <p><i class="bi bi-wifi-off"></i> <strong>GPRO can't reach a printer right now.</strong> <span id="send-why"></span> Ask a mentor to check that a lab computer with the print helper is on, and that the printer is too.</p>
+                    {% include 'print/_fix.html' %}
                     {% else %}
                     <p><i class="bi bi-printer"></i> <strong>GPRO doesn't know about any printers yet.</strong> {% if current_user.is_mentor %}<a href="{{ url_for('settings.printers') }}">Add them in Settings</a>.{% else %}Ask a mentor to add them in Settings.{% endif %}</p>
                     {% endif %}
-                    <details>
-                        <summary>Print it with Bambu Studio instead</summary>
+                    <details class="mt-3">
+                        <summary>In a hurry? Print it with Bambu Studio</summary>
                         <ol class="mt-2">
                             <li class="mb-2"><a class="link-primary" id="send-file" data-download>Download the print file</a>.</li>
                             <li class="mb-2"><strong>Go and look at the printer.</strong> The bed is empty and the right filament is in.</li>

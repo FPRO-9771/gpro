@@ -4,16 +4,25 @@ from datetime import timedelta
 import pytest
 
 from scripts.try_slicer import cube
-from web.models import Printer, PrintedPart, PrintRun
+from web.models import Printer, PrintedPart, PrintHelper, PrintRun
 from web.extensions import db
-from web.ops import SOURCE_HELPER, SOURCE_WEB, OpConflict, OpDenied, OpInvalid, run_op
+from web.ops import HELPER_OPS, SOURCE_HELPER, SOURCE_WEB, OpConflict, OpDenied, OpInvalid, run_op
 from web.ops.core import OpContext
 from web.services import print_run_service as service
+from web.services.print_helper_service import PrintHelperService
 from web.services.print_service import PrintService
 from web.services.slicer_client import SlicerClient
 
 WEB = OpContext(source=SOURCE_WEB, actor='Sam')
-HELPER = OpContext(source=SOURCE_HELPER)
+
+
+def as_helper(name='one'):
+    """The context of a helper called ``name``, set up if it isn't yet."""
+    helper = PrintHelper.query.filter_by(computer=name).first()
+    id = helper.id if helper else PrintHelperService.enroll(PrintHelperService.setup_code('Pat'), name)['id']
+    return OpContext(source=SOURCE_HELPER, actor=id)
+
+
 SPOOLS = [{'id': 0, 'name': 'Slot 1: PLA', 'type': 'PLA', 'color': 'FF0000'},
           {'id': 1, 'name': 'Slot 2: PETG', 'type': 'PETG', 'color': None},
           {'id': 2, 'name': 'Slot 3', 'type': None, 'color': None}]
@@ -43,9 +52,10 @@ def test_two_printers_with_two_jobs(lab):
     db.session.commit()
 
     def say(*reports, first_is=None, second_is=None):
-        return run_op('check_in_print_helper', {'helper': 'one', 'reports': list(reports), 'printers': [
+        return run_op('check_in_print_helper', {'reports': list(reports), 'printers': [
             {'printer_id': printer.id, 'state': 'free', 'spools': SPOOLS, **(status or {})}
-            for printer, status in ((first, first_is), (second, second_is))]}, HELPER).print
+            for printer, status in ((first, first_is), (second, second_is))]}, as_helper()).print
+    say()
     say()
     one, two = send(lab), send((part, second), copies=2)    # the same part, on both
     jobs = [say(), say()]
@@ -71,9 +81,11 @@ def test_the_printers_page_and_the_menu(lab, client, app):
 
 
 def check_in(printer=None, helper='one', reports=(), **status):
+    """A helper says how a printer is, twice: it is only listened to once the printer is its own."""
     printers = [{'printer_id': printer.id, 'state': 'free', 'spools': SPOOLS, **status}] if printer else []
-    return run_op('check_in_print_helper',
-                  {'helper': helper, 'printers': printers, 'reports': list(reports)}, HELPER)
+    if printer and printer.id not in service._charge:
+        run_op('check_in_print_helper', {}, as_helper(helper))
+    return run_op('check_in_print_helper', {'printers': printers, 'reports': list(reports)}, as_helper(helper))
 
 
 def send(lab, **fields):
@@ -93,7 +105,7 @@ def test_a_print_from_start_to_finish(lab):
     assert run.state == 'waiting' and run.sent_by == 'Sam'
     job = check_in(printer).print
     assert (job.id, job.spool, job.part_name) == (run.id, 0, 'Bracket')
-    assert run_op('get_print_run_file', {'print_id': run.id}, HELPER).content == b'PK print file'
+    assert run_op('get_print_run_file', {'print_id': run.id}, as_helper()).content == b'PK print file'
     assert check_in(printer).print is None      # handed over only once
     check_in(printer, state='printing', print_id=run.id, percent=0,
              reports=[{'print_id': run.id, 'state': 'printing'}])
@@ -151,16 +163,77 @@ def test_a_print_is_never_handed_over_again(lab):
     assert state(run).state == 'unknown'
 
 
-def test_one_helper_is_in_charge_until_it_goes_quiet(lab, monkeypatch):
+@pytest.fixture
+def clock(monkeypatch):
+    """Time that only passes when told to: clock(30) is half a minute."""
+    now = [service.time.monotonic()]
+    monkeypatch.setattr(service.time, 'monotonic', lambda: now[0])
+
+    def wait(seconds):
+        now[0] += seconds
+    return wait
+
+
+def test_a_printer_is_one_macs_until_it_goes_quiet(lab, clock):
     printer = lab[1]
-    assert check_in(printer).in_charge
+    assert check_in(printer).printers
+    assert not check_in(helper='two').printers
     send(lab)
-    other = check_in(helper='two')
-    assert not other.in_charge and other.print is None and other.printers == []
-    clock = service.time.monotonic() + service.IN_CHARGE_FOR + 1
-    monkeypatch.setattr(service.time, 'monotonic', lambda: clock)
-    assert check_in(helper='two').print
-    assert not check_in(printer).in_charge
+    assert check_in(helper='two').print is None
+    clock(service.QUIET_FOR + 1)        # it went to sleep
+    assert check_in(helper='two').printers and not check_in(helper='one').printers
+    assert check_in(printer, helper='two').print
+
+
+def test_a_mac_that_cannot_reach_the_printer_gives_it_up(lab, clock):
+    """And each of the others gets a go, not the same two in turn."""
+    printer, had = lab[1], []
+    for _ in range(60):
+        for name in ('one', 'two', 'three'):
+            if check_in(printer, helper=name, state='offline').printers and had[-1:] != [name]:
+                had.append(name)
+        clock(3)
+    assert set(had[:3]) == {'one', 'two', 'three'} and had[3:6] == had[:3]
+    # One that can reach it keeps it
+    keeper = had[-1]
+    for _ in range(30):
+        for name in ('one', 'two', 'three'):
+            got = check_in(printer, helper=name, state='free' if name == keeper else 'offline').printers
+            assert bool(got) == (name == keeper)
+        clock(3)
+
+
+def test_another_mac_picks_up_a_print_when_the_first_goes_to_sleep(lab, clock):
+    """Even one that was still being sent, as far as GPRO knew."""
+    printer = lab[1]
+    check_in(printer)
+    run = send(lab)
+    assert check_in(printer).print
+    clock(service.QUIET_FOR + 1)
+    check_in(helper='two')
+    check_in(printer, helper='two', state='printing', print_id=run.id, percent=30)
+    assert (state(run).state, state(run).percent) == ('printing', 30)
+    assert check_in(printer, helper='two', state='printing', print_id=run.id).print is None
+
+
+def test_where_the_trouble_is(lab, clock):
+    printer = lab[1]
+
+    def trouble():
+        return run_op('list_printer_status', {}, WEB).printers[0].trouble
+    assert trouble() == 'computer'
+    check_in(printer, state='offline')
+    clock(service.OUT_OF_REACH_FOR + 1)
+    check_in(printer, state='offline', problem='It is not answering.')
+    assert trouble() == 'printer'
+    check_in(printer)
+    assert trouble() is None
+    clock(service.QUIET_FOR + service.FRESH_FOR)
+    assert trouble() == 'computer'
+    printer.ip_address = None
+    db.session.commit()
+    check_in()
+    assert trouble() == 'settings'
 
 
 @pytest.mark.parametrize('status,ended', [
@@ -196,21 +269,58 @@ def test_deleting_the_part_and_printer_keeps_the_record(lab):
 # --- Who may do what ---
 
 def test_only_the_helper_may_check_in(lab):
-    for name in ('check_in_print_helper', 'get_print_run_file'):
+    for name in HELPER_OPS:
         with pytest.raises(OpDenied):
             run_op(name, {}, WEB)
     with pytest.raises(OpDenied):
-        run_op('list_printers', {}, HELPER)
+        run_op('list_printers', {}, as_helper())
 
 
-def test_the_helper_needs_its_key(app, lab, client):
-    url, said = '/helper/ops/check_in_print_helper', {'helper': 'one'}
-    assert client.post(url, json=said, headers={'Authorization': 'Bearer '}).status_code == 401  # none set
-    app.config['PRINT_HELPER_KEY'] = 'the key'
-    assert client.post(url, json=said).status_code == 401      # signed in as a mentor is not enough
-    right = {'Authorization': 'Bearer the key'}
-    assert client.post(url, json=said, headers=right).get_json()['data']['in_charge'] is True
-    assert client.post('/helper/ops/list_users', json={}, headers=right).status_code == 403
+def test_a_mac_is_set_up_with_a_code_and_can_be_stopped(app, lab, client, anon_client, monkeypatch):
+    call = lambda op, said, key='': anon_client.post(  # noqa: E731
+        f'/helper/ops/{op}', json=said, headers={'Authorization': f'Bearer {key}'})
+    code = client.post('/api/ops/start_print_helper_setup', json={}).get_json()['data']['code']
+    assert call('enroll_print_helper', {'code': 'x' + code, 'computer': 'Lab 1'}).status_code == 400
+    me = call('enroll_print_helper', {'code': code, 'computer': 'Lab 1'}).get_json()['data']
+    assert call('check_in_print_helper', {}).status_code == 401
+    assert call('check_in_print_helper', {}, 'wrong').status_code == 401
+    assert len(call('check_in_print_helper', {}, me['key']).get_json()['data']['printers']) == 1
+    assert call('list_users', {}, me['key']).status_code == 403
+    helper, = run_op('list_print_helpers', {}, WEB).helpers
+    assert (helper.computer, helper.on, helper.set_up_by) == ('Lab 1', True, 'Test Mentor')
+
+    # Set up again, it is the same Mac with a new key
+    again = call('enroll_print_helper', {'code': code, 'computer': 'Lab One', 'helper_id': me['id']}).get_json()['data']
+    assert again['id'] == me['id'] and PrintHelper.query.count() == 1
+    assert call('check_in_print_helper', {}, me['key']).status_code == 401
+    client.post(f'/settings/print-helpers/{me["id"]}/delete')
+    assert call('check_in_print_helper', {}, again['key']).status_code == 401
+
+    monkeypatch.setattr(PrintHelperService, 'CODE_HOURS', -1)
+    assert 'too old' in call('enroll_print_helper', {'code': code, 'computer': 'Lab 2'}).get_json()['message']
+
+
+def test_only_a_mentor_sets_up_macs(lab):
+    for name, params in (('start_print_helper_setup', {}), ('delete_print_helper', {'helper_id': 'x'})):
+        with pytest.raises(OpDenied, match='mentor'):
+            run_op(name, params, WEB)
+
+
+def test_the_scripts(anon_client):
+    script = anon_client.get('/helper/install', base_url='https://gpro.example').get_data(as_text=True)
+    assert "URL='https://gpro.example'" in script and '@GPRO_URL@' not in script
+    assert anon_client.get('/helper/remove', base_url='https://gpro.example').status_code == 200
+    assert anon_client.get('/helper/install', base_url='http://gpro.example').status_code == 400
+    assert anon_client.get('/helper/other').status_code == 404
+
+
+def test_checking_in_does_not_save_the_database_every_time(lab):
+    check_in(lab[1])
+    changes = []
+    db.event.listen(db.session, 'after_flush', lambda *_: changes.append(1))
+    for _ in range(5):
+        check_in(lab[1], state='printing', percent=3)
+    assert not changes
 
 
 def test_status_never_shows_the_access_code(lab):

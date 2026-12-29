@@ -389,6 +389,19 @@ class Printer(db.Model):
     serial_number = db.Column(db.String(30), nullable=True)
 
 
+class PrintHelper(db.Model):
+    """A lab computer that can send prints to the 3D printers (web/services/print_helper_service.py)."""
+    __tablename__ = 'print_helper'
+
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    computer = db.Column(db.String(60), nullable=False)     # Its name, as its owner set it
+    key_hash = db.Column(db.String(64), nullable=False, unique=True)    # What it signs in with, hashed
+    set_up_by = db.Column(db.String(100), nullable=True)
+    set_up_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
+    # To the hour: the exact time is in memory, as this is saved to storage on every change
+    last_seen = db.Column(db.DateTime, nullable=True)
+
+
 class PrintRun(db.Model):
     """One print sent to a 3D printer. Its progress is not here: that stays in memory
     (web/services/print_run_service.py), as this is saved to storage on every change."""

@@ -67,7 +67,7 @@ const PrintSend = (() => {
     // --- Choosing ---
 
     function busy(printer) {
-        if (printer.state === 'offline') return printer.problem || 'Not connected';
+        if (printer.state === 'offline') return 'Not connected';
         if (printer.run) return `Busy with ${printer.run.part_name}`;
         if (printer.state !== 'free') return 'Busy';
         return '';
@@ -109,14 +109,16 @@ const PrintSend = (() => {
     }
 
     async function look() {
-        printers = (await API.op('list_printer_status')).printers;
+        const status = await API.op('list_printer_status');
+        printers = status.printers;
         if (run) return;
         if (printers.some((printer) => printer.state !== 'offline')) {
             showPrinters();
             show('form');
         } else {
-            find('why') && (find('why').textContent = printers.find((printer) => printer.problem)?.problem || '');
-            show('by-hand');
+            const connecting = printers.some((printer) => printer.trouble === 'connecting');
+            window.PrinterFix?.show(find('by-hand'), status);
+            show(connecting ? 'loading' : 'by-hand');
         }
     }
 

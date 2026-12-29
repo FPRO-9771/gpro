@@ -1,0 +1,32 @@
+{# What anyone can do when GPRO can't reach a printer. PrinterFix in static/js/printers.js shows the
+   right one, and hides it again by itself once it works #}
+<div class="printer-fix" data-fix hidden>
+    <div data-trouble="computer" hidden>
+        <h5><i class="bi bi-wrench-adjustable"></i> Let's get the printer back</h5>
+        <p>GPRO sends prints through the Macs in the lab, and none of them is connected right now. <strong>You only need one, and any one will do.</strong></p>
+        <ol>
+            <li class="mb-2"><strong>Wake up a lab Mac.</strong> Press a key, or open its lid. <span class="text-muted small" data-is="macs"></span></li>
+            <li class="mb-2"><strong>Check its Wi-Fi</strong> is on, at the top right of its screen, and on the lab's network.</li>
+            <li class="mb-2"><strong>Wait one minute.</strong> This message goes away by itself when it works.</li>
+            <li><strong>Still here? Restart that Mac:</strong> the Apple menu, then <strong>Restart</strong>. Or try another Mac. You don't have to open anything afterwards.</li>
+        </ol>
+    </div>
+    <div data-trouble="none" hidden>
+        <h5><i class="bi bi-wrench-adjustable"></i> The lab's Macs aren't set up yet</h5>
+        <p class="mb-0">A mentor does it once, in <strong>Settings &gt; 3D Printers &gt; Set Up a Mac</strong>.</p>
+    </div>
+    <div data-trouble="printer" hidden>
+        <h5><i class="bi bi-wrench-adjustable"></i> Let's get <span data-is="name"></span> back</h5>
+        <p>GPRO is fine, but <span data-is="name"></span> isn't answering. <span data-is="problem"></span></p>
+        <ol>
+            <li class="mb-2"><strong>Is it on?</strong> Its screen should be lit. Tap it, or use the switch at the back.</li>
+            <li class="mb-2"><strong>Turn it off, wait 10 seconds, and turn it on again.</strong> Not if it is in the middle of a print! Give it two minutes. This message goes away by itself when it works.</li>
+            <li class="mb-2"><strong>Look in its settings, on its own screen.</strong> It should be on the lab's Wi-Fi, with <strong>LAN Only Mode</strong> and <strong>Developer Mode</strong> both on.</li>
+            <li><strong>Check its IP address,</strong> on the same screen. GPRO has <span class="font-monospace" data-is="ip"></span>. If the printer shows something else, tell a mentor: they can change it in Settings.</li>
+        </ol>
+    </div>
+    <div data-trouble="settings" hidden>
+        <h5><i class="bi bi-wrench-adjustable"></i> <span data-is="name"></span> isn't set up yet</h5>
+        <p class="mb-0">A mentor still has to add its IP address and access code, in <strong>Settings &gt; 3D Printers</strong>.</p>
+    </div>
+</div>

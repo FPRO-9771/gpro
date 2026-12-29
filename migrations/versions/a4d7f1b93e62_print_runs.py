@@ -1,4 +1,4 @@
-"""Print runs: the prints sent to 3D printers
+"""Print runs: the prints sent to 3D printers, and the computers that send them
 
 Revision ID: a4d7f1b93e62
 Revises: e5b2c8d70f46
@@ -17,6 +17,17 @@ depends_on = None
 
 
 def upgrade():
+    op.create_table(
+        'print_helper',
+        sa.Column('id', sa.String(length=36), nullable=False),
+        sa.Column('computer', sa.String(length=60), nullable=False),
+        sa.Column('key_hash', sa.String(length=64), nullable=False),
+        sa.Column('set_up_by', sa.String(length=100), nullable=True),
+        sa.Column('set_up_at', sa.DateTime(), nullable=False),
+        sa.Column('last_seen', sa.DateTime(), nullable=True),
+        sa.PrimaryKeyConstraint('id'),
+        sa.UniqueConstraint('key_hash'),
+    )
     op.create_table(
         'print_run',
         sa.Column('id', sa.String(length=36), nullable=False),
@@ -44,3 +55,4 @@ def upgrade():
 
 def downgrade():
     op.drop_table('print_run')
+    op.drop_table('print_helper')
