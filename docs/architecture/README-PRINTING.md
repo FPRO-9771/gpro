@@ -71,7 +71,7 @@ seconds while something prints, every 20 when nothing does, and not at all in a 
   its position after cleaning. The A1's own percentage counts getting ready, a third of a small print, so GPRO
   takes that part off: the print file says how much it is (`percent_before_printing`).
 - **Pop-ups**, only for the person who sent the print: it is done, needs help, or didn't finish.
-- **The 3D Printers page** (`/prints/printers`), a card for each printer.
+- **The 3D Printers page** (`/prints/printers`), a card for each printer, with links to the part in GPRO and Onshape.
 
 ### Talking to an A1
 

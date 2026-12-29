@@ -34,9 +34,11 @@ class Progress(OpOutput):
 
 
 class RunOnPrinter(OpOutput):
-    """``mine`` is whether the person asking sent it."""
+    """``mine`` is whether the person asking sent it. The part's id and Onshape address go if it is
+    removed from GPRO."""
     id: str
     printed_part_id: Optional[str] = None
+    onshape_url: Optional[str] = None
     part_name: str
     sent_by: Optional[str] = None
     mine: bool = False

@@ -306,7 +306,10 @@ def test_taking_a_print_back(lab):
 def test_deleting_the_part_and_printer_keeps_the_record(lab):
     check_in(lab[1])
     run = send(lab)
+    shown = lambda: run_op('list_printer_status', {}, WEB).printers[0].run  # noqa: E731
+    assert (shown().printed_part_id, shown().onshape_url) == (lab[0].id, lab[0].url)
     PrintService.delete(lab[0].id)
+    assert (shown().printed_part_id, shown().onshape_url) == (None, None)
     service.PrinterService.delete(lab[1].id)
     assert (state(run).part_name, state(run).state) == ('Bracket', 'unknown')     # not printing for ever
 
