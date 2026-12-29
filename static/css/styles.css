@@ -1169,3 +1169,39 @@ a:hover {
 .modal .printer-fix {
     margin-bottom: 0;
 }
+
+/* The steps of a 3D print, ticked off (templates/print/_steps.html) */
+.print-steps {
+    display: inline-block;
+    margin: 0.25rem 0;
+    padding: 0;
+    list-style: none;
+    text-align: left;
+    color: #9d97aa;
+}
+
+.print-steps li::before {
+    content: '\25CB';
+    display: inline-block;
+    width: 1.5em;
+}
+
+.print-steps li.done {
+    color: inherit;
+}
+
+.print-steps li.done::before {
+    content: '\2713';
+    color: #3f9e6b;
+    font-weight: 700;
+}
+
+.print-steps li.now {
+    color: var(--bs-body-color);
+    font-weight: 700;
+}
+
+.print-steps li.now::before {
+    content: '\25CF';
+    color: #2f6fb5;
+}

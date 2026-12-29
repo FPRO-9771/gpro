@@ -10,7 +10,7 @@ window.PrinterFix = {
     show(place, { printers, helpers }) {
         const box = place.querySelector('[data-fix]');
         if (!box) return;
-        const bad = printers.find((printer) => ['computer', 'printer', 'settings'].includes(printer.trouble));
+        const bad = printers.find((printer) => ['computer', 'printer', 'details', 'settings'].includes(printer.trouble));
         const trouble = bad?.trouble === 'computer' && !helpers.length ? 'none' : bad?.trouble;
         const was = !box.hidden;
         box.hidden = !bad;
@@ -37,12 +37,17 @@ window.PrinterFix = {
     const LATER = 20000;                // nothing is printing, and nobody is looking at the cards
     let timer = null;
 
+    /** Whether it is still warming up and so on, with nothing printed yet. */
+    function gettingReady(printer) {
+        return Boolean(printer.stage) && printer.stage !== 'print';
+    }
+
     /** A printer's tone, and a word or two for it. */
     function describe(printer) {
         if (printer.trouble === 'connecting') return ['off', 'Connecting...'];
         if (printer.state === 'offline') return ['off', 'Not connected'];
         if (printer.state === 'paused') return ['help', 'Needs help'];
-        if (printer.state === 'printing') return ['busy', printer.step || 'Printing'];
+        if (printer.state === 'printing') return ['busy', gettingReady(printer) ? 'Getting ready' : 'Printing'];
         if (printer.run) return ['busy', 'Starting'];
         return ['ok', 'Ready'];
     }
@@ -64,7 +69,8 @@ window.PrinterFix = {
         } else if (one.length === 1) {
             const { printer } = one[0];
             tone = 'busy';
-            words.push(printer.state === 'printing' ? `${printer.percent || 0}%` : 'starting');
+            words.push(printer.state !== 'printing' ? 'starting'
+                : gettingReady(printer) ? 'getting ready' : `${printer.percent || 0}%`);
             if (printer.minutes_left) words.push(PrintShow.minutes(printer.minutes_left));
         } else if (busy.length) {
             tone = 'busy';
@@ -120,19 +126,28 @@ window.PrinterFix = {
         part('part').textContent = run ? run.part_name : (going ? 'Not sent from GPRO' : '');
         part('sender').textContent = run ? (run.mine ? 'Yours' : (run.sent_by ? `Sent by ${run.sent_by}` : '')) : '';
 
-        const bar = part('bar');
-        bar.hidden = !going;
-        PrintShow.bar(bar, printer.percent || 0);
+        const progress = card.querySelector('[data-progress]');
+        progress.hidden = !going;
+        PrintShow.progress(progress, printer);
 
         let detail = '';
         if (printer.trouble === 'computer') detail = '';
         else if (printer.problem) detail = printer.problem;
-        else if (going) detail = printer.minutes_left ? `About ${PrintShow.minutes(printer.minutes_left)} left` : '';
+        else if (going) detail = PrintShow.left(printer);
         else if (printer.run) detail = 'On its way to the printer.';
         else if (run?.state === 'done') detail = 'Done. If it is still on the bed, take it off.';
         else if (run) detail = run.problem || '';
         else detail = 'Nothing printed yet.';
         part('detail').textContent = detail;
+    }
+
+    /** On a part's page: whether it is on a printer now. */
+    function showRunning(printers) {
+        const banner = document.querySelector('[data-running]');
+        if (!banner) return;
+        const on = printers.filter((printer) => printer.run?.printed_part_id === banner.dataset.running);
+        banner.hidden = !on.length;
+        if (on.length) banner.querySelector('[data-is=where]').textContent = on.map((printer) => printer.name).join(' and ');
     }
 
     async function look() {
@@ -147,6 +162,7 @@ window.PrinterFix = {
                 const card = cards?.querySelector(`[data-printer="${printer.printer_id}"]`);
                 if (card) showCard(card, printer);
             });
+            showRunning(printers);
             if (cards) PrinterFix.show(document.querySelector('main'), status);
             if (cards || printers.some((printer) => printer.run || printer.state === 'paused')) wait = SOON;
         } catch (error) {
@@ -158,5 +174,6 @@ window.PrinterFix = {
     // A tab nobody is looking at asks nothing
     document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
     document.addEventListener('print-sent', look);
+    document.addEventListener('hidden.bs.modal', look);
     look();
 })();

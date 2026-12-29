@@ -102,8 +102,7 @@ const PrintSend = (() => {
         });
         find('spools').replaceChildren(...(spools.length ? spools : [document.createTextNode(
             printer ? 'There is no filament in this printer.'
-                : printers.some((each) => !busy(each)) ? 'That printer is busy now. Choose another.'
-                    : 'Every printer is busy. Try again when one is free.')]));
+                : 'That printer is busy now. Choose another.')]));
         const usable = [...form.querySelectorAll('[name=spool]:not(:disabled)')];
         const pick = usable.find((input) => input.value === chosen) || (usable.length === 1 ? usable[0] : null);
         if (pick) pick.checked = true;
@@ -113,6 +112,18 @@ const PrintSend = (() => {
         find('go').disabled = !usable.length;
     }
 
+    /** With every printer busy there is nothing to choose: say when one will be free. */
+    function showBusy() {
+        const free = printers.some((printer) => !busy(printer));
+        const soonest = Math.min(...printers.map((printer) => printer.minutes_left || Infinity));
+        find('choices').hidden = !free;
+        find('go').hidden = !free;
+        find('busy').hidden = free;
+        find('busy').textContent = `${printers.length > 1 ? 'Every printer is' : 'The printer is'} busy. `
+            + (Number.isFinite(soonest) ? `${printers.length > 1 ? 'The next one' : 'It'} has about ${PrintShow.minutes(soonest)} left. ` : '')
+            + 'You can wait here, or come back: this changes by itself. Clear the bed before you print.';
+    }
+
     async function look() {
         const status = await API.op('list_printer_status');
         printers = status.printers;
@@ -120,6 +131,7 @@ const PrintSend = (() => {
         if (printers.some((printer) => printer.state !== 'offline')) {
             showPrinters();
             show('form');
+            showBusy();
         } else {
             const connecting = printers.some((printer) => printer.trouble === 'connecting');
             window.PrinterFix?.show(find('by-hand'), status);
@@ -131,16 +143,15 @@ const PrintSend = (() => {
 
     function showRun() {
         const printing = run.state === 'printing';
-        const heading = printing ? (run.paused ? 'The printer needs help' : (run.step || 'Printing')) : TITLES[run.state];
+        const heading = printing ? (run.paused ? 'The printer needs help'
+            : run.stage && run.stage !== 'print' ? 'Getting ready to print' : 'Printing') : TITLES[run.state];
         find('state').textContent = heading;
-        const bar = find('bar');
-        bar.hidden = !(printing || run.state === 'done');
-        PrintShow.bar(bar, run.state === 'done' ? 100 : (run.percent || 0));
-        const left = printing && run.minutes_left ? `About ${PrintShow.minutes(run.minutes_left)} left on ${run.printer_name}.` : '';
+        find('going').hidden = !(printing || run.state === 'done');
+        PrintShow.progress(find('going'), { ...run, done: run.state === 'done' });
         find('detail').textContent = run.problem || {
             waiting: 'This takes a few seconds.',
             sending: `Stay by ${run.printer_name} and watch the first layer go down.`,
-            printing: run.paused ? 'Go and look at its screen.' : left,
+            printing: run.paused ? 'Go and look at its screen.' : `${PrintShow.left(run)} on ${run.printer_name}.`,
             done: 'Let the bed cool, take your part off, and leave the bed empty.',
         }[run.state] || '';
         find('later').hidden = OVER.includes(run.state);

@@ -3,7 +3,7 @@
 **Start here to pick the work up.** Last updated 29 December 2026.
 
 - **GPRO's print file prints, sent straight to an A1 with no Bambu Studio.** Tried at Brian's home, 29 December.
-- **The helper and the real Send button are built**, on the branch `print-helper`. **Not merged or deployed.**
+- **All of it is live** at cnc.fpro.team since 29 December: the slicer, the helper, the Send button.
 - **Why, and what was ruled out:** [README.md](README.md) · **Coding:** [01-gpro.md](01-gpro.md) ·
   **The lab:** [02-lab-setup.md](02-lab-setup.md)
 - **How the code works:** `docs/architecture/README-PRINTING.md` · **Deploying:** `docs/deploy.md`,
@@ -23,7 +23,9 @@ His own full-size A1 with an AMS lite, firmware 01.09, LAN Only and Developer Mo
 | A jam | Black stuck in slot 2 (1200-8014). Not our file. The printer said exactly what was wrong |
 | A clog | Green paused on layer 2 (1200-8016, slot 4), perhaps left from the jam. Resumed at the printer |
 
-The helper's own code has read that printer's status, but **has not yet sent it a print**: the script did.
+**Then the live site, as a student would:** Distance Sensor Cap, from Onshape to his printer, sliced on Google Cloud
+and sent by the helper installed on his Mac from Settings. It started 9 seconds after the Mac was handed it, with
+the part's picture on the printer's screen. The helper reached the printer with no question from macOS.
 The Send window, the menu item and the 3D Printers page have been through whole prints with two pretend
 printers at once, one of them jamming.
 
@@ -37,13 +39,11 @@ older GPRO, and memory for the picture.
 
 ## Next, in order
 
-1. At home: a print sent with GPRO's own button through the helper. See if the part's picture shows on the
-   printer's screen.
-2. Get the slicer running (this Mac has no Docker) or deployed, so GPRO can make new files.
-3. A part from Onshape to a print, start to finish.
-4. Set up this Mac from the live site, as a mentor would: the installer has only been rehearsed in a scratch
-   folder, without the steps that need an admin (its account, starting with the Mac, no question about the
-   local network).
+1. Restart Brian's Mac: does the helper come back by itself?
+2. Press Stop on the printer during a print from GPRO: does GPRO say so?
+3. Take his home printer off the site, and change its access code.
+4. 43 of the 44 printed parts lost their models, saved before `PRINT_FILES_DIR` was set. **3D Print Several** gets a
+   tab again for about 2 Onshape calls; ask first.
 5. In the lab: [the checklist](02-lab-setup.md#checklist). The school's network is the biggest unknown.
 
 ## Built
@@ -62,13 +62,8 @@ connected, or **Download print file**.
 
 ## Not proven
 
-- [ ] **Getting a model from Onshape.** Onshape answered with the redirect we expect, to
-      `cad-usw2.onshape.com`, which the cloud session's network blocks. The plate's shape came from another
-      call (`tessellatedfaces`). Once deployed, check a part's size is right and count the calls
-- [ ] **The slicer on Google Cloud.** The steps in `docs/deploy.md` have never been run
 - [ ] The team's own presets. It uses Bambu's standard ones, and assumes a 0.4 mm nozzle and the textured
       plate
-- [ ] Slicing compared with Bambu Studio's for the same part
 
 ## What Brian has said
 

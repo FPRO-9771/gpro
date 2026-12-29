@@ -106,6 +106,7 @@ class Printer:
         self.client = None
         self.online = False
         self.why_not: Optional[str] = None
+        self.wrong_details = False      # whether it is Settings that has to be put right
         self.state: Dict = {}
         self.print_id: Optional[str] = None
         self.answer: Optional[Dict] = None
@@ -130,9 +131,11 @@ class Printer:
         found = re.search(r'CN\s*=\s*([^,/\s]+)', subject)
         serial = found.group(1) if found else ''
         wanted = self.details.get('serial_number')
-        if not serial or wanted and serial != wanted:
-            raise WrongPrinter('The printer at this address is a different one. Check its IP '
-                               'address and serial number in Settings.')
+        if not serial:
+            raise WrongPrinter("What is at this address doesn't say it is a Bambu printer. Check the IP address.")
+        if wanted and serial != wanted:
+            raise WrongPrinter(f'The printer there has the serial number {serial}, and GPRO has {wanted}. If it '
+                               'is the right printer, correct the serial number. If not, correct the IP address.')
         mark = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest()
         if self.known.setdefault(serial, mark) != mark:
             raise WrongPrinter("The printer doesn't prove it is the same one as before. Tell a mentor.")
@@ -162,7 +165,8 @@ class Printer:
             self.client = None
             self.why_not = (str(error) if isinstance(error, WrongPrinter)
                             else 'It is not answering. Is it on, and on the same network?')
-            log.info('Printer %s: %s (%s)', self.id, self.why_not, error)
+            self.wrong_details = isinstance(error, WrongPrinter)
+            log.info('Printer %s: %s (%s)', self.id, self.why_not, type(error).__name__)
         finally:
             self.connecting = False
             if self.closed:
@@ -177,7 +181,7 @@ class Printer:
 
     def _connected(self, client, _data, _flags, reason, _properties) -> None:
         if reason.is_failure:
-            self.why_not = 'It refused the access code. A mentor can correct it in Settings.'
+            self.why_not, self.wrong_details = 'It refused the access code.', True
             return
         client.subscribe(f'device/{self.serial}/report')
         log.info('Printer %s: connected', self.id)
@@ -217,7 +221,7 @@ class Printer:
                 self.state = merge(self.state, said)
                 self.online = 'gcode_state' in self.state
                 if self.online:
-                    self.why_not = None
+                    self.why_not, self.wrong_details = None, False
                 if 'gcode_state' in said:
                     self.heard += 1
                 if self._named() and self.state.get('gcode_state') in (*BUSY, 'PAUSE'):
@@ -236,7 +240,8 @@ class Printer:
         with self.changed:
             doing = self.state.get('gcode_state')
             if not self.online or doing not in (*BUSY, *FREE, 'PAUSE'):
-                return {'printer_id': self.id, 'state': 'offline', 'problem': self.why_not or 'Connecting.'}
+                return {'printer_id': self.id, 'state': 'offline', 'problem': self.why_not or 'Connecting.',
+                        'wrong_details': self.wrong_details}
             said = {'printer_id': self.id, 'spools': words.spools(self.state),
                     'problem': words.problem(self.state)}
             if doing in FREE:
@@ -245,7 +250,10 @@ class Printer:
             return {**said, 'state': 'paused' if doing == 'PAUSE' else 'printing',
                     'print_id': self._named(), 'step': words.step(self.state),
                     'percent': _between(self.state.get('mc_percent'), 100),
-                    'minutes_left': _between(self.state.get('mc_remaining_time'), 100_000)}
+                    'minutes_left': _between(self.state.get('mc_remaining_time'), 100_000),
+                    'stage': words.stage(self.state),
+                    'layer': _between(self.state.get('layer_num'), 100_000),
+                    'layers': _between(self.state.get('total_layer_num'), 100_000)}
 
     # --- Printing ---
 

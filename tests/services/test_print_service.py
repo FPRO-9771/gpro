@@ -287,3 +287,18 @@ def test_the_picture_of_what_is_ready(onshape, slicer, client, monkeypatch):
     run_op('prepare_print', {'id': part.id, **params}, WEB)
     assert client.get(url).data == b'PNG'
     assert run_op('download_print_file', {'id': part.id, **params}, WEB).content.endswith(b'+')
+
+
+def test_how_much_goes_by_before_the_first_layer(onshape, monkeypatch):
+    def kept(gcode):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, 'w') as made:
+            made.writestr('Metadata/plate_1.gcode', gcode)
+        monkeypatch.setattr(PrintService, 'kept', staticmethod(lambda name: out.getvalue()))
+        PrintService.percent_before_printing.cache_clear()
+        return PrintService.percent_before_printing('x')
+    assert kept('M73 P0 R42\nG28\nM73 P14 R36\nM73 L1\nM73 P15 R35\nM73 L2\n') == 14
+    assert kept('G28\n') == 0
+    monkeypatch.setattr(PrintService, 'kept', staticmethod(lambda name: b'not a zip'))
+    PrintService.percent_before_printing.cache_clear()
+    assert PrintService.percent_before_printing('x') == 0

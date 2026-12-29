@@ -154,10 +154,11 @@ Python, in a new top-level package, tested with pytest against a pretend printer
 - [x] Helper: claim, send, start, report; pretend printer for tests
 - [x] **Send to 3D Printer** (beta), guided: file, printer details, steps in Bambu Studio
 - [x] **Send to 3D Printer** for real, to the printer chosen: bed check, busy, expiry, status
-- [ ] A real print through the helper; the picture on the printer's screen
+- [x] A real print through the helper; the picture on the printer's screen
 - [x] Printer settings for mentors, for several printers
 - [x] Install, update and uninstall for all users; the setup page
-- [ ] Installed for real, with an admin password, on a Mac that is then restarted
+- [x] Installed for real, with an admin password
+- [ ] Still there after that Mac is restarted
 - [ ] Docs: `README-DATA.md`, `README-OPS.md`, `README-SERVER.md`, `docs/deploy.md`, `README-PARTS.md`,
       `guides/printing-parts.md` (says today's guided steps)
 

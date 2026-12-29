@@ -225,6 +225,42 @@ def test_another_mac_picks_up_a_print_when_the_first_goes_to_sleep(lab, clock):
     assert check_in(printer, helper='two', state='printing', print_id=run.id).print is None
 
 
+def test_steps_stay_ticked_and_the_bar_is_only_the_printing(lab, monkeypatch):
+    printer = lab[1]
+    check_in(printer)
+    run = send(lab)
+    check_in(printer)
+    check_in(reports=[{'print_id': run.id, 'state': 'printing'}])
+    monkeypatch.setattr(PrintService, 'percent_before_printing', staticmethod(lambda name: 34))
+
+    def now(**status):
+        check_in(printer, state='printing', print_id=run.id, **status)
+        shown = run_op('list_printer_status', {}, WEB).printers[0]
+        assert (shown.stage, shown.percent) == (state(run).stage, state(run).percent)
+        return shown.stage, shown.percent
+    assert now(stage='warm', percent=0) == ('warm', 0)
+    assert now(stage='clean', percent=9)[0] == 'clean'
+    assert now(stage='warm', percent=30)[0] == 'clean'     # finding its position again
+    assert now(percent=34)[0] == 'clean'                   # it didn't say
+    assert now(stage='print', percent=34, layer=1, layers=84) == ('print', 0)
+    assert now(stage='print', percent=67) == ('print', 50)
+    assert now(stage='print', percent=100) == ('print', 100)
+
+
+def test_a_mac_with_the_old_helper_is_still_understood(lab):
+    """It gets the new one by itself, but not in the middle of a print."""
+    check_in(lab[1], state='printing', percent=40)
+    shown = run_op('list_printer_status', {}, WEB).printers[0]
+    assert (shown.stage, shown.percent) == (None, 40)
+
+
+def test_wrong_details_are_for_a_mentor(lab, clock):
+    check_in(lab[1], state='offline')
+    clock(service.OUT_OF_REACH_FOR + 1)
+    check_in(lab[1], state='offline', wrong_details=True, problem='It refused the access code.')
+    assert run_op('list_printer_status', {}, WEB).printers[0].trouble == 'details'
+
+
 def test_where_the_trouble_is(lab, clock):
     printer = lab[1]
 
@@ -338,7 +374,8 @@ def test_status_never_shows_the_access_code(lab):
 
 
 def test_the_page_offers_a_print_under_way(lab, client):
-    assert 'on Lab A1 now' not in client.get(f'/prints/{lab[0].id}').get_data(as_text=True)
+    page = lambda: client.get(f'/prints/{lab[0].id}').get_data(as_text=True)  # noqa: E731
+    assert f'data-running="{lab[0].id}" hidden' in page()
     check_in(lab[1])
     send(lab)
-    assert 'on Lab A1 now' in client.get(f'/prints/{lab[0].id}').get_data(as_text=True)
+    assert f'data-running="{lab[0].id}" >' in page() and 'Lab A1</span> now' in page()

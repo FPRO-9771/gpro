@@ -21,6 +21,18 @@ class Spool(OpOutput):
     color: Optional[str] = None
 
 
+class Progress(OpOutput):
+    """How far along a print is. ``stage`` is the step to tick off up to: warm, load, clean, then
+    print. ``percent`` is of the printing alone once it is on that, and of everything if the
+    stage isn't known."""
+    stage: Optional[Literal['warm', 'load', 'clean', 'print']] = None
+    step: Optional[str] = None
+    percent: Optional[int] = None
+    layer: Optional[int] = None
+    layers: Optional[int] = None
+    minutes_left: Optional[int] = None
+
+
 class RunOnPrinter(OpOutput):
     """``mine`` is whether the person asking sent it."""
     id: str
@@ -33,17 +45,14 @@ class RunOnPrinter(OpOutput):
     changed_at: datetime
 
 
-class PrinterStatus(OpOutput):
+class PrinterStatus(Progress):
     """``run`` is GPRO's print on it now, and ``last`` the one before. It can be printing with no
     ``run``: someone used Bambu Studio. ``trouble`` is where to look when it is offline."""
     printer_id: int
     name: str
     state: Literal['free', 'printing', 'paused', 'offline']
-    step: Optional[str] = None
-    percent: Optional[int] = None
-    minutes_left: Optional[int] = None
     problem: Optional[str] = None
-    trouble: Optional[Literal['computer', 'printer', 'settings', 'connecting']] = None
+    trouble: Optional[Literal['computer', 'printer', 'details', 'settings', 'connecting']] = None
     ip_address: Optional[str] = None
     spools: List[Spool]
     run: Optional[RunOnPrinter] = None
@@ -78,7 +87,7 @@ class PrinterStatusList(PrintHelperList):
     printers: List[PrinterStatus]
 
 
-class PrintRun(OpOutput):
+class PrintRun(Progress):
     """``problem`` is why it stopped, or what the printer needs while it is paused."""
     id: str
     printed_part_id: Optional[str] = None
@@ -87,9 +96,6 @@ class PrintRun(OpOutput):
     sent_by: Optional[str] = None
     state: Literal['waiting', 'sending', 'printing', 'done', 'failed', 'cancelled', 'expired', 'unknown']
     paused: bool = False
-    step: Optional[str] = None
-    percent: Optional[int] = None
-    minutes_left: Optional[int] = None
     problem: Optional[str] = None
     copies: int
     seconds: int
@@ -261,7 +267,13 @@ class HelperPrinter(OpInput):
     step: Optional[str] = Field(default=None, max_length=60, description='Such as Heating the bed.')
     percent: Optional[int] = Field(default=None, ge=0, le=100, description='How far along.')
     minutes_left: Optional[int] = Field(default=None, ge=0, description='Until it is done.')
+    stage: Optional[Literal['warm', 'load', 'clean', 'print']] = Field(
+        default=None, description='The step it is on, of the few that people are shown.')
+    layer: Optional[int] = Field(default=None, ge=0, description='The layer it is on, from 1.')
+    layers: Optional[int] = Field(default=None, ge=0, description='How many layers there are.')
     problem: Optional[str] = Field(default=None, max_length=300, description='In plain words.')
+    wrong_details: bool = Field(
+        default=False, description='Offline because what Settings has for it is wrong.')
     spools: List[HelperSpool] = Field(default=[], description='The filament in it.')
 
 

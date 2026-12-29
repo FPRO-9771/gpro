@@ -39,12 +39,11 @@
         {% if part.too_big %}
         <p><i class="bi bi-exclamation-triangle text-warning"></i> This part is too big for the {{ options.printer }}.</p>
         {% else %}
-        {% if running %}
-        <div class="alert alert-info d-flex justify-content-between align-items-center">
-            <span><i class="bi bi-printer"></i> This part is on {{ running | map(attribute='printer_name') | join(' and ') }} now.</span>
+        {# Shown and hidden as the print starts and ends, by static/js/printers.js #}
+        <div class="alert alert-info" data-running="{{ part.id }}" {% if not running %}hidden{% endif %}><div class="d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-printer"></i> This part is on <span data-is="where">{{ running | map(attribute='printer_name') | join(' and ') }}</span> now.</span>
             <a class="btn btn-sm btn-primary" href="{{ url_for('prints.printers') }}">See how it's going</a>
-        </div>
-        {% endif %}
+        </div></div>
         <form class="card gpro-card" id="print-form" data-id="{{ part.id }}">
             <div class="card-body">
                 <h5>Filament</h5>
