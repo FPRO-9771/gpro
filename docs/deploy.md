@@ -158,6 +158,7 @@ Environment variables on the service:
 | `ONSHAPE_ACCESS_KEY`, `ONSHAPE_SECRET_KEY` | Secret: the Onshape API key. Without them nothing can be read from Onshape. Give the site a key of its own, not the one in anyone's `.env`, able to read and write but not delete |
 | `ONSHAPE_SAVE_DIR` | A folder on the mounted bucket, e.g. `/mnt/gprodb/onshape`. The copy of Onshape is kept here; without it every restart loses it and spends calls copying it again |
 | `SLICER_URL` | The slicer's address ("The slicer", above) |
+| `PRINT_HELPER_KEY` | Secret, long and random: what the print helpers sign in with. Without it GPRO can't send prints |
 | `PRINT_FILES_DIR` | A folder on the mounted bucket, e.g. `/mnt/gprodb/prints`, for 3D models and print files |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Secret: the FPRO sites' shared OAuth client for Google sign-in |
 

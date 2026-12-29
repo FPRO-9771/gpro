@@ -1,7 +1,7 @@
 # Plan 01: The Coding
 
 **Status:** 1 and 2 built 25 December 2026 (`docs/architecture/README-PRINTING.md`); 27 December: printer settings, and a guided **Send to 3D Printer** (beta).
-The list of prints and the helper are not started · Part of [3d-printing](README.md)
+29 December: 3 and 4 built, except installing the helper · Part of [3d-printing](README.md)
 
 Four pieces: printed parts in GPRO, the slicer, the list of prints, the helper.
 
@@ -141,16 +141,17 @@ Python, in a new top-level package, tested with pytest against a pretend printer
 - [x] `OnshapeClient`: a part as STL in millimeters
 - [ ] Get one from Onshape for real: only its redirect has been seen. Check a 1" part is 25.4 mm, and
       count the calls
-- [ ] Open a print file in Bambu Studio: it leaves Bambu's code for the printer and the filament blank
+- [x] Open a print file in Bambu Studio: a project it wants to slice again
 - [x] Models, migration, `print_service.py`, ops, file storage
 - [x] Onshape part page: CNC or 3D print; printed part page; In GPRO tab
 - [x] Slicer service: container, endpoint, presets
 - [ ] Deploy the slicer; the team's own presets
 - [ ] Delete old print files
 - [x] **Download print file**
-- [ ] Helper: claim, send, start, report; pretend printer for tests
+- [x] Helper: claim, send, start, report; pretend printer for tests
 - [x] **Send to 3D Printer** (beta), guided: file, printer details, steps in Bambu Studio
-- [ ] **Send to 3D Printer** for real, to the printer chosen: bed check, busy, expiry, status
+- [x] **Send to 3D Printer** for real, to the printer chosen: bed check, busy, expiry, status
+- [ ] A real print through the helper; the picture on the printer's screen
 - [x] Printer settings for mentors, for several printers
 - [ ] Install, update and uninstall for all users; the setup page
 - [ ] Docs: `README-DATA.md`, `README-OPS.md`, `README-SERVER.md`, `docs/deploy.md`, `README-PARTS.md`,

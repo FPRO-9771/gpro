@@ -389,6 +389,34 @@ class Printer(db.Model):
     serial_number = db.Column(db.String(30), nullable=True)
 
 
+class PrintRun(db.Model):
+    """One print sent to a 3D printer. Its progress is not here: that stays in memory
+    (web/services/print_run_service.py), as this is saved to storage on every change."""
+    __tablename__ = 'print_run'
+
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    # Names are kept as well: a print outlives its part, its printer and who sent it
+    printed_part_id = db.Column(db.String(36), db.ForeignKey('printed_part.id', ondelete='SET NULL'),
+                                nullable=True, index=True)
+    part_name = db.Column(db.String(200), nullable=False)
+    printer_id = db.Column(db.Integer, db.ForeignKey('printer.id', ondelete='SET NULL'),
+                           nullable=True, index=True)
+    printer_name = db.Column(db.String(30), nullable=False)
+    sent_by = db.Column(db.String(100), nullable=True)
+
+    file = db.Column(db.String(64), nullable=False)     # The print file's name, a hash
+    spool = db.Column(db.Integer, nullable=False)       # Which spool, as the printer numbers them
+    copies = db.Column(db.Integer, nullable=False, default=1)
+    seconds = db.Column(db.Integer, nullable=False)
+    grams = db.Column(db.Float, nullable=False)
+
+    # waiting, sending, printing; then done, failed, cancelled, expired or unknown
+    state = db.Column(db.String(10), nullable=False, default='waiting', index=True)
+    problem = db.Column(db.String(300), nullable=True)  # Why it isn't done, in plain words
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
+    changed_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
+
+
 class DeletedPart(db.Model):
     """A part someone deleted, kept so that it can be put back. Read and written by
     web/services/part_service.py."""

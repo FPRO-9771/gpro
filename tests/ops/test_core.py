@@ -5,7 +5,7 @@ import pytest
 from pydantic import Field
 
 from web.ops import (
-    SOURCE_MCP, SOURCE_WEB, OpContext, OpDenied, OpInvalid, OpKind, OpNotFound,
+    HELPER_OPS, SOURCE_MCP, SOURCE_WEB, OpContext, OpDenied, OpInvalid, OpKind, OpNotFound,
     all_ops, is_allowed, run_op, tool_definitions,
 )
 from web.ops import core
@@ -134,8 +134,8 @@ class TestRunOp:
 class TestPolicy:
     """The MCP allow list is enforced in the funnel. Default deny."""
 
-    def test_web_may_run_everything(self):
-        assert all(is_allowed(o.name, SOURCE_WEB) for o in all_ops())
+    def test_web_may_run_everything_but_the_helpers_ops(self):
+        assert {o.name for o in all_ops() if not is_allowed(o.name, SOURCE_WEB)} == HELPER_OPS
 
     def test_mcp_may_run_only_the_allow_list(self):
         allowed = {o.name for o in all_ops() if is_allowed(o.name, SOURCE_MCP)}
@@ -197,7 +197,7 @@ class TestRegisteredOps:
 
     def test_every_op_exports_a_tool_definition(self):
         definitions = tool_definitions(SOURCE_WEB)
-        assert len(definitions) == len(all_ops()) > 0
+        assert len(definitions) == len(all_ops()) - len(HELPER_OPS) > 0
         for tool in definitions:
             assert tool['description']
             assert tool['inputSchema']['type'] == 'object'

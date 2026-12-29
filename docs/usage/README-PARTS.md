@@ -81,10 +81,12 @@ The team's Onshape folders, from a copy GPRO keeps.
    **Download to GPRO**.
 2. Choose the filament, the strength and how many. The first of each is the usual choice.
 3. **Get it ready** says how long it prints and how much filament it takes.
-4. **Send to 3D Printer** (beta) downloads the print file and opens a window with the printer's access
-   code and address, and what to do in Bambu Studio. With several printers, choose one; with none added
-   yet, it shows the steps alone. GPRO doesn't
-   send the file itself yet.
+4. **Send to 3D Printer** (beta): choose the printer and the filament in it, tick that you looked at the bed,
+   and press **Print it now**. The window shows the part, how far along it is, and what is wrong if it stops.
+   Close it whenever you like; the part's page has **See how it's going**.
+
+   This needs the print helper running on a lab computer (`docs/architecture/README-PRINTING.md`). Without it,
+   the window says so and gives the steps for Bambu Studio.
 
 **Download print file** gets the file alone. Mentors add printers under **Settings > 3D Printers**.
 

@@ -33,6 +33,10 @@ class Config:
     GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID')
     GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET')
 
+    # What the print helpers on the lab's computers sign in with (docs/architecture/
+    # README-PRINTING.md). Without it GPRO can't send prints by itself.
+    PRINT_HELPER_KEY = os.environ.get('PRINT_HELPER_KEY')
+
     # How long someone stays signed in without visiting
     PERMANENT_SESSION_LIFETIME = timedelta(days=30)
 

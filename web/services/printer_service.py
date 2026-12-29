@@ -4,7 +4,7 @@ import re
 from typing import Dict, List
 
 from web.extensions import db
-from web.models import Printer
+from web.models import Printer, PrintRun
 from web.services.errors import ConflictError, InvalidError, NotFoundError
 
 
@@ -59,7 +59,9 @@ class PrinterService:
 
     @staticmethod
     def delete(printer_id: int) -> None:
-        db.session.delete(PrinterService.require(printer_id))
+        printer = PrinterService.require(printer_id)
+        PrintRun.query.filter_by(printer_id=printer_id).update({'printer_id': None})
+        db.session.delete(printer)
         db.session.commit()
 
     @staticmethod

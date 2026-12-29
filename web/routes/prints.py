@@ -16,7 +16,9 @@ def view(id):
         part = run_web_op('get_printed_part', {'id': id})
     except OpNotFound:
         abort(404)
-    return render_template('print/view.html', part=part, options=run_web_op('get_print_options'),
+    runs = run_web_op('list_print_runs', {'id': id}).runs
+    running = next((run for run in runs if run.state in ('waiting', 'sending', 'printing')), None)
+    return render_template('print/view.html', part=part, running=running, options=run_web_op('get_print_options'),
                            printers=run_web_op('list_printers').printers)
 
 

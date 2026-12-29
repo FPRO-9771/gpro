@@ -1,6 +1,6 @@
 /**
  * 3D print page: slicing the part with the choices made, then offering its print file and the
- * window that says how to send it to a printer.
+ * window that sends it to a printer (print-send.js).
  */
 (() => {
     const form = document.getElementById('print-form');
@@ -17,14 +17,7 @@
     // What is ready is for the choices it was made with
     form.addEventListener('input', () => { ready.hidden = true; });
 
-    // Sending: the file downloads as the window opens, which then follows the printer chosen
-    const panels = [...document.querySelectorAll('[data-printer]')];
-    document.getElementById('send-print').addEventListener('click', () => {
-        document.getElementById('print-file').click();
-    });
-    document.getElementById('send-printer')?.addEventListener('change', (event) => {
-        panels.forEach((panel) => { panel.hidden = panel.dataset.printer !== event.target.value; });
-    });
+    document.getElementById('send-print').addEventListener('click', () => PrintSend.open());
 
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -44,6 +37,7 @@
             document.getElementById('print-about').textContent =
                 `Takes ${time(print.seconds)} and ${print.grams} g of filament.`;
             document.getElementById('print-file').href = API.opUrl('download_print_file', params);
+            PrintSend.ready(params);
             ready.hidden = false;
         } catch (error) {
             Notify.error(error.message);

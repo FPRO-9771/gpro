@@ -11,7 +11,7 @@ import pytest
 from tests import factories as f
 from tests.conftest import sign_in
 from web.extensions import db
-from web.ops import all_ops
+from web.ops import SOURCE_WEB, all_ops, is_allowed
 
 
 def call(client, name, data=None):
@@ -25,7 +25,7 @@ class TestOpList:
 
         assert response.status_code == 200
         ops = response.get_json()['data']['ops']
-        assert [o['name'] for o in ops] == [o.name for o in all_ops()]
+        assert [o['name'] for o in ops] == [o.name for o in all_ops() if is_allowed(o.name, SOURCE_WEB)]
         assert {'name', 'description', 'inputSchema', 'outputSchema', 'annotations'} <= set(ops[0])
 
 

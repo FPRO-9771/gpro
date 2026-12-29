@@ -371,6 +371,12 @@ Onshape's own usage page. The count goes on from there until the year renews.
 A part from Onshape to be 3D printed (`printed_part`): name, season, category, where it is in
 Onshape, `size_mm`, and `model`, the hash that names its file. See `README-PRINTING.md`.
 
+### PrintRun
+
+One print sent to a printer (`print_run`): the part, printer and sender (names kept too, as it outlives
+them), `file`, `spool`, `copies`, `seconds`, `grams`, `state` and `problem`. Its progress is in memory, not
+here. See `README-PRINTING.md`.
+
 ### Printer
 
 One of the team's 3D printers (`printer`): a short unique `name`, and `ip_address`, `access_code` and

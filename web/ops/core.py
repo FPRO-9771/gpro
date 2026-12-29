@@ -37,6 +37,10 @@ from web.services.errors import ConflictError, InvalidError, NotFoundError, Serv
 # Who is calling. Set by the transport adapter, never by the caller.
 SOURCE_WEB = 'web'
 SOURCE_MCP = 'mcp'
+SOURCE_HELPER = 'helper'     # the program on a lab computer that talks to the 3D printers
+
+# The only ops the helper may run, and nobody else may: they say what the printers are doing
+HELPER_OPS = frozenset({'check_in_print_helper', 'get_print_run_file'})
 
 _NAME_PATTERN = re.compile(r'^[a-z]+(_[a-z]+)+$')
 _MIN_DESCRIPTION_LENGTH = 15
@@ -242,9 +246,11 @@ def get_op(name: str) -> Op:
 def is_allowed(name: str, source: str) -> bool:
     """Whether ``source`` may run the op. Default deny.
 
-    The web UI can run everything. MCP can run only what the allow list names.
-    Any other source can run nothing.
+    The web UI can run everything but the print helper's ops, which only the helper
+    can run. MCP can run only what the allow list names. Any other source can run nothing.
     """
+    if source == SOURCE_HELPER or name in HELPER_OPS:
+        return source == SOURCE_HELPER and name in HELPER_OPS
     if source == SOURCE_WEB:
         return True
     if source == SOURCE_MCP:

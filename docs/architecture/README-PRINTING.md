@@ -1,7 +1,7 @@
 # 3D Printing Architecture
 
-From a part in Onshape to a file that prints on the team's Bambu Lab A1. A person sends the file with
-Bambu Studio: GPRO sending it is not built (`plans/3d-printing/`).
+From a part in Onshape to a print on the team's Bambu Lab A1. Where the work stands:
+`plans/3d-printing/STATUS.md`.
 
 ```
 Onshape ──STL, mm──► PrintService ──► SlicerClient ──HTTP──► slicer/ (OrcaSlicer) ──► .gcode.3mf
@@ -15,17 +15,62 @@ Onshape ──STL, mm──► PrintService ──► SlicerClient ──HTTP─
 | `slicer/server.py` | `POST /slice`. Python's own library only |
 | `web/services/print_service.py` | `PrintedPart`s, their models, their print files |
 | `web/services/slicer_client.py` | The one place that calls the slicer |
+| `web/services/print_picture.py` | Draws the picture of a print, and puts it in the print file |
+| `web/services/print_run_service.py`, `web/ops/print_runs.py` | Prints sent to a printer, and what the printers are doing |
+| `web/routes/helper.py` | `/helper/ops/<name>`: the helper's way in, with its own key |
+| `print_helper/` | The helper: runs on a lab computer and talks to the printers. Imports nothing from GPRO |
 | `web/ops/printing.py`, `web/routes/prints.py`, `templates/print/`, `static/js/print.js` | The ops and the pages |
 
 ## Printers, and Send to 3D Printer (beta)
 
-`Printer` rows are kept by mentors (`web/services/printer_service.py`, `web/ops/printers.py`, Settings >
-3D Printers). The button only downloads the print file and opens `templates/print/_send_modal.html`: the
-printer's details, if any printers are added, and the steps in Bambu Studio. GPRO is in Google's cloud and can't reach the lab's network,
-so sending for real takes the planned helper, which will use the same rows.
+`Printer` rows are kept by mentors (`web/services/printer_service.py`, Settings > 3D Printers). GPRO is in
+Google's cloud and can't reach the lab's network, so a **helper** on a lab computer does.
 
-Everyone signed in can read the access code, because Bambu Studio asks them for it. None of these ops is on
-the MCP allow list. All printers are taken to be A1s, the only model `presets.json` has.
+```
+Send window ──send_print──► PrintRun: waiting ◄──check_in_print_helper, every 3 s── print_helper/ ──► A1
+            ◄─get_print_run─ state, %, problem ◄──────── status, reports ──────────┘   FTPS 990, MQTT 8883
+```
+
+`waiting` → `sending` → `printing` → `done`, or `failed`, `cancelled`, `expired`, `unknown`.
+
+- **Never twice.** A print is handed over once, and the start is sent once (MQTT QoS 0: a resend would be a
+  second print). If nothing sure is heard after that it is `unknown`, and a person looks.
+- **Never late.** A print no helper took in 2 minutes expires: the bed may not be clear any more.
+- **One helper is in charge.** Others are told so and connect to nothing. If it is quiet for 20 seconds, the
+  next to check in takes over.
+- **Status is in memory**, in GPRO's one process. Only a change of state is written to the database.
+- **The helper has its own key** (`PRINT_HELPER_KEY`) and can run only `HELPER_OPS` (`web/ops/core.py`).
+  Nobody else can run those. It gets the access codes of all printers.
+- **It checks which printer it is** before giving it the access code: the serial number, if Settings has it,
+  and the certificate it had the first time. If a printer's certificate really has changed, delete
+  `~/.gpro-print-helper/helper.json` on that computer.
+- None of these ops is on the MCP allow list. All printers are taken to be A1s, the only model
+  `presets.json` has.
+
+With no helper connected, the window says so and offers the steps for Bambu Studio. **Bambu Studio opens our
+file as a project but not as already sliced**, so those steps press Slice plate.
+
+### Talking to an A1
+
+Bambu documents none of this. `print_helper/bambu.py` was worked out on a real A1, firmware 01.09, in
+Developer Mode, 29 December 2026.
+
+- Files: FTP, TLS from the first byte, the data connection on the same TLS session. The printer never
+  answers TLS's goodbye, so don't wait for it (Python's own `storbinary` does).
+- After the start it still says how the *last* print ended, then `IDLE`, then `RUNNING`.
+- Stopped at the printer, it says `FAILED` with `gcode_file` blank. So the helper remembers which print it had.
+- It sends only what changed. Lists of spools have to be merged by id.
+- What its error codes mean is in `print_helper/words.py`. Add one only when it has been seen or Bambu
+  explains it; any other shows its code.
+
+### Running the helper
+
+```bash
+pip install -r print_helper/requirements.txt
+GPRO_URL=http://localhost:5001 PRINT_HELPER_KEY=<the same as GPRO's> python -m print_helper
+```
+
+Installing it for good, for every account on a computer, isn't built yet.
 
 ## PrintedPart
 
@@ -50,7 +95,7 @@ In `PRINT_FILES_DIR` (`output/prints/` if unset), not the database, which is cop
 every change.
 
 - `<hash>.stl`: a model, named by its content.
-- `<hash>.gcode.3mf` and `.json`: a print file, and its time and grams. Named by the model, the choices
+- `<hash>.gcode.3mf`, `.json` and `.png`: a print file, its time and grams, and its picture. Named by the model, the choices
   and all of `presets.json`, so asking again slices nothing and changing a preset slices afresh.
 
 Nothing deletes them yet.

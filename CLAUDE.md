@@ -76,7 +76,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `mcp_allowlist.py` - Which ops AI may use (default deny)
    - `web_adapter.py` - `run_web_op`, `flash_op`, `form_data` for routes
    - `operations.py` - The shape of a job's operations (type, shared settings, points)
-   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `users.py`, `printing.py`, `printers.py` - The ops
+   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `users.py`, `printing.py`, `print_runs.py`, `printers.py` - The ops
 
 3. **Check for existing patterns** in services:
    - `web/services/part_service.py` - Part CRUD, duplicate, version bump (`touch`)
@@ -105,6 +105,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `static/js/part-editor.js` - Part screen: state, saving, job actions (`PartEditor`)
    - `static/js/part-editor-tree.js` - Part screen: the accordion of jobs, operations and points (`PartTree`)
    - `static/js/part-editor-preview.js` - Part screen: live drawing, zoom, validation list, pointing (`PartPreview`)
+   - `static/js/print-send.js` - 3D print page: the Send window, choosing a spool and following a print (`PrintSend`)
    - `static/js/part-onshape.js` - Part screen: the Onshape button, its upload and update window, and Unlink (`PartOnshape`)
    - `static/js/unsaved-changes.js` - Dirty state tracking
    - `static/js/guides.js` - Guides: `data-copy` buttons
@@ -142,6 +143,7 @@ web/                    # Flask application
 └── services/           # Business logic layer
 
 slicer/                 # Its own service: a 3D model → a print file, with OrcaSlicer
+print_helper/           # Runs on a lab computer: sends GPRO's prints to the 3D printers. Imports nothing from GPRO
 onshape_export/         # GPRO part → Onshape. Walled off: only web/services/onshape_export_service.py may import it
 ```
 
