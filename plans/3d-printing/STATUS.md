@@ -25,7 +25,8 @@ His own full-size A1 with an AMS lite, firmware 01.09, LAN Only and Developer Mo
 
 **Then the live site, as a student would:** Distance Sensor Cap, from Onshape to his printer, sliced on Google Cloud
 and sent by the helper installed on his Mac from Settings. It started 9 seconds after the Mac was handed it, with
-the part's picture on the printer's screen. The helper reached the printer with no question from macOS.
+the part's picture on the printer's screen. The helper reached the printer with no question from macOS. It finished with no
+jam, GPRO said it was done, and Brian measured it: the right size.
 The Send window, the menu item and the 3D Printers page have been through whole prints with two pretend
 printers at once, one of them jamming.
 
