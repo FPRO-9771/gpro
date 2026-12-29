@@ -411,6 +411,7 @@ class PrintRun(db.Model):
     # Names are kept as well: a print outlives its part, its printer and who sent it
     printed_part_id = db.Column(db.String(36), db.ForeignKey('printed_part.id', ondelete='SET NULL'),
                                 nullable=True, index=True)
+    printed_part = db.relationship('PrintedPart')
     part_name = db.Column(db.String(200), nullable=False)
     printer_id = db.Column(db.Integer, db.ForeignKey('printer.id', ondelete='SET NULL'),
                            nullable=True, index=True)
@@ -428,6 +429,11 @@ class PrintRun(db.Model):
     problem = db.Column(db.String(300), nullable=True)  # Why it isn't done, in plain words
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
     changed_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
+
+    @property
+    def onshape_url(self) -> Optional[str]:
+        """The part's tab in Onshape, while the part is still in GPRO."""
+        return self.printed_part.url if self.printed_part else None
 
 
 class DeletedPart(db.Model):

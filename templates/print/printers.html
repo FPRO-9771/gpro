@@ -22,7 +22,10 @@
                 <div class="d-flex gap-3 align-items-center">
                     <img data-is="picture" class="printer-picture" alt="" hidden>
                     <div class="flex-grow-1">
-                        <div class="fw-bold" data-is="part"></div>
+                        <div class="d-flex align-items-center gap-2">
+                            <a class="fw-bold" data-is="part" data-url="{{ url_for('prints.view', id='PART') }}"></a>
+                            <span data-is="onshape" hidden>{% with url = '#', what = 'this part' %}{% include 'partials/onshape_link.html' %}{% endwith %}</span>
+                        </div>
                         <div class="text-muted small" data-is="sender"></div>
                         <div data-progress>{% include 'print/_steps.html' %}</div>
                         <div data-is="detail" aria-live="polite"></div>

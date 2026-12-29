@@ -123,7 +123,13 @@ window.PrinterFix = {
         // What is on it now; or, when it is free, what was printed last
         const run = printer.run || (going ? null : printer.last);
         PrintShow.picture(part('picture'), PrintShow.ofRun(run));
-        part('part').textContent = run ? run.part_name : (going ? 'Not sent from GPRO' : '');
+        // Links to the part, unless it has been removed from GPRO
+        const name = part('part');
+        name.textContent = run ? run.part_name : (going ? 'Not sent from GPRO' : '');
+        if (run?.printed_part_id) name.href = name.dataset.url.replace('PART', run.printed_part_id);
+        else name.removeAttribute('href');
+        part('onshape').hidden = !run?.onshape_url;
+        if (run?.onshape_url) part('onshape').firstElementChild.href = run.onshape_url;
         part('sender').textContent = run ? (run.mine ? 'Yours' : (run.sent_by ? `Sent by ${run.sent_by}` : '')) : '';
 
         const progress = card.querySelector('[data-progress]');
