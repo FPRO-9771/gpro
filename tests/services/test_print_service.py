@@ -130,7 +130,7 @@ def test_no_slicer_says_so(onshape, monkeypatch):
 
 def test_ai_cannot_print():
     ours = [op.name for op in all_ops() if op.handler.__module__ == 'web.ops.printing']
-    assert len(ours) == 10 and not any(is_allowed(name, SOURCE_MCP) for name in ours)
+    assert len(ours) == 11 and not any(is_allowed(name, SOURCE_MCP) for name in ours)
 
 
 def test_pages(onshape, slicer, client):
@@ -202,6 +202,38 @@ def test_getting_a_tab_again_keeps_the_parts_and_their_names(tab):
     assert made.parts[0].size[0] == pytest.approx(4, abs=.001)
     assert made.missing == ['R02 Lid, in/out']      # not sent this time, so left as it was
     assert PrintedPart.query.count() == 3
+
+
+def renumber(**ids):
+    """Give parts of the tab new ids, as Onshape can when a script is edited."""
+    contents = OnshapeLibrary._contents('d')
+    for part in contents['parts']:
+        if part['part_id'] in ids:
+            part['part_id'] = ids[part['part_id']]
+            part['id'] = f't.{part["part_id"]}'
+    OnshapeLibrary._save('document-d.json', contents)
+
+
+def test_a_renumbered_part_keeps_its_print(tab, client):
+    before = run_op('add_printed_parts', {'category': 'Raceways', 'parts': [
+        {'onshape_id': 't.A', 'name': 'R01 Right raceway'},
+        {'onshape_id': 't.C', 'name': 'Radio strap'}]}, WEB).parts
+    renumber(A='A2', C='C2')
+    html = client.get('/prints/tab?id=t&document=d').get_data(as_text=True)
+    assert html.count('found by its name') == 2
+    made = add_tab('A2', 'B', 'C2')
+    assert [part.id for part in made.parts][::2] == [part.id for part in before]
+    assert [(part.name, part.onshape_id) for part in made.parts] == [
+        ('R01 Right raceway', 't.A2'), ('Part B', 't.B'), ('Radio strap', 't.C2')]
+    assert 'found by its name' not in client.get('/prints/tab?id=t&document=d').get_data(as_text=True)
+
+
+def test_a_print_whose_part_is_still_there_is_not_taken(tab):
+    before = run_op('add_printed_parts', {
+        'category': 'Raceways', 'parts': [{'onshape_id': 't.A', 'name': 'R02 Misnamed'},
+                                          {'onshape_id': 't.C', 'name': 'Radio strap'}]}, WEB).parts
+    made = add_tab('B', 'C')
+    assert made.parts[0].id not in {part.id for part in before}
 
 
 def test_names_that_cannot_be_told_apart_are_not_guessed(tab):

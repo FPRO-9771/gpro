@@ -38,6 +38,12 @@ takes. Onshape's Part Studio export with `grouping=false` answers with a zip of 
 ignoring punctuation. A name that isn't there, or that two files share, is reported in `missing`, never
 guessed. A part already here this season is updated in place, so its address stays the same.
 
+**When Onshape renumbers parts.** Editing a tab, most of all a script, can give its parts new ids.
+`PrintService.of_tab` finds a print by its part's id, or, once that id is gone from the tab, by name:
+the same name, or the same piece number (`R02`, `L3`). The rules are the `RULES` list in
+`web/services/part_matching.py`. If more than one part fits, it is taken as new. The 3D Print Several page
+shows what was found before anything is downloaded.
+
 ## Files
 
 In `PRINT_FILES_DIR` (`output/prints/` if unset), not the database, which is copied to the bucket on

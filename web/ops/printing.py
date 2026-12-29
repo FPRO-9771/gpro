@@ -36,6 +36,16 @@ class PrintedTab(PrintedPartList):
     missing: List[str]
 
 
+class PrintOfPart(OpOutput):
+    """``onshape_id`` is the part's id now. The print has another if Onshape renumbered the part."""
+    onshape_id: str
+    part: PrintedPart
+
+
+class PrintsOfTab(OpOutput):
+    prints: List[PrintOfPart]
+
+
 class PrintedPartDeleted(OpOutput):
     id: str
     deleted: bool = True
@@ -71,6 +81,11 @@ class ListPrintedPartsInput(OpInput):
 
 class ListPrintsOfInput(OpInput):
     onshape_id: str = Field(description='Part id from browse_onshape or get_onshape_document.')
+
+
+class ListPrintsOfTabInput(OpInput):
+    document_id: str = Field(description='Document id from browse_onshape.')
+    element_id: str = Field(description="The tab's id: element_id from get_onshape_document.")
 
 
 class AddPrintedPartInput(OpInput):
@@ -147,6 +162,20 @@ def list_printed_parts(params: ListPrintedPartsInput, ctx: OpContext):
 def list_prints_of_onshape_part(params: ListPrintsOfInput, ctx: OpContext):
     return {'parts': [_shown(part) for part in PrintService.of_onshape_part(
         OnshapeLibrary.part(params.onshape_id, ctx.mentor))]}
+
+
+@op(
+    name='list_prints_of_onshape_tab',
+    description="List this season's parts for 3D printing that were made from the parts of one "
+                'Onshape tab, even if Onshape has renumbered them since.',
+    kind=OpKind.READ,
+    input=ListPrintsOfTabInput,
+    output=PrintsOfTab,
+)
+def list_prints_of_onshape_tab(params: ListPrintsOfTabInput, ctx: OpContext):
+    found = PrintService.of_tab(params.document_id, params.element_id, mentor=ctx.mentor)
+    return {'prints': [{'onshape_id': id, 'part': _shown(part)}
+                       for id, parts in found.items() for part in parts]}
 
 
 @op(

@@ -43,7 +43,9 @@ def tab():
         abort(404)
     return render_template(
         'print/tab.html', document=document, parts=parts,
-        here={part.onshape_id: part for part in run_web_op('list_printed_parts').parts},
+        here={found.onshape_id: found.part for found in run_web_op(
+            'list_prints_of_onshape_tab',
+            {'document_id': document.id, 'element_id': parts[0].element_id}).prints},
         categories=run_web_op('list_categories').categories)
 
 

@@ -24,6 +24,7 @@ from web.services.errors import ConflictError, InvalidError, NotFoundError
 from web.services.onshape_client import OnshapeClient
 from web.services.onshape_library import OnshapeLibrary
 from web.services.onshape_usage import OnshapeUsage
+from web.services.part_matching import match_by_name, plain_name
 from web.services.settings_service import SettingsService
 from web.services.slicer_client import SlicerClient
 
@@ -54,11 +55,6 @@ def model_size(model: bytes) -> List[float]:
     if not np.isfinite(corners).all():
         raise InvalidError('Onshape did not send a model that can be printed.')
     return [round(float(side), 2) for side in np.ptp(corners, axis=0)]
-
-
-def _file_key(name: str) -> str:
-    """A name without what a file name may lose or change: spaces and punctuation."""
-    return re.sub(r'[\W_]+', '', name).lower()
 
 
 class PrintService:
@@ -105,6 +101,23 @@ class PrintService:
             PrintedPart.created_at).all()
 
     @staticmethod
+    def of_tab(document_id: str, element_id: str, season_id: Optional[int] = None,
+               mentor: bool = False) -> Dict[str, List[PrintedPart]]:
+        """One season's parts to print, the current one's by default, that were made from an
+        Onshape tab, by library id. Prints whose part is gone from the tab, because Onshape gave
+        it a new id, are matched by name."""
+        made: Dict[str, List[PrintedPart]] = {}
+        for part in PrintService.get_all(season_id):
+            if part.element_id == element_id:
+                made.setdefault(part.onshape_part_id, []).append(part)
+        tab = OnshapeLibrary.tab(document_id, element_id, mentor)
+        found = {entry['id']: made.pop(entry['part_id']) for entry in tab if entry['part_id'] in made}
+        renumbered = match_by_name(
+            {entry['id']: entry['name'] for entry in tab if entry['id'] not in found},
+            {part_id: [part.name for part in parts] for part_id, parts in made.items()})
+        return {**found, **{id: made[part_id] for id, part_id in renumbered.items()}}
+
+    @staticmethod
     def add(onshape_id: str, name: str, category: str, mentor: bool = False,
             added_by: Optional[str] = None) -> PrintedPart:
         """Get a part's model from Onshape, to print."""
@@ -127,7 +140,8 @@ class PrintService:
         """
         Get several parts of one Onshape tab, for the calls one part takes.
 
-        A part already here this season gets its latest model, and keeps its id and name.
+        A part already here this season (see ``of_tab``) gets its latest model, and keeps its
+        id and name.
 
         Args:
             names: The name to give each part in GPRO, by its id in the Onshape library
@@ -153,17 +167,18 @@ class PrintService:
                                 'can press Refresh This Document, then try again.')
 
         category = SettingsService.get_or_create_category(category)
+        already = PrintService.of_tab(first['document_id'], first['element_id'], season.id, mentor)
         parts = []
         for entry in entries:
             if entry['id'] not in models:
                 continue
-            here = PrintedPart.query.filter_by(season_id=season.id, element_id=entry['element_id'],
-                                               onshape_part_id=entry['part_id']).all()
+            here = already.get(entry['id'])
             if not here:
                 here = [PrintedPart(name=names[entry['id']], season_id=season.id, category=category,
-                                    added_by=added_by, onshape_part_id=entry['part_id'], **where)]
+                                    added_by=added_by, **where)]
                 db.session.add(here[0])
             for part in here:
+                part.onshape_part_id = entry['part_id']
                 for field, value in models[entry['id']].items():
                     setattr(part, field, value)
             parts += here
@@ -207,10 +222,10 @@ class PrintService:
             raise InvalidError('Onshape did not send models that can be printed.')
         files: Dict[str, List] = {}
         for item in archive.infolist():
-            files.setdefault(_file_key(item.filename.removesuffix('.stl')), []).append(item)
+            files.setdefault(plain_name(item.filename.removesuffix('.stl')), []).append(item)
         models = {}
         for entry in entries:
-            found = files.get(_file_key(f'{entry["studio"]}{entry["name"]}'), [])
+            found = files.get(plain_name(f'{entry["studio"]}{entry["name"]}'), [])
             if len(found) == 1 and found[0].file_size <= MOST_MODEL_BYTES:
                 try:
                     models[entry['id']] = PrintService._keep(archive.read(found[0]))
