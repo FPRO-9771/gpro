@@ -52,6 +52,8 @@ Things to know:
   database is untouched.
 - **A deploy is a restart.** The site is briefly slow or answers "Rate
   exceeded" while the new instance starts; that passes in a few seconds.
+- **Deploy when nothing is being sent to a 3D printer.** A print sent in the few seconds of the switch can be
+  lost from GPRO's list. It still prints, and GPRO says to go and look.
 - **`seed_data.py` does not run in production.** It would re-add default tools
   the team has deleted.
 
@@ -138,7 +140,7 @@ real database server (Cloud SQL).
 
 ### Service settings
 
-- 1 CPU, 512 MiB memory, second-generation execution environment, startup CPU
+- 1 CPU, 1 GiB memory (512 MiB until 3D printing, which draws pictures), second-generation execution environment, startup CPU
   boost, at most 1 instance
 - Open to the public (`--no-invoker-iam-check`); the app's own sign-in is
   the only gate (see "Sign-in" below)

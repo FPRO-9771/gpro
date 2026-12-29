@@ -130,7 +130,7 @@ def test_no_slicer_says_so(onshape, monkeypatch):
 
 def test_ai_cannot_print():
     ours = [op.name for op in all_ops() if op.handler.__module__ == 'web.ops.printing']
-    assert len(ours) == 11 and not any(is_allowed(name, SOURCE_MCP) for name in ours)
+    assert len(ours) == 12 and not any(is_allowed(name, SOURCE_MCP) for name in ours)
 
 
 def test_pages(onshape, slicer, client):
@@ -277,3 +277,13 @@ def test_the_tab_page(tab, client):
     assert 'Already in GPRO' in client.get('/prints/tab?id=t&document=d').get_data(as_text=True)
     assert client.get('/prints/tab?id=none&document=d').status_code == 404
     assert client.get('/prints/tab?id=t&document=none').status_code == 404
+
+
+def test_the_picture_of_what_is_ready(onshape, slicer, client, monkeypatch):
+    part, params = add(), {'strength': 'standard', 'filament': 'pla'}
+    url = f'/api/ops/get_prepared_picture?id={part.id}&strength=standard&filament=pla&copies=1&orient=true'
+    assert client.get(url).status_code == 404       # not ready yet
+    monkeypatch.setattr(print_service.print_picture, 'add_picture', lambda content: (content + b'+', b'PNG'))
+    run_op('prepare_print', {'id': part.id, **params}, WEB)
+    assert client.get(url).data == b'PNG'
+    assert run_op('download_print_file', {'id': part.id, **params}, WEB).content.endswith(b'+')

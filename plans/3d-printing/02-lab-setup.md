@@ -22,7 +22,7 @@ Menu names can differ a little between versions.
 5. Write down the **IP address**, **access code** and **serial number**. Keep them where mentors can
    find them, not in this repo or a public channel.
 6. In the router, give the A1 a fixed address, so it doesn't change.
-7. Once GPRO has printer settings, a mentor enters all three there.
+7. A mentor enters all three in GPRO: **Settings > 3D Printers > Add Printer**.
 
 **To undo it:** turn both modes off and sign the printer in to the team account again.
 
@@ -51,11 +51,12 @@ Both should say "succeeded". Try it from every computer. If they time out, the n
 
 ## 3. The lab computers (an admin, once each)
 
-For printing from GPRO:
+For printing from GPRO, on each Mac:
 
-1. Put the computer on the lab's network.
-2. Paste the install line from GPRO's setup page, and type the admin password.
-3. The page says "This computer can print".
+1. Put it on the lab's network.
+2. In GPRO, as a mentor: **Settings > 3D Printers > Set Up a Mac**. Copy the line, paste it into Terminal, and
+   type the Mac's admin password.
+3. GPRO's window says the Mac is connected.
 
 Students' accounts need nothing. A new account works straight away.
 

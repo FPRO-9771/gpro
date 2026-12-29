@@ -1,5 +1,6 @@
-{# Send to 3D Printer: which printer, what Bambu Studio will ask for, and what to do.
-   GPRO can't reach the printer itself yet (plans/3d-printing/). Needs: printers, options #}
+{# Send to 3D Printer: choose the printer and filament, look at the bed, print, and follow it.
+   Filled in by static/js/print-send.js. Without a helper connected (docs/architecture/README-PRINTING.md)
+   the print can still go by Bambu Studio. Needs: printers, options #}
 <div class="modal fade" id="send-modal" tabindex="-1" aria-labelledby="send-title">
     <div class="modal-dialog modal-dialog-scrollable">
         <div class="modal-content">
@@ -8,42 +9,61 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <p>The print file is downloading. Bambu Studio sends it to the printer.</p>
-                {% if printers | length > 1 %}
-                <label class="form-label" for="send-printer">Printer</label>
-                <select class="form-select mb-3" id="send-printer">
-                    {% for printer in printers %}<option value="{{ printer.id }}">{{ printer.name }}</option>{% endfor %}
-                </select>
-                {% endif %}
-                {% for printer in printers %}
-                <div class="card gpro-card mb-3" data-printer="{{ printer.id }}" {% if not loop.first %}hidden{% endif %}>
-                    <div class="card-body">
-                        {% if printers | length == 1 %}<h6>{{ printer.name }}</h6>{% endif %}
-                        <dl class="row mb-0">
+                <div id="send-loading" class="text-center py-4"><span class="spinner-border" role="status"><span class="visually-hidden">Looking for the printers</span></span></div>
+
+                <form id="send-form" hidden>
+                    <h6>Printer</h6>
+                    <div id="send-printers" class="mb-3"></div>
+                    <h6>Filament</h6>
+                    <div id="send-spools" class="mb-3"></div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="send-looked" required>
+                        <label class="form-check-label" for="send-looked"><strong>I looked at the printer.</strong> The bed is empty and nothing is in the way.</label>
+                    </div>
+                </form>
+
+                <div id="send-progress" class="text-center" aria-live="polite" hidden>
+                    <img id="send-picture" class="img-fluid mb-2" width="240" height="240" alt="Your part, the way it prints" hidden>
+                    <h5 id="send-state"></h5>
+                    <div class="progress my-3" id="send-bar" role="progressbar" aria-label="Printed" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-success"></div></div>
+                    <p id="send-detail" class="mb-0"></p>
+                    <p id="send-later" class="form-text mb-0">You can close this and carry on. To see it again, press <strong>3D Printer</strong> at the top of any page.</p>
+                </div>
+
+                <div id="send-by-hand" hidden>
+                    {% if printers %}
+                    {% include 'print/_fix.html' %}
+                    {% else %}
+                    <p><i class="bi bi-printer"></i> <strong>GPRO doesn't know about any printers yet.</strong> {% if current_user.is_mentor %}<a href="{{ url_for('settings.printers') }}">Add them in Settings</a>.{% else %}Ask a mentor to add them in Settings.{% endif %}</p>
+                    {% endif %}
+                    <details class="mt-3">
+                        <summary>In a hurry? Print it with Bambu Studio</summary>
+                        <ol class="mt-2">
+                            <li class="mb-2"><a class="link-primary" id="send-file" data-download>Download the print file</a>.</li>
+                            <li class="mb-2"><strong>Go and look at the printer.</strong> The bed is empty and the right filament is in.</li>
+                            <li class="mb-2">In Bambu Studio, choose the <strong>{{ options.printer }}</strong>, then <strong>File &gt; Open Project</strong> and pick the file. If it says some values were replaced, press <strong>OK</strong>.</li>
+                            <li class="mb-2">Press <strong>Slice plate</strong>, then <strong>Print plate</strong>, choose the printer and send it.</li>
+                            <li>Watch the first layer go down.</li>
+                        </ol>
+                        {% for printer in printers %}
+                        <dl class="row small mb-2">
+                            <dt class="col-12">{{ printer.name }}</dt>
                             {% for label, value in (('Access code', printer.access_code), ('IP address', printer.ip_address), ('Serial number', printer.serial_number)) %}
-                            <dt class="col-5">{{ label }}</dt>
+                            <dt class="col-5 fw-normal">{{ label }}</dt>
                             <dd class="col-7 mb-1">{% if value %}<span class="font-monospace user-select-all">{{ value }}</span>{% else %}<span class="text-muted">Not set. Ask a mentor.</span>{% endif %}</dd>
                             {% endfor %}
                         </dl>
-                    </div>
+                        {% endfor %}
+                        <p class="mb-0">If the printer isn't there, open <strong>Device</strong> in Bambu Studio, choose <strong>Bind with Access Code</strong> and type its IP address and access code. The computer has to be on the same network as the printer.</p>
+                    </details>
                 </div>
-                {% endfor %}
-                <ol class="mb-3">
-                    <li class="mb-2"><strong>Go and look at the printer.</strong> The bed is empty and the right filament is in.</li>
-                    <li class="mb-2">In Bambu Studio, choose the <strong>{{ options.printer }}</strong>, then <strong>File &gt; Open Project</strong> and pick the file you just downloaded.</li>
-                    <li class="mb-2">Check <strong>Preview</strong> already shows the layers. If it doesn't, stop and ask a mentor.</li>
-                    <li class="mb-2">Press <strong>Print plate</strong>, choose {{ 'the printer above' if printers else 'your printer' }}, and send it.</li>
-                    <li>Watch the first layer go down.</li>
-                </ol>
-                <details>
-                    <summary>The printer isn't there, or it asks for a code</summary>
-                    <p class="mt-2 mb-0">Open <strong>Device</strong> in Bambu Studio, click the printer and type its access code. If it isn't in the list, choose <strong>Bind with Access Code</strong> and type its IP address and access code.{% if not printers %} Both are on the printer's own screen, in its settings.{% endif %} The computer has to be on the lab's network.</p>
-                </details>
-                {% if not printers and current_user.is_mentor %}
-                <p class="form-text mt-3 mb-0"><a href="{{ url_for('settings.printers') }}">Add the team's printers in Settings</a> to show their access codes and addresses here.</p>
-                {% endif %}
             </div>
-            <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-danger me-auto" id="send-cancel" hidden>Take it back</button>
+                <button type="button" class="btn btn-outline-primary" id="send-another" hidden>Print another</button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="submit" class="btn btn-success" id="send-go" form="send-form" hidden><i class="bi bi-printer"></i> Print it now</button>
+            </div>
         </div>
     </div>
 </div>

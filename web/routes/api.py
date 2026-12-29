@@ -15,6 +15,19 @@ from web.utils.responses import success_response, error_response
 
 api_bp = Blueprint('api', __name__)
 
+
+def op_response(result):
+    """An op's output as a response: JSON, or a file to download."""
+    if isinstance(result, FileOutput):
+        return send_file(
+            io.BytesIO(result.content),
+            mimetype=result.mimetype,
+            as_attachment=True,
+            download_name=result.filename
+        )
+    return success_response(data=result.model_dump(mode='json'))
+
+
 # Ops that change nothing may also be called with GET and a query string,
 # so they work as plain links (e.g. the G-code download button).
 _GET_KINDS = (OpKind.READ, OpKind.OUTPUT)
@@ -42,11 +55,4 @@ def call_op(name):
     except OpError as e:
         return error_response(e.message, e.http_status, code=e.code, details=e.details)
 
-    if isinstance(result, FileOutput):
-        return send_file(
-            io.BytesIO(result.content),
-            mimetype=result.mimetype,
-            as_attachment=True,
-            download_name=result.filename
-        )
-    return success_response(data=result.model_dump(mode='json'))
+    return op_response(result)

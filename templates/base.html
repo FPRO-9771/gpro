@@ -81,7 +81,17 @@
                     </li>
                     {% endif %}
                 </ul>
-                <ul class="navbar-nav">
+                {% set printers_shown = current_user and has_printers() %}
+                <ul class="navbar-nav align-items-lg-center">
+                    {% if printers_shown %}
+                    <li class="nav-item">
+                        {# A quiet word on the 3D printers, beside who is signed in: a dot and a few
+                           words, never a filled pill. Filled in by static/js/printers.js #}
+                        <a class="nav-link printer-nav printer-off" id="printer-nav" href="{{ url_for('prints.printers') }}">
+                            <span class="printer-dot"></span><span>3D Printer</span>
+                        </a>
+                    </li>
+                    {% endif %}
                     {% if not current_user %}
                     <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.login') }}">Sign in</a></li>
                     {% else %}
@@ -122,6 +132,12 @@
     <!-- Shared JS utilities -->
     <script src="{{ url_for('static', filename='js/notify.js') }}"></script>
     <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+
+    {% if printers_shown %}
+    <!-- The 3D printers' status, in the menu of every page -->
+    <script src="{{ url_for('static', filename='js/print-show.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/printers.js') }}"></script>
+    {% endif %}
 
     <!-- Messages flashed by the server, shown as notifications -->
     {% with messages = get_flashed_messages(with_categories=true) %}

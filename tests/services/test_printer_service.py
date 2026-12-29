@@ -72,13 +72,9 @@ def test_sending(onshape, client, add_user, app):  # noqa: F811
     page = f'/prints/{add().id}'
     student = app.test_client()
     sign_in(student, add_user('Sam', email='sam@example.com'))
-    html = student.get(page).get_data(as_text=True)     # with no printers, the steps alone
-    assert 'choose your printer' in html and 'data-printer' not in html
-    assert '/settings/printers' not in html
-    assert "Add the team's printers" in client.get(page).get_data(as_text=True)
-    create(**DETAILS)
     html = student.get(page).get_data(as_text=True)
-    assert 'Beta' in html and 'choose the printer above' in html and all(value in html for value in DETAILS.values())
-    assert 'id="send-printer"' not in html          # nothing to choose between
-    create('Gold')
-    assert 'id="send-printer"' in student.get(page).get_data(as_text=True)
+    assert 'Ask a mentor to add them' in html and '/settings/printers' not in html
+    assert '/settings/printers' in client.get(page).get_data(as_text=True)
+    create(**DETAILS)
+    html = student.get(page).get_data(as_text=True)     # for Bambu Studio, if GPRO can't send it
+    assert 'Beta' in html and all(value in html for value in DETAILS.values())

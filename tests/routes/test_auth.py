@@ -53,6 +53,9 @@ class TestSignedOut:
                         'oauth.authorize', 'oauth.decide', 'oauth.token'}
         # The team's guides, for anyone to read (tests/routes/test_guides.py)
         open_to_all |= {'guides.index', 'guides.index_markdown', 'guides.guide', 'guides.guide_markdown'}
+        # What a new Mac runs to be set up. It holds no secrets: that takes a mentor's code
+        # (tests/services/test_print_run_service.py)
+        open_to_all |= {'helper.script'}
         for rule in app.url_map.iter_rules():
             if rule.endpoint in open_to_all:
                 continue

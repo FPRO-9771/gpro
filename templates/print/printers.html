@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}3D Printers - GPRO{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h1 class="mb-0"><i class="bi bi-printer"></i> 3D Printers</h1>
+    {% if current_user.is_mentor %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('settings.printers') }}"><i class="bi bi-gear"></i> Settings</a>{% endif %}
+</div>
+{% if printers %}
+{% include 'print/_fix.html' %}
+{# Filled in, and kept up to date, by static/js/printers.js #}
+<div class="row g-4" id="printer-cards">
+    {% for printer in printers %}
+    <div class="col-md-6" data-printer="{{ printer.printer_id }}">
+        <div class="card gpro-card h-100">
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="mb-0">{{ printer.name }}</h5>
+                    <span class="printer-state printer-off"><span class="printer-dot"></span> <span data-is="state">Looking...</span></span>
+                </div>
+                <div class="d-flex gap-3 align-items-center">
+                    <img data-is="picture" class="printer-picture" alt="" hidden>
+                    <div class="flex-grow-1">
+                        <div class="fw-bold" data-is="part"></div>
+                        <div class="text-muted small" data-is="sender"></div>
+                        <div class="progress my-2" data-is="bar" role="progressbar" aria-label="Printed" aria-valuemin="0" aria-valuemax="100" hidden><div class="progress-bar bg-success"></div></div>
+                        <div data-is="detail" aria-live="polite"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<p>No printers yet. A mentor adds them under Settings.</p>
+{% endif %}
+{% endblock %}

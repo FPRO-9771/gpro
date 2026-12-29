@@ -20,7 +20,7 @@
 {% endif %}
 
 <div class="row g-4">
-    <div class="col-md-5">
+    <div class="col-lg-4">
         {% if plan.part.has_thumbnail %}
         <img class="img-fluid border rounded bg-white mb-3" src="{{ url_for('api.call_op', name='get_onshape_picture', id=plan.part.id) }}" alt="">
         {% endif %}
@@ -32,8 +32,15 @@
             {% if plan.tube %}<dt class="col-4">Tube</dt><dd class="col-8">{{ inches(plan.tube.width) }} &times; {{ inches(plan.tube.height) }}, {{ inches(plan.tube.wall) }} wall, {{ inches(plan.tube.length) }} long</dd>{% endif %}
                         {% if plan.modified_at %}<dt class="col-4">Document changed</dt><dd class="col-8">{{ plan.modified_at.strftime('%b %d, %Y') }}</dd>{% endif %}
         </dl>
+    </div>
+    <div class="col-md-6 col-lg-4">
+        <div class="card gpro-card h-100"><div class="card-body">
+        <h5><i class="bi bi-tools"></i> Cut it on the CNC</h5>
+        {% if not plan.can_create %}<p class="fw-bold">GPRO can't cut this one yet.</p>{% endif %}
+        {% for note in plan.notes %}
+        <p class="mb-2"><i class="bi bi-exclamation-triangle text-warning"></i> {{ note }}</p>
+        {% endfor %}
         {% if plan.can_create %}
-        <h5>Cut it on the CNC</h5>
         <form method="POST" action="{{ url_for('onshape.import_part') }}">
             <input type="hidden" name="id" value="{{ plan.part.id }}">
             <div class="mb-3">
@@ -66,7 +73,11 @@
             <button class="btn {{ 'btn-outline-primary' if plan.part.gpro_parts else 'btn-primary' }}"><i class="bi bi-plus-lg"></i> Create {{ 'Another' if plan.part.gpro_parts else 'Part' }}</button>
         </form>
         {% endif %}
-        <h5 class="{{ 'mt-4 pt-3 border-top' if plan.can_create }}"><i class="bi bi-printer"></i> 3D print it</h5>
+        </div></div>
+    </div>
+    <div class="col-md-6 col-lg-4">
+        <div class="card gpro-card h-100"><div class="card-body">
+        <h5><i class="bi bi-printer"></i> 3D print it</h5>
         {% if prints %}
         <p class="small">Already in GPRO to print: {% for part in prints %}<a href="{{ url_for('prints.view', id=part.id) }}">{{ part.name }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>
         {% endif %}
@@ -81,15 +92,15 @@
                 <input class="form-control" id="print-category" name="category" required maxlength="100" list="print-categories" autocomplete="off" placeholder="e.g., Shooter">
                 <datalist id="print-categories">{% for category in categories %}<option value="{{ category.name }}">{% endfor %}</datalist>
             </div>
-            <button class="btn {{ 'btn-outline-primary' if prints or plan.can_create else 'btn-primary' }}"><i class="bi bi-download"></i> Download to GPRO</button>
+            <button class="btn {{ 'btn-outline-primary' if prints else 'btn-primary' }}"><i class="bi bi-download"></i> Download to GPRO</button>
             <div class="form-text">Uses about 2 Onshape calls.</div>
         </form>
+        </div></div>
     </div>
-    <div class="col-md-7">
-        {% if not plan.can_create %}<h5>GPRO can't cut this on the CNC yet</h5>{% endif %}
-        {% for note in plan.notes %}
-        <p class="mb-2"><i class="bi bi-exclamation-triangle text-warning"></i> {{ note }}</p>
-        {% endfor %}
+</div>
+
+{% if plan.jobs or plan.tube %}
+<div class="mt-4">
         {% if plan.tube %}
         <h5>The four sides</h5>
         <p class="text-muted small mb-2">Each side is cut by itself, one wall deep, then the tube is rolled to the next.</p>
@@ -100,7 +111,7 @@
             {% endfor %}
         </ul>
         {% endif %}
-        {% if plan.jobs %}<h5>GPRO will make</h5>{% endif %}
+        {% if plan.jobs %}<h5>On the CNC, GPRO will make</h5>{% endif %}
         {% for job in plan.jobs %}
         <div class="card mb-2">
             <div class="card-header d-flex justify-content-between"><span>{{ loop.index }}. {% if job.tube_side %}Side {{ job.tube_side }}: {% endif %}{{ job.name }}</span><span class="text-muted small">{{ job.tool or 'No drill chosen' }}</span></div>
@@ -114,8 +125,8 @@
             </ul>
         </div>
         {% endfor %}
-    </div>
 </div>
+{% endif %}
 
 {% if plan.faces %}
 <h5 class="mt-4">Flat faces</h5>

@@ -328,6 +328,7 @@ PRINTER_FIELDS = ['name', 'ip_address', 'access_code', 'serial_number']
 def printers():
     """The team's 3D printers."""
     return render_template('settings/printers.html', printers=run_web_op('list_printers').printers,
+                           helpers=run_web_op('list_print_helpers').helpers,
                            options=run_web_op('get_print_options'))
 
 
@@ -353,4 +354,12 @@ def update_printer(printer_id):
 def delete_printer(printer_id):
     """Remove a printer."""
     flash_op('delete_printer', {'printer_id': printer_id}, 'Printer removed')
+    return redirect(url_for('settings.printers'))
+
+
+@settings_bp.route('/print-helpers/<helper_id>/delete', methods=['POST'])
+@mentor_required
+def delete_print_helper(helper_id):
+    """Stop a Mac from sending prints."""
+    flash_op('delete_print_helper', {'helper_id': helper_id}, 'Mac removed')
     return redirect(url_for('settings.printers'))

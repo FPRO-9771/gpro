@@ -19,7 +19,8 @@ import numpy as np
 
 from slicer import slicing
 from web.extensions import db
-from web.models import Category, PrintedPart
+from web.models import Category, PrintedPart, PrintRun
+from web.services import print_picture
 from web.services.errors import ConflictError, InvalidError, NotFoundError
 from web.services.onshape_client import OnshapeClient
 from web.services.onshape_library import OnshapeLibrary
@@ -199,7 +200,9 @@ class PrintService:
     @staticmethod
     def delete(id: str) -> None:
         """Forget a part to print. Its files stay: another may share them."""
-        db.session.delete(PrintService.require(id))
+        part = PrintService.require(id)
+        PrintRun.query.filter_by(printed_part_id=id).update({'printed_part_id': None})
+        db.session.delete(part)
         db.session.commit()
 
     @staticmethod
@@ -255,7 +258,8 @@ class PrintService:
 
     @staticmethod
     def _file(part: PrintedPart, choices: Dict) -> Path:
-        made_from = json.dumps([part.model, choices, slicing.presets()], sort_keys=True)
+        made_from = json.dumps([part.model, choices, slicing.presets(), print_picture.VERSION],
+                               sort_keys=True)
         return files_dir() / f'{hashlib.sha256(made_from.encode()).hexdigest()}.gcode.3mf'
 
     @staticmethod
@@ -280,9 +284,41 @@ class PrintService:
         if not model.exists():
             raise ConflictError("This part's model is missing. Get it from Onshape again.")
         made = SlicerClient.slice(model.read_bytes(), **choices)
-        PrintService._write(file, made.pop('file'))
+        content = made.pop('file')
+        # Kept before it is drawn: if drawing fails, it isn't sliced all over again
+        PrintService._write(file, content)
         PrintService._write(about, json.dumps(made).encode())
+        try:
+            content, picture = print_picture.add_picture(content)
+        except ValueError:
+            return made     # It prints just as well without one
+        PrintService._write(PrintService._picture_of(file), picture)
+        PrintService._write(file, content)
         return made
+
+    @staticmethod
+    def _picture_of(file: Path) -> Path:
+        return file.with_name(file.name.removesuffix('.gcode.3mf') + '.png')
+
+    @staticmethod
+    def file_name(id: str, **choices) -> str:
+        """What the print file made with these choices is kept as: a hash."""
+        return PrintService._file(PrintService.require(id), choices).name.removesuffix('.gcode.3mf')
+
+    @staticmethod
+    def kept(name: str, picture: bool = False) -> bytes:
+        """A print file, or its picture, by the name from ``file_name``."""
+        file = files_dir() / f'{name}.gcode.3mf'
+        file = PrintService._picture_of(file) if picture else file
+        if not file.exists():
+            raise NotFoundError('Picture' if picture else 'Print file')
+        return file.read_bytes()
+
+    @staticmethod
+    def picture(name: str) -> Dict:
+        """The picture of a print file, by the name from ``file_name``."""
+        return {'content': PrintService.kept(name, picture=True), 'filename': 'print.png',
+                'mimetype': 'image/png'}
 
     @staticmethod
     def download(id: str, **choices) -> Dict:

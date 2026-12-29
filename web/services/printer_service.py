@@ -4,7 +4,7 @@ import re
 from typing import Dict, List
 
 from web.extensions import db
-from web.models import Printer
+from web.models import Printer, PrintRun
 from web.services.errors import ConflictError, InvalidError, NotFoundError
 
 
@@ -35,6 +35,11 @@ class PrinterService:
         return Printer.query.order_by(db.func.lower(Printer.name)).all()
 
     @staticmethod
+    def any() -> bool:
+        """Whether there are any, so the menu shows them."""
+        return db.session.query(Printer.id).first() is not None
+
+    @staticmethod
     def require(printer_id: int) -> Printer:
         printer = db.session.get(Printer, printer_id)
         if not printer:
@@ -59,7 +64,13 @@ class PrinterService:
 
     @staticmethod
     def delete(printer_id: int) -> None:
-        db.session.delete(PrinterService.require(printer_id))
+        printer = PrinterService.require(printer_id)
+        # GPRO can't follow a print on it any more
+        PrintRun.query.filter_by(printer_id=printer_id).filter(
+            PrintRun.state.in_(('waiting', 'sending', 'printing'))).update({
+                'state': 'unknown', 'problem': f'{printer.name} was removed from GPRO.'})
+        PrintRun.query.filter_by(printer_id=printer_id).update({'printer_id': None})
+        db.session.delete(printer)
         db.session.commit()
 
     @staticmethod
