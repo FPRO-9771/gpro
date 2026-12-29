@@ -285,13 +285,15 @@ class PrintService:
             raise ConflictError("This part's model is missing. Get it from Onshape again.")
         made = SlicerClient.slice(model.read_bytes(), **choices)
         content = made.pop('file')
-        try:
-            content, picture = print_picture.add_picture(content)
-            PrintService._write(PrintService._picture_of(file), picture)
-        except ValueError:
-            pass        # It prints just as well without one
+        # Kept before it is drawn: if drawing fails, it isn't sliced all over again
         PrintService._write(file, content)
         PrintService._write(about, json.dumps(made).encode())
+        try:
+            content, picture = print_picture.add_picture(content)
+        except ValueError:
+            return made     # It prints just as well without one
+        PrintService._write(PrintService._picture_of(file), picture)
+        PrintService._write(file, content)
         return made
 
     @staticmethod
@@ -311,6 +313,12 @@ class PrintService:
         if not file.exists():
             raise NotFoundError('Picture' if picture else 'Print file')
         return file.read_bytes()
+
+    @staticmethod
+    def picture(name: str) -> Dict:
+        """The picture of a print file, by the name from ``file_name``."""
+        return {'content': PrintService.kept(name, picture=True), 'filename': 'print.png',
+                'mimetype': 'image/png'}
 
     @staticmethod
     def download(id: str, **choices) -> Dict:

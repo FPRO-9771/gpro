@@ -1,5 +1,8 @@
 # Plan 01: The Coding
 
+> **Built, 29 December 2026.** How it really works is in `docs/architecture/README-PRINTING.md`. This is the plan it
+> was built from, and differs in places: each Mac has its own key, and each printer is one Mac's at a time.
+
 **Status:** 1 and 2 built 25 December 2026 (`docs/architecture/README-PRINTING.md`); 27 December: printer settings, and a guided **Send to 3D Printer** (beta).
 29 December: 3 and 4 built, installer included · Part of [3d-printing](README.md)
 

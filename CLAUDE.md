@@ -110,7 +110,8 @@ This project has comprehensive documentation. Reading it first will save time an
    - `static/js/print-send.js` - 3D print page: the Send window, choosing a spool and following a print (`PrintSend`)
    - `static/js/part-onshape.js` - Part screen: the Onshape button, its upload and update window, and Unlink (`PartOnshape`)
    - `static/js/unsaved-changes.js` - Dirty state tracking
-   - `static/js/guides.js` - Guides: `data-copy` buttons
+   - `static/js/copy.js` - `data-copy` buttons, on any page
+   - `static/js/print-show.js` - How a 3D print is shown: time, progress bar, picture (`PrintShow`)
    - `static/js/materials-compare.js` - Compare Materials controller
 
 ### Creating Reusable Code

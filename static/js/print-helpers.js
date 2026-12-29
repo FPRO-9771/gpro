@@ -53,16 +53,6 @@
     // The list on the page has the new Mac in it once it is loaded again
     modal.addEventListener('hidden.bs.modal', () => location.reload());
 
-    copy.addEventListener('click', async () => {
-        try {
-            await navigator.clipboard.writeText(line.value);
-            Notify.success('Copied. Paste it into Terminal.');
-        } catch (error) {
-            line.select();
-            Notify.info('Press ⌘C to copy it.');
-        }
-    });
-
     document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); });
     look();
 })();

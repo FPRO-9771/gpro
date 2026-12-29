@@ -13,13 +13,17 @@ from urllib.parse import urlsplit
 from print_helper.bambu import CouldNotSend, MayHaveStarted, Printer
 
 EVERY = 3           # Seconds between check-ins
+START_BEFORE = 240  # Seconds after it is handed over that a print may still start
+SLEPT = 60          # Seconds between turns that mean the Mac was asleep
 STUCK_AFTER = 180   # Seconds without finishing a turn before it gives up, to be started afresh
 
 log = logging.getLogger('print_helper')
 
 
 class GproError(Exception):
-    """GPRO didn't answer, or said no."""
+    """GPRO didn't answer, or said no. ``refused`` if it could make nothing of what was asked."""
+
+    refused = False
 
 
 class _NoRedirects(urllib.request.HTTPRedirectHandler):
@@ -52,7 +56,9 @@ class Gpro:
                 why = json.loads(error.read())['message']
             except (ValueError, KeyError, TypeError, OSError):
                 why = f'it answered {error.code}'
-            raise GproError(why) from error
+            problem = GproError(why)
+            problem.refused = error.code in (400, 404, 405, 422)
+            raise problem from error
         except (OSError, ValueError) as error:
             raise GproError(f'no answer ({type(error).__name__})') from error
 
@@ -87,7 +93,9 @@ class Helper:
         self.printers: Dict[int, Printer] = {}
         self.reports: List[Dict] = []
         self.lock = threading.Lock()
-        self.turned_at = time.monotonic()
+        self.turned_at = time.monotonic()   # stops while the Mac sleeps
+        self.clock = time.time()            # doesn't
+        self.sent: Dict[str, Dict] = {}     # how each print went, by id: None until it is known
 
     def remember(self) -> None:
         with self.lock:
@@ -97,25 +105,62 @@ class Helper:
 
     def turn(self) -> bool:
         """One check-in, and what follows from it. True if there is a new version to start."""
+        now, before = time.time(), self.clock
+        self.clock = now
+        if now - before > SLEPT:
+            # What the printers last said is old, and their connections are dead without knowing it
+            log.info('This Mac was asleep')
+            self._keep([])
         for printer in self.printers.values():
             printer.connect()
         with self.lock:
             reports = list(self.reports)
-        said = self.gpro.check_in(reports=reports,
-                                  printers=[printer.status() for printer in self.printers.values()])
+        try:
+            said = self.gpro.check_in(reports=reports,
+                                      printers=[printer.status() for printer in self.printers.values()])
+        except GproError as error:
+            # GPRO and this version may not understand each other, so get the one it has
+            if error.refused and self.updates and not self._sending() and self.updates.rescue(self.gpro):
+                return True
+            raise
         with self.lock:     # GPRO has heard these; more may have come since
             self.reports = self.reports[len(reports):]
         self._keep(said['printers'])
         if said['print']:
-            printer = self.printers.get(said['print']['printer_id'])
-            if printer:
-                printer.sending = True      # from now, so that nothing closes or updates under it
-            threading.Thread(target=self._send, args=(said['print'], printer)).start()
+            self._take(said['print'], now + START_BEFORE)
         if self.updates:
             self.updates.working()
-            if not self.reports and not any(printer.sending for printer in self.printers.values()):
+            if not self.reports and not self._sending():
                 return self.updates.get(said['version'], self.gpro)
         return False
+
+    def _sending(self) -> bool:
+        return any(printer.sending for printer in self.printers.values())
+
+    def _take(self, job: Dict, before: float) -> None:
+        """Start sending a print, unless it was handed over already: GPRO can forget that it did,
+        if it is restarted at the wrong moment."""
+        if job['id'] in self.sent:
+            log.warning('Print %s was handed over again', job['id'])
+            if self.sent[job['id']]:
+                with self.lock:
+                    self.reports.append(self.sent[job['id']])
+            return
+        printer = self.printers.get(job['printer_id'])
+        if printer and printer.sending:
+            self._report(job, 'failed', 'The printer was still being sent another print.')
+            return
+        self.sent[job['id']] = None
+        if printer:
+            printer.sending = True      # from now, so that nothing closes or updates under it
+        threading.Thread(target=self._send, args=(job, printer, before)).start()
+
+    def _report(self, job: Dict, state: str, problem: Optional[str]) -> None:
+        report = {'print_id': job['id'], 'state': state, 'problem': problem and problem[:300]}
+        log.info('Print %s: %s %s', job['id'], state, problem or '')
+        with self.lock:
+            self.sent[job['id']] = report
+            self.reports.append(report)
 
     def _keep(self, wanted: List[Dict]) -> None:
         """Be connected to these printers and no others. One that is being sent to is left alone."""
@@ -128,7 +173,7 @@ class Helper:
             if id not in self.printers:
                 self.printers[id] = self.make_printer(details, self.certificates, self.remember)
 
-    def _send(self, job: Dict, printer: Optional[Printer]) -> None:
+    def _send(self, job: Dict, printer: Optional[Printer], before: float) -> None:
         """Send one print, and say how it went."""
         state, problem = 'printing', None
         log.info('Sending print %s', job['id'])
@@ -139,7 +184,7 @@ class Helper:
                 content = self.gpro.file(job['id'])
             except GproError as error:
                 raise CouldNotSend('The lab Mac could not get the file from GPRO. Send it again.') from error
-            printer.print(job['id'], job['part_name'], job['spool'], content)
+            printer.print(job['id'], job['part_name'], job['spool'], content, before)
         except CouldNotSend as error:
             state, problem = 'failed', str(error)
         except MayHaveStarted as error:
@@ -147,9 +192,7 @@ class Helper:
         except Exception:
             log.exception('Sending a print went wrong')
             state, problem = 'unknown', 'Something went wrong while sending it. Go and look at the printer.'
-        log.info('Print %s: %s %s', job['id'], state, problem or '')
-        with self.lock:
-            self.reports.append({'print_id': job['id'], 'state': state, 'problem': problem})
+        self._report(job, state, problem)
         if printer:
             printer.sending = False
 
@@ -177,10 +220,7 @@ class Helper:
     def watch(self) -> None:
         """End the program if it gets stuck: the Mac starts it again. Runs beside ``run``."""
         while True:
-            before = time.monotonic()
             time.sleep(20)
-            if time.monotonic() - before > 60:
-                self.turned_at = time.monotonic()       # the Mac was asleep, not this stuck
-            elif time.monotonic() - self.turned_at > STUCK_AFTER:
+            if time.monotonic() - self.turned_at > STUCK_AFTER:
                 log.error('Stuck. Starting again')
                 os._exit(1)

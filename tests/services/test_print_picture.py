@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from web.services import print_picture
 from web.services.print_picture import SIZE, SMALL, add_picture
 
 CORNERS = [(x, y, z) for x in (0, 10) for y in (0, 10) for z in (0, 10)]
@@ -54,3 +55,10 @@ def test_every_copy_is_drawn():
 def test_nothing_to_draw(content):
     with pytest.raises(ValueError):
         add_picture(content)
+
+
+def test_a_plate_with_too_much_on_it_is_not_drawn(monkeypatch):
+    monkeypatch.setattr(print_picture, 'MOST_TRIANGLES', len(FACES) * 2)
+    add_picture(print_file((0, 0), (40, 40)))
+    with pytest.raises(ValueError, match='too detailed'):
+        add_picture(print_file((0, 0), (40, 40), (80, 80)))

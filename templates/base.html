@@ -135,6 +135,7 @@
 
     {% if printers_shown %}
     <!-- The 3D printers' status, in the menu of every page -->
+    <script src="{{ url_for('static', filename='js/print-show.js') }}"></script>
     <script src="{{ url_for('static', filename='js/printers.js') }}"></script>
     {% endif %}
 

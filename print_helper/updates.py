@@ -15,8 +15,14 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import zipfile
 from pathlib import Path
+
+from print_helper.helper import GproError
+
+RETRY_AFTER = 60        # Seconds, if GPRO doesn't answer
+RESCUE_EVERY = 600
 
 log = logging.getLogger('print_helper')
 _FILE = re.compile(r'print_helper/\w+\.py')
@@ -29,6 +35,7 @@ class Updates:
         self.version = (home / 'current').resolve().name
         self.said_working = False
         self.failed = None
+        self.not_before = 0.0
 
     def working(self) -> None:
         """This version has checked in, so it is a good one."""
@@ -44,10 +51,14 @@ class Updates:
 
     def get(self, version: str, gpro) -> bool:
         """Get a version, if it isn't the one that is running. True if it is ready to start."""
-        if version in (self.version, self.failed) or version in self._bad():
+        if version in (self.version, self.failed) or version in self._bad() or time.time() < self.not_before:
             return False
         try:
             self.install(gpro.program(), version)
+        except GproError as error:
+            log.warning('Could not get the new version: %s', error)
+            self.not_before = time.time() + RETRY_AFTER
+            return False
         except Exception:
             log.exception('Could not update')
             self.failed = version       # until it is started again
@@ -56,6 +67,20 @@ class Updates:
             if old.name not in (version, self.version):
                 shutil.rmtree(old, ignore_errors=True)
         return True
+
+    def rescue(self, gpro) -> bool:
+        """Get whatever version GPRO has, when it won't take what this one says. True if there is
+        another ready to start."""
+        if time.time() < self.not_before:
+            return False
+        self.not_before = 0.0
+        try:
+            version = hashlib.sha256(gpro.program()).hexdigest()
+        except GproError:
+            version = self.version
+        found = self.get(version, gpro)
+        self.not_before = time.time() + RESCUE_EVERY
+        return found
 
     def install(self, content: bytes, version: str) -> None:
         """Unpack a program, make sure it starts, and make it the current one."""

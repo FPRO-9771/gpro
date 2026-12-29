@@ -5,6 +5,7 @@ finished print file, the way up and as many as will be printed.
 """
 import io
 import re
+import threading
 import zipfile
 from typing import Dict, List, Tuple
 
@@ -15,8 +16,10 @@ SIZE = 512              # As Bambu Studio makes them: one big, one small
 SMALL = 128
 VERSION = 1             # Raise it when the picture changes, so print files are made afresh
 _DRAWN = 1024           # Drawn bigger, then shrunk, so edges are smooth
-_AT_ONCE = 1_000_000    # Pixels worked on together, to keep memory small
+_AT_ONCE = 200_000      # Pixels worked on together, to keep memory small
+MOST_TRIANGLES = 200_000    # On the whole plate. More has no picture: GPRO's memory is small
 _COLOR = np.array([242, 117, 78], dtype=np.float32)
+_one_at_a_time = threading.Lock()
 _MODEL = '3D/3dmodel.model'
 _THUMBNAILS = (
     ('plate_1.png', 'http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail'),
@@ -37,7 +40,8 @@ def add_picture(print_file: bytes) -> Tuple[bytes, bytes]:
     """
     try:
         archive = zipfile.ZipFile(io.BytesIO(print_file))
-        picture = draw(_triangles(archive))
+        with _one_at_a_time:
+            picture = draw(_triangles(archive))
         relationships = archive.read('_rels/.rels').decode()
         settings = archive.read('Metadata/model_settings.config').decode()
     except (zipfile.BadZipFile, KeyError, IndexError) as error:
@@ -106,7 +110,15 @@ def _triangles(archive: zipfile.ZipFile) -> np.ndarray:
             found.append(_moved(shape(inside, tag['objectid']), tag))
         return np.concatenate(found) if found else np.empty((0, 3, 3), dtype=np.float32)
 
-    items = map(_attributes, re.findall(r'<item\b[^>]*>', archive.read(_MODEL).decode()))
+    def count(file: str, id: str) -> int:
+        content = objects(file)[id]
+        return content.count('<triangle ') + sum(
+            count(tag.get('p:path', f'/{file}').lstrip('/'), tag['objectid'])
+            for tag in map(_attributes, re.findall(r'<component\b[^>]*>', content)))
+
+    items = list(map(_attributes, re.findall(r'<item\b[^>]*>', archive.read(_MODEL).decode())))
+    if sum(count(_MODEL, tag['objectid']) for tag in items) > MOST_TRIANGLES:
+        raise ValueError('It is too detailed to draw')
     every = [_moved(shape(_MODEL, tag['objectid']), tag) for tag in items]
     if not sum(map(len, every)):
         raise ValueError('There is nothing on the plate')

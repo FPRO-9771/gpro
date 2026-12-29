@@ -49,6 +49,9 @@ def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)   # as the database gives them back
 
 
+_started = _now()
+
+
 def _change(run: PrintRun, state: str, problem: Optional[str] = None) -> None:
     run.state, run.problem, run.changed_at = state, problem and problem[:300], _now()
 
@@ -253,11 +256,15 @@ class PrintRunService:
     def _tidy() -> None:
         """Give up on prints that have waited too long."""
         for run in PrintRun.query.filter(PrintRun.state.in_(('waiting', 'sending'))):
-            if run.state == 'waiting' and _now() - run.changed_at > WAIT_FOR:
-                _change(run, 'expired', 'No computer in the lab sent it in time. Check the bed is still '
+            if run.state == 'waiting' and run.created_at < _started:
+                # The GPRO before this one may have handed it over in its last seconds
+                _change(run, 'unknown', 'GPRO was restarted as this was being sent. Go and look at the '
+                                        'printer before sending it again.')
+            elif run.state == 'waiting' and _now() - run.changed_at > WAIT_FOR:
+                _change(run, 'expired', 'No lab Mac sent it in time. Check the bed is still '
                                         'empty, then send it again.')
             elif run.state == 'sending' and _now() - run.changed_at > SEND_FOR:
-                _change(run, 'unknown', 'The computer sending it stopped answering. Go and look at the '
+                _change(run, 'unknown', 'The Mac sending it stopped answering. Go and look at the '
                                         'printer before sending it again.')
         db.session.commit()
 
@@ -272,6 +279,4 @@ class PrintRunService:
 
     @staticmethod
     def picture(id: str) -> Dict:
-        run = PrintRunService.require(id)
-        return {'content': PrintService.kept(run.file, picture=True), 'filename': 'print.png',
-                'mimetype': 'image/png'}
+        return PrintService.picture(PrintRunService.require(id).file)

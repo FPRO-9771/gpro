@@ -8,11 +8,9 @@
     const button = form.querySelector('button');
     const ready = document.getElementById('print-ready');
 
-    function time(seconds) {
-        const minutes = Math.max(1, Math.round(seconds / 60));
-        const hours = Math.floor(minutes / 60);
-        return hours ? `${hours} h ${minutes % 60} min` : `${minutes} min`;
-    }
+    // It is below the choices, and can be off the bottom of the screen, more so with its picture
+    const showReady = () => ready.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    document.getElementById('print-picture').addEventListener('load', showReady);
 
     // What is ready is for the choices it was made with
     form.addEventListener('input', () => { ready.hidden = true; });
@@ -35,10 +33,12 @@
         try {
             const print = await API.op('prepare_print', params);
             document.getElementById('print-about').textContent =
-                `Takes ${time(print.seconds)} and ${print.grams} g of filament.`;
+                `Takes ${PrintShow.minutes(Math.max(1, Math.round(print.seconds / 60)))} and ${print.grams} g of filament.`;
+            PrintShow.picture(document.getElementById('print-picture'), API.opUrl('get_prepared_picture', params));
             document.getElementById('print-file').href = API.opUrl('download_print_file', params);
             PrintSend.ready(params);
             ready.hidden = false;
+            showReady();
         } catch (error) {
             Notify.error(error.message);
         } finally {

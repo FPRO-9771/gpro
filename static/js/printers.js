@@ -37,10 +37,6 @@ window.PrinterFix = {
     const LATER = 20000;                // nothing is printing, and nobody is looking at the cards
     let timer = null;
 
-    function minutes(count) {
-        return count >= 60 ? `${Math.floor(count / 60)} h ${count % 60} min` : `${count} min`;
-    }
-
     /** A printer's tone, and a word or two for it. */
     function describe(printer) {
         if (printer.trouble === 'connecting') return ['off', 'Connecting...'];
@@ -69,7 +65,7 @@ window.PrinterFix = {
             const { printer } = one[0];
             tone = 'busy';
             words.push(printer.state === 'printing' ? `${printer.percent || 0}%` : 'starting');
-            if (printer.minutes_left) words.push(minutes(printer.minutes_left));
+            if (printer.minutes_left) words.push(PrintShow.minutes(printer.minutes_left));
         } else if (busy.length) {
             tone = 'busy';
             words.push(`${busy.length} printing`);
@@ -120,27 +116,18 @@ window.PrinterFix = {
         const going = ['printing', 'paused'].includes(printer.state);
         // What is on it now; or, when it is free, what was printed last
         const run = printer.run || (going ? null : printer.last);
-        const picture = part('picture');
-        if (picture.dataset.run !== (run?.id || '')) {
-            picture.dataset.run = run?.id || '';
-            picture.hidden = true;
-            picture.onload = () => { picture.hidden = false; };
-            if (run) picture.src = API.opUrl('get_print_picture', { print_id: run.id });
-        }
-        part('part').textContent = run ? run.part_name : (going ? 'Sent from Bambu Studio' : '');
+        PrintShow.picture(part('picture'), PrintShow.ofRun(run));
+        part('part').textContent = run ? run.part_name : (going ? 'Not sent from GPRO' : '');
         part('sender').textContent = run ? (run.mine ? 'Yours' : (run.sent_by ? `Sent by ${run.sent_by}` : '')) : '';
 
         const bar = part('bar');
-        const percent = printer.percent || 0;
         bar.hidden = !going;
-        bar.setAttribute('aria-valuenow', percent);
-        bar.firstElementChild.style.width = `${percent}%`;
-        bar.firstElementChild.textContent = percent > 12 ? `${percent}%` : '';
+        PrintShow.bar(bar, printer.percent || 0);
 
         let detail = '';
         if (printer.trouble === 'computer') detail = '';
         else if (printer.problem) detail = printer.problem;
-        else if (going) detail = printer.minutes_left ? `About ${minutes(printer.minutes_left)} left` : '';
+        else if (going) detail = printer.minutes_left ? `About ${PrintShow.minutes(printer.minutes_left)} left` : '';
         else if (printer.run) detail = 'On its way to the printer.';
         else if (run?.state === 'done') detail = 'Done. If it is still on the bed, take it off.';
         else if (run) detail = run.problem || '';

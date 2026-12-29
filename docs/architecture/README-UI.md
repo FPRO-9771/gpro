@@ -58,7 +58,7 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
         ├── part-editor.js      # Part screen: state, saving, job actions
         ├── part-editor-tree.js # Part screen: the accordion and editing in it
         ├── part-editor-preview.js # Part screen: the drawing, validation, pointing
-        ├── guides.js           # Guides: copy the start file
+        ├── copy.js             # data-copy buttons
         ├── materials-compare.js # Compare Materials controller
         └── unsaved-changes.js  # Dirty state tracking
 ```

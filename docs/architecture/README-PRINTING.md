@@ -35,7 +35,10 @@ Send window ──send_print──► PrintRun: waiting ◄──check_in_print_
 
 - **Never twice.** A print is handed over once, and the start is sent once (MQTT QoS 0: a resend would be a
   second print). If nothing sure is heard after that it is `unknown`, and a person looks.
-- **Never late.** A print no helper took in 2 minutes expires: the bed may not be clear any more.
+  The helper also remembers what it was handed, in case GPRO is restarted at that moment and hands it over again.
+- **Never late.** A print no helper took in 2 minutes expires: the bed may not be clear any more. One that was
+  taken must start within 4, by the clock: a Mac can be closed while it sends, and wake hours later. The printer
+  is asked what it is doing right before the file goes, and again right before the start.
 - **Each printer is one helper's at a time**; the others leave it alone. If that helper is quiet for 20
   seconds (its Mac went to sleep), the next to check in gets the printer. If it is on but can't reach the
   printer for 30, the others each get a go in turn. A print already going is picked up by the new one, which
@@ -99,6 +102,8 @@ asking. The code is signed with GPRO's `SECRET_KEY` and lasts 2 hours. Pasting t
 - If it ends, macOS starts it again. If it is stuck for 3 minutes, it ends itself.
 - Every check-in is told the `version` GPRO has: a hash of `print_helper/*.py`. If it runs another it gets that
   one, makes sure it starts, and switches (`updates.py`). So **deploying GPRO updates every Mac.**
+- If GPRO refuses what it says (the two versions don't understand each other, say after going back to an older
+  GPRO), it gets the version GPRO has.
 - A version that starts 5 times and never checks in is given up on for the one before (`run.sh`).
 - `install.sh`, its Python and `run.sh` are not updated that way: paste the line again.
 
@@ -128,7 +133,8 @@ In `PRINT_FILES_DIR` (`output/prints/` if unset), not the database, which is cop
 every change.
 
 - `<hash>.stl`: a model, named by its content.
-- `<hash>.gcode.3mf`, `.json` and `.png`: a print file, its time and grams, and its picture. Named by the model, the choices
+- `<hash>.gcode.3mf`, `.json` and `.png`: a print file, its time and grams, and its picture. Over
+  `MOST_TRIANGLES` on the plate there is no picture: drawing would take too much memory. Named by the model, the choices
   and all of `presets.json`, so asking again slices nothing and changing a preset slices afresh.
 
 Nothing deletes them yet.

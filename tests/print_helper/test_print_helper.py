@@ -1,15 +1,17 @@
 """The print helper, against a pretend printer and a pretend GPRO."""
 import json
 import threading
+import time
 
 import pytest
 
 from print_helper import bambu, updates, words
 from print_helper.bambu import CouldNotSend, MayHaveStarted, Printer, merge
-from print_helper.helper import Gpro, Helper
+from print_helper.helper import Gpro, GproError, Helper
 from print_helper.updates import Updates
 from web.services.print_helper_service import PrintHelperService
 
+SOON = time.time() + 3600
 ID = '11111111-2222-3333-4444-555555555555'
 # As the A1 sent it on 29 December 2026
 AMS = {'ams': [{'id': '0', 'tray': [
@@ -24,11 +26,17 @@ class Client:
 
     def __init__(self, printer, *answers):
         self.printer, self.answers, self.asked = printer, answers, []
+        self.really = None      # what it is doing, if that isn't what it said last
 
     def publish(self, topic, payload, qos):
         assert qos == 0
-        self.asked.append(json.loads(payload))
-        for answer in self.answers:
+        said = json.loads(payload)
+        if 'pushing' in said:       # asked how it is
+            answers = [{'gcode_state': self.really or self.printer.state['gcode_state']}]
+        else:
+            self.asked.append(said)
+            answers = self.answers
+        for answer in answers:
             threading.Timer(.01, self.printer.hear, [json.dumps({'print': answer})]).start()
         return type('Sent', (), {'rc': 0})
 
@@ -64,7 +72,7 @@ def started(id=ID):
 
 def test_a_print_is_sent_and_started_once(files):
     printer = make({'command': 'project_file', 'result': 'success'}, started())
-    printer.print(ID, 'Bracket', 1, b'content')
+    printer.print(ID, 'Bracket', 1, b'content', SOON)
     assert files == {'mine.3mf': b'', f'gpro-{ID}.gcode.3mf': b'content'}     # only our old one went
     asked, = printer.client.asked
     assert asked['print']['ams_mapping'] == [1] and asked['print']['use_ams'] is True
@@ -75,7 +83,7 @@ def test_a_print_is_sent_and_started_once(files):
 
 def test_the_spool_outside_does_not_use_the_ams(files):
     printer = make(started())
-    printer.print(ID, 'Bracket', words.OUTSIDE_SPOOL, b'content')
+    printer.print(ID, 'Bracket', words.OUTSIDE_SPOOL, b'content', SOON)
     assert printer.client.asked[0]['print']['use_ams'] is False
 
 
@@ -84,7 +92,7 @@ def test_nothing_goes_to_a_busy_printer(files, state):
     printer = make(gcode_state=state)
     before = dict(files)
     with pytest.raises(CouldNotSend, match='busy'):
-        printer.print(ID, 'Bracket', 1, b'content')
+        printer.print(ID, 'Bracket', 1, b'content', SOON)
     assert files == before and not printer.client.asked
 
 
@@ -92,14 +100,14 @@ def test_half_a_file_is_not_started(files, monkeypatch):
     monkeypatch.setattr(bambu.Files, 'size', lambda self, name: 3)
     printer = make()
     with pytest.raises(CouldNotSend, match='Only part'):
-        printer.print(ID, 'Bracket', 1, b'content')
+        printer.print(ID, 'Bracket', 1, b'content', SOON)
     assert not printer.client.asked
 
 
 def test_a_refused_print_has_not_started(files):
     printer = make({'command': 'project_file', 'result': 'fail', 'reason': 'no card'})
     with pytest.raises(CouldNotSend, match='no card'):
-        printer.print(ID, 'Bracket', 1, b'content')
+        printer.print(ID, 'Bracket', 1, b'content', SOON)
 
 
 def test_silence_after_the_start_may_be_a_print(files, monkeypatch):
@@ -107,18 +115,63 @@ def test_silence_after_the_start_may_be_a_print(files, monkeypatch):
     # Still saying how the last one ended is not an answer
     printer = make({'gcode_state': 'FAILED'})
     with pytest.raises(MayHaveStarted):
-        printer.print(ID, 'Bracket', 1, b'content')
+        printer.print(ID, 'Bracket', 1, b'content', SOON)
     assert len(printer.client.asked) == 1
 
 
 def test_two_printers_do_not_wait_for_each_other(files):
     """One jams while the other prints."""
     first, second = make(started()), make(started(ID[::-1]))
-    first.print(ID, 'Bracket', 0, b'one')
-    second.print(ID[::-1], 'Gear', 1, b'two')
+    first.print(ID, 'Bracket', 0, b'one', SOON)
+    second.print(ID[::-1], 'Gear', 1, b'two', SOON)
     first.hear(json.dumps({'print': {'gcode_state': 'PAUSE', 'print_error': 0x12008014}}))
     assert (first.status()['state'], second.status()['state']) == ('paused', 'printing')
     assert second.status()['print_id'] == ID[::-1] and second.status()['problem'] is None
+
+
+def test_a_print_is_not_started_late(files, monkeypatch):
+    """The Mac was closed while the file went, and opened hours later."""
+    clock = [1000.0]
+    monkeypatch.setattr(bambu.time, 'time', lambda: clock[0])
+    put = bambu.Files.put
+
+    def slow(self, name, content):
+        put(self, name, content)
+        clock[0] += 7200
+    monkeypatch.setattr(bambu.Files, 'put', slow)
+    printer = make(started())
+    with pytest.raises(CouldNotSend, match='too long'):
+        printer.print(ID, 'Bracket', 1, b'content', 1240.0)
+    assert not printer.client.asked
+
+
+def test_the_printer_is_asked_not_remembered(files):
+    """It was free before the Mac slept. Another Mac has used it since."""
+    printer = make(started())
+    printer.client.really = 'RUNNING'
+    before = dict(files)
+    with pytest.raises(CouldNotSend, match='busy'):
+        printer.print(ID, 'Bracket', 1, b'content', SOON)
+    assert files == before and not printer.client.asked
+
+
+def test_a_printer_that_says_nothing_gets_nothing(files, monkeypatch):
+    monkeypatch.setattr(bambu, 'ANSWER_WITHIN', .05)
+    printer = make()
+    monkeypatch.setattr(printer, '_ask_status', lambda: None)
+    with pytest.raises(CouldNotSend, match='not answering'):
+        printer.print(ID, 'Bracket', 1, b'content', SOON)
+
+
+def test_odd_messages_do_no_harm():
+    printer = make()
+    for payload in ('{}', 'nonsense', '[]', '{"print": {"ams": 3}}',
+                    json.dumps({'print': {'gcode_state': 'RUNNING', 'mc_percent': 300, 'mc_remaining_time': -5}})):
+        printer.hear(payload)
+    fresh = Printer({'id': 7, 'ip_address': 'x', 'access_code': 'x'}, {}, lambda: None)
+    fresh.hear(json.dumps({'print': {'gcode_file': f'gpro-{ID}.gcode.3mf'}}))
+    printer.state['ams'] = AMS
+    assert (printer.status()['percent'], printer.status()['minutes_left']) == (100, 0)
 
 
 # --- What the printer says ---
@@ -225,9 +278,46 @@ def test_a_print_is_handed_on_and_reported(tmp_path, monkeypatch, fails, state):
             thread.join(5)
     helper.turn()
     helper.turn()
-    assert helper.printers[7].sent == [(ID, 'Bracket', 1, b'content')]
+    assert [sent[:4] for sent in helper.printers[7].sent] == [(ID, 'Bracket', 1, b'content')]
     assert [report['state'] for report in gpro.said[2]['reports']] == [state]
     assert not gpro.said[3]['reports']      # said once
+
+
+def settle():
+    for thread in threading.enumerate():
+        if '_send' in thread.name:
+            thread.join(5)
+
+
+def test_a_print_handed_over_again_is_not_sent_again(tmp_path):
+    """GPRO was restarted, and forgot that it had handed it over."""
+    gpro = PretendGpro()
+    helper = Helper(gpro, tmp_path, PretendPrinter)
+    helper.turn()
+    job = {'id': ID, 'printer_id': 7, 'part_name': 'Bracket', 'spool': 1}
+    for _ in range(2):
+        gpro.print = job
+        helper.turn()
+        settle()
+    helper.turn()
+    assert len(helper.printers[7].sent) == 1
+    assert [report['state'] for report in gpro.said[-1]['reports']] == ['printing']
+    # Nor is another, while one is on its way
+    helper.printers[7].sending = True
+    gpro.print = {**job, 'id': 'other'}
+    helper.turn()
+    assert len(helper.printers[7].sent) == 1 and helper.reports[-1]['state'] == 'failed'
+
+
+def test_after_a_sleep_it_connects_afresh(tmp_path):
+    helper = Helper(PretendGpro(), tmp_path, PretendPrinter)
+    helper.turn()
+    before = helper.printers[7]
+    helper.turn()
+    assert helper.printers[7] is before
+    helper.clock -= 3600
+    helper.turn()
+    assert helper.printers[7] is not before
 
 
 def test_the_key_only_goes_over_https():
@@ -274,6 +364,31 @@ def test_a_program_that_does_not_work_is_not_used(installed, content, monkeypatc
     assert not ours.get(program['version'], HasProgram(content))
     assert (installed / 'current').resolve().name == 'old'
     assert not ours.get(program['version'], None)       # and not asked for again and again
+
+
+def test_no_answer_is_not_the_versions_fault(installed):
+    program = PrintHelperService.program()
+
+    class Down:
+        def program(self): raise GproError('busy')
+    ours = Updates(installed)
+    assert not ours.get(program['version'], Down())
+    ours.not_before = 0
+    assert ours.get(program['version'], HasProgram(program['content']))
+
+
+def test_a_helper_gpro_refuses_gets_the_version_gpro_has(installed):
+    """GPRO went back to an older version, which doesn't know what this one says."""
+    program = PrintHelperService.program()
+
+    class Older(HasProgram):
+        def check_in(self, **said):
+            error = GproError('printers.0.new_thing: not permitted')
+            error.refused = True
+            raise error
+    ours = Updates(installed)
+    assert Helper(Older(program['content']), installed, PretendPrinter, updates=ours).turn()
+    assert (installed / 'current').resolve().name == program['version']
 
 
 def test_a_version_that_failed_before_is_left_alone(installed):

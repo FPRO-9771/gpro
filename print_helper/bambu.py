@@ -23,6 +23,7 @@ PLATE = 'Metadata/plate_1.gcode'
 BUSY = ('PREPARE', 'SLICING', 'RUNNING')
 FREE = {'IDLE': None, 'FINISH': 'done', 'FAILED': 'failed'}
 START_WITHIN = 90
+ANSWER_WITHIN = 15
 _NAME = re.compile(r'gpro-([0-9a-f-]{36})\.gcode\.3mf')
 
 log = logging.getLogger('print_helper')
@@ -89,6 +90,11 @@ def merge(old, new):
     return new
 
 
+def _between(value, most: int) -> Optional[int]:
+    """A number as GPRO will take it: whole, and from 0 to ``most``."""
+    return max(0, min(most, int(value))) if isinstance(value, (int, float)) else None
+
+
 class Printer:
     """Stays connected to one printer, and knows what it is doing."""
 
@@ -105,6 +111,7 @@ class Printer:
         self.answer: Optional[Dict] = None
         self.sending = False
         self.changed = threading.Condition(threading.RLock())
+        self.heard = 0      # how many times it has said what it is doing
         self.tried_at = -1e9
         self.connecting = self.closed = False
 
@@ -174,6 +181,9 @@ class Printer:
             return
         client.subscribe(f'device/{self.serial}/report')
         log.info('Printer %s: connected', self.id)
+        self._ask_status()
+
+    def _ask_status(self) -> None:
         self.ask({'pushing': {'sequence_id': '0', 'command': 'pushall'}})
 
     def _disconnected(self, *_) -> None:
@@ -191,13 +201,15 @@ class Printer:
             raise CouldNotSend('The printer stopped answering.')
 
     def hear(self, payload: bytes) -> None:
-        """Take in a message from the printer."""
+        """Take in a message from the printer. One that makes no sense is let go."""
         try:
             said = json.loads(payload).get('print')
-        except ValueError:
-            return
-        if not isinstance(said, dict):
-            return
+            if isinstance(said, dict):
+                self._take_in(said)
+        except Exception:
+            log.exception('Printer %s said something odd', self.id)
+
+    def _take_in(self, said: Dict) -> None:
         with self.changed:
             if said.get('command') == 'project_file':
                 self.answer = said
@@ -206,12 +218,18 @@ class Printer:
                 self.online = 'gcode_state' in self.state
                 if self.online:
                     self.why_not = None
-                named = _NAME.search(self.state.get('gcode_file') or '')
-                if named and self.state['gcode_state'] in (*BUSY, 'PAUSE'):
-                    self.print_id = named.group(1)
+                if 'gcode_state' in said:
+                    self.heard += 1
+                if self._named() and self.state.get('gcode_state') in (*BUSY, 'PAUSE'):
+                    self.print_id = self._named()
             self.changed.notify_all()
 
     # --- What it is doing ---
+
+    def _named(self) -> Optional[str]:
+        """The id of GPRO's print it has. None for one started some other way."""
+        named = _NAME.search(self.state.get('gcode_file') or '')
+        return named and named.group(1)
 
     def status(self) -> Dict:
         """What to tell GPRO."""
@@ -222,27 +240,28 @@ class Printer:
             said = {'printer_id': self.id, 'spools': words.spools(self.state),
                     'problem': words.problem(self.state)}
             if doing in FREE:
-                named = _NAME.search(self.state.get('gcode_file') or '')
-                ours = (named.group(1) if named else self.print_id) if FREE[doing] else None
+                ours = (self._named() or self.print_id) if FREE[doing] else None
                 return {**said, 'state': 'free', 'print_id': ours, 'ended': FREE[doing]}
-            # Someone else's print, started another way, has no id
-            named = _NAME.search(self.state.get('gcode_file') or '')
             return {**said, 'state': 'paused' if doing == 'PAUSE' else 'printing',
-                    'print_id': named.group(1) if named else None, 'step': words.step(self.state),
-                    'percent': self.state.get('mc_percent'),
-                    'minutes_left': self.state.get('mc_remaining_time')}
+                    'print_id': self._named(), 'step': words.step(self.state),
+                    'percent': _between(self.state.get('mc_percent'), 100),
+                    'minutes_left': _between(self.state.get('mc_remaining_time'), 100_000)}
 
     # --- Printing ---
 
-    def print(self, print_id: str, part_name: str, spool: int, content: bytes) -> None:
+    def print(self, print_id: str, part_name: str, spool: int, content: bytes, before: float) -> None:
         """
         Send a print file and start it, once.
+
+        Args:
+            before: The clock time after which it must not start: the bed may not be clear. A
+                clock time, as this Mac may sleep in the middle, and other timers stop then
 
         Raises:
             CouldNotSend: It has not started
             MayHaveStarted: It might have
         """
-        self._check_free()
+        self._check_free(before)
         name = f'gpro-{print_id}.gcode.3mf'
         try:
             files = Files(self.details['ip_address'], self.details['access_code'])
@@ -261,7 +280,7 @@ class Printer:
                                'send it again.') from error
 
         with self.changed:
-            self._check_free()
+            self._check_free(before)
             self.answer = None
             outside = spool == words.OUTSIDE_SPOOL
             self.ask({'print': {
@@ -278,6 +297,15 @@ class Printer:
                 if not self.changed.wait(until - time.monotonic()) and time.monotonic() >= until:
                     raise MayHaveStarted('The printer never said it had started. Go and look at it.')
 
-    def _check_free(self) -> None:
-        if self.status()['state'] != 'free':
-            raise CouldNotSend('The printer is busy, or not answering.')
+    def _check_free(self, before: float) -> None:
+        """Ask the printer, rather than trust what it said last: that may be from before a sleep."""
+        with self.changed:
+            heard = self.heard
+            self._ask_status()
+            if not self.changed.wait_for(lambda: self.heard > heard, ANSWER_WITHIN):
+                raise CouldNotSend('The printer is not answering.')
+            if self.status()['state'] != 'free':
+                raise CouldNotSend('The printer is busy.')
+        if time.time() > before:
+            raise CouldNotSend('Sending it took too long, so it was not started. Check the bed is still '
+                               'empty, then send it again.')

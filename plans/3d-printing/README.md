@@ -1,7 +1,7 @@
 # Plan: 3D Printing
 
-**Status:** Step 2 built 25 December 2026, and a guided **Send to 3D Printer** (beta) 27 December; not
-deployed; nothing printed from it yet. GPRO sending prints by itself waits for the lab tests · **Priority:** not set
+**Status:** Built, and tried on a real A1 by script, 29 December 2026; not deployed. [STATUS.md](STATUS.md) has the
+latest. This page is why it works the way it does
 
 | File | For |
 |------|-----|
@@ -91,7 +91,7 @@ In this order. Any of them failing changes the plan. The first two need no code.
       plate from `Test_Cut`, 42 minutes and 29 g. **Still to do:** the team's presets, and the comparison. Slice a real part by command on Linux with the team's presets.
       Open the result in Bambu Studio and compare it with the same part sliced there: time,
       filament, supports.
-- [ ] **4. Sending.** From one lab computer, a short script sends that file to the A1, starts it
+- [x] **4. Sending** (29 December, at Brian's home). From one lab computer, a short script sends that file to the A1, starts it
       and reads its progress.
 
 ## Order of work
@@ -104,9 +104,9 @@ In this order. Any of them failing changes the plan. The first two need no code.
 
 ## Open questions
 
-- Which firmware does the A1 have? Developer Mode came to the A series with 01.05.00.00.
+- Which firmware does the lab's A1 have? Brian's own has 01.09. Developer Mode came to the A series with 01.05.00.00.
 - Does the A1 have an AMS lite (several filaments), or one spool?
-- Are all 8 computers Macs? Which macOS versions? Who has the admin password?
+- Which macOS versions are the 8 Macs on?
 - The lab is on the school's private, password-protected network. Who has the password, and can the
   computers reach the printer on it?
 - Which presets does the team want to offer? Who agrees them?

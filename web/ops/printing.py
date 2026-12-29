@@ -257,6 +257,17 @@ def prepare_print(params: PrintInput, ctx: OpContext):
 
 
 @op(
+    name='get_prepared_picture',
+    description='The picture of a print file: the parts as they will lie on the bed.',
+    kind=OpKind.OUTPUT,
+    input=PrintInput,
+    output=FileOutput,
+)
+def get_prepared_picture(params: PrintInput, ctx: OpContext):
+    return PrintService.picture(PrintService.file_name(params.id, **_choices(params)))
+
+
+@op(
     name='download_print_file',
     description='Get the file that prints a part, to open in Bambu Studio.',
     kind=OpKind.OUTPUT,

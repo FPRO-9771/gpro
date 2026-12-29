@@ -23,6 +23,7 @@ const PrintSend = (() => {
     let params = null;      // what is ready to send
     let printers = [];
     let run = null;         // the print being followed
+    let picked = null;      // the printer they chose, or were offered first
     let timer = null;
 
     function show(name) {
@@ -31,10 +32,6 @@ const PrintSend = (() => {
         find('cancel').hidden = name !== 'progress' || run?.state !== 'waiting';
         // Not while it is on its way: the first press is still being acted on
         find('another').hidden = name !== 'progress' || ['waiting', 'sending'].includes(run?.state);
-    }
-
-    function minutes(count) {
-        return count >= 60 ? `${Math.floor(count / 60)} h ${count % 60} min` : `${count} min`;
     }
 
     function choice(group, value, label, { note = '', color = null, off = false } = {}) {
@@ -73,16 +70,22 @@ const PrintSend = (() => {
         return '';
     }
 
+    /** Ask them to look at the bed again: it is not the one they looked at, or not just now. */
+    function lookAgain() {
+        find('looked').checked = false;
+    }
+
     function showPrinters() {
-        const chosen = form.elements.printer?.value;
         find('printers').replaceChildren(...printers.map((printer) => {
             const note = busy(printer);
-            const left = printer.state === 'printing' && printer.minutes_left ? `, ${minutes(printer.minutes_left)} left` : '';
+            const left = printer.state === 'printing' && printer.minutes_left ? `, ${PrintShow.minutes(printer.minutes_left)} left` : '';
             return choice('printer', printer.printer_id, printer.name, { note: note + left, off: Boolean(note) });
         }));
         const free = [...form.querySelectorAll('[name=printer]:not(:disabled)')];
-        const pick = free.find((input) => input.value === chosen) || free[0];
+        picked ??= free[0]?.value ?? null;
+        const pick = free.find((input) => input.value === picked);
         if (pick) pick.checked = true;
+        else lookAgain();       // taken by someone else: they choose, never the page
         showSpools();
     }
 
@@ -98,7 +101,9 @@ const PrintSend = (() => {
             });
         });
         find('spools').replaceChildren(...(spools.length ? spools : [document.createTextNode(
-            printer ? 'There is no filament in this printer.' : 'Every printer is busy. Try again when one is free.')]));
+            printer ? 'There is no filament in this printer.'
+                : printers.some((each) => !busy(each)) ? 'That printer is busy now. Choose another.'
+                    : 'Every printer is busy. Try again when one is free.')]));
         const usable = [...form.querySelectorAll('[name=spool]:not(:disabled)')];
         const pick = usable.find((input) => input.value === chosen) || (usable.length === 1 ? usable[0] : null);
         if (pick) pick.checked = true;
@@ -128,13 +133,10 @@ const PrintSend = (() => {
         const printing = run.state === 'printing';
         const heading = printing ? (run.paused ? 'The printer needs help' : (run.step || 'Printing')) : TITLES[run.state];
         find('state').textContent = heading;
-        const percent = run.state === 'done' ? 100 : (run.percent || 0);
         const bar = find('bar');
         bar.hidden = !(printing || run.state === 'done');
-        bar.setAttribute('aria-valuenow', percent);
-        bar.firstElementChild.style.width = `${percent}%`;
-        bar.firstElementChild.textContent = percent > 8 ? `${percent}%` : '';
-        const left = printing && run.minutes_left ? `About ${minutes(run.minutes_left)} left on ${run.printer_name}.` : '';
+        PrintShow.bar(bar, run.state === 'done' ? 100 : (run.percent || 0));
+        const left = printing && run.minutes_left ? `About ${PrintShow.minutes(run.minutes_left)} left on ${run.printer_name}.` : '';
         find('detail').textContent = run.problem || {
             waiting: 'This takes a few seconds.',
             sending: `Stay by ${run.printer_name} and watch the first layer go down.`,
@@ -146,14 +148,8 @@ const PrintSend = (() => {
     }
 
     function follow(next) {
-        const isNew = run?.id !== next.id;
         run = next;
-        if (isNew) {
-            const picture = find('picture');
-            picture.hidden = true;
-            picture.onload = () => { picture.hidden = false; };
-            picture.src = API.opUrl('get_print_picture', { print_id: run.id });
-        }
+        PrintShow.picture(find('picture'), PrintShow.ofRun(run));
         showRun();
     }
 
@@ -163,7 +159,11 @@ const PrintSend = (() => {
             if (run && !OVER.includes(run.state)) follow(await API.op('get_print_run', { print_id: run.id }));
             else if (!run) await look();
         } catch (error) {
-            // Keep what is on screen: the next look may work
+            if (run && error.code === 'not_found') {
+                // GPRO was restarted in the moment this was sent, and doesn't have it
+                follow({ ...run, state: 'unknown', problem: 'GPRO lost track of this print. Check the printer before you send it again.' });
+            }
+            // Otherwise keep what is on screen: the next look may work
             if (!find('loading').hidden) show('by-hand');
         }
         if (modal.classList.contains('show') && !(run && OVER.includes(run.state))) timer = setTimeout(tick, EVERY);
@@ -171,7 +171,12 @@ const PrintSend = (() => {
 
     modal.addEventListener('shown.bs.modal', tick);
     modal.addEventListener('hidden.bs.modal', () => clearTimeout(timer));
-    form.addEventListener('change', (event) => { if (event.target.name === 'printer') showSpools(); });
+    form.addEventListener('change', (event) => {
+        if (event.target.name !== 'printer') return;
+        picked = event.target.value;
+        lookAgain();
+        showSpools();
+    });
 
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
@@ -190,7 +195,7 @@ const PrintSend = (() => {
             Notify.error(error.message);
         } finally {
             go.disabled = false;
-            find('looked').checked = false;
+            lookAgain();
             tick();
         }
     });
@@ -205,7 +210,8 @@ const PrintSend = (() => {
 
     // The one before goes on printing, and is on the 3D Printers page
     find('another').addEventListener('click', () => {
-        run = null;
+        run = picked = null;
+        lookAgain();
         show('loading');
         tick();
     });
@@ -219,7 +225,11 @@ const PrintSend = (() => {
         /** Start afresh, unless a print is still under way. */
         open() {
             if (run && OVER.includes(run.state)) run = null;
-            if (!run) show('loading');
+            if (!run) {
+                picked = null;
+                lookAgain();
+                show('loading');
+            }
             bootstrap.Modal.getOrCreateInstance(modal).show();
         },
     };

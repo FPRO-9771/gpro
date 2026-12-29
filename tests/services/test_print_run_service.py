@@ -153,6 +153,15 @@ def test_a_print_nobody_took_never_starts_later(lab):
     assert state(run).state == 'expired'
 
 
+def test_a_print_from_before_a_restart_is_not_handed_over(lab, monkeypatch):
+    """The GPRO before may have done that already."""
+    check_in(lab[1])
+    run = send(lab)
+    monkeypatch.setattr(service, '_started', service._now() + timedelta(seconds=1))
+    assert check_in(lab[1]).print is None
+    assert state(run).state == 'unknown'
+
+
 def test_a_print_is_never_handed_over_again(lab):
     check_in(lab[1])
     run = send(lab)
@@ -263,7 +272,7 @@ def test_deleting_the_part_and_printer_keeps_the_record(lab):
     run = send(lab)
     PrintService.delete(lab[0].id)
     service.PrinterService.delete(lab[1].id)
-    assert state(run).part_name == 'Bracket'
+    assert (state(run).part_name, state(run).state) == ('Bracket', 'unknown')     # not printing for ever
 
 
 # --- Who may do what ---

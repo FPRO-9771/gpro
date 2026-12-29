@@ -65,6 +65,10 @@ class PrinterService:
     @staticmethod
     def delete(printer_id: int) -> None:
         printer = PrinterService.require(printer_id)
+        # GPRO can't follow a print on it any more
+        PrintRun.query.filter_by(printer_id=printer_id).filter(
+            PrintRun.state.in_(('waiting', 'sending', 'printing'))).update({
+                'state': 'unknown', 'problem': f'{printer.name} was removed from GPRO.'})
         PrintRun.query.filter_by(printer_id=printer_id).update({'printer_id': None})
         db.session.delete(printer)
         db.session.commit()

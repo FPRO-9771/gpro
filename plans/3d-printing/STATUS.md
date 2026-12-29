@@ -31,6 +31,10 @@ printers at once, one of them jamming.
 Students must be able to fix the usual problems without him. The first full test is on the live site, with
 his home printer standing in for the lab's: no private copies.
 
+**Reviewed before deploying, 29 December,** by a second reader too. Fixed: a print starting hours late after a Mac
+slept, the bed tick outliving the look, a print handed over twice around a deploy, Macs cut off by going back to an
+older GPRO, and memory for the picture.
+
 ## Next, in order
 
 1. At home: a print sent with GPRO's own button through the helper. See if the part's picture shows on the
