@@ -33,6 +33,15 @@ class Progress(OpOutput):
     minutes_left: Optional[int] = None
 
 
+class Problem(OpOutput):
+    """``problem`` is what is wrong and ``fix`` what to do, in plain words. ``code`` is Bambu's, if
+    the printer gave one. ``urgent`` means it is dangerous."""
+    problem: Optional[str] = None
+    fix: Optional[str] = None
+    code: Optional[str] = None
+    urgent: bool = False
+
+
 class RunOnPrinter(OpOutput):
     """``mine`` is whether the person asking sent it. The part's id and Onshape address go if it is
     removed from GPRO."""
@@ -47,13 +56,12 @@ class RunOnPrinter(OpOutput):
     changed_at: datetime
 
 
-class PrinterStatus(Progress):
+class PrinterStatus(Progress, Problem):
     """``run`` is GPRO's print on it now, and ``last`` the one before. It can be printing with no
     ``run``: someone used Bambu Studio. ``trouble`` is where to look when it is offline."""
     printer_id: int
     name: str
     state: Literal['free', 'printing', 'paused', 'offline']
-    problem: Optional[str] = None
     trouble: Optional[Literal['computer', 'printer', 'details', 'settings', 'connecting']] = None
     ip_address: Optional[str] = None
     spools: List[Spool]
@@ -89,7 +97,7 @@ class PrinterStatusList(PrintHelperList):
     printers: List[PrinterStatus]
 
 
-class PrintRun(Progress):
+class PrintRun(Progress, Problem):
     """``problem`` is why it stopped, or what the printer needs while it is paused."""
     id: str
     printed_part_id: Optional[str] = None
@@ -98,7 +106,6 @@ class PrintRun(Progress):
     sent_by: Optional[str] = None
     state: Literal['waiting', 'sending', 'printing', 'done', 'failed', 'cancelled', 'expired', 'unknown']
     paused: bool = False
-    problem: Optional[str] = None
     copies: int
     seconds: int
     grams: float
@@ -274,6 +281,9 @@ class HelperPrinter(OpInput):
     layer: Optional[int] = Field(default=None, ge=0, description='The layer it is on, from 1.')
     layers: Optional[int] = Field(default=None, ge=0, description='How many layers there are.')
     problem: Optional[str] = Field(default=None, max_length=300, description='In plain words.')
+    fix: Optional[str] = Field(default=None, max_length=300, description='What to do about it.')
+    code: Optional[str] = Field(default=None, max_length=30, description="Bambu's code for it.")
+    urgent: bool = Field(default=False, description='Whether it is dangerous.')
     wrong_details: bool = Field(
         default=False, description='Offline because what Settings has for it is wrong.')
     spools: List[HelperSpool] = Field(default=[], description='The filament in it.')

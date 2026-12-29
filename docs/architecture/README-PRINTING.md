@@ -63,7 +63,7 @@ file as a project but not as already sliced**, so those steps press Slice plate.
 seconds while something prints, every 20 when nothing does, and not at all in a hidden tab. It fills in:
 
 - **The menu item**, left of the user's name. Quiet, like the CNC's on the machine-control branch: a dot and
-  a few words, never a filled pill. It speaks for a printer that needs help, then your own print, then the
+  a few words, never a filled pill; the dot turns into a warning triangle when a printer needs help. It speaks for a printer that needs help, then your own print, then the
   others; several at once is "2 printing". When machine control is merged, the two sit side by side, and
   their styles (`.printer-nav`, `.machine-nav`) should become one.
 - **Steps, then a bar** (`templates/print/_steps.html`, `PrintShow.progress`). The helper says which `stage` a
@@ -83,8 +83,10 @@ Developer Mode, 29 December 2026.
 - After the start it still says how the *last* print ended, then `IDLE`, then `RUNNING`.
 - Stopped at the printer, it says `FAILED` with `gcode_file` blank. So the helper remembers which print it had.
 - It sends only what changed. Lists of spools have to be merged by id.
-- What its error codes mean is in `print_helper/words.py`. Add one only when it has been seen or Bambu
-  explains it; any other shows its code.
+- What its error codes mean is in `print_helper/words.py`: what is wrong and what to do, in our own words, for
+  those someone in the lab could meet. The A1's whole list is in Bambu Studio's folder on a Mac
+  (`~/Library/Application Support/BambuStudio/hms/hms_en.json`). Any other code is shown, with a link to
+  Bambu's help. `urgent` ones say to switch the printer off.
 
 ### Installing the helper
 

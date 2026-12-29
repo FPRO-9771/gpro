@@ -148,7 +148,9 @@ const PrintSend = (() => {
         find('state').textContent = heading;
         find('going').hidden = !(printing || run.state === 'done');
         PrintShow.progress(find('going'), { ...run, done: run.state === 'done' });
-        find('detail').textContent = run.problem || {
+        // While it prints, what is wrong has a box of its own, with what to do
+        PrintShow.problem(find('trouble'), printing ? run : {});
+        find('detail').textContent = printing && run.problem ? '' : run.problem || {
             waiting: 'This takes a few seconds.',
             sending: `Stay by ${run.printer_name} and watch the first layer go down.`,
             printing: run.paused ? 'Go and look at its screen.' : `${PrintShow.left(run)} on ${run.printer_name}.`,

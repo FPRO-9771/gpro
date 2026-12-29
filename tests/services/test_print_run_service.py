@@ -247,6 +247,33 @@ def test_steps_stay_ticked_and_the_bar_is_only_the_printing(lab, monkeypatch):
     assert now(stage='print', percent=100) == ('print', 100)
 
 
+def test_what_is_wrong_and_what_to_do(lab):
+    printer = lab[1]
+    check_in(printer)
+    run = send(lab)
+    check_in(printer)
+    check_in(reports=[{'print_id': run.id, 'state': 'printing'}])
+    trouble = {'problem': 'The nozzle is clogged.', 'fix': 'Clean it.', 'code': '0300-8016'}
+    check_in(printer, state='paused', print_id=run.id, **trouble)
+    for shown in (state(run), run_op('list_printer_status', {}, WEB).printers[0]):
+        assert (shown.problem, shown.fix, shown.code) == tuple(trouble.values()) and not shown.urgent
+    # Stopped, the printer says nothing more, but whoever sent it still wants to know why
+    check_in(printer, print_id=run.id, ended='failed')
+    assert state(run).problem == 'It was stopped at the printer. The nozzle is clogged.'
+
+
+def test_what_was_put_right_is_not_blamed(lab):
+    printer = lab[1]
+    check_in(printer)
+    run = send(lab)
+    check_in(printer)
+    check_in(reports=[{'print_id': run.id, 'state': 'printing'}])
+    check_in(printer, state='paused', print_id=run.id, problem='The nozzle is clogged.')
+    check_in(printer, state='printing', print_id=run.id)
+    check_in(printer, print_id=run.id, ended='failed')
+    assert state(run).problem == 'It was stopped at the printer.'
+
+
 def test_a_mac_with_the_old_helper_is_still_understood(lab):
     """It gets the new one by itself, but not in the middle of a print."""
     check_in(lab[1], state='printing', percent=40)

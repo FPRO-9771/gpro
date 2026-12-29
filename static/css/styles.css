@@ -1205,3 +1205,36 @@ a:hover {
     content: '\25CF';
     color: #2f6fb5;
 }
+
+/* A printer that needs help: a triangle in the menu in place of the dot, and a box on its card */
+.printer-nav .bi-exclamation-triangle-fill,
+.printer-nav.printer-help .printer-dot {
+    display: none;
+}
+
+.printer-nav.printer-help .bi-exclamation-triangle-fill {
+    display: inline;
+    color: var(--printer-tone);
+}
+
+.print-problem {
+    margin-top: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-left: 4px solid #d99a1c;
+    border-radius: 0.375rem;
+    background: #fdf5e3;
+    text-align: left;
+}
+
+.print-problem .bi {
+    color: #b87d0a;
+}
+
+.print-problem.urgent {
+    border-left-color: #b3261e;
+    background: #fbe9e7;
+}
+
+.print-problem.urgent .bi {
+    color: #b3261e;
+}

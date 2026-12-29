@@ -1,5 +1,6 @@
 """The print helper, against a pretend printer and a pretend GPRO."""
 import json
+import re
 import threading
 import time
 
@@ -126,7 +127,7 @@ def test_two_printers_do_not_wait_for_each_other(files):
     second.print(ID[::-1], 'Gear', 1, b'two', SOON)
     first.hear(json.dumps({'print': {'gcode_state': 'PAUSE', 'print_error': 0x12008014}}))
     assert (first.status()['state'], second.status()['state']) == ('paused', 'printing')
-    assert second.status()['print_id'] == ID[::-1] and second.status()['problem'] is None
+    assert second.status()['print_id'] == ID[::-1] and 'problem' not in second.status()
 
 
 def test_a_print_is_not_started_late(files, monkeypatch):
@@ -212,15 +213,27 @@ def test_the_steps_to_tick_off():
     assert said(0) is None and said(0, 1) == 'print' and said(14, 5) == 'print'
 
 
-def test_the_jam_of_29_december_in_words():
-    state = {'print_error': 302022676, 'hms': [{'attr': 318709760, 'code': 131079},
-                                               {'attr': 301994240, 'code': 131074}]}
-    assert words.problem(state).startswith('The filament in slot 2 is tangled or stuck')
-    assert "can't tell which filament" in words.problem({'print_error': 302022676})
-    clog = {'print_error': 0x12008016, 'hms': [{'attr': 301998848, 'code': 131078}]}
-    assert words.problem(clog).startswith('The filament in slot 4 is not coming out')
-    assert 'code 0300-0001' in words.problem({'print_error': 0x03000001})
-    assert words.problem({'print_error': 0, 'hms': state['hms']}) is None
+def test_what_went_wrong_on_29_december_in_words():
+    """What a real A1 said, and what someone in the lab is told."""
+    jam = words.problem({'print_error': 302022676, 'hms': [{'attr': 318709760, 'code': 131079},
+                                                           {'attr': 301994240, 'code': 131074}]})
+    assert jam['problem'] == 'The filament in slot 2 is tangled or stuck.' and jam['code'] == '1200-8014'
+    clog = words.problem({'print_error': 0x12008016, 'hms': [{'attr': 301998848, 'code': 131078}]})
+    assert clog['problem'].startswith('The filament in slot 4 is not coming out')
+    cold = words.problem({'print_error': 0x03008008})
+    assert 'right temperature' in cold['problem'] and "Don't touch the nozzle" in cold['fix']
+    assert not cold['urgent']
+
+
+def test_other_problems():
+    assert words.problem({'print_error': 0, 'hms': [{'attr': 301994240, 'code': 131074}]}) == {}
+    unknown = words.problem({'print_error': 0x03000001})
+    assert unknown['code'] == '0300-0001' and 'screen' in unknown['fix']
+    fire = words.problem({'print_error': 0x0300806E})
+    assert fire['urgent'] and 'Switch the printer off' in fire['fix']
+    for code, (what, fix) in words._ERRORS.items():
+        assert re.fullmatch('[0-9A-F]{4}-[0-9A-F]{4}', code)
+        assert what.endswith('.') and fix.endswith('.') and len(what) < 300 and len(fix) < 300
 
 
 def test_a_different_printer_gets_no_access_code(monkeypatch):

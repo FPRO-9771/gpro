@@ -33,6 +33,20 @@ const PrintShow = {
         this.bar(bar, done ? 100 : (percent || 0));
     },
 
+    /** What is wrong and what to do (templates/print/_problem.html), or nothing. */
+    problem(element, { problem, fix, code, urgent }) {
+        const box = element.querySelector('[data-is=trouble]');
+        const part = (name) => box.querySelector(`[data-is=${name}]`);
+        box.hidden = !problem;
+        box.classList.toggle('urgent', Boolean(urgent));
+        // Only what has changed, or a screen reader would say it all every few seconds
+        const say = (name, words) => { if (part(name).textContent !== words) part(name).textContent = words; };
+        say('what', problem || '');
+        say('fix', fix || '');
+        say('code', code ? `Bambu's code: ${code}` : '');
+        part('code').hidden = !code;
+    },
+
     /** "Layer 10 of 84. About 8 min left", as much of it as is known. */
     left({ stage, layer, layers, minutes_left: left }) {
         return [stage === 'print' && layer && layers ? `Layer ${layer} of ${layers}.` : '',

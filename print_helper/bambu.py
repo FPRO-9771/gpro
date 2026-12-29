@@ -242,8 +242,7 @@ class Printer:
             if not self.online or doing not in (*BUSY, *FREE, 'PAUSE'):
                 return {'printer_id': self.id, 'state': 'offline', 'problem': self.why_not or 'Connecting.',
                         'wrong_details': self.wrong_details}
-            said = {'printer_id': self.id, 'spools': words.spools(self.state),
-                    'problem': words.problem(self.state)}
+            said = {'printer_id': self.id, 'spools': words.spools(self.state), **words.problem(self.state)}
             if doing in FREE:
                 ours = (self._named() or self.print_id) if FREE[doing] else None
                 return {**said, 'state': 'free', 'print_id': ours, 'ended': FREE[doing]}
