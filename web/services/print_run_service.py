@@ -33,12 +33,13 @@ _charge: Dict[int, Dict] = {}   # by printer id: helper, since, and lost: when i
 _tried: Dict[tuple, float] = {}     # when each (printer, helper) was last given a go
 _status: Dict[int, Dict] = {}   # by printer id
 _reached: Dict[str, int] = {}   # the furthest stage each print has got to, by print id
+_troubled: Dict[str, str] = {}  # what was last wrong with each print, by print id
 
 
 def forget() -> None:
     """Start with no helper and no status, as GPRO does. For tests."""
     with _lock:
-        for kept in (_seen, _charge, _tried, _status, _reached):
+        for kept in (_seen, _charge, _tried, _status, _reached, _troubled):
             kept.clear()
 
 
@@ -158,7 +159,9 @@ class PrintRunService:
         status = _status.get(run.printer_id) if run.state == 'printing' else None
         if status and time.monotonic() - status['at'] <= FRESH_FOR:
             shown.update(PrintRunService._progress(status, run),
-                         paused=status['state'] == 'paused', problem=status.get('problem'))
+                         paused=status['state'] == 'paused',
+                         **{key: status.get(key) for key in ('problem', 'fix', 'code')},
+                         urgent=bool(status.get('urgent')))
         return shown
 
     @staticmethod
@@ -248,6 +251,11 @@ class PrintRunService:
         """Remember how far a print has got, so that no step is unticked: a printer goes back to
         finding its position after it has cleaned its nozzle."""
         print_id = status.get('print_id')
+        if print_id and status['state'] in ('printing', 'paused'):
+            if status.get('problem'):
+                _troubled[print_id] = status['problem']
+            elif status['state'] == 'printing':
+                _troubled.pop(print_id, None)       # put right
         if status['state'] == 'free':
             _reached.pop(print_id, None)
         elif print_id and status.get('stage'):
@@ -275,7 +283,9 @@ class PrintRunService:
         if ended == 'done':
             _change(run, 'done')
         elif ended == 'failed':
-            _change(run, 'failed', status.get('problem') or 'It was stopped at the printer.')
+            # Stopped, it no longer says what was wrong
+            wrong = status.get('problem') or _troubled.pop(run.id, None)
+            _change(run, 'failed', f'It was stopped at the printer. {wrong or ""}'.strip())
         else:
             _change(run, 'unknown', 'GPRO lost track of this print. Go and look at the printer.')
 

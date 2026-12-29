@@ -16,11 +16,43 @@ _STAGES = {
     'warm': (2, 7, 13), 'load': (4, 22, 24), 'clean': (1, 3, 8, 9, 14),
 }
 
-# Only those seen for real, or that Bambu's own pages explain. Any other shows its code
+_RESUME = "Then press Resume on the printer's screen."
+_MENTOR = 'Ask a mentor to look at it.'
+_NOZZLE = f'The nozzle is hot: ask a mentor to clean it. {_RESUME}'
+_CARD = 'Ask a mentor to check the memory card in the printer. Then send it again.'
+_OFF_NOW = 'Switch the printer off at the back NOW, and get a mentor. Don\'t turn it on again.'
+
+# What is wrong, and what to do, for the codes someone in the lab could meet. In our own words, from
+# Bambu Studio's list for the A1. Any other shows its code, and GPRO links to Bambu's help
 _ERRORS = {
-    '1200-8014': 'The printer can\'t tell which filament is in its print head. Do what its screen '
-                 'says, then press Resume there.',
+    '0300-4006': ('The nozzle is clogged.', _NOZZLE),
+    '0300-4008': ('It could not change the filament.', f'See that the spool turns freely and its tube is pushed in. {_RESUME}'),
+    '0300-8000': ('It paused, and doesn\'t say why.', 'If the print looks fine, press Resume on the printer\'s screen.'),
+    '0300-8001': ('Someone paused it.', 'Press Resume on the printer\'s screen to carry on.'),
+    '0300-8003': ('The print has come loose and is making spaghetti.', 'Press Stop on the printer, clear the bed when it is cool, and print it again.'),
+    '0300-8004': ('It has run out of filament.', f'Put in a new spool of the same kind. {_RESUME}'),
+    '0300-8005': ('The front cover of the print head has come off.', f'Put the cover back on: it is held by magnets. {_RESUME}'),
+    '0300-8006': ('It can\'t see the plate on the bed.', f'Put the plate on straight, with all four corners lined up. {_RESUME}'),
+    '0300-8007': ('It lost power in the middle of the print.', 'If the part is still stuck to the bed, press Resume on its screen. If not, press Stop and print it again.'),
+    '0300-8008': ('The nozzle can\'t stay at the right temperature.', f'Don\'t touch the nozzle: it may be hot. {_MENTOR} Its rubber cover may be loose or missing.'),
+    '0300-8009': ('The bed can\'t stay at the right temperature.', _MENTOR),
+    '0300-800C': ('Something is stopping the print head or bed from moving.', f'Look for anything in the way, and take it out. {_RESUME}'),
+    '0300-800D': ('The filament is not coming out properly.', f'See that the spool turns freely. If it does, the nozzle may be clogged. {_MENTOR}'),
+    '0300-800E': ('It can\'t find the print file.', _CARD),
+    '0300-8010': ('A fan in the print head isn\'t working properly.', _MENTOR),
+    '0300-8014': ('There is filament stuck on the nozzle, or the plate isn\'t on properly.', f'Put the plate on straight. {_NOZZLE}'),
+    '0300-8016': ('The nozzle is clogged.', _NOZZLE),
+    '0300-8017': ('There is something on the bed.', f'Clear the bed. {_RESUME}'),
+    '0300-8019': ('It can\'t find the plate on the bed.', f'Put the plate on straight, with nothing under it. {_RESUME}'),
+    '0300-806E': ('The nozzle is overheating.', _OFF_NOW),
+    '0300-806F': ('The bed is overheating.', _OFF_NOW),
+    '0500-400C': ('It has no memory card.', _CARD),
+    '0500-4015': ('Its memory card is full.', _CARD),
+    '0500-8013': ('It can\'t find the print file.', _CARD),
+    '0500-C010': ('It can\'t read its memory card.', _CARD),
+    '1200-8014': ('It can\'t tell which filament is in its print head.', f'Ask a mentor to clear the print head. {_RESUME}'),
 }
+_URGENT = ('0300-806E', '0300-806F')
 
 
 def step(state: Dict) -> Optional[str]:
@@ -38,23 +70,33 @@ def _parts(number: int) -> str:
     return f'{number >> 16:04X}-{number & 0xFFFF:04X}'
 
 
-def problem(state: Dict) -> Optional[str]:
-    """Why the printer has stopped, or None if nothing is wrong."""
+def problem(state: Dict) -> Dict:
+    """
+    Why the printer has stopped, for GPRO to show. Empty if nothing is wrong.
+
+    Returns:
+        'problem', what is wrong; 'fix', what to do; Bambu's 'code'; and 'urgent', if it is dangerous
+    """
     error = state.get('print_error') or 0
     if not error:
-        return None
-    for warning in state.get('hms') or []:
-        code = f'{_parts(warning.get("attr", 0))}-{_parts(warning.get("code", 0))}'
-        # 1200-1x00-0002-0002: the motor of slot x + 1 can't turn
-        if code.startswith('1200-1') and code.endswith('00-0002-0002') and code[6] in '0123':
-            return (f'The filament in slot {int(code[6]) + 1} is tangled or stuck. Free it, then do what '
-                    "the printer's screen says.")
-        # 1200-2x00-0002-0006: slot x + 1 feeds, but the nozzle isn't putting it out
-        if code.startswith('1200-2') and code.endswith('00-0002-0006') and code[6] in '0123':
-            return (f'The filament in slot {int(code[6]) + 1} is not coming out of the nozzle properly. It may '
-                    "be clogged. Do what the printer's screen says.")
+        return {}
     code = _parts(error)
-    return _ERRORS.get(code) or f"The printer has stopped (code {code}). Its screen says what to do."
+    what, fix = _ERRORS.get(code) or (
+        'The printer has stopped.', "Its own screen says what to do. If you aren't sure, ask a mentor.")
+    for warning in state.get('hms') or []:
+        said = f'{_parts(warning.get("attr", 0))}-{_parts(warning.get("code", 0))}'
+        if said[6] not in '0123':
+            continue
+        slot = int(said[6]) + 1
+        if said.startswith('1200-1') and said.endswith('00-0002-0002'):     # that slot's motor can't turn
+            what = f'The filament in slot {slot} is tangled or stuck.'
+            fix = f'Untangle the spool so that it turns freely, and push its tube in at both ends. {_RESUME}'
+            break
+        if said.startswith('1200-2') and said.endswith('00-0002-0006'):     # it feeds, but nothing comes out
+            what = f'The filament in slot {slot} is not coming out of the nozzle properly.'
+            fix = f'See that the spool turns freely. If it does, the nozzle may be clogged. {_MENTOR}'
+            break
+    return {'problem': what, 'fix': fix, 'code': code, 'urgent': code in _URGENT}
 
 
 def _color(value: Optional[str]) -> Optional[str]:

@@ -46,7 +46,7 @@ window.PrinterFix = {
     function describe(printer) {
         if (printer.trouble === 'connecting') return ['off', 'Connecting...'];
         if (printer.state === 'offline') return ['off', 'Not connected'];
-        if (printer.state === 'paused') return ['help', 'Needs help'];
+        if (printer.state === 'paused' || printer.problem) return ['help', printer.urgent ? 'Danger' : 'Needs help'];
         if (printer.state === 'printing') return ['busy', gettingReady(printer) ? 'Getting ready' : 'Printing'];
         if (printer.run) return ['busy', 'Starting'];
         return ['ok', 'Ready'];
@@ -65,7 +65,9 @@ window.PrinterFix = {
         let words = [name];
         if (help.length) {
             tone = 'help';
-            words.push(printers.length > 1 ? `${help[0].printer.name} needs help` : 'needs help');
+            const worst = (help.find(({ printer }) => printer.urgent) || help[0]).printer;
+            const what = worst.urgent ? 'switch it off now' : 'needs help';
+            words.push(printers.length > 1 ? `${worst.name}: ${what}` : what);
         } else if (one.length === 1) {
             const { printer } = one[0];
             tone = 'busy';
@@ -80,7 +82,7 @@ window.PrinterFix = {
         }
         link.className = `nav-link printer-nav printer-${tone}`;
         link.lastElementChild.textContent = words.join(' · ');
-        link.title = printers.map((printer) => `${printer.name}: ${describe(printer)[1]}`).join('\n');
+        link.title = printers.map((printer) => `${printer.name}: ${printer.problem || describe(printer)[1]}`).join('\n');
     }
 
     // --- Pop-ups ---
@@ -102,8 +104,9 @@ window.PrinterFix = {
         if (!before || document.querySelector('#send-modal.show')) return;
         printers.forEach((printer) => {
             const { run, last } = printer;
-            if (run?.mine && now[run.id] === 'paused' && before[run.id] !== 'paused') {
-                Notify.warning(`${run.part_name} needs help on ${printer.name}. ${printer.problem || ''}`.trim());
+            // On the 3D Printers page its card says so, and a pop-up would cover it
+            if (!cards && run?.mine && now[run.id] === 'paused' && before[run.id] !== 'paused') {
+                Notify.warning(`${run.part_name} needs help on ${printer.name}. ${printer.problem || ''} ${printer.fix || ''}`.trim());
             }
             if (!last?.mine || !['going', 'paused'].includes(before[last.id])) return;
             if (last.state === 'done') Notify.success(`${last.part_name} is done! Go and get it from ${printer.name}.`);
@@ -138,13 +141,15 @@ window.PrinterFix = {
 
         let detail = '';
         if (printer.trouble === 'computer') detail = '';
-        else if (printer.problem) detail = printer.problem;
+        else if (printer.state === 'offline') detail = printer.problem || '';
+        else if (printer.problem) detail = '';     // it is said below, with what to do
         else if (going) detail = PrintShow.left(printer);
         else if (printer.run) detail = 'On its way to the printer.';
         else if (run?.state === 'done') detail = 'Done. If it is still on the bed, take it off.';
         else if (run) detail = run.problem || '';
         else detail = 'Nothing printed yet.';
         part('detail').textContent = detail;
+        PrintShow.problem(card, printer.state === 'offline' ? {} : printer);
     }
 
     /** On a part's page: whether it is on a printer now. */
