@@ -54,7 +54,7 @@ Send window ──send_print──► PrintRun: waiting ◄──check_in_print_
 
 With no printer in reach, the window and the 3D Printers page say what to do (`templates/print/_fix.html`),
 in steps a student can follow with no password: `trouble` in `list_printer_status` says whether it is the
-Macs, the printer or a missing setting. The window also has the steps for Bambu Studio. **Bambu Studio opens our
+Macs, the printer, or a missing or wrong setting. The window also has the steps for Bambu Studio. **Bambu Studio opens our
 file as a project but not as already sliced**, so those steps press Slice plate.
 
 ### Following a print
@@ -66,6 +66,10 @@ seconds while something prints, every 20 when nothing does, and not at all in a 
   a few words, never a filled pill. It speaks for a printer that needs help, then your own print, then the
   others; several at once is "2 printing". When machine control is merged, the two sit side by side, and
   their styles (`.printer-nav`, `.machine-nav`) should become one.
+- **Steps, then a bar** (`templates/print/_steps.html`, `PrintShow.progress`). The helper says which `stage` a
+  print is on: warm, load, clean or print. GPRO keeps the furthest one reached, as the A1 goes back to finding
+  its position after cleaning. The A1's own percentage counts getting ready, a third of a small print, so GPRO
+  takes that part off: the print file says how much it is (`percent_before_printing`).
 - **Pop-ups**, only for the person who sent the print: it is done, needs help, or didn't finish.
 - **The 3D Printers page** (`/prints/printers`), a card for each printer.
 

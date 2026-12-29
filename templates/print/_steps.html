@@ -1,0 +1,9 @@
+{# The steps of a print, ticked off by PrintShow.progress (static/js/print-show.js), then a bar for
+   the printing itself. Goes inside an element with data-progress #}
+<ol class="print-steps" data-is="steps" hidden>
+    <li data-stage="warm">Warming up</li>
+    <li data-stage="load">Loading the filament</li>
+    <li data-stage="clean">Cleaning the nozzle</li>
+    <li data-stage="print">Printing</li>
+</ol>
+<div class="progress my-2" data-is="bar" role="progressbar" aria-label="Printed" aria-valuemin="0" aria-valuemax="100" hidden><div class="progress-bar bg-success"></div></div>

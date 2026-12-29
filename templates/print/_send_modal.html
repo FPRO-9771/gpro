@@ -14,18 +14,21 @@
                 <form id="send-form" hidden>
                     <h6>Printer</h6>
                     <div id="send-printers" class="mb-3"></div>
+                    <div id="send-choices">
                     <h6>Filament</h6>
                     <div id="send-spools" class="mb-3"></div>
                     <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="send-looked" required>
                         <label class="form-check-label" for="send-looked"><strong>I looked at the printer.</strong> The bed is empty and nothing is in the way.</label>
                     </div>
+                    </div>
+                    <p id="send-busy" class="mb-0" hidden></p>
                 </form>
 
                 <div id="send-progress" class="text-center" aria-live="polite" hidden>
                     <img id="send-picture" class="img-fluid mb-2" width="240" height="240" alt="Your part, the way it prints" hidden>
                     <h5 id="send-state"></h5>
-                    <div class="progress my-3" id="send-bar" role="progressbar" aria-label="Printed" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar bg-success"></div></div>
+                    <div id="send-going" data-progress>{% include 'print/_steps.html' %}</div>
                     <p id="send-detail" class="mb-0"></p>
                     <p id="send-later" class="form-text mb-0">You can close this and carry on. To see it again, press <strong>3D Printer</strong> at the top of any page.</p>
                 </div>

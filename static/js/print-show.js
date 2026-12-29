@@ -14,6 +14,31 @@ const PrintShow = {
         element.firstElementChild.textContent = percent > 12 ? `${percent}%` : '';
     },
 
+    /**
+     * Tick off the steps of a print, then show the bar for the printing (templates/print/_steps.html).
+     * With no stage, which a printer doesn't always give, there is only the bar.
+     */
+    progress(element, { stage, percent, done = false }) {
+        const steps = element.querySelector('[data-is=steps]');
+        const bar = element.querySelector('[data-is=bar]');
+        const items = [...steps.children];
+        const at = done ? items.length : items.findIndex((item) => item.dataset.stage === stage);
+        steps.hidden = at < 0;
+        items.forEach((item, index) => {
+            item.className = index < at ? 'done' : (index === at ? 'now' : '');
+            if (index === at) item.setAttribute('aria-current', 'step');
+            else item.removeAttribute('aria-current');
+        });
+        bar.hidden = !done && at >= 0 && stage !== 'print';
+        this.bar(bar, done ? 100 : (percent || 0));
+    },
+
+    /** "Layer 10 of 84. About 8 min left", as much of it as is known. */
+    left({ stage, layer, layers, minutes_left: left }) {
+        return [stage === 'print' && layer && layers ? `Layer ${layer} of ${layers}.` : '',
+            left ? `About ${this.minutes(left)} left` : ''].filter(Boolean).join(' ');
+    },
+
     /** Show a picture once it has loaded. Without one, or if there is none, nothing shows. */
     picture(image, url) {
         if (image.dataset.shows === (url || '')) return;

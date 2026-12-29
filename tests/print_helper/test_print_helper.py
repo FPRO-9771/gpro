@@ -204,6 +204,14 @@ def test_spools():
     assert words.spools({})[0]['id'] == words.OUTSIDE_SPOOL
 
 
+def test_the_steps_to_tick_off():
+    said = lambda step, layer=0: words.stage({'stg_cur': step, 'layer_num': layer})  # noqa: E731
+    # In the order an A1 did them. It finds its position again after cleaning: GPRO keeps the tick
+    assert [said(step) for step in (2, 13, 24, 4, 3, 14, 13)] == [
+        'warm', 'warm', 'load', 'load', 'clean', 'clean', 'warm']
+    assert said(0) is None and said(0, 1) == 'print' and said(14, 5) == 'print'
+
+
 def test_the_jam_of_29_december_in_words():
     state = {'print_error': 302022676, 'hms': [{'attr': 318709760, 'code': 131079},
                                                {'attr': 301994240, 'code': 131074}]}
@@ -222,7 +230,7 @@ def test_a_different_printer_gets_no_access_code(monkeypatch):
     monkeypatch.setattr(bambu.ssl, 'get_server_certificate', lambda *_, **__: 'pem')
     monkeypatch.setattr(bambu.subprocess, 'run',
                         lambda *_, **__: type('Done', (), {'stdout': 'subject=CN=SERIAL'}))
-    with pytest.raises(bambu.WrongPrinter, match='different one'):
+    with pytest.raises(bambu.WrongPrinter, match='SERIAL, and GPRO has ANOTHER'):
         printer.certificate()
     printer.details['serial_number'] = 'SERIAL'
     printer.known['SERIAL'] = 'the mark it had before'

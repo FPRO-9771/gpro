@@ -12,6 +12,7 @@ import re
 import struct
 import zipfile
 from datetime import UTC, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -313,6 +314,23 @@ class PrintService:
         if not file.exists():
             raise NotFoundError('Picture' if picture else 'Print file')
         return file.read_bytes()
+
+    @staticmethod
+    @lru_cache(maxsize=64)
+    def percent_before_printing(name: str) -> int:
+        """How much of the printer's percentage goes by before the first layer of a print file.
+        The slicer writes both in it: M73 P is the percentage, M73 L the layer."""
+        percent = 0
+        try:
+            with zipfile.ZipFile(io.BytesIO(PrintService.kept(name))) as archive, archive.open(slicing.PLATE) as lines:
+                for line in lines:
+                    if line.startswith(b'M73 L'):
+                        return min(percent, 99)
+                    found = re.match(rb'M73 P(\d+)', line)
+                    percent = int(found.group(1)) if found else percent
+        except (NotFoundError, zipfile.BadZipFile, KeyError):
+            pass
+        return 0
 
     @staticmethod
     def picture(name: str) -> Dict:

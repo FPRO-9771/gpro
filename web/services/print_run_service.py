@@ -24,6 +24,7 @@ OUT_OF_REACH_FOR = 30   # Seconds a helper gets to reach a printer before anothe
 FRESH_FOR = 30          # Seconds a printer's status is believed for
 WAIT_FOR = timedelta(minutes=2)     # A print no helper took. Later, the bed may not be clear
 SEND_FOR = timedelta(minutes=6)     # A print handed over and never heard of again
+STAGES = ('warm', 'load', 'clean', 'print')
 ACTIVE = ('waiting', 'sending', 'printing')
 
 _lock = threading.RLock()
@@ -31,12 +32,13 @@ _seen: Dict[str, float] = {}    # when each helper last checked in, by id
 _charge: Dict[int, Dict] = {}   # by printer id: helper, since, and lost: when it lost the printer
 _tried: Dict[tuple, float] = {}     # when each (printer, helper) was last given a go
 _status: Dict[int, Dict] = {}   # by printer id
+_reached: Dict[str, int] = {}   # the furthest stage each print has got to, by print id
 
 
 def forget() -> None:
     """Start with no helper and no status, as GPRO does. For tests."""
     with _lock:
-        for kept in (_seen, _charge, _tried, _status):
+        for kept in (_seen, _charge, _tried, _status, _reached):
             kept.clear()
 
 
@@ -82,13 +84,14 @@ class PrintRunService:
             elif charge and not charge['lost'] and time.monotonic() - charge['since'] < OUT_OF_REACH_FOR:
                 trouble, problem = 'connecting', 'Connecting to it. This takes a few seconds.'
             else:
-                trouble, problem = 'printer', status.get('problem') or 'It is not answering.'
+                trouble = 'details' if status.get('wrong_details') else 'printer'
+                problem = status.get('problem') or 'It is not answering.'
             status = {**status, 'problem': problem}
         run = PrintRunService._active(printer.id)
         last = PrintRun.query.filter(
             PrintRun.printer_id == printer.id, PrintRun.state.not_in(ACTIVE)).order_by(
             PrintRun.changed_at.desc()).first()
-        return {'spools': [], **status, 'trouble': trouble, 'ip_address': printer.ip_address,
+        return {'spools': [], **status, **PrintRunService._progress(status, run), 'trouble': trouble, 'ip_address': printer.ip_address,
                 'printer_id': printer.id, 'name': printer.name,
                 'run': run, 'last': last}
 
@@ -154,9 +157,22 @@ class PrintRunService:
         shown = {column.name: getattr(run, column.name) for column in PrintRun.__table__.columns}
         status = _status.get(run.printer_id) if run.state == 'printing' else None
         if status and time.monotonic() - status['at'] <= FRESH_FOR:
-            shown.update({key: status.get(key) for key in ('step', 'percent', 'minutes_left')},
+            shown.update(PrintRunService._progress(status, run),
                          paused=status['state'] == 'paused', problem=status.get('problem'))
         return shown
+
+    @staticmethod
+    def _progress(status: Dict, run: Optional[PrintRun]) -> Dict:
+        """How far along a printer is. The printer counts warming up in its percentage, a third
+        of a small print, so that part is taken off once it is printing."""
+        stage, percent = status.get('stage'), status.get('percent')
+        if run and run.id in _reached:
+            stage = STAGES[_reached[run.id]]
+        if stage == 'print' and percent is not None:
+            before = PrintService.percent_before_printing(run.file) if run else 0
+            percent = max(0, round((percent - before) * 100 / (100 - before)))
+        return {'stage': stage, 'percent': percent,
+                **{key: status.get(key) for key in ('step', 'layer', 'layers', 'minutes_left')}}
 
     @staticmethod
     def cancel(id: str) -> PrintRun:
@@ -193,6 +209,7 @@ class PrintRunService:
                 if charge and charge['helper'] == helper:
                     _status[status['printer_id']] = {**status, 'at': time.monotonic()}
                     charge['lost'] = (charge['lost'] or time.monotonic()) if status['state'] == 'offline' else None
+                    PrintRunService._reach(status)
                     PrintRunService._follow(status)
             PrintRunService._tidy()
             ours = [printer for printer in PrinterService.get_all()
@@ -225,6 +242,16 @@ class PrintRunService:
         _tried[printer_id, helper] = now
         _status.pop(printer_id, None)
         return True
+
+    @staticmethod
+    def _reach(status: Dict) -> None:
+        """Remember how far a print has got, so that no step is unticked: a printer goes back to
+        finding its position after it has cleaned its nozzle."""
+        print_id = status.get('print_id')
+        if status['state'] == 'free':
+            _reached.pop(print_id, None)
+        elif print_id and status.get('stage'):
+            _reached[print_id] = max(_reached.get(print_id, 0), STAGES.index(status['stage']))
 
     @staticmethod
     def _heard(report: Dict) -> None:

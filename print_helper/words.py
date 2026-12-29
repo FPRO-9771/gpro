@@ -4,10 +4,16 @@ from typing import Dict, List, Optional
 OUTSIDE_SPOOL = 254
 
 _STEPS = {
-    0: 'Printing', 1: 'Leveling the bed', 2: 'Heating the bed', 4: 'Changing filament',
+    0: 'Printing', 1: 'Leveling the bed', 2: 'Heating the bed', 3: 'Checking its motion', 4: 'Changing filament',
     7: 'Heating the nozzle', 8: 'Calibrating', 9: 'Scanning the bed', 13: 'Finding its position',
     14: 'Cleaning the nozzle', 16: 'Paused by a person', 22: 'Unloading filament',
     24: 'Loading filament',
+}
+
+# The few steps a print goes through, for GPRO to tick off. Seen on an A1: 2, 13, 24, 4, 3, 14, 13,
+# then 0 with the first layer
+_STAGES = {
+    'warm': (2, 7, 13), 'load': (4, 22, 24), 'clean': (1, 3, 8, 9, 14),
 }
 
 # Only those seen for real, or that Bambu's own pages explain. Any other shows its code
@@ -19,6 +25,13 @@ _ERRORS = {
 
 def step(state: Dict) -> Optional[str]:
     return _STEPS.get(state.get('stg_cur'))
+
+
+def stage(state: Dict) -> Optional[str]:
+    """Which of the steps to tick off it is on: warm, load, clean or print. None if it isn't clear."""
+    if (state.get('layer_num') or 0) >= 1:
+        return 'print'      # it may load and clean again between layers
+    return next((name for name, steps in _STAGES.items() if state.get('stg_cur') in steps), None)
 
 
 def _parts(number: int) -> str:
