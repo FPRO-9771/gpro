@@ -2,6 +2,7 @@ from datetime import datetime, UTC
 from typing import Optional
 import uuid
 
+from src.constants import TUBE_AXIS_Y
 from web.extensions import db
 from web.onshape_url import document_url
 
@@ -159,6 +160,10 @@ class Part(db.Model):
     # the opposite side's cuts, mirrored. A side with jobs has its own cuts and
     # is not in here. See web/services/tube_service.py.
     tube_sides = db.Column(db.JSON, nullable=True)
+
+    # Tubes only: the machine axis the tube lies along, 'x' or 'y'. Operations
+    # always have X along the tube; the G-code is turned (src/utils/placement.py).
+    tube_axis = db.Column(db.String(1), nullable=False, default=TUBE_AXIS_Y)
 
     jobs = db.relationship(
         'Job', back_populates='part', order_by='Job.position',

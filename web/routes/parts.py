@@ -11,7 +11,7 @@ from web.ops.web_adapter import flash_op, form_data, run_web_op
 
 parts_bp = Blueprint('parts', __name__)
 
-PART_FIELDS = ['name', 'category', 'material_id', 'working_length']
+PART_FIELDS = ['name', 'category', 'material_id', 'working_length', 'tube_axis']
 
 
 def _part_page(part_id):
@@ -73,7 +73,7 @@ def create():
 @login_required
 def update(part_id):
     """Save the part form. A blank material or tube length clears it."""
-    data = {'part_id': part_id, **form_data(['name', 'category', 'season_id'])}
+    data = {'part_id': part_id, **form_data(['name', 'category', 'season_id', 'tube_axis'])}
     data.update(form_data(['material_id', 'working_length'], blank_as_none=True))
     flash_op('update_part', data, 'Part saved')
     return _part_page(part_id)

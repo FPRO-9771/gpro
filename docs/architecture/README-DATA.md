@@ -41,7 +41,7 @@ Parts are filed under a **Season** and a **Category** (a robot subsystem).
 |-------|---------|-------|
 | `season` | `id`, `name` | Name is unique, e.g. "2027". The current season is `general_settings.current_season_id`. |
 | `category` | `id`, `name` | Unique ignoring case (index on `lower(name)`). Shared by every season. Created on demand when a part names a new one. |
-| `part` | `id` (UUID), `name`, `season_id`, `category_id`, `material_id`, `working_length`, `tube_sides`, `version`, `created_at`, `modified_at` | Season and category are required; material is optional. `working_length` and `tube_sides` are for tube stock. |
+| `part` | `id` (UUID), `name`, `season_id`, `category_id`, `material_id`, `working_length`, `tube_sides`, `tube_axis`, `version`, `created_at`, `modified_at` | Season and category are required; material is optional. `working_length`, `tube_sides` and `tube_axis` are for tube stock. |
 | `job` | `id` (UUID), `part_id`, `position`, `name`, `job_type`, `tool_id`, `operations`, `tube_side`, `created_at`, `modified_at` | Deleting a part deletes its jobs. `position` is the run order in the part, from 0. |
 
 - **Material and `working_length` are on the part**: one piece of stock, one material.
@@ -49,6 +49,9 @@ Parts are filed under a **Season** and a **Category** (a robot subsystem).
   on one of them: `job.tube_side`, 1 to 4, null off a tube. Sides 1 and 3 are the
   material's `outer_width` across, 2 and 4 its `outer_height`. X runs along the tube and
   Y across the side that is up; Y = 0 is the edge shared with the next side.
+- **`part.tube_axis`** is the machine axis the tube lies along, `y` (the default) or `x`;
+  it means nothing off a tube. Operations, checks, drawings and Onshape all have X along
+  the tube either way. Only the finished G-code is turned (`src/utils/placement.py`).
 - **Every side has an answer.** A side with jobs has its own cuts. For a side without,
   `part.tube_sides` holds what was decided, by side number: `{"2": "none", "3": "same"}`.
   `none` is no cuts; `same` is the opposite side's jobs, mirrored across the face

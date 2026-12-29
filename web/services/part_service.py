@@ -2,7 +2,7 @@
 from datetime import datetime, UTC
 from typing import Dict, List, Optional
 
-from src.constants import MATERIAL_FORM_TUBE
+from src.constants import MATERIAL_FORM_TUBE, TUBE_AXIS_Y
 from web.extensions import db
 from web.models import Category, DeletedPart, Job, Material, OnshapeLink, Part
 from web.services.errors import InvalidError, NotFoundError
@@ -67,7 +67,8 @@ class PartService:
             season_id=PartService._season_id(data.get('season_id')),
             category=SettingsService.get_or_create_category(data['category']),
             material_id=data.get('material_id'),
-            working_length=data.get('working_length')
+            working_length=data.get('working_length'),
+            tube_axis=data.get('tube_axis') or TUBE_AXIS_Y
         )
         db.session.add(part)
         db.session.commit()
@@ -88,6 +89,8 @@ class PartService:
             part.category = SettingsService.get_or_create_category(data['category'])
         if 'working_length' in data:
             part.working_length = data['working_length']
+        if 'tube_axis' in data:
+            part.tube_axis = data['tube_axis']
 
         db.session.flush()
         db.session.refresh(part)  # The material, if it changed
@@ -134,7 +137,9 @@ class PartService:
         def record(model, data):
             values = {}
             for column in model.__table__.columns:
-                value = data.get(column.name)
+                if column.name not in data:
+                    continue    # Added since it was deleted: it gets its default
+                value = data[column.name]
                 if value is not None and isinstance(column.type, db.DateTime):
                     value = datetime.fromisoformat(value)
                 for key in column.foreign_keys if value is not None else ():
@@ -180,6 +185,7 @@ class PartService:
             category_id=source.category_id,
             material_id=source.material_id,
             working_length=source.working_length,
+            tube_axis=source.tube_axis,
             tube_sides=dict(source.tube_sides) if source.tube_sides else None
         )
         for job in source.jobs:

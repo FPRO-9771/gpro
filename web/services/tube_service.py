@@ -8,6 +8,9 @@ How a tube is described (plans/tubes.md):
   ``outer_height``.
 - The side that was against the fence comes up next, so on every side Y = 0
   is the edge it shares with the next side.
+- That is how a tube is described, whichever way it lies on the machine. If it
+  lies along the machine's Y (``Part.tube_axis``) the finished G-code is turned
+  (src/utils/placement.py): the far edge is then at the fence, on the left.
 - Every side has an answer. A side with jobs has its own cuts (``CUTS``). One
   without is ``NONE`` (no cuts), ``SAME`` (the opposite side's cuts, mirrored
   across the face) or not yet decided (``None``).
@@ -50,6 +53,11 @@ class TubeService:
     def job_side(job) -> Optional[int]:
         """The side of the tube a job is cut on. None if its part is not a tube."""
         return (job.tube_side or 1) if TubeService.is_tube(job.part) else None
+
+    @staticmethod
+    def axis(part: Part) -> Optional[str]:
+        """The machine axis a tube lies along, 'x' or 'y'. None if the part is not a tube."""
+        return part.tube_axis if TubeService.is_tube(part) else None
 
     @staticmethod
     def sides(part: Part, jobs: Optional[List] = None) -> List[Dict]:

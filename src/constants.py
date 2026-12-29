@@ -57,6 +57,10 @@ OPERATION_TYPES_BY_JOB_TYPE = {
 MATERIAL_FORM_SHEET = 'sheet'
 MATERIAL_FORM_TUBE = 'tube'
 
+# Which of the machine's axes a tube lies along
+TUBE_AXIS_X = 'x'
+TUBE_AXIS_Y = 'y'
+
 VALID_MATERIAL_FORMS = [MATERIAL_FORM_SHEET, MATERIAL_FORM_TUBE]
 
 # Operation Types

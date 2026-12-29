@@ -207,7 +207,7 @@ def _part(part: Part, read: bool, arguments: Dict) -> str:
     lines = _lines({
         'id': part.id, 'name': part.name, 'season': part.season.name,
         'category': part.category.name, 'material_id': part.material_id,
-        'working_length': part.working_length,
+        'working_length': part.working_length, 'tube_axis': part.tube_axis,
         'onshape': ': '.join(filter(None, (_ONSHAPE.get(part.onshape), ', '.join(part.onshape_changes))))
         or 'not sent'})
     if part.tube_sides:

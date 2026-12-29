@@ -25,6 +25,7 @@ from .utils.gcode_format import (
     sanitize_project_name
 )
 from .utils.arc_utils import calculate_arc_direction
+from .utils.placement import turn_to_y
 from .utils.subroutine_generator import (
     get_next_subroutine_number,
     build_subroutine_path,
@@ -146,7 +147,8 @@ class WebGCodeGenerator:
         self,
         settings: GenerationSettings,
         project_name: str,
-        material_depth: float
+        material_depth: float,
+        along_y_width: Optional[float] = None
     ):
         """
         Initialize the generator.
@@ -155,8 +157,11 @@ class WebGCodeGenerator:
             settings: Generation settings from database
             project_name: Name of the project (will be sanitized)
             material_depth: Depth of material to cut through
+            along_y_width: For stock that lies along the machine's Y instead of X: how far
+                it is across. The finished program is turned to suit (utils/placement.py)
         """
         self.settings = settings
+        self.along_y_width = along_y_width
         self.project_name = sanitize_project_name(project_name)
         self.material_depth = material_depth
         self.subroutines: Dict[int, str] = {}
@@ -1353,13 +1358,6 @@ class WebGCodeGenerator:
         elif cut_params:
             spindle_speed = cut_params.spindle_speed
 
-        # Header
-        main_lines.extend(generate_header(
-            spindle_speed,
-            self.settings.spindle_warmup_seconds,
-            self.settings.safety_height
-        ))
-
         # Drilling operations
         if drill_params and expanded_ops.get('drill_points'):
             drill_ops = original_operations.get('drill_holes', []) if original_operations else None
@@ -1389,12 +1387,24 @@ class WebGCodeGenerator:
             )
             main_lines.extend(line_lines)
 
-        # Footer
-        main_lines.extend(generate_footer(self.settings.safety_height))
+        # Turn the cuts to how the stock lies. The header and footer go to X0 Y0, which stays put
+        subroutines = self.subroutines
+        if self.along_y_width is not None:
+            main_lines = turn_to_y(main_lines, self.along_y_width)
+            subroutines = {
+                number: '\n'.join(turn_to_y(content.split('\n'), self.along_y_width))
+                for number, content in subroutines.items()}
+
+        header = generate_header(
+            spindle_speed,
+            self.settings.spindle_warmup_seconds,
+            self.settings.safety_height
+        )
+        footer = generate_footer(self.settings.safety_height)
 
         return GenerationResult(
-            main_gcode='\n'.join(main_lines),
-            subroutines=self.subroutines,
+            main_gcode='\n'.join([*header, *main_lines, *footer]),
+            subroutines=subroutines,
             project_name=self.project_name,
             warnings=self.warnings
         )

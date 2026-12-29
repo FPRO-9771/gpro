@@ -1222,6 +1222,15 @@ class TestTubeOps:
         with pytest.raises(OpInvalid, match='has jobs'):
             run('set_tube_side', {'part_id': part.id, 'side': 1, 'answer': 'none'})
 
+    def test_which_way_a_tube_lies(self, app, sample_tube_job, sample_job):
+        part_id = sample_tube_job.part_id
+        assert run('get_part', {'part_id': part_id}).tube_axis == 'y'
+        assert run('update_part', {'part_id': part_id, 'tube_axis': 'x'}).tube_axis == 'x'
+        assert run('update_part', {'part_id': part_id, 'name': 'Rail'}).tube_axis == 'x'
+        with pytest.raises(OpInvalid):
+            run('update_part', {'part_id': part_id, 'tube_axis': 'z'})
+        assert run('get_part', {'part_id': sample_job.part_id}).tube_axis is None
+
     def test_a_job_is_put_on_a_side(self, app, sample_tube_job, sample_tool):
         job = run('create_job', {'part_id': sample_tube_job.part_id, 'job_type': 'drill',
                                  'tool_id': sample_tool.id, 'tube_side': 4})

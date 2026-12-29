@@ -6,9 +6,11 @@ import pytest
 
 from tests import factories as f
 from web.extensions import db
+from web.models import DeletedPart
 from web.services.errors import InvalidError
 from web.services.gcode_service import GCodeService
 from web.services.job_service import JobService
+from web.services.onshape_export_service import OnshapeExportService
 from web.services.operation_service import OperationService
 from web.services.part_service import PartService
 from web.services.settings_service import SettingsService
@@ -153,12 +155,13 @@ class TestRunning:
         names = zipfile.ZipFile(io.BytesIO(content)).namelist()
         folders = sorted({name.split('/')[0] for name in names})
         assert folders == [
-            '1_Test_Tube_Part_Side1_Drill', '2_Test_Tube_Part_Side1_More',
-            '3_Test_Tube_Part_Side2_Narrow', '4_Test_Tube_Part_Side3_Drill',
-            '5_Test_Tube_Part_Side3_More']
+            '1_Test_Tube_Part_Side1_AlongY_Drill', '2_Test_Tube_Part_Side1_AlongY_More',
+            '3_Test_Tube_Part_Side2_AlongY_Narrow', '4_Test_Tube_Part_Side3_AlongY_Drill',
+            '5_Test_Tube_Part_Side3_AlongY_More']
         mirrored = zipfile.ZipFile(io.BytesIO(content)).read(
-            '4_Test_Tube_Part_Side3_Drill/main.tap').decode()
-        assert 'X1.0000 Y1.5000' in mirrored
+            '4_Test_Tube_Part_Side3_AlongY_Drill/main.tap').decode()
+        # 1" from the stop and 1.5" from the near edge, which is on the right of a 2" side
+        assert 'X0.5000 Y1.0000' in mirrored
 
     def test_a_hole_has_to_be_on_the_side_it_is_cut_on(self, tube, sample_tool):
         narrow = next(job for job in tube.jobs if job.name == 'Narrow')
@@ -187,6 +190,64 @@ class TestRunning:
         assert GCodeService.part_warnings(PartService.get(tube.id)) == [
             'Side 4: nothing is decided. Add a job to it, or say that it has no cuts or is '
             'the same as side 2']
+
+
+class TestLyingAlongYOrX:
+
+    def test_a_tube_lies_along_y_unless_it_says(self, app, sample_tube_job, sample_job):
+        assert TubeService.axis(sample_tube_job.part) == 'y'
+        assert TubeService.axis(sample_job.part) is None
+
+    def test_along_x_is_as_it_is_drawn(self, app, sample_tube_job, machine_settings, general_settings):
+        part = PartService.update(sample_tube_job.part_id, {'tube_axis': 'x'})
+
+        result = GCodeService.generate(part.jobs[0])
+
+        assert result.project_name == 'Test_Tube_Part_Side1_AlongX_Drill'
+        assert 'X1.0000 Y0.5000' in result.main_gcode
+        assert 'X' not in result.main_gcode.split('X1.0000 Y0.5000')[1].replace('X0 Y0', '')
+
+    def test_a_copy_lies_the_same_way(self, app, sample_tube_job):
+        PartService.update(sample_tube_job.part_id, {'tube_axis': 'x'})
+
+        assert PartService.duplicate(sample_tube_job.part_id).tube_axis == 'x'
+
+    def test_onshape_is_not_told_which_way_it_lies(self, app, sample_tube_job):
+        def sent(part):
+            data = OnshapeExportService._as_data(part)['part']
+            for operation in (op for job in data['jobs'] for op in job['operations']):
+                # New each time it is asked
+                operation.pop('id')
+                for point in operation['points']:
+                    point.pop('id')
+            return data
+        before = sent(sample_tube_job.part)
+
+        assert sent(PartService.update(sample_tube_job.part_id, {'tube_axis': 'x'})) == before
+
+    def test_a_tube_deleted_before_there_was_an_axis_can_be_restored(self, app, sample_tube_job):
+        part_id = sample_tube_job.part_id
+        PartService.delete(part_id)
+        kept = db.session.get(DeletedPart, part_id)
+        kept.data = {**kept.data, 'part': {
+            key: value for key, value in kept.data['part'].items() if key != 'tube_axis'}}
+        db.session.commit()
+
+        assert PartService.restore(part_id).tube_axis == 'y'
+
+    def test_its_length_is_checked_against_the_axis_it_lies_along(
+            self, app, sample_tube_job, machine_settings, general_settings):
+        machine = SettingsService.get_machine_settings()
+        machine.max_x, machine.max_y = 10, 20
+        sample_tube_job.operations = f.stored([f.drill(f.single(15, 0.5))], 'drill')
+        db.session.commit()
+        part = sample_tube_job.part
+
+        assert GCodeService.validate(sample_tube_job) == []
+
+        part.tube_axis = 'x'
+        assert ['the machine reaches 10" along it, in X' in error
+                for error in GCodeService.validate(sample_tube_job)] == [True]
 
 
 class TestCutOff:

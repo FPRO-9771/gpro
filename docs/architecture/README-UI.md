@@ -252,14 +252,14 @@ One modal (`#partFormModal`) for New Part (home) and Edit Part (part page). Set
 {% include 'partials/part_form_modal.html' %}
 ```
 
-The tube length field has `data-tube-only`; `parts.js` shows it only when the selected
+The tube length and Tube Lies Along fields are in a `data-tube-only` box; `parts.js` shows it only when the selected
 material's option has `data-form="tube"`.
 
 **Tubes on the part screen.** `PartTree.sideHtml` draws a section for each of the four
 sides (`editor.sides`, from `get_part`), holding the jobs whose `tube_side` it is. Each is
 a drop target, so dragging a job to another side changes its side. What a side with no
 jobs is (`[data-side-answer]`) is saved as it is chosen, by `set_tube_side`; a job's side
-is saved with the jobs. The Cut Off window posts to `parts.cut_off`.
+is saved with the jobs. `#tubeSetup` says how to set the tube up for its `tube_axis`. The Cut Off window posts to `parts.cut_off`.
 
 ### Onshape Usage (`settings/onshape_usage.html`)
 

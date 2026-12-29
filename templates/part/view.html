@@ -16,6 +16,7 @@
             <div class="text-muted small">
                 {% if material %}{{ material.display_name }}{% else %}<em>No material</em>{% endif %}
                 {% if part.working_length %}· {{ part.working_length }}" long{% endif %}
+                {% if is_tube %}· lies along {{ part.tube_axis | upper }}{% endif %}
                 · {{ part.category.name }} · {{ part.season.name }}
             </div>
         </div>
@@ -70,6 +71,21 @@
         </button>
     </div>
 </div>
+
+{% if is_tube %}
+<div class="alert alert-light border small py-2 mb-3" id="tubeSetup">
+    <strong>On the machine:</strong>
+    {% if part.tube_axis == 'y' %}
+    the tube lies along <strong>Y</strong>, against a fence on its <strong>left</strong>, with one end on a stop at the front.
+    X0 Y0 is its front left corner. For the next side, roll up the side <strong>away from</strong> the fence.
+    The drawing and the numbers here have X along the tube, so they are not what the machine shows.
+    {% else %}
+    the tube lies along <strong>X</strong>, against a fence at the <strong>front</strong>, with one end on a stop at the left.
+    X0 Y0 is its front left corner. For the next side, roll up the side that is <strong>against</strong> the fence.
+    {% endif %}
+    Keep the same end on the stop, and set Z again for each side.
+</div>
+{% endif %}
 
 <div class="ps-columns">
     {# Jobs, operations and points: drawn by static/js/part-editor-tree.js #}
