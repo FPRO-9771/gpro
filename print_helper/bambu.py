@@ -245,7 +245,10 @@ class Printer:
             said = {'printer_id': self.id, 'spools': words.spools(self.state), **words.problem(self.state)}
             if doing in FREE:
                 ours = (self._named() or self.print_id) if FREE[doing] else None
-                return {**said, 'state': 'free', 'print_id': ours, 'ended': FREE[doing]}
+                # It forgets the file once a print has ended, but not the name it was given
+                name = (self.state.get('subtask_name') or '')[:200] or None
+                return {**said, 'state': 'free', 'print_id': ours, 'ended': FREE[doing],
+                        'part_name': name if FREE[doing] else None}
             return {**said, 'state': 'paused' if doing == 'PAUSE' else 'printing',
                     'print_id': self._named(), 'step': words.step(self.state),
                     'percent': _between(self.state.get('mc_percent'), 100),
