@@ -46,7 +46,7 @@ class OnshapeDay(OpOutput):
 
 
 class OnshapePerson(OpOutput):
-    user_id: Optional[int] = None
+    user_id: Optional[str] = None
     name: str
     today: int
     month: int

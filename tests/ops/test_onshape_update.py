@@ -16,8 +16,8 @@ from web.services.onshape_export_service import UNSEEN, OnshapeExportService
 from web.services.onshape_library import OnshapeLibrary
 from web.services.onshape_usage import OnshapeUsage
 
-WEB = OpContext(source=SOURCE_WEB, actor='Sam', user_id=1)
-MCP = OpContext(source=SOURCE_MCP, actor='Claude for Sam', user_id=1)
+WEB = OpContext(source=SOURCE_WEB, actor='Sam', user_id='sam')
+MCP = OpContext(source=SOURCE_MCP, actor='Claude for Sam', user_id='sam')
 DOCUMENT_ID, WORKSPACE, TAB = 'a' * 24, 'b' * 24, 'c' * 24
 
 

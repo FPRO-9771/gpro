@@ -13,6 +13,6 @@
                 <button type="submit" name="decision" value="cancel" class="btn btn-outline-secondary w-100">Cancel</button>
             </form>
             <p class="text-muted small mt-3 mb-0">
-                Not {{ current_user.name }}? <a href="{{ url_for('auth.logout') }}">Sign out</a>, then connect again.
+                Not {{ current_user.name }}? <a href="{{ url_for('fpro_sign_in.sign_out') }}">Switch person</a>, then connect again.
             </p>
 {% endblock %}

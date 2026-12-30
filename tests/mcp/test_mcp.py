@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 
 from tests import factories as f
-from tests.conftest import sign_in
+from tests.conftest import person, sign_in
 from web.extensions import db
 from web.mcp import protocol
 from web.mcp.render import compact_schema
@@ -77,7 +77,7 @@ def tokens(app, mentor):
 
 @pytest.fixture
 def student(add_user):
-    return add_user('Sam Student', username='sam')
+    return add_user('Sam Student')
 
 
 def _rpc(app, access_token):
@@ -151,7 +151,7 @@ class TestSigningIn:
         resp = _authorize(anon_client, client_id)
         assert resp.status_code == 302
         target = urlsplit(resp.headers['Location'])
-        assert target.path == '/login'
+        assert target.path == '/sign-in'
         back_to = parse_qs(target.query)['next'][0]
         assert back_to.startswith('/oauth/authorize?')
 
@@ -240,14 +240,48 @@ class TestSigningIn:
             'client_id': tokens['client_id']})
         assert resp.status_code == 400
 
-    def test_a_removed_user_is_out_at_once(self, app, anon_client, tokens, mentor, rpc):
-        db.session.delete(db.session.get(type(mentor), mentor.id))
-        db.session.commit()
-        assert rpc('tools/list').status_code == 401
-        resp = anon_client.post('/oauth/token', data={
+    def _renew(self, client, tokens):
+        return client.post('/oauth/token', data={
             'grant_type': 'refresh_token', 'refresh_token': tokens['refresh_token'],
             'client_id': tokens['client_id']})
-        assert resp.status_code == 400
+
+    def test_someone_switched_off_at_fpro_team_cannot_renew(self, anon_client, tokens, fpro, mentor):
+        del fpro.people[mentor.id]
+        resp = self._renew(anon_client, tokens)
+        assert resp.status_code == 400 and resp.json['error'] == 'invalid_grant'
+
+    def test_someone_who_left_the_team_cannot_renew(self, anon_client, tokens, fpro, mentor):
+        fpro.people[mentor.id] = {**fpro.people[mentor.id], 'orgs': {}}
+        assert self._renew(anon_client, tokens).status_code == 400
+
+    def test_renewing_brings_what_changed_at_fpro_team(self, anon_client, tokens, fpro, mentor):
+        assert OAuthService.user_for_token(tokens['access_token']).is_mentor
+        fpro.people[mentor.id] = {**fpro.people[mentor.id], 'kind': 'student'}
+        renewed = self._renew(anon_client, tokens).json
+        assert not OAuthService.user_for_token(renewed['access_token']).is_mentor
+
+    def test_claude_carries_on_while_fpro_team_is_down(self, anon_client, tokens, fpro, mentor):
+        fpro.down = True
+        renewed = self._renew(anon_client, tokens).json
+        assert OAuthService.user_for_token(renewed['access_token']).id == mentor.id
+
+    def test_connecting_while_fpro_team_is_down_says_so(self, client, fpro):
+        client_id = _register(client).json['client_id']
+        page = _authorize(client, client_id)
+        fpro.down = True
+        back = client.post('/oauth/authorize', data={'request': _held_request(page), 'decision': 'allow'})
+        assert back.status_code == 503 and b'did not answer' in back.data
+
+    def test_tokens_from_before_fpro_team_are_refused_not_broken(self, anon_client, tokens):
+        from web.mcp.oauth import _sign
+        old = _sign('refresh', {'uid': 1, 'client_id': tokens['client_id']})
+        assert self._renew(anon_client, {**tokens, 'refresh_token': old}).status_code == 400
+        assert OAuthService.user_for_token(_sign('access', {'uid': 1})) is None
+
+    def test_someone_not_on_a_team_is_told_so_and_not_sent_round_for_ever(self, anon_client):
+        sign_in(anon_client, person('Pat Parent', kind='adult'))
+        page = _authorize(anon_client, _register(anon_client).json['client_id'])
+        assert page.status_code == 403 and b'Switch person' in page.data
 
     def test_account_page_says_how_to_connect(self, client):
         page = client.get('/account')
@@ -353,15 +387,6 @@ class TestTools:
     def test_a_missing_record_comes_back_as_something_to_correct(self, call):
         text, failed = call('get_part', part_id='nonexistent')
         assert failed and 'not found' in text.lower()
-
-    def test_a_mentor_can_add_a_user(self, call):
-        user, failed = call('create_user', name='New Student', email='New@Example.com')
-        assert not failed and 'email: new@example.com' in user
-
-    def test_a_student_cannot(self, student_rpc):
-        reply = student_rpc('tools/call', {
-            'name': 'create_user', 'arguments': {'name': 'Friend', 'email': 'friend@example.com'}}).json
-        assert 'error' in reply
 
     def test_too_many_calls_in_a_minute_are_refused(self, call, sample_part, monkeypatch):
         monkeypatch.setattr(protocol, 'CALLS_PER_MINUTE', 2)

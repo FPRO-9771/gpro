@@ -25,7 +25,7 @@ def at(days_ago=0, hour=17):
     return datetime.combine(TODAY - timedelta(days=days_ago), datetime.min.time()).replace(hour=hour)
 
 
-def add(count, days_ago=0, user_id=1, who='Sam', hour=16, **fields):
+def add(count, days_ago=0, user_id='1', who='Sam', hour=16, **fields):
     for _ in range(count):
         db.session.add(OnshapeCall(**{
             'made_at': at(days_ago, hour), 'user_id': user_id, 'who': who, 'run': f'{who}{days_ago}', 'action': 'upload',
@@ -33,7 +33,7 @@ def add(count, days_ago=0, user_id=1, who='Sam', hour=16, **fields):
     db.session.commit()
 
 
-def spending(user_id=1, mentor=False, who='Sam'):
+def spending(user_id='1', mentor=False, who='Sam'):
     return OnshapeUsage.spending(who, user_id, mentor, 'upload')
 
 
@@ -46,8 +46,8 @@ def test_a_call_is_put_down_to_whoever_asked_and_why():
     OnshapeUsage.record('GET', '/api/z', 200)
     calls = OnshapeCall.query.order_by(OnshapeCall.id).all()
     assert [(c.user_id, c.who, c.action, c.subject, c.counted) for c in calls] == [
-        (7, 'Claude for Sam', 'upload', 'Side Plate', True), (7, 'Claude for Sam', 'upload', 'Side Plate', True),
-        (7, 'Claude for Sam', 'upload', 'Side Plate', False), (None, 'GPRO itself', 'other', None, True)]
+        ('7', 'Claude for Sam', 'upload', 'Side Plate', True), ('7', 'Claude for Sam', 'upload', 'Side Plate', True),
+        ('7', 'Claude for Sam', 'upload', 'Side Plate', False), (None, 'GPRO itself', 'other', None, True)]
     assert len({c.run for c in calls[:3]}) == 1 and calls[3].run != calls[0].run
 
 
@@ -63,7 +63,7 @@ def test_a_call_stays_written_when_the_work_is_undone(sample_part):
 def test_each_person_has_a_limit_a_day():
     add(20)
     add(30, days_ago=1)
-    add(20, user_id=2, who='Alex')
+    add(20, user_id='2', who='Alex')
     with spending():
         OnshapeUsage.require(5)
         with pytest.raises(ConflictError, match='needs 6 Onshape calls, and 5 of today'):
@@ -75,13 +75,13 @@ def test_each_person_has_a_limit_a_day():
 
 
 def test_the_team_has_a_limit_too_that_mentors_count_toward_but_are_not_held_to():
-    add(70, user_id=9, who='Mentor')
+    add(70, user_id='9', who='Mentor')
     assert OnshapeUsage.left_today(1, False) == 5
-    add(30, user_id=9, who='Mentor')
+    add(30, user_id='9', who='Mentor')
     assert OnshapeUsage.left_today(1, False) == 0
     with spending(), pytest.raises(ConflictError, match='none of today'):
         OnshapeUsage.require(1)
-    with spending(9, mentor=True):
+    with spending('9', mentor=True):
         OnshapeUsage.require(500)
 
 
@@ -137,12 +137,11 @@ def test_the_pace_says_when_they_run_out():
     assert OnshapeUsage.summary()['left'] == 0
 
 
-def test_the_report_counts_a_person_and_their_claude_together(add_user):
-    sam = add_user('Sam')
-    add(3, user_id=sam.id, who='Sam')
-    add(2, user_id=sam.id, who='Claude for Sam', days_ago=5, action='load_parts', subject='Robot')
+def test_the_report_counts_a_person_and_their_claude_together():
+    add(3, user_id='sam', who='Sam')
+    add(2, user_id='sam', who='Claude for Sam', days_ago=5, action='load_parts', subject='Robot')
     add(1, user_id=None, who='GPRO itself')
-    add(1, user_id=999, who='Someone Removed', status=409, counted=False)
+    add(1, user_id='gone', who='Someone Removed', status=409, counted=False)
     report = OnshapeUsage.report()
     assert [(p['name'], p['today'], p['month'], p['year']) for p in report['people']] == [
         ('Sam', 3, 5, 5), ('GPRO itself', 1, 1, 1), ('Someone Removed', 0, 0, 0)]
@@ -153,7 +152,7 @@ def test_the_report_counts_a_person_and_their_claude_together(add_user):
 
 
 def test_only_mentors_see_who_or_change_limits():
-    student = OpContext(source=SOURCE_WEB, actor='Sam', user_id=1)
+    student = OpContext(source=SOURCE_WEB, actor='Sam', user_id='1')
     assert run_op('get_onshape_allowance', {}, student).left_today == 25
     for name, data in (('get_onshape_usage', {}), ('update_onshape_allowance', {'daily_team': 9000}),
                        ('set_onshape_calls_used', {'used': 0})):

@@ -1,4 +1,10 @@
 """Test configuration and fixtures."""
+import io
+import json
+import time
+from urllib.error import HTTPError
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 from flask import Flask
 from sqlalchemy.orm import object_session
@@ -6,10 +12,11 @@ from sqlalchemy.orm import object_session
 from app import create_app
 from web.extensions import db
 from web.models import (
-    Category, GeneralSettings, Job, MachineSettings, Material, Part, Season, Tool, User
+    Category, GeneralSettings, Job, MachineSettings, Material, Part, Season, Tool
 )
 from tests import factories as f
-from web.services import user_service
+from web import fpro_sign_in
+from web.auth import User, user_from
 
 
 class TestConfig:
@@ -19,6 +26,7 @@ class TestConfig:
     SQLALCHEMY_DATABASE_URI = 'sqlite:///:memory:'
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     WTF_CSRF_ENABLED = False
+    FPRO_URL = 'https://fpro.team'
 
 
 @pytest.fixture(autouse=True)
@@ -35,33 +43,70 @@ def app():
 
     with app.app_context():
         db.create_all()
-        user_service._failures.clear()
         yield app
         db.session.remove()
         db.drop_all()
 
 
-def sign_in(client, user):
-    """Make ``client`` signed in as ``user``, as web/auth.py's sign_in would."""
+class FakeFpro:
+    """fpro.team, as far as GPRO can tell. ``people`` is everyone on its list by
+    id; take one out and they are switched off. A person's pass is their id."""
+
+    def __init__(self):
+        self.people = {}
+        self.down = False
+
+    def urlopen(self, asked, timeout):
+        if self.down:
+            raise OSError('no answer')
+        form = {name: values[0] for name, values in parse_qs(asked.data.decode()).items()}
+        path = urlsplit(asked.full_url).path
+        shown = form['code' if path == '/sso/person' else 'pass']
+        if shown not in self.people:
+            raise HTTPError(asked.full_url, 403, 'no', {}, None)
+        return io.BytesIO(json.dumps({**self.people[shown], 'pass': shown}).encode())
+
+
+@pytest.fixture(autouse=True)
+def fpro(monkeypatch):
+    fake = FakeFpro()
+    monkeypatch.setattr(fpro_sign_in, 'urlopen', fake.urlopen)
+    return fake
+
+
+def person(name, kind='student', admin=False, **orgs):
+    """Someone as fpro.team describes them: person('Sam', fpro='member')."""
+    return {'id': name.lower().replace(' ', '-'), 'name': name, 'kind': kind, 'admin': admin,
+            'orgs': {org: {'part': part, 'teams': []} for org, part in orgs.items()}}
+
+
+def sign_in(client, someone):
+    """Make ``client`` signed in as ``someone``: a person, or a user from add_user."""
+    if isinstance(someone, User):
+        someone = _people[someone.id]
     with client.session_transaction() as session:
-        session['user_id'] = user.id
+        session['fpro_person'] = {'person': someone, 'pass': someone['id'],
+                                  'at': time.time(), 'ask_at': time.time() + 3600}
+
+
+_people = {}        # the person each user was made from
 
 
 @pytest.fixture
-def add_user(app):
-    """Add a user: add_user('Sam', email='sam@example.com')."""
-    def add(name, **fields):
-        user = User(name=name, **fields)
-        db.session.add(user)
-        db.session.commit()
-        return user
+def add_user(fpro):
+    """Put someone on fpro.team's list: add_user('Sam'), or add_user('Lead', is_mentor=True).
+    Returns the user they are in GPRO."""
+    def add(name, is_mentor=False):
+        made = person(name, kind='adult' if is_mentor else 'student', fpro='coach' if is_mentor else 'member')
+        fpro.people[made['id']] = _people[made['id']] = made
+        return user_from(made)
     return add
 
 
 @pytest.fixture
 def mentor(add_user):
     """The mentor that ``client`` is signed in as."""
-    return add_user('Test Mentor', email='mentor@example.com', is_mentor=True)
+    return add_user('Test Mentor', is_mentor=True)
 
 
 @pytest.fixture

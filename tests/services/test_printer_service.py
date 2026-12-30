@@ -61,7 +61,7 @@ def test_settings_page(client, add_user, app):
     client.post(f'/settings/printers/{printer.id}/update', data={'name': 'Gold', 'ip_address': ''})
     assert (printer.name, printer.ip_address, printer.access_code) == ('Gold', None, '12345678')
     student = app.test_client()
-    sign_in(student, add_user('Sam', email='sam@example.com'))
+    sign_in(student, add_user('Sam'))
     assert student.get('/settings/printers').status_code == 302
     assert '/settings/printers' not in student.get('/settings/').get_data(as_text=True)
     client.post(f'/settings/printers/{printer.id}/delete')
@@ -71,7 +71,7 @@ def test_settings_page(client, add_user, app):
 def test_sending(onshape, client, add_user, app):  # noqa: F811
     page = f'/prints/{add().id}'
     student = app.test_client()
-    sign_in(student, add_user('Sam', email='sam@example.com'))
+    sign_in(student, add_user('Sam'))
     html = student.get(page).get_data(as_text=True)
     assert 'Ask a mentor to add them' in html and '/settings/printers' not in html
     assert '/settings/printers' in client.get(page).get_data(as_text=True)

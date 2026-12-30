@@ -48,9 +48,9 @@ For "Let's get set up", or whenever the GPRO tools are missing. Give **one step 
 for the person to say how it went. Skip what is already done: if you have the GPRO tools, go
 straight to step 3.
 
-**Step 1: sign in to GPRO.** Ask them to open https://cnc.fpro.team and press the Google button.
-If it says their address is not on GPRO's list, a mentor has to add them. They tell the mentor which
-Google address they used, and come back to this chat afterwards.
+**Step 1: sign in to GPRO.** Ask them to open https://cnc.fpro.team and sign in, the same way as on
+fpro.team. If it says GPRO is only for people who work on the robots, a coach has to put them on the
+team on fpro.team. They ask the coach, and come back to this chat afterwards.
 
 **Step 2: connect GPRO to Claude.** Ask them to:
 

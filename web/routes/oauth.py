@@ -2,14 +2,15 @@
 
     /mcp answers 401  ->  Claude reads the two /.well-known documents
     -> registers at /oauth/register -> opens /oauth/authorize in the person's browser
-    -> GPRO's own sign-in, if they aren't signed in -> they press Allow
+    -> signing in at fpro.team, if they aren't signed in -> they press Allow
     -> back to Claude with a code -> Claude swaps the code for tokens at /oauth/token
 """
 from urllib.parse import urlencode
 
-from flask import Blueprint, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, jsonify, redirect, render_template, request, url_for
 
-from web.auth import current_user
+from web.auth import ask_who, current_user
+from web.fpro_sign_in import current_person, lasting_pass
 from web.mcp.oauth import SCOPE, OAuthError, OAuthService
 
 oauth_bp = Blueprint('oauth', __name__)
@@ -89,8 +90,7 @@ def authorize():
             or args.get('code_challenge_method') != 'S256':
         return _back_to_client(args['redirect_uri'], args.get('state'), error='invalid_request')
     if current_user() is None:
-        # Sign in first (Google or a password), then come back here
-        return redirect(url_for('auth.login', next=request.full_path))
+        return ask_who()        # they come back here once they have signed in
     return render_template('oauth/authorize.html', client_name=client['name'],
                            held_request=OAuthService.hold_request(args))
 
@@ -100,13 +100,17 @@ def decide():
     """The answer from the "Allow" page. The session cookie is not sent with a
     form posted from another site, so only that page can say yes."""
     held = OAuthService.read_request(request.form.get('request'))
-    user = current_user()
-    if not held or user is None:
+    if not held or current_user() is None:
         return _no_access('That took too long. Go back to your AI app and connect again.', 400)
     if request.form.get('decision') != 'allow':
         return _back_to_client(held['redirect_uri'], held['state'], error='access_denied')
+    try:
+        ticket = lasting_pass()
+    except (OSError, ValueError):
+        current_app.logger.exception('fpro.team gave no pass')
+        return _no_access('fpro.team did not answer. Go back to your AI app and connect again.', 503)
     return _back_to_client(held['redirect_uri'], held['state'],
-                           code=OAuthService.issue_code(user, held))
+                           code=OAuthService.issue_code(current_person(), ticket, held))
 
 
 # --- Tokens ---

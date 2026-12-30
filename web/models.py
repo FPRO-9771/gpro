@@ -207,36 +207,6 @@ class Job(db.Model):
     tube_side = db.Column(db.Integer, nullable=True)
 
 
-class User(db.Model):
-    """Someone who may sign in. Added by a mentor; nobody signs themselves up.
-
-    A user signs in with Google (``email``), with a username and password, or
-    either. See web/auth.py.
-    """
-
-    __tablename__ = 'users'  # "user" is a reserved word in Postgres
-
-    id = db.Column(db.Integer, primary_key=True)
-    name = db.Column(db.String(100), nullable=False)
-
-    # Google account address, lower case. Any domain.
-    email = db.Column(db.String(255), nullable=True, unique=True)
-
-    # For people without a Google account. Lower case. A mentor sets the
-    # password and sets a new one if it is forgotten: the site sends no email.
-    username = db.Column(db.String(80), nullable=True, unique=True)
-    password_hash = db.Column(db.String(255), nullable=True)
-
-    # Mentors manage users, 3D printers and Onshape limits.
-    is_mentor = db.Column(db.Boolean, nullable=False, default=False)
-
-    created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
-
-    @property
-    def has_password(self) -> bool:
-        return bool(self.username and self.password_hash)
-
-
 class OnshapeLink(db.Model):
     """Which part in Onshape a GPRO part is the same thing as. At most one each.
 
@@ -302,8 +272,8 @@ class OnshapeCall(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     made_at = db.Column(db.DateTime, nullable=False, index=True, default=lambda: datetime.now(UTC))
 
-    # Who it was for. Not a foreign key, and the name is kept: the record outlives the user
-    user_id = db.Column(db.Integer, nullable=True, index=True)
+    # Who it was for: their id on fpro.team, and their name then
+    user_id = db.Column(db.String(64), nullable=True, index=True)
     who = db.Column(db.String(150), nullable=False)
 
     # What for. Calls made for one press of a button share a 'run'

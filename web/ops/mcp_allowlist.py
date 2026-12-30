@@ -71,12 +71,6 @@ MCP_ALLOWED_OPS = frozenset({
     'check_onshape_update',
     'update_onshape_part',
 
-    # The list of users, for a connection signed in as a mentor: these ops are
-    # mentor_only, so the funnel refuses them to anyone else
-    'list_users',
-    'create_user',
-    'update_user',
-
     # Deliberately not listed:
     #   unlink_onshape_part                 leads to a second copy of the part in Onshape
     #   read/import_onshape_part, load_*    spend Onshape calls to look around
@@ -86,6 +80,4 @@ MCP_ALLOWED_OPS = frozenset({
     #   rename_category                     shop-wide, affect every part
     #   delete_material, delete_tool        destructive
     #   update_machine/general_settings     shop-wide settings
-    #   delete_user                         destructive
-    #   set_user_password, change_password  a password typed into a chat stays in its history
 })

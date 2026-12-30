@@ -5,9 +5,10 @@ import pytest
 from flask import g
 
 from app import create_app
+from tests.conftest import person, sign_in
 from web import db_backup
 from web.extensions import db as _db
-from web.models import MachineSettings, User
+from web.models import MachineSettings
 
 
 @pytest.fixture(autouse=True)
@@ -64,8 +65,7 @@ def test_unmounted_storage_stops_startup(tmp_path):
 
 def _signed_in_client(app):
     client = app.test_client()
-    with client.session_transaction() as session:
-        session['user_id'] = 1
+    sign_in(client, person('Someone', fpro='member'))
     return client
 
 
@@ -85,7 +85,6 @@ def saved_app(tmp_path):
     with app.app_context():
         _db.create_all()
         _db.session.add(MachineSettings(id=1, name='OMIO'))
-        _db.session.add(User(id=1, name='Someone', email='someone@example.com'))
         _db.session.commit()
         g.pop('db_changed', None)    # set-up shares this app context with the requests below
         yield app, storage / 'gpro.db'

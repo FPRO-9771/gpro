@@ -6,7 +6,7 @@ This document describes the Flask backend architecture of GPRO, covering applica
 
 GPRO uses Flask with the application factory pattern. The backend handles:
 
-- Sign-in for every user: Google, or a username and password
+- Who may use GPRO, once fpro.team has said who they are
 - Part, job and settings CRUD operations
 - G-code generation orchestration
 - RESTful API for AJAX operations
@@ -16,7 +16,7 @@ GPRO uses Flask with the application factory pattern. The backend handles:
 - **Flask 3.0+**: Web framework
 - **Flask-SQLAlchemy**: ORM
 - **Flask-Migrate**: Database migrations (Alembic)
-- **requests**: Calls to Google for sign-in
+- **requests**: Calls to Onshape and the slicer
 - **Gunicorn**: WSGI server (production)
 - **SQLite** (in production, kept in a Cloud Storage bucket: see `docs/deploy.md`)
 
@@ -33,18 +33,18 @@ GPRO uses Flask with the application factory pattern. The backend handles:
 └── web/
     ├── __init__.py
     ├── extensions.py   # SQLAlchemy & Migrate instances
-    ├── auth.py         # Signing in: current user, login_required, mentor_required
-    ├── cli.py          # flask add-user
+    ├── auth.py         # The current user, login_required, mentor_required
+    ├── fpro_sign_in.py # Signing in at fpro.team: a copy, changed in fpro-website
     ├── models.py       # SQLAlchemy models
     ├── ops/            # Every action, declared once (see README-OPS.md)
     │   ├── core.py     # op() / run_op() funnel
     │   ├── mcp_allowlist.py  # What AI may do
     │   ├── operations.py     # The shape of a job's operations
-    │   └── ...         # parts, jobs, gcode, library, settings, users ops
+    │   └── ...         # parts, jobs, gcode, library, settings ops
     ├── mcp/            # /mcp for Claude: protocol and OAuth sign-in (see README-MCP.md)
     ├── routes/         # Flask blueprints (thin callers of ops)
     │   ├── main.py     # Home
-    │   ├── auth.py     # Login (password and Google), logout, own account
+    │   ├── auth.py     # The signed-in person's own page
     │   ├── parts.py    # Part screen and its form posts
     │   ├── settings.py # Settings management
     │   └── api.py      # /api/ops/<name> endpoint
@@ -54,8 +54,6 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     │   ├── job_service.py
     │   ├── operation_service.py # Ids, ordering, conversion to the engine's input
     │   ├── settings_service.py  # Materials, tools, settings, seasons, categories
-    │   ├── user_service.py      # Who may sign in; checking a password
-    │   ├── google_service.py    # Google sign-in: who came back
     │   ├── gcode_service.py
     │   └── preview_service.py
     └── utils/
@@ -108,9 +106,7 @@ Environment-based configuration:
 | `SECRET_KEY` | Flask session signing | `'dev-key-change-in-production'` |
 | `DATABASE_URL` | Database connection | `'sqlite:///gcode.db'` |
 | `DB_SAVE_PATH` | Where a SQLite database is kept between restarts (`web/db_backup.py`) | `None` (off) |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in's OAuth client (`docs/deploy.md`) | `None` (only passwords work) |
-
-Someone stays signed in for 30 days from their last visit (`PERMANENT_SESSION_LIFETIME`).
+| `FPRO_URL` | Where people sign in | `'https://fpro.team'` |
 
 ```python
 class Config:
@@ -124,9 +120,7 @@ class Config:
             database_url = database_url.replace(scheme, 'postgresql+psycopg2://', 1)
     SQLALCHEMY_DATABASE_URI = database_url
 
-    GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID')
-    GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET')
-    PERMANENT_SESSION_LIFETIME = timedelta(days=30)
+    FPRO_URL = os.environ.get('FPRO_URL', 'https://fpro.team')
 ```
 
 ## Extensions (`web/extensions.py`)
@@ -143,41 +137,36 @@ migrate = Migrate()
 
 ## Signing in (`web/auth.py`)
 
-Every page and API call needs a signed-in user, except the public guides (`/guides`, `docs/usage/README-GUIDES.md`). Users are rows of the `users` table
-(`README-DATA.md`), added by a mentor; nobody signs themselves up.
+People sign in at fpro.team, with the one login they have for all the team's sites. GPRO keeps no
+list of people and no passwords. How the sites talk is in `docs/sign-on.md` of the `fpro-website`
+repo; `web/fpro_sign_in.py` is that repo's file, copied. Never change it here.
 
-| Way in | How |
-|--------|-----|
-| Google | `/login/google` sends the person to Google, which sends them back to `/login/google/callback`. Their verified address must be a user's `email`. Any domain. |
-| Username and password | The form on `/login`. For people without a Google account. A mentor sets the password and sets a new one if it is forgotten; the site sends no email. |
+fpro.team says who someone is: an id that never changes, a name, student or adult, whether they are
+an admin there, and what they are on each team. `user_from()` works out the rest, and is the only
+place that does:
 
-- **The session cookie holds only the user's id**, signed with `SECRET_KEY`, and lasts
-  30 days from the last visit (`PERMANENT_SESSION_LIFETIME`). `current_user()` looks the
-  user up on every request, so a removed user is out at once.
+| Who | May use GPRO | Mentor here |
+|-----|--------------|-------------|
+| A student on either team | yes | no, even as a mentor of the younger team |
+| An adult mentor or coach of either team | yes | yes |
+| An fpro.team admin | yes | yes |
+| Anyone else (a parent, a fan, a donor) | no: they get a page that says why | |
+
+To change what someone may do, change what they are on fpro.team. Nothing here overrides it.
+
+- **The session cookie holds what fpro.team said**, signed with `SECRET_KEY`. After 12 hours the
+  browser goes to fpro.team and back, which people don't notice. So someone switched off there is out
+  within 12 hours. Meanwhile GPRO works even if fpro.team is down.
 - **`@login_required`** is on every route but the sign-in ones and the guides (a test in
   `tests/routes/test_auth.py` walks the URL map to check). A signed-out page request is
-  sent to `/login?next=<the page>`; a signed-out API call gets `401` with code
+  sent to `/sign-in?next=<the page>`; a signed-out API call gets `401` with code
   `signed_out` in JSON, so the editor can say so instead of failing on a login page.
-- **`@mentor_required`** is on the Users pages. The real gate is in the op funnel:
-  user ops are `mentor_only` (`README-OPS.md`), which also covers `/api/ops`.
-- **`safe_next()`** only follows a `next` address that is a path on this site.
-- **Google** (`web/services/google_service.py`) is asked only "who is this?". A random
-  `state` kept in the session ties the answer to the browser that asked, and works once.
-  Google always shows its account chooser, because shop computers are shared.
-- **Who is a mentor is `users.is_mentor`**, changed on the Users page and nowhere else.
-  No setting names mentors. There is always at least one, because a mentor can't
-  remove themselves or stop being a mentor themselves.
-- **The first user of a database** is added from the command line (`web/cli.py`), with a
-  Google address or a username and password:
-  `flask add-user "Your Name" --email you@example.com --mentor`. Everyone after that is
-  added on the Users page.
-- **Passwords** are stored hashed (Werkzeug), at least 8 characters. Five wrong ones in
-  a row lock that username for five minutes; the count is in memory, which is enough
-  for one process (`docs/deploy.md`).
-- **Routes do not import services**, so the sign-in routes (`web/routes/auth.py`) call
-  functions in `web/auth.py`, which returns a message when something went wrong.
+- **`@mentor_required`** is on the mentors' pages. The real gate is in the op funnel:
+  their ops are `mentor_only` (`README-OPS.md`), which also covers `/api/ops`.
+- **Shop computers are shared**, so the menu under the name has **Not you? Switch person**. It signs
+  out here and at fpro.team, and asks who is there.
 - **Tests** are signed in as a mentor by the `client` fixture; `anon_client` is signed
-  out (`tests/conftest.py`).
+  out. `fpro` stands in for fpro.team (`tests/conftest.py`).
 
 ## Routes
 
@@ -244,9 +233,10 @@ bad ones is the op input model's job, so a bad value becomes a flashed error.
 | Blueprint | Pages | Form posts |
 |-----------|-------|------------|
 | `main` | `/` (parts of one season) | |
-| `auth` | `/login`, `/login/google`, `/login/google/callback`, `/logout`, `/account` | `login` (username and password), `account/password` |
+| `auth` | `/account`; `/login` only goes on to `/sign-in` | |
+| `fpro_sign_in` | `/sign-in`, `/sign-in/return`, `/sign-out` | |
 | `parts` | `/parts/<id>` | `create`, `<id>/update`, `<id>/duplicate`, `<id>/delete`; `<id>/jobs/create`. Everything else about jobs is done by the part screen's editor through `/api/ops` |
-| `settings` | `materials`, `materials/compare`, `materials/<id>/edit`, `machine`, `general`, `tools`, `seasons`, `printers` and `users` (mentors only) | create/update/delete for materials and tools, `machine/save`, `general/save`, `seasons/create`, `seasons/<id>/current`, `categories/<id>/rename`, `users/create`, `users/<id>/mentor`, `users/<id>/password`, `users/<id>/delete`, `printers/create`, `printers/<id>/update`, `printers/<id>/delete` |
+| `settings` | `materials`, `materials/compare`, `materials/<id>/edit`, `machine`, `general`, `tools`, `seasons`, `printers` and `onshape` (mentors only) | create/update/delete for materials and tools, `machine/save`, `general/save`, `seasons/create`, `seasons/<id>/current`, `categories/<id>/rename`, `printers/create`, `printers/<id>/update`, `printers/<id>/delete` |
 
 There is no page for editing a job's operations yet; that is the part screen in
 `plans/ux-redo/06-part-screen.md`.

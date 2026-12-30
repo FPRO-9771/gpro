@@ -297,21 +297,13 @@ The entry angle of a ramp, and the steepest slope of a trace (a short cut takes 
 
 See the [Parts and Jobs Guide](README-PARTS.md).
 
-## Users
+## Who can use GPRO
 
-Only mentors see **Settings > Users**. It lists everyone who can sign in to GPRO.
+Everyone signs in with fpro.team, and there is no list to keep here. Team members, mentors and
+coaches of either team can use GPRO. Adult mentors, coaches and fpro.team admins are mentors here:
+they set up 3D printers and Onshape limits. To change what someone is, an admin does it on fpro.team.
 
-- **Add someone with a Google account:** their name and the address they sign in to
-  Google with. Any domain works. They then use "Sign in with Google".
-- **Add someone with a username and password:** for a person without a Google account.
-  You choose the password (at least 8 characters) and tell them what it is. They can
-  change it under their name > Account.
-- **Forgotten password:** type a new one beside their username and press Set Password.
-  GPRO sends no email.
-- **Make Mentor / Remove Mentor:** mentors can manage users. That is all the role does.
-- **Remove:** the person is signed out at once and can no longer sign in.
-
-You can't remove yourself or stop being a mentor yourself; ask another mentor.
+On a shared computer, open the menu under the name and press **Not you? Switch person**.
 
 ## 3D Printers
 

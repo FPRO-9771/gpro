@@ -360,7 +360,7 @@ def test_a_mac_is_set_up_with_a_code_and_can_be_stopped(app, lab, client, anon_c
     assert call('check_in_print_helper', {}).status_code == 401
     assert call('check_in_print_helper', {}, 'wrong').status_code == 401
     assert len(call('check_in_print_helper', {}, me['key']).get_json()['data']['printers']) == 1
-    assert call('list_users', {}, me['key']).status_code == 403
+    assert call('get_onshape_usage', {}, me['key']).status_code == 403
     helper, = run_op('list_print_helpers', {}, WEB).helpers
     assert (helper.computer, helper.on, helper.set_up_by) == ('Lab 1', True, 'Test Mentor')
 

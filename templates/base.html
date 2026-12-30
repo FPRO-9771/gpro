@@ -70,9 +70,6 @@
                             <li><a class="dropdown-item" href="{{ url_for('settings.printers') }}">
                                 <i class="bi bi-printer"></i> 3D Printers
                             </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('settings.users') }}">
-                                <i class="bi bi-people"></i> Users
-                            </a></li>
                             <li><a class="dropdown-item" href="{{ url_for('settings.onshape_usage') }}">
                                 <i class="bi bi-speedometer2"></i> Onshape Usage
                             </a></li>
@@ -93,7 +90,7 @@
                     </li>
                     {% endif %}
                     {% if not current_user %}
-                    <li class="nav-item"><a class="nav-link" href="{{ url_for('auth.login') }}">Sign in</a></li>
+                    <li class="nav-item"><a class="nav-link" href="{{ url_for('fpro_sign_in.sign_in') }}">Sign in</a></li>
                     {% else %}
                     <li class="nav-item dropdown">
                         <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
@@ -103,8 +100,11 @@
                             <li><a class="dropdown-item" href="{{ url_for('auth.account') }}">
                                 <i class="bi bi-person"></i> Account
                             </a></li>
-                            <li><a class="dropdown-item" href="{{ url_for('auth.logout') }}">
-                                <i class="bi bi-box-arrow-right"></i> Logout
+                            <li><a class="dropdown-item" href="{{ url_for('fpro_sign_in.sign_out') }}">
+                                <i class="bi bi-arrow-left-right"></i> Not you? Switch person
+                            </a></li>
+                            <li><a class="dropdown-item" href="{{ url_for('fpro_sign_in.sign_out') }}">
+                                <i class="bi bi-box-arrow-right"></i> Sign out
                             </a></li>
                         </ul>
                     </li>

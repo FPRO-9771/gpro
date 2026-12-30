@@ -19,10 +19,11 @@ def create_app(config_class=Config):
     db_backup.init_app(app, db)
 
     # Cloud Run passes requests on as http; believe its word that they came in
-    # as https, so the addresses we give Google for sign-in are right
+    # as https, so the address we give fpro.team to send people back to is right
     app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)
 
     # Import and register blueprints inside factory to avoid circular imports
+    from web.fpro_sign_in import fpro_sign_in
     from web.routes.auth import auth_bp
     from web.routes.main import main_bp
     from web.routes.parts import parts_bp
@@ -35,6 +36,7 @@ def create_app(config_class=Config):
     from web.routes.guides import guides_bp
     from web.routes.helper import helper_bp
 
+    app.register_blueprint(fpro_sign_in)   # signing in and out, at fpro.team
     app.register_blueprint(auth_bp)
     app.register_blueprint(main_bp)
     app.register_blueprint(parts_bp, url_prefix='/parts')
@@ -51,9 +53,6 @@ def create_app(config_class=Config):
     from web.auth import current_user
     from web.services.printer_service import PrinterService
     app.context_processor(lambda: {'current_user': current_user(), 'has_printers': PrinterService.any})
-
-    from web import cli
-    cli.init_app(app)
 
     return app
 
