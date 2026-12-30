@@ -81,7 +81,9 @@ Developer Mode, 29 December 2026.
 - Files: FTP, TLS from the first byte, the data connection on the same TLS session. The printer never
   answers TLS's goodbye, so don't wait for it (Python's own `storbinary` does).
 - After the start it still says how the *last* print ended, then `IDLE`, then `RUNNING`.
-- Stopped at the printer, it says `FAILED` with `gcode_file` blank. So the helper remembers which print it had.
+- Once a print has ended, done or stopped, `gcode_file` is blank. So the helper remembers which print it had. If
+  every Mac was off when it ended, nobody does: then GPRO goes by `subtask_name`, the part's name, which the
+  printer keeps until it is switched off.
 - It sends only what changed. Lists of spools have to be merged by id.
 - What its error codes mean is in `print_helper/words.py`: what is wrong and what to do, in our own words, for
   those someone in the lab could meet. The A1's whole list is in Bambu Studio's folder on a Mac
