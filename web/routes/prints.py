@@ -15,6 +15,26 @@ def printers():
     return render_template('print/printers.html', printers=run_web_op('list_printer_status').printers)
 
 
+@prints_bp.route('/check', methods=['POST'])
+@login_required
+def check():
+    """Look in Onshape for changes to a season's parts, and say which may be out of date."""
+    found = flash_op('check_printed_parts', form_data(['season_id']))
+    if found:
+        changed = [part for part in found.parts if part.shape == 'changed']
+        unknown = [part for part in found.parts if part.shape == 'unknown']
+        if changed:
+            flash(f'{len(changed)} of {len(found.parts)} may be out of date: open each and press Get the latest.',
+                  'warning')
+        elif not unknown:
+            flash('Nothing has changed in Onshape since these were downloaded', 'success')
+        if unknown:
+            flash(f"GPRO can't tell for {len(unknown)} until you get the latest of each once.", 'info')
+        if found.missed:
+            flash(f'Could not look in Onshape for: {", ".join(found.missed)}.', 'warning')
+    return redirect(url_for('main.index', season=request.form.get('season_id')))
+
+
 @prints_bp.route('/<id>')
 @login_required
 def view(id):

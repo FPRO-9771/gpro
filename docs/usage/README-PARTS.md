@@ -309,6 +309,7 @@ the row it is about; the row is marked in red.
 |-------|-----|
 | "No material selected" | Edit the part and choose a material |
 | "No drill tool selected" / "No end mill tool selected" | Open the job and choose a tool |
+| "... has no speeds and feeds for ..." | A mentor adds them for that tool and material under Settings. Or choose another tool |
 | "Job has no operations" | The job needs at least one point |
 | "... exceeds machine bounds" | Move the point inside the machine's travel |
 | "... negative coordinate" / "... extends past zero" | Move it, or allow negative coordinates in General Settings |

@@ -55,8 +55,8 @@ status: draft
 ```
 
 - **`about`** is what people see on the page: one plain sentence.
-- **`group`** is who it is for: `team` (steps a person does), `shop` (sizes to look up) or `claude` (how
-  Claude works). The headings are `GROUPS` in `web/routes/guides.py`.
+- **`group`** is who it is for: `team` (steps a person does), `shop` (sizes to look up), `robot` (designing
+  a whole robot, and its build guide) or `claude` (how Claude works). The headings are `GROUPS` in `web/routes/guides.py`.
 - **`when`** is how Claude decides whether to open it. Say what someone is doing, not what the guide has in it.
 - **`status: draft`** shows a badge, and tells Claude it isn't agreed. Take the line out once a mentor agrees.
 - **Link** to another guide by its file: `[Hole sizes](hole-sizes.md)`.

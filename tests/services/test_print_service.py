@@ -1,13 +1,16 @@
 """Parts to be 3D printed, from Onshape's model to the print file. Onshape and the slicer are
 stood in for."""
 import io
+import json
 import zipfile
 
 import pytest
 
 from scripts.try_slicer import cube
+from web.extensions import db
+from web.mcp.render import render
 from web.models import PrintedPart
-from web.ops import SOURCE_MCP, SOURCE_WEB, OpConflict, OpInvalid, all_ops, is_allowed, run_op
+from web.ops import SOURCE_MCP, SOURCE_WEB, OpConflict, OpInvalid, OpNotFound, all_ops, is_allowed, run_op
 from web.ops.core import OpContext
 from web.services import print_service
 from web.services.errors import InvalidError
@@ -128,9 +131,107 @@ def test_no_slicer_says_so(onshape, monkeypatch):
         run_op('prepare_print', {'id': add().id}, WEB)
 
 
-def test_ai_cannot_print():
+def test_ai_can_look_at_printed_parts_and_nothing_else():
     ours = [op.name for op in all_ops() if op.handler.__module__ == 'web.ops.printing']
-    assert len(ours) == 12 and not any(is_allowed(name, SOURCE_MCP) for name in ours)
+    assert len(ours) == 13
+    assert {name for name in ours if is_allowed(name, SOURCE_MCP)} == {'list_printed_parts', 'get_printed_part'}
+
+
+class TestChanges:
+    """Whether a model is still the shape in Onshape, going by its tab's change id."""
+
+    @pytest.fixture
+    def tabs(self, onshape, monkeypatch):
+        """Onshape's list of tabs, which a test can edit. Everything else is sent the model."""
+        versions, asked, model = {'e': 'm1', 'other': 'm1'}, [], OnshapeClient.get
+
+        def get(url, params=None, **options):
+            if not url.endswith('/contents'):
+                return model(url, params, **options)
+            asked.append(url)
+            return json.dumps({'elements': [{'id': id, 'name': id, 'microversionId': version}
+                                            for id, version in versions.items()]}).encode()
+        monkeypatch.setattr(OnshapeClient, 'get', staticmethod(get))
+        versions_and_asked = type('Tabs', (), {'versions': versions, 'asked': asked})
+        return versions_and_asked
+
+    @staticmethod
+    def check():
+        return run_op('check_printed_parts', {}, WEB)
+
+    def test_not_known_until_got_with_the_tab_known(self, tabs):
+        part = add()
+        assert (part.shape, part.checked_at) == ('unknown', None)
+        assert self.check().parts[0].shape == 'unknown'     # it may have changed before the check
+        assert run_op('refresh_printed_part', {'id': part.id}, WEB).shape == 'current'
+
+    def test_only_an_edit_to_its_own_tab_counts(self, tabs):
+        self.check_with_nothing()
+        part = add()
+        tabs.versions['other'] = 'm2'
+        assert self.check().parts[0].shape == 'current'
+        tabs.versions['e'] = 'm3'
+        assert run_op('get_printed_part', {'id': part.id}, WEB).shape == 'current'     # nobody has looked
+        assert self.check().parts[0].shape == 'changed'
+        assert run_op('refresh_printed_part', {'id': part.id}, WEB).shape == 'current'
+        del tabs.versions['e']
+        assert self.check().parts[0].shape == 'changed'
+
+    @staticmethod
+    def check_with_nothing():
+        """What loading the document's parts does too: GPRO knows its tabs."""
+        OnshapeLibrary.check_tabs('d', mentor=True)
+
+    def test_an_edit_while_it_is_got_is_not_missed(self, tabs, monkeypatch):
+        self.check_with_nothing()
+        model = OnshapeClient.model
+
+        def edited_meanwhile(*args):
+            tabs.versions['e'] = 'm2'
+            self.check_with_nothing()
+            return model(*args)
+        monkeypatch.setattr(OnshapeClient, 'model', staticmethod(edited_meanwhile))
+        assert add().shape == 'changed'
+
+    def test_one_call_a_document_however_many_parts(self, tabs):
+        add(), add(name='Another')
+        assert len(self.check().parts) == 2 and len(tabs.asked) == 1
+
+    def test_checking_keeps_the_copy_of_the_parts(self, tabs):
+        self.check_with_nothing()
+        assert OnshapeLibrary.document('d')['loaded_at'] == 'today'
+        assert OnshapeLibrary.part('e.J/D')['name'] == 'Part 1'
+
+    def test_a_document_that_is_gone_does_not_stop_the_others(self, tabs, app):
+        add()
+        gone = db.session.get(PrintedPart, add(name='Gone').id)
+        gone.document_id = 'deleted'
+        db.session.commit()
+        assert self.check().missed == ['Gone']
+        PrintedPart.query.filter_by(name='Motor Bracket').delete()
+        db.session.commit()
+        with pytest.raises(OpNotFound):
+            self.check()
+
+    def test_the_pages_say_so(self, tabs, client, season):
+        self.check_with_nothing()
+        part = add()
+        assert 'Check for changes (1 call)' in client.get('/').get_data(as_text=True)
+        tabs.versions['e'] = 'm2'
+        html = client.post('/prints/check', data={'season_id': season.id},
+                           follow_redirects=True).get_data(as_text=True)
+        assert '1 of 1 may be out of date' in html and 'May be out of date</span>' in html
+        assert 'Get the latest before you print' in client.get(f'/prints/{part.id}').get_data(as_text=True)
+        assert 'Check for changes' not in client.get('/search?q=motor').get_data(as_text=True)
+
+    def test_claude_is_told(self, tabs):
+        self.check_with_nothing()
+        part = add()
+        mcp = OpContext(source=SOURCE_MCP)
+        listed = render('list_printed_parts', run_op('list_printed_parts', {}, mcp), {})
+        assert f'{part.id}|Motor Bracket|Shooter|1.00 x 1.00 x 1.00|' in listed and 'same as Onshape' in listed
+        assert f'page: /prints/{part.id}' in render(
+            'get_printed_part', run_op('get_printed_part', {'id': part.id}, mcp), {})
 
 
 def test_pages(onshape, slicer, client):

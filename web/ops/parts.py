@@ -269,7 +269,7 @@ def rename_category(params: RenameCategoryInput, ctx: OpContext):
 
 @op(
     name='list_parts',
-    description="List a season's parts, without their jobs.",
+    description="List a season's parts to cut, without their jobs. For 3D printed ones, use list_printed_parts.",
     kind=OpKind.READ,
     input=ListPartsInput,
     output=PartList,

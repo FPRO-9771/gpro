@@ -37,17 +37,27 @@ ends up in GPRO (ready for G-code) and in Onshape.
 
 | Drill | In GPRO? | Why |
 |---|---|---|
-| 0.201" (#7) | Yes, but only 1/4" aluminum had settings for it on 22 December | #10 clearance, 1/4-20 tap |
+| 0.201" (#7) | **No longer** (30 December). The #9, 0.196", is there, with settings for 1/8" aluminum sheet, 2 x 1 tube and 1 x 1 tube | #10 clearance, 1/4-20 tap |
 | 0.177" (#16) | **Add** | #8 clearance. Also covers the 0.1695", 0.172" and 0.175" holes on existing parts |
 | 0.257" (F) | **Add** | 1/4" clearance. Existing parts already use it |
-| 0.159" (#21) | **Add** | #10-32 tap; 0.156" is 0.003" small |
+| 0.159" (#21) | Yes, for 1/8" sheet and 2 x 1 tube | #10-32 tap; 0.156" is 0.003" small |
 | 0.136" (#29) | Add if we tap #8-32 | 0.14" is 0.004" big |
 | #30, #20, #11 | Add the ones for rivets we use | |
 
 Clearance sizes are standard ones: the free fit for #8 and #10, and the close fit for 1/4",
 because that is what the team already draws. Tap sizes are the usual ones for aluminum.
 
+**Open since 30 December 2026, for Brian and the build coach:**
+
+- [ ] #10 bolt holes: buy the #7 drill, or make the #9's 0.196" the standard? Imported 0.201" holes get no drill until then
+- [ ] The F drill (0.257"), with its speeds and feeds
+- [ ] The five lines marked **(?)** in the robot guides: small screws and fuses chosen before the build guide; one
+      assembly finished as the pattern; electronics in its own document; picture style agreed first; an early test PDF
+
 ## Next
+
+- [ ] A shared home for the picture and PDF scripts, now only in the SVP project's files. Then say how to run them in
+      [build-guide-pictures.md](../../guides/build-guide-pictures.md)
 
 - [ ] Deploy
 - [x] The start file is in GPRO (`guides/start-here.md`), downloaded from `/guides`; the page sorts the guides

@@ -361,6 +361,8 @@ class PrintedPart(db.Model):
     model = db.Column(db.String(64), nullable=False)
     size_mm = db.Column(db.JSON, nullable=False)            # [x, y, z], as drawn
     model_from = db.Column(db.DateTime, nullable=False)     # When it was got from Onshape
+    # The tab's change id, as GPRO last knew it before getting the model. Null if it didn't
+    tab_version = db.Column(db.String(40), nullable=True)
 
     added_by = db.Column(db.String(100), nullable=True)     # A name: it outlives the user
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))

@@ -28,7 +28,10 @@
             <dt class="col-4">Category</dt><dd class="col-8">{{ part.category.name }}</dd>
             <dt class="col-4">Size</dt><dd class="col-8">{% for side in part.size %}{{ '%.2f' | format(side) }}"{% if not loop.last %} &times; {% endif %}{% endfor %}</dd>
             {% if part.added_by %}<dt class="col-4">Added by</dt><dd class="col-8">{{ part.added_by }}</dd>{% endif %}
-            <dt class="col-4">From Onshape</dt><dd class="col-8">{{ part.model_from.strftime('%b %d, %Y') }}</dd>
+            <dt class="col-4">From Onshape</dt><dd class="col-8">{{ part.model_from.strftime('%b %d, %Y') }}
+                {% if part.shape == 'changed' %}<span class="badge text-bg-warning">May be out of date</span>
+                <div class="text-muted">Its tab has been edited in Onshape since. Get the latest before you print.</div>
+                {% elif part.shape == 'current' %}<div class="text-muted">Not changed when GPRO last looked, {{ part.checked_at.strftime('%b %d, %Y') }}</div>{% endif %}</dd>
         </dl>
         <form action="{{ url_for('prints.refresh', id=part.id) }}" method="POST">
             <button class="btn btn-sm btn-outline-onshape"><i class="bi bi-arrow-repeat"></i> Get the latest</button>

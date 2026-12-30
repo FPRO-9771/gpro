@@ -22,7 +22,7 @@
     </select>
 </form>
 {% include 'partials/part_cards.html' %}
-{% include 'partials/print_cards.html' %}
+{% with check_season = season %}{% include 'partials/print_cards.html' %}{% endwith %}
 {% if season and not categories and not prints %}
 <div class="empty-state">
     <i class="bi bi-puzzle"></i>

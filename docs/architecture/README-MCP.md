@@ -102,6 +102,11 @@ Uploading and updating spend the team's limited calls, so they are refused witho
 would undo someone's work in Onshape is refused until it names it (`web/ops/onshape_export.py`,
 `plans/onshape-json/sync.md`). What Claude is told, warnings first, is in `web/mcp/render.py` ("Onshape").
 
+### 3D printed parts
+
+`list_printed_parts` and `get_printed_part` let Claude see them: name, size, page, and whether the model may be out of
+date as of the last check. Getting models, checking and printing are a person's.
+
 ### Not built yet
 
 - **A picture of the part.** Claude gets the drawing as SVG text (`preview_part`).

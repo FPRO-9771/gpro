@@ -1,11 +1,12 @@
 """The Onshape library: a saved copy of the team's folders, documents and parts.
 
 ROUGH TEST (plans/onshape-import.md): the copy is files under output/onshape.
-Browsing and searching read only the copy. Four things call Onshape:
+Browsing and searching read only the copy. Five things call Onshape:
 
 - ``refresh_folders`` copies the folders and the list of documents;
 - ``load_document`` copies one document's parts, the first time it is opened
   or when a mentor refreshes it;
+- ``check_tabs`` asks which of a document's tabs have changed;
 - ``load_pictures`` copies pictures of its parts, when someone asks for them;
 - opening a part reads its geometry (web/services/onshape_service.py).
 
@@ -200,7 +201,7 @@ class OnshapeLibrary:
             document_id, tree['documents'][document_id],
             [{'id': raw['elementId'], 'name': tab_name}], [raw])
         OnshapeLibrary._save(f'document-{document_id}.json', {
-            'loaded_at': contents['loaded_at'] or _now(), 'parts': contents['parts'] + entries})
+            **contents, 'loaded_at': contents['loaded_at'] or _now(), 'parts': contents['parts'] + entries})
 
     @staticmethod
     def rename_tab(document_id: str, element_id: str, name: str) -> None:
@@ -326,10 +327,44 @@ class OnshapeLibrary:
                 for part in parts:
                     part['picture_kept'] = had.get(part['id'])
                 OnshapeLibrary._save(f'document-{document_id}.json',
-                                     {'loaded_at': _now(), 'parts': parts})
+                                     {'loaded_at': _now(), 'parts': parts, **OnshapeLibrary._tabs(listed)})
         finally:
             _loading.release()
         return OnshapeLibrary.document(document_id, mentor)
+
+    # --- Which tabs have changed ---
+
+    @staticmethod
+    def _tabs(listed: Dict) -> Dict:
+        """What a document's copy says about its tabs, from Onshape's list of them: each one's
+        change id, which is new whenever the tab is edited, and when that was asked."""
+        return {'tabs': {tab['id']: tab['microversionId'] for tab in listed['elements']
+                         if tab.get('microversionId')},
+                'tabs_checked_at': datetime.now(timezone.utc).isoformat()}
+
+    @staticmethod
+    def tabs(document_id: str) -> Dict:
+        """'tabs', the change id of each tab when GPRO last looked, by tab id, and
+        'tabs_checked_at', None if it never has."""
+        contents = OnshapeLibrary._contents(document_id)
+        return {'tabs': contents.get('tabs') or {}, 'tabs_checked_at': contents.get('tabs_checked_at')}
+
+    @staticmethod
+    def check_tabs(document_id: str, mentor: bool = False) -> None:
+        """Ask Onshape for the change id of each of a document's tabs: one call. The copy of its
+        parts is left as it is."""
+        document = OnshapeLibrary._document(OnshapeLibrary._tree(), document_id, mentor)
+        if not _loading.acquire(timeout=1):
+            raise ConflictError('GPRO is already loading from Onshape. Try again in a minute.')
+        try:
+            OnshapeUsage.about(document['name'])
+            OnshapeUsage.require(1)
+            listed = json.loads(OnshapeClient.get(
+                f'/documents/d/{document_id}/w/{document["workspace_id"]}/contents'))
+            OnshapeLibrary._save(f'document-{document_id}.json', {
+                **OnshapeLibrary._contents(document_id), **OnshapeLibrary._tabs(listed)})
+        finally:
+            _loading.release()
 
     @staticmethod
     def tab_folders(group: Optional[Dict], inside: str = '') -> Dict[str, str]:

@@ -31,6 +31,7 @@ Next, read one of these:
 - GPRO first, or importing: [Parts in GPRO](parts-in-gpro.md)
 - By hand: [Onshape by hand](onshape-by-hand.md)
 - 3D printed: [3D printing a part](printing-parts.md)
+- A whole robot: [Designing a robot](designing-a-robot.md)
 
 ## One of each part
 
@@ -50,6 +51,7 @@ anything it must line up with.
 
 - Ask for what is missing **once, in one message**.
 - Use the [shop standards](standards.md) for everything else, its name and folder too, and say which you used.
+- **If two sources disagree,** such as a parts list, Onshape and GPRO, ask which one is right. Don't pick one.
 - If it must fit something that exists, get the real measurement. Don't estimate one from
   a picture.
 
@@ -60,6 +62,8 @@ The team gets a fixed number a year. When they run out, everything that uses the
 - **Make all the changes in GPRO first,** then send or update once.
 - **Don't load, refresh or upload again just to check.** Looking in Onshape itself is free, and so is GPRO's saved
   copy: `browse_onshape` finds a part, and `get_onshape_document` lists a document's folders, tabs and parts.
+- **That copy can be old:** it says when it was made. Use it to find things. For a size or a list that matters, look
+  in Onshape itself.
 - **Onshape's own Claude connectors use calls too,** 10 to 30 a part. Use one only for a
   shape no other way can make, and say so first.
 - **If a call fails twice, stop** and tell the person what it said.

@@ -30,6 +30,10 @@ in the middle of a recess is still drilled.
 
 If 1/4" bolts bind because holes don't line up between parts, use 0.266" (drill H).
 
+**Not settled (?):** the shop's list in GPRO has no #7 drill (0.201") and no F drill (0.257"). The closest for a #10
+screw is the #9, 0.196". A mentor is deciding whether to buy those drills or change this chart. Until then, go by
+"If GPRO doesn't have the drill", below.
+
 ## Rivets, if we use them
 
 | Rivet | Draw | Drill |

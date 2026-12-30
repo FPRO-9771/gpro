@@ -16,7 +16,7 @@ screw and the stock are already in the shop.
 |---|---|
 | Units | Inches |
 | Screws | #10-32, socket or button head |
-| A "bolt hole" or "screw hole" | 0.201", which clears a #10 **(?)** |
+| A "bolt hole" or "screw hole" | 0.201", which clears a #10 **(?)** [Not settled](hole-sizes.md) |
 | How bolt and screw holes are made | Always drilled, never milled. See [Hole sizes](hole-sizes.md) |
 | Other holes | [Hole sizes](hole-sizes.md) |
 | Bearing holes | The bearing's outside diameter, milled |
@@ -27,6 +27,14 @@ screw and the stock are already in the shop.
 
 **What is really in the shop** is in GPRO, under Settings: materials, drills and end mills,
 with their speeds and feeds. If this page and GPRO disagree, go by GPRO and tell a mentor.
+
+## Which way is front
+
+- **Draw the robot with its front at the top** of the screen in Onshape's Top view.
+- **Left and right are the robot's own,** as if you stand behind it and look forward.
+- Swerve modules are front left, front right, back left and back right.
+
+Set this on the first day. Everything named left or right depends on it.
 
 ## Names and folders
 
@@ -44,4 +52,5 @@ with their speeds and feeds. If this page and GPRO disagree, go by GPRO and tell
 | A folder for each area, such as **Chassis**, **Battery**, **Cameras**, **Sensors**, **Raceways and cables**, **Intake** | Its parts and their drawings. Each part is in one tab only |
 | **Scripts and imports** | Scripts, and files from other makers |
 
-Use the same folder names for the parts listed in the assembly.
+Use the same folder names for the parts listed in the assembly. When several people work on one robot, see
+[Working together in Onshape](working-together.md).

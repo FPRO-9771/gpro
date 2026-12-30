@@ -30,6 +30,7 @@ from web.ops.library import CuttingParamsTable, Material, MaterialList
 from web.ops.onshape import OnshapeDocument, OnshapeListing, OnshapePart
 from web.ops.onshape_export import OnshapeLink, OnshapeUpdateCheck, OnshapeUpdated, OnshapeUploadCheck
 from web.ops.parts import Part, PartList
+from web.ops.printing import PrintedPart, PrintedPartList
 from web.services.onshape_export_service import UNSEEN
 from web.services.preview_service import UNITS_PER_INCH
 
@@ -252,6 +253,28 @@ def _operation(operation: Any) -> str:
     if hasattr(operation, 'compensation'):
         data['compensation'] = operation.compensation
     return _json(data)
+
+
+# --- 3D printed parts ---
+
+_SHAPE = {'current': 'same as Onshape', 'changed': 'may be out of date', 'unknown': 'not known'}
+
+
+def _printed(part: PrintedPart) -> Dict:
+    return {
+        'id': part.id, 'name': part.name, 'category': part.category.name,
+        'size': ' x '.join(f'{side:.2f}' for side in part.size), 'too_big': part.too_big or None,
+        'model_from': part.model_from.date().isoformat(), 'shape': _SHAPE[part.shape],
+        'checked': part.checked_at.date().isoformat() if part.checked_at else None}
+
+
+def _printed_parts(output: PrintedPartList, read: bool, arguments: Dict) -> str:
+    return _text(['Each has a page in GPRO: /prints/<id>. shape is as of checked, the last time GPRO '
+                  'looked in Onshape.', *_table(_printed(part) for part in output.parts)])
+
+
+def _printed_part(part: PrintedPart, read: bool, arguments: Dict) -> str:
+    return _text(_lines({**_printed(part), 'page': f'/prints/{part.id}', 'in_onshape': part.url}))
 
 
 # --- Onshape ---
@@ -496,6 +519,8 @@ _RENDERERS = {
     CuttingParamsTable: _params_table,
     PartList: _parts,
     Part: _part,
+    PrintedPartList: _printed_parts,
+    PrintedPart: _printed_part,
     Job: _job,
     JobList: _job_list,
     ValidationResult: _validation,

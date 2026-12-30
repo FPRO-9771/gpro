@@ -10,7 +10,8 @@ status: draft
 A printed part is **drawn in Onshape** and **printed from GPRO**. GPRO makes the print file, so nobody
 needs to know the printer's settings. This is new: have a mentor with you for your first print.
 
-**Claude can help with the design, but has no tools for printing.** A person does the steps in GPRO. Don't
+**Claude can help with the design and see which parts are in GPRO** (`list_printed_parts`), but it can't
+print. A person does the steps in GPRO. Don't
 make a printed part with `create_part`: that is for stock the CNC router cuts.
 
 ## Draw it
@@ -48,12 +49,17 @@ make a printed part with `create_part`: that is for stock the CNC router cuts.
 
 ## Change it later
 
-Change the same part in Onshape. Then open it in GPRO, under **3D printed** on the Parts page, and press
+**GPRO keeps the old shape until you get the new one.** Change the same part in Onshape. Then open it in GPRO, under **3D printed** on the Parts page, and press
 **Get the latest**. Don't download it a second time. If several parts of one tab changed, **3D Print Several**
-updates them together.
+updates them together. Check that the size on its page is the new one.
+
+**Not sure what has changed?** Press **Check for changes** on the 3D printed list. Parts whose tab was edited in
+Onshape are marked **May be out of date**. Do this before a robot's parts are printed. It goes by the
+whole tab, so a part can be marked when only its neighbor changed.
 
 ## Onshape calls
 
 About 3 to get a part the first time, and 2 more if its document wasn't loaded. **Get the latest** uses
-about 2. **3D Print Several** uses about 2 for a whole tab.
+about 2. **3D Print Several** uses about 2 for a whole tab, and
+**Check for changes** 1 for each document.
 Printing again uses none, so finish the changes in Onshape before you get it.

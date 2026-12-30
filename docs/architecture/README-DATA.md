@@ -369,7 +369,8 @@ Onshape's own usage page. The count goes on from there until the year renews.
 ### PrintedPart
 
 A part from Onshape to be 3D printed (`printed_part`): name, season, category, where it is in
-Onshape, `size_mm`, and `model`, the hash that names its file. See `README-PRINTING.md`.
+Onshape, `size_mm`, `model`, the hash that names its file, and
+`tab_version`, the state of its Onshape tab the model came from. See `README-PRINTING.md`.
 
 ### PrintHelper
 

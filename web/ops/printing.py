@@ -1,4 +1,4 @@
-"""3D printing ops: parts to print, and their print files. None is on the MCP allow list."""
+"""3D printing ops: parts to print, and their print files. AI may only look at the parts."""
 from datetime import datetime
 from typing import List, Optional
 
@@ -14,7 +14,9 @@ from web.services.print_service import MM_PER_INCH, PrintService
 # --- Shapes ---
 
 class PrintedPart(OpOutput):
-    """A part to 3D print. ``size`` is the box it fits in, in inches, as drawn in Onshape."""
+    """A part to 3D print. ``size`` is the box it fits in, in inches, as drawn in Onshape.
+    ``shape`` is 'current', 'changed' if its tab has been edited in Onshape since the model was
+    got, or 'unknown'. It goes by when GPRO last looked, ``checked_at``."""
     id: str
     onshape_id: str
     name: str
@@ -23,7 +25,10 @@ class PrintedPart(OpOutput):
     size: List[float]
     too_big: bool
     url: str
+    document_id: str
     model_from: datetime
+    shape: str
+    checked_at: Optional[datetime] = None
     added_by: Optional[str] = None
 
 
@@ -34,6 +39,11 @@ class PrintedPartList(OpOutput):
 class PrintedTab(PrintedPartList):
     """``missing`` is the Onshape names of parts that couldn't be got."""
     missing: List[str]
+
+
+class PrintsChecked(PrintedPartList):
+    """``missed`` is the names of parts whose Onshape document couldn't be looked at."""
+    missed: List[str]
 
 
 class PrintOfPart(OpOutput):
@@ -117,11 +127,16 @@ class PrintInput(PrintedPartRef):
                     'drawn in Onshape, with its Z up.')
 
 
+def _shown_all(parts):
+    shapes = PrintService.shapes(parts)
+    return [{**{name: getattr(part, name) for name in PrintedPart.model_fields
+                if name not in ('size', 'too_big', 'shape', 'checked_at')},
+             'size': [side / MM_PER_INCH for side in part.size_mm],
+             'too_big': PrintService.too_big(part.size_mm), **shapes[part.id]} for part in parts]
+
+
 def _shown(part):
-    return {**{name: getattr(part, name) for name in PrintedPart.model_fields
-               if name not in ('size', 'too_big')},
-            'size': [side / MM_PER_INCH for side in part.size_mm],
-            'too_big': PrintService.too_big(part.size_mm)}
+    return _shown_all([part])[0]
 
 
 def _choices(params):
@@ -143,13 +158,27 @@ def get_print_options(params: NoInput, ctx: OpContext):
 
 @op(
     name='list_printed_parts',
-    description="List one season's parts for 3D printing.",
+    description="List a season's 3D printed parts, which list_parts leaves out. Free.",
     kind=OpKind.READ,
     input=ListPrintedPartsInput,
     output=PrintedPartList,
 )
 def list_printed_parts(params: ListPrintedPartsInput, ctx: OpContext):
-    return {'parts': [_shown(part) for part in PrintService.get_all(params.season_id)]}
+    return {'parts': _shown_all(PrintService.get_all(params.season_id))}
+
+
+@op(
+    name='check_printed_parts',
+    description="Ask Onshape which of a season's parts for 3D printing may have changed since their models "
+                'were got. Spends one Onshape call for each document they came from.',
+    kind=OpKind.WRITE,
+    input=ListPrintedPartsInput,
+    output=PrintsChecked,
+)
+def check_printed_parts(params: ListPrintedPartsInput, ctx: OpContext):
+    with spending(ctx, 'check_prints'):
+        found = PrintService.check(params.season_id, ctx.mentor)
+    return {'parts': _shown_all(found['parts']), 'missed': found['missed']}
 
 
 @op(
@@ -160,8 +189,8 @@ def list_printed_parts(params: ListPrintedPartsInput, ctx: OpContext):
     output=PrintedPartList,
 )
 def list_prints_of_onshape_part(params: ListPrintsOfInput, ctx: OpContext):
-    return {'parts': [_shown(part) for part in PrintService.of_onshape_part(
-        OnshapeLibrary.part(params.onshape_id, ctx.mentor))]}
+    return {'parts': _shown_all(PrintService.of_onshape_part(
+        OnshapeLibrary.part(params.onshape_id, ctx.mentor)))}
 
 
 @op(
@@ -180,7 +209,7 @@ def list_prints_of_onshape_tab(params: ListPrintsOfTabInput, ctx: OpContext):
 
 @op(
     name='get_printed_part',
-    description='Get one part for 3D printing.',
+    description='Get a 3D printed part.',
     kind=OpKind.READ,
     input=PrintedPartRef,
     output=PrintedPart,
@@ -216,7 +245,7 @@ def add_printed_parts(params: AddPrintedPartsInput, ctx: OpContext):
     with spending(ctx, 'get_model'):
         made = PrintService.add_tab({part.onshape_id: part.name for part in params.parts},
                                     params.category, ctx.mentor, ctx.actor)
-    return {'parts': [_shown(part) for part in made['parts']], 'missing': made['missing']}
+    return {'parts': _shown_all(made['parts']), 'missing': made['missing']}
 
 
 @op(

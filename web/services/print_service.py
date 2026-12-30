@@ -22,7 +22,7 @@ from slicer import slicing
 from web.extensions import db
 from web.models import Category, PrintedPart, PrintRun
 from web.services import print_picture
-from web.services.errors import ConflictError, InvalidError, NotFoundError
+from web.services.errors import ConflictError, InvalidError, NotFoundError, ServiceError
 from web.services.onshape_client import OnshapeClient
 from web.services.onshape_library import OnshapeLibrary
 from web.services.onshape_usage import OnshapeUsage
@@ -35,6 +35,9 @@ from web.services.slicer_client import SlicerClient
 MODEL_CALLS = 2
 MOST_MODEL_BYTES = 20 * 1024 * 1024    # as much as fits in one request to the slicer
 MM_PER_INCH = 25.4
+
+# How a model stands with the part in Onshape, as far as GPRO knows (PrintService.shapes)
+CURRENT, CHANGED, UNKNOWN = 'current', 'changed', 'unknown'
 
 
 def files_dir() -> Path:
@@ -198,6 +201,58 @@ class PrintService:
         db.session.commit()
         return part
 
+    # --- Whether a model is still the part's shape ---
+
+    @staticmethod
+    def _tab_version(document_id: str, element_id: str) -> Optional[str]:
+        """A tab's change id as GPRO knows it. Read before a model is got, never after: then an
+        edit in between can only make a new model look old, not an old one look new."""
+        return OnshapeLibrary.tabs(document_id)['tabs'].get(element_id)
+
+    @staticmethod
+    def shapes(parts: List[PrintedPart]) -> Dict[str, Dict]:
+        """
+        How each part's model stands with Onshape, going by when GPRO last looked. Free.
+
+        Returns:
+            By part id, 'shape' and 'checked_at' (None if GPRO never looked). The shape is CURRENT;
+            CHANGED, if its tab has been edited since, though perhaps not this part of it; or
+            UNKNOWN, if GPRO didn't know the tab's change id when it got the model
+        """
+        known = {id: OnshapeLibrary.tabs(id) for id in {part.document_id for part in parts}}
+        shapes = {}
+        for part in parts:
+            tabs, checked_at = known[part.document_id].values()
+            if not checked_at or not part.tab_version:
+                shape = UNKNOWN
+            else:
+                shape = CURRENT if tabs.get(part.element_id) == part.tab_version else CHANGED
+            shapes[part.id] = {'shape': shape, 'checked_at': checked_at}
+        return shapes
+
+    @staticmethod
+    def check(season_id: Optional[int] = None, mentor: bool = False) -> Dict:
+        """
+        Ask Onshape whether the tabs that one season's prints came from have changed: one call
+        for each document.
+
+        Returns:
+            'parts', and 'missed': the names of prints whose document couldn't be looked at
+        """
+        parts = PrintService.get_all(season_id)
+        documents = {part.document_id for part in parts}
+        OnshapeUsage.require(len(documents))
+        failed, error = set(), None
+        for document_id in documents:
+            try:
+                OnshapeLibrary.check_tabs(document_id, mentor)
+            except ServiceError as problem:     # Deleted, or in a hidden folder: look at the rest
+                failed.add(document_id)
+                error = problem
+        if error and failed == documents:
+            raise error
+        return {'parts': parts, 'missed': [part.name for part in parts if part.document_id in failed]}
+
     @staticmethod
     def delete(id: str) -> None:
         """Forget a part to print. Its files stay: another may share them."""
@@ -210,8 +265,9 @@ class PrintService:
     def _get_model(document_id: str, workspace_id: str, element_id: str,
                    onshape_part_id: str) -> Dict:
         OnshapeUsage.require(MODEL_CALLS)
+        version = PrintService._tab_version(document_id, element_id)
         model = OnshapeClient.model(document_id, 'w', workspace_id, element_id, onshape_part_id)
-        return PrintService._keep(model)
+        return {**PrintService._keep(model), 'tab_version': version}
 
     @staticmethod
     def _get_models(entries: List[Dict], document_id: str, workspace_id: str,
@@ -219,6 +275,7 @@ class PrintService:
         """The models of these parts of a tab, by library id. One that isn't there, that shares
         its name with another, or that can't be printed is left out."""
         OnshapeUsage.require(MODEL_CALLS)
+        version = PrintService._tab_version(document_id, element_id)
         content = OnshapeClient.models(document_id, 'w', workspace_id, element_id)
         try:
             archive = zipfile.ZipFile(io.BytesIO(content))
@@ -232,7 +289,8 @@ class PrintService:
             found = files.get(plain_name(f'{entry["studio"]}{entry["name"]}'), [])
             if len(found) == 1 and found[0].file_size <= MOST_MODEL_BYTES:
                 try:
-                    models[entry['id']] = PrintService._keep(archive.read(found[0]))
+                    models[entry['id']] = {**PrintService._keep(archive.read(found[0])),
+                                           'tab_version': version}
                 except InvalidError:
                     pass
         return models
