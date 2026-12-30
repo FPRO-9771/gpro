@@ -7,7 +7,7 @@ This document describes the database models, schemas, and data conventions in GP
 GPRO uses SQLAlchemy ORM with Flask-Migrate for database management. The data layer includes:
 
 - SQLAlchemy models: `Season`, `Project`, `Category`, `Part`, `Job`, `Material`, `Tool`,
-  `MachineSettings`, `GeneralSettings`, `User`, `OnshapeLink`, `OnshapeCall`, `OnshapeAllowance`, `DeletedPart`
+  `MachineSettings`, `GeneralSettings`, `OnshapeLink`, `OnshapeCall`, `OnshapeAllowance`, `DeletedPart`
 - JSON fields for nested data (a job's operations, a material's cutting parameters)
 - Singleton pattern for settings
 - UUID-based part and job identification
@@ -360,8 +360,7 @@ Every call GPRO makes to Onshape, and how many there are to use. Only
 `web/services/onshape_usage.py` reads or writes them.
 
 `OnshapeCall` (`onshape_call`) is a row a call, never changed or deleted: `made_at`, `user_id` and
-`who` (a name, "Claude for Sam" if it came through Claude; not a foreign key, so it outlives the
-user), `action` and `subject` (what for), `run` (shared by the calls of one press of a button),
+`who` (their id on fpro.team, and their name then: "Claude for Sam" if it came through Claude), `action` and `subject` (what for), `run` (shared by the calls of one press of a button),
 `method`, `path`, `status`, and `counted` (Onshape charges for 2xx and 3xx answers only). It is saved
 through a session of its own, so undoing the work it was part of doesn't undo the record.
 
@@ -391,23 +390,10 @@ here. See `README-PRINTING.md`.
 One of the team's 3D printers (`printer`): a short unique `name`, and `ip_address`, `access_code` and
 `serial_number`, each blank until a mentor fills it in.
 
-### User
+### People
 
-Someone who may sign in (`web/auth.py`, `README-SERVER.md`). The table is `users`,
-because `user` is a reserved word in Postgres.
-
-| Column | Notes |
-|--------|-------|
-| `id` | Integer. What the session cookie holds |
-| `name` | Shown in the header and on the Users page |
-| `email` | Google account address, lower case, unique. Blank for someone with no Google account |
-| `username` | Lower case, unique. Blank for someone who only uses Google |
-| `password_hash` | Werkzeug hash of the password that goes with `username`. Never sent anywhere |
-| `is_mentor` | Mentors manage users, 3D printers and Onshape limits |
-| `created_at` | |
-
-A user has an `email`, a `username` with a password, or both (`UserService.create`).
-Nothing refers to a user yet: parts and jobs do not record who made or changed them.
+There are none here. Who people are comes from fpro.team (`web/auth.py`, `README-SERVER.md`). What
+someone did is kept with their name as it was: `OnshapeCall.who`, `PrintRun.sent_by`.
 
 ## Entity Relationships
 

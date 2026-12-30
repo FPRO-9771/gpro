@@ -128,8 +128,7 @@ MCP has no credentials of its own. GPRO is a small OAuth server
    and `/.well-known/oauth-authorization-server`.
 2. Claude registers itself at `/oauth/register` and opens `/oauth/authorize` in the
    person's browser.
-3. If they aren't signed in to GPRO, they go to `/login` (Google, or a username and
-   password) and come back.
+3. If they aren't signed in to GPRO, they go to fpro.team to sign in and come back.
 4. A page asks whether the app may use GPRO as them. **Allow** sends Claude a code,
    which it swaps at `/oauth/token` for an access token (1 hour) and a refresh token
    (30 days).
@@ -137,16 +136,19 @@ MCP has no credentials of its own. GPRO is a small OAuth server
 - **Nothing is stored.** Client ids, codes and tokens are values signed with
   `SECRET_KEY`, each kind under its own salt. Changing `SECRET_KEY` disconnects
   everyone.
-- **Every call looks the user up again**, so a removed user's AI is out at once, and
-  a mentor who stops being one loses the mentor tools on the next call.
+- **fpro.team is asked again every hour.** The tokens carry who the person is, and a pass
+  from fpro.team that outlives their browser (`lasting_pass` in `web/fpro_sign_in.py`).
+  When Claude renews its access token the pass is shown to fpro.team. So someone who was
+  switched off, or is off the team, is out within the hour, and a changed role shows by
+  then. Signing out of the site does not disconnect Claude. While fpro.team can't be
+  reached, Claude carries on.
 - **Only `claude.ai`, `claude.com`, `chatgpt.com` and programs on the person's own
   computer** (Claude Code) can be sent a code.
 - **The Allow page is the consent.** Someone already signed in to GPRO who is sent an
   authorize link gets nothing handed over until they press Allow, and the session
   cookie is not sent with a form posted from another site.
 - The code goes back with `iss` (RFC 9207), which ChatGPT needs. ChatGPT is untried.
-- There is nothing to set up: no new environment variable, and Google's list of
-  redirect addresses is unchanged, because the Google step is the site's own.
+- There is nothing to set up.
 
 ## Tests
 

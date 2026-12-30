@@ -273,6 +273,8 @@ class HelperPrinter(OpInput):
     print_id: Optional[str] = Field(default=None, description="GPRO's print it has, or last had.")
     ended: Optional[Literal['done', 'failed']] = Field(
         default=None, description='How the last print ended, if it is free.')
+    part_name: Optional[str] = Field(
+        default=None, max_length=200, description='The name of the last print, if it is free.')
     step: Optional[str] = Field(default=None, max_length=60, description='Such as Heating the bed.')
     percent: Optional[int] = Field(default=None, ge=0, le=100, description='How far along.')
     minutes_left: Optional[int] = Field(default=None, ge=0, description='Until it is done.')

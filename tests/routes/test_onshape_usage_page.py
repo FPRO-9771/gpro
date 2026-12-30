@@ -3,7 +3,7 @@ from tests.conftest import sign_in
 from web.services.onshape_usage import OnshapeUsage
 
 
-def use(calls, who='Sam', user_id=50):
+def use(calls, who='Sam', user_id='sam'):
     with OnshapeUsage.spending(who, user_id, False, 'upload'):
         OnshapeUsage.about('Side <Plate>')
         for _ in range(calls):
@@ -22,11 +22,11 @@ def test_a_mentor_corrects_the_count_and_sets_limits(client):
     client.post('/settings/onshape/used', data={'used': '2100'})
     client.post('/settings/onshape/limits', data={
         'yearly_calls': '5000', 'renews_month': '3', 'renews_day': '1', 'daily_per_person': '10', 'daily_team': '40'})
-    allowance = OnshapeUsage.summary(1)
+    allowance = OnshapeUsage.summary('sam')
     assert (allowance['yearly_calls'], allowance['daily_per_person'], allowance['daily_team']) == (5000, 10, 40)
     assert (allowance['renews'].month, allowance['renews'].day) == (3, 1)
     client.post('/settings/onshape/limits', data={'renews_month': '2', 'renews_day': '31'})
-    assert OnshapeUsage.summary(1)['renews'].month == 3
+    assert OnshapeUsage.summary('sam')['renews'].month == 3
     assert 'value="5000"' in client.get('/settings/onshape').get_data(as_text=True)
 
 

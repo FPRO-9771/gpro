@@ -279,7 +279,11 @@ class PrintRunService:
         run = PrintRun.query.filter_by(printer_id=status['printer_id'], state='printing').first()
         if not run or status['state'] == 'offline' or going and status.get('print_id') == run.id:
             return
-        ended = status.get('ended') if status.get('print_id') == run.id else None
+        ours = status.get('print_id') == run.id
+        if not status.get('print_id'):
+            # It ended while every Mac was off, and the printer only remembers what it was called
+            ours = bool(status.get('part_name')) and status['part_name'].strip() == run.part_name.strip()
+        ended = status.get('ended') if ours else None
         if ended == 'done':
             _change(run, 'done')
         elif ended == 'failed':

@@ -1,12 +1,14 @@
 """GPRO as a small OAuth 2.1 server, for Claude (or ChatGPT) connecting to /mcp.
 
 Claude registers itself, sends the person here to sign in and say yes, and gets
-a token it sends with every /mcp call. Who the person is comes from GPRO's own
+a token it sends with every /mcp call. Who the person is comes from the site's
 sign-in (web/auth.py), so anyone who can use the site can connect.
 
 Nothing is stored: client ids, codes and tokens are values signed with
 SECRET_KEY, each kind under its own salt so one can't pass for another.
-Access ends when the user is removed, which every call checks.
+The tokens carry who the person is, and a pass that fpro.team gave for them.
+Claude has to renew them every hour, and then fpro.team is asked who they are
+now: so someone who is switched off there is out within the hour.
 
 The same design as ScoutPro's (its web/services/oauth_service.py). Like
 web/auth.py, this is signing in, which is not an op.
@@ -21,8 +23,8 @@ from urllib.parse import urlsplit
 from flask import current_app
 from itsdangerous import BadData, URLSafeTimedSerializer
 
-from web.models import User
-from web.services.user_service import UserService
+from web.auth import User, user_from
+from web.fpro_sign_in import person_with
 
 SCOPE = 'gpro'
 CODE_SECONDS = 60
@@ -107,8 +109,8 @@ class OAuthService:
     # --- Codes and tokens ---
 
     @staticmethod
-    def issue_code(user: User, held_request: dict) -> str:
-        return _sign('code', {'uid': user.id, **{k: held_request[k] for k in
+    def issue_code(person: dict, ticket: str, held_request: dict) -> str:
+        return _sign('code', {'person': person, 'pass': ticket, **{k: held_request[k] for k in
                                                  ('client_id', 'redirect_uri', 'code_challenge')}})
 
     @staticmethod
@@ -123,31 +125,36 @@ class OAuthService:
         if not _pkce_matches(verifier, grant['code_challenge']):
             raise OAuthError('invalid_grant', 'code_verifier does not match')
         _remember_used(code)
-        return OAuthService._tokens(grant['uid'], client_id)
+        return OAuthService._tokens(grant['person'], grant['pass'], client_id)
 
     @staticmethod
     def refresh(refresh_token: Optional[str], client_id: Optional[str]) -> dict:
         grant = _read('refresh', refresh_token, max_age=REFRESH_SECONDS)
-        if not grant or grant['client_id'] != client_id or not UserService.get(grant['uid']):
+        if not grant or grant['client_id'] != client_id or 'pass' not in grant:
             raise OAuthError('invalid_grant', 'Refresh token is wrong or expired')
-        return OAuthService._tokens(grant['uid'], client_id)
+        try:
+            now = person_with(grant['pass'])
+        except (OSError, ValueError):       # no answer is not a no: ask again in an hour
+            now = grant['person'], grant['pass']
+        if not now or not user_from(now[0]):
+            raise OAuthError('invalid_grant', 'This person may not use GPRO any more')
+        return OAuthService._tokens(*now, client_id)
 
     @staticmethod
-    def _tokens(user_id: int, client_id: str) -> dict:
+    def _tokens(person: dict, ticket: str, client_id: str) -> dict:
         return {
-            'access_token': _sign('access', {'uid': user_id}),
+            'access_token': _sign('access', {'person': person}),
             'token_type': 'Bearer',
             'expires_in': ACCESS_SECONDS,
-            'refresh_token': _sign('refresh', {'uid': user_id, 'client_id': client_id}),
+            'refresh_token': _sign('refresh', {'person': person, 'pass': ticket, 'client_id': client_id}),
             'scope': SCOPE,
         }
 
     @staticmethod
     def user_for_token(access_token: Optional[str]) -> Optional[User]:
-        """The user a /mcp call is made as, or None. Asked on every call, so a
-        user who is removed is out at once."""
+        """The user a /mcp call is made as, or None. Good for an hour."""
         grant = _read('access', access_token, max_age=ACCESS_SECONDS)
-        return UserService.get(grant['uid']) if grant else None
+        return user_from(grant.get('person')) if grant else None
 
 
 def _same_redirect(uri: Optional[str], registered: List[str]) -> bool:

@@ -16,10 +16,10 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 ```
 ├── templates/
 │   ├── base.html               # Master template
-│   ├── bare.html               # Shell for screens outside the app (logo and one card): login, connecting an AI app
-│   ├── login.html              # Sign in with Google, or a username and password (extends bare.html)
+│   ├── bare.html               # Shell for screens outside the app (logo and one card): not on a team, connecting an AI app
+│   ├── not_on_a_team.html      # For someone signed in who may not use GPRO (extends bare.html)
 │   ├── oauth/                  # Connecting an AI app to /mcp: the Allow page, and "can't connect" (extend bare.html)
-│   ├── account.html            # Who you are signed in as; change your own password; how to add GPRO to Claude
+│   ├── account.html            # Who you are signed in as; how to add GPRO to Claude
 │   ├── parts_base.html         # Parts page frame: heading, search, the In GPRO and In Onshape tabs
 │   ├── index.html              # Parts page, In GPRO tab: one season's projects
 │   ├── project.html            # Parts page, inside a project: a folder for each category
@@ -344,13 +344,11 @@ A form that should ask before it is submitted needs no script, only attributes:
       data-confirm-text="Delete">
 ```
 
-Do not add page-level alert markup or call `alert()` or `confirm()`; use `Notify`. The
-login page is standalone (it does not extend `base.html`) and shows its error inline in
-the login card.
+Do not add page-level alert markup or call `alert()` or `confirm()`; use `Notify`.
 
-**Who is signed in.** Every template has `current_user` (`name`, `email`, `username`,
-`is_mentor`, `has_password`). The header shows the name with Account and Logout under
-it; the 3D Printers, Users and Onshape Usage links and cards show only to mentors.
+**Who is signed in.** Every template has `current_user` (`id`, `name`,
+`is_mentor`). The header shows the name with Account, Switch person and Sign out under
+it; the 3D Printers and Onshape Usage links and cards show only to mentors.
 
 **Download links.** A link with a `data-download` attribute downloads in place through
 `API.download`, so a failure is an error notification with the server's reason instead

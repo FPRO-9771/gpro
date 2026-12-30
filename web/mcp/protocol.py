@@ -12,6 +12,7 @@ from collections import defaultdict, deque
 
 from web.mcp.render import compact_schema, render
 from web.ops import SOURCE_MCP, FileOutput, OpContext, OpError, run_op, tool_definitions
+from web.services.onshape_usage import CLAUDE_FOR
 
 PROTOCOL_VERSIONS = ('2025-11-25', '2025-06-18', '2025-03-26')   # newest first
 SERVER_INFO = {'name': 'gpro', 'title': 'GPRO', 'version': '1.0.0'}
@@ -111,7 +112,7 @@ def _call(name, user, arguments):
     read and correct, not as a protocol error."""
     if _too_many_calls(user.id):
         return _content('Too many calls in a minute. Wait a little, then carry on.', True)
-    ctx = OpContext(source=SOURCE_MCP, actor=f'Claude for {user.name}',
+    ctx = OpContext(source=SOURCE_MCP, actor=CLAUDE_FOR + user.name,
                     user_id=user.id, mentor=user.is_mentor)
     try:
         output = run_op(name, arguments, ctx)

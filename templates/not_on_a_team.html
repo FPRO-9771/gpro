@@ -1,0 +1,11 @@
+{% extends "bare.html" %}
+
+{% block title %}Not on a team - GPRO{% endblock %}
+
+{% block card %}
+            <h5 class="mb-3">Hi {{ name }}</h5>
+            <p>You are signed in, but GPRO is only for people who work on the robots, because its
+                settings run a real machine.</p>
+            <p>Should you be able to use it? Ask a coach to put you on the team on fpro.team.</p>
+            <a href="{{ url_for('fpro_sign_in.sign_out') }}" class="btn btn-outline-primary w-100">Not {{ name }}? Switch person</a>
+{% endblock %}

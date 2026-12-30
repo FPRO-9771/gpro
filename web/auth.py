@@ -1,58 +1,74 @@
-"""Signing in: who the current user is, and the gates on routes.
+"""Who is signed in, what they may do, and the gates on routes.
 
-A user signs in with Google or with a username and password (web/models.py,
-User). The session cookie holds only the user's id, and every request looks
-the user up again, so someone removed from the list is out at once.
+People sign in at fpro.team, which keeps the one list of people. GPRO has no
+list of its own: web/fpro_sign_in.py (a copy; see its first lines) finds out
+who somebody is, and this file works out from what they are on the team
+whether they may use GPRO and whether they count as a mentor here.
 """
-import hmac
-import secrets
+from dataclasses import dataclass
 from functools import wraps
 from typing import Optional
-from urllib.parse import urlsplit
 
-from flask import flash, has_request_context, redirect, request, session, url_for
+from flask import current_app, flash, has_request_context, redirect, render_template, request, url_for
 
-from web.models import User
-from web.services.errors import ServiceError
-from web.services.google_service import GoogleService
-from web.services.user_service import UserService
+from web.fpro_sign_in import current_person
 from web.utils.responses import error_response
 
-_USER = 'user_id'
-_GOOGLE = 'google_sign_in'
+# The parts on either team that work on robots, as fpro.team calls them
+WORKS = {'member', 'mentor', 'coach'}
+LEADS = {'mentor', 'coach'}
 
 
-# --- Who is signed in ---
+@dataclass(frozen=True)
+class User:
+    """Someone who may use GPRO. `id` is fpro.team's, and never changes."""
+    id: str
+    name: str
+    is_mentor: bool = False
+
+
+def user_from(person: Optional[dict]) -> Optional[User]:
+    """The user a person from fpro.team is here, or None if they may not use
+    GPRO: a parent or a fan, for one, because its settings run a real machine.
+
+    Mentors change printers and Onshape limits. A student can be a mentor of
+    the younger team, so only an adult's part counts; a student who should be
+    one here is made an admin on fpro.team.
+    """
+    if not person:
+        return None
+    parts = {org['part'] for org in person['orgs'].values()}
+    if not person['admin'] and not parts & WORKS:
+        return None
+    leads = person['kind'] == 'adult' and bool(parts & LEADS)
+    return User(person['id'], person['name'], is_mentor=person['admin'] or leads)
+
 
 def current_user() -> Optional[User]:
     """The signed-in user, or None (also outside a request, e.g. a command)."""
-    return UserService.get(session.get(_USER)) if has_request_context() else None
+    return user_from(current_person()) if has_request_context() else None
 
 
-def sign_in(user: User) -> None:
-    session.clear()
-    session[_USER] = user.id
-    session.permanent = True  # lasts PERMANENT_SESSION_LIFETIME, not just this browser window
 
-
-def sign_out() -> None:
-    session.clear()
+def fpro_url() -> str:
+    """fpro.team's address, where people change their own details."""
+    return current_app.config['FPRO_URL']
 
 
 # --- Gates ---
 
 def login_required(f):
-    """Require a signed-in user. Pages go to the login page; API calls get a 401."""
+    """Require a signed-in user. Pages go to sign in; API calls get a 401."""
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if current_user() is None:
-            return _signed_out()
+            return ask_who()
         return f(*args, **kwargs)
     return decorated_function
 
 
 def mentor_required(f):
-    """Require a signed-in mentor, for the pages that manage users.
+    """Require a signed-in mentor, for the pages only mentors use.
 
     The ops behind those pages check again (``mentor_only`` in web/ops), so
     this only decides which page a non-mentor sees.
@@ -67,73 +83,18 @@ def mentor_required(f):
     return decorated_function
 
 
-def _signed_out():
+def ask_who():
+    """The answer to someone who is not a user: sign in, or, if they have and
+    may not use GPRO, a page that says so (sending them again would never end)."""
+    person = current_person()
     if request.blueprint == 'api':
+        if person:
+            return error_response('You are not on a team that uses GPRO.', 403, code='denied')
         return error_response(
             'You have been signed out. Sign in again in another tab, then try again.',
             401, code='signed_out')
+    if person:
+        return render_template('not_on_a_team.html', name=person['name']), 403
     # Come back to the page that was asked for; after a form post, to the home page
     target = request.full_path.rstrip('?') if request.method == 'GET' else None
-    return redirect(url_for('auth.login', next=target))
-
-
-def safe_next(target: Optional[str]) -> str:
-    """Where to go after signing in: ``target`` if it is a page on this site,
-    else the home page. Anything naming another site is ignored."""
-    if target and target.startswith('/') and not target.startswith(('//', '/\\')):
-        parts = urlsplit(target)
-        if not parts.scheme and not parts.netloc:
-            return target
-    return url_for('main.index')
-
-
-# --- Signing in with a password ---
-
-def password_sign_in(username: str, password: str) -> Optional[str]:
-    """Sign in with a username and password. Returns what went wrong, or None."""
-    try:
-        user = UserService.check_password(username, password)
-    except ServiceError as e:
-        return e.message
-    if user is None:
-        return 'That username and password do not match'
-    sign_in(user)
-    return None
-
-
-# --- Signing in with Google ---
-
-def google_enabled() -> bool:
-    return GoogleService.configured()
-
-
-def google_sign_in_url(next_url: Optional[str]) -> str:
-    """Google's sign-in page. Remembers a one-time value to check on the way back."""
-    state = secrets.token_urlsafe(24)
-    session[_GOOGLE] = {'state': state, 'next': next_url}
-    return GoogleService.login_url(_google_callback_url(), state)
-
-
-def finish_google_sign_in(state: Optional[str], code: Optional[str]):
-    """Sign in whoever Google sent back.
-
-    Returns (where to go next, what went wrong): one of the two is None.
-    """
-    started = session.pop(_GOOGLE, None)
-    if not started or not state or not hmac.compare_digest(started['state'], state):
-        return None, 'That sign-in took too long or was started somewhere else. Try again'
-    if not code:
-        return None, 'Google sign-in was cancelled'
-
-    profile = GoogleService.profile(code, _google_callback_url())
-    if profile is None:
-        return None, "Google didn't confirm who you are. Try again"
-    user = UserService.find_by_email(profile['email'])
-    if user is None:
-        return None, f"{profile['email']} is not on GPRO's list. Ask a mentor to add you"
-    sign_in(user)
-    return safe_next(started.get('next')), None
-
-
-def _google_callback_url() -> str:
-    return url_for('auth.google_callback', _external=True)
+    return redirect(url_for('fpro_sign_in.sign_in', next=target))

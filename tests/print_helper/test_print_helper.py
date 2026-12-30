@@ -185,6 +185,13 @@ def test_how_a_print_ended_is_told_with_its_id():
     assert (status['state'], status['ended'], status['print_id']) == ('free', 'failed', ID)
 
 
+def test_a_print_that_ended_unseen_is_told_by_its_name():
+    """As the A1 said it after R02: finished, and the file's name gone."""
+    status = make(gcode_state='FINISH', gcode_file='', subtask_name='R02 Middle raceway').status()
+    assert (status['ended'], status['print_id'], status['part_name']) == ('done', None, 'R02 Middle raceway')
+    assert make(subtask_name='R02 Middle raceway').status()['part_name'] is None    # nothing has ended
+
+
 def test_a_print_started_some_other_way_is_not_taken_for_ours():
     printer = make()
     printer.hear(json.dumps({'print': started()}))

@@ -29,8 +29,7 @@ web/ops/
 ├── onshape_usage.py # Onshape calls: how many are left, who used them, the limits; `spending`
 ├── print_runs.py    # sending prints to a printer; the print helper's own ops (none for AI)
 ├── printers.py      # the team's 3D printers (changed by mentors; none for AI)
-├── printing.py      # 3D printing: parts to print, slicing, print files (AI may list and look at the parts)
-└── users.py         # who may sign in (mentors only), and changing your own password
+└── printing.py      # 3D printing: parts to print, slicing, print files (AI may list and look at the parts)
 ```
 
 ## The shape of an op
@@ -104,22 +103,9 @@ everything the MCP server uses (`web/mcp/protocol.py`, `README-MCP.md`).
 (their name) and `mentor`. `run_web_op` fills these from the session (`web/auth.py`), so
 a handler never reads the session itself.
 
-An op registered with `mentor_only=True` is refused unless `ctx.mentor` is true. The
-user ops are the only ones so far:
-
-| Op | Kind | What |
-|----|------|------|
-| `list_users` | read, mentors | Everyone who may sign in, by name |
-| `create_user` | write, mentors | A Google address (`email`), or a `username` and `password` |
-| `update_user` | write, mentors | Name, or whether they are a mentor. Not your own mentor flag |
-| `set_user_password` | write, mentors | A new password for a username: how a forgotten one is dealt with |
-| `delete_user` | destructive, mentors | Signed out at once. Not yourself |
-| `change_password` | write | Your own, given the current one (`ctx.user_id`) |
-
-`list_users`, `create_user` and `update_user` are on the MCP allow list, so a mentor
-can keep the list from their AI; nobody else's AI is offered them. The destructive and
-password ops are not, and tests hold both lines. A user's password is never in an output. Signing in is not an op: it is how a caller comes to
-have a user at all (`README-SERVER.md`).
+An op registered with `mentor_only=True` is refused unless `ctx.mentor` is true: changing 3D
+printers and Onshape limits, and seeing who used the Onshape calls. None is on the MCP allow list, and
+a test holds that. There are no ops about people: they are kept on fpro.team (`README-SERVER.md`).
 
 ## Callers
 
@@ -295,7 +281,7 @@ def test_archive_part_not_found(self, app):
 
 - `tests/ops/test_core.py`: the registration standards, the funnel, and policy (MCP tool
   list equals the allow list, every allow-list name is a real op, new ops default to
-  deny, the only destructive ops allowed over MCP are deleting a part or a job, and no password op is).
+  deny, the only destructive ops allowed over MCP are deleting a part or a job, and no mentors-only op is).
 - `tests/ops/test_ops.py`: each op's behaviour.
 - `tests/factories.py`: builders for operations (`f.drill(f.single(1, 1))`); the
   `sample_part`, `sample_job`, `add_part` and `add_job` fixtures are in `tests/conftest.py`.

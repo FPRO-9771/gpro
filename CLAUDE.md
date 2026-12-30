@@ -35,7 +35,7 @@ This project has comprehensive documentation. Reading it first will save time an
 | G-code generation bug | `docs/architecture/README-GCODE.md` |
 | Safety/lead-in/feed issue | `docs/architecture/README-GCODE-SAFETY.md` |
 | API, route, or op issue | `docs/architecture/README-OPS.md`, `docs/architecture/README-SERVER.md` |
-| Sign-in, users, mentors | `docs/architecture/README-SERVER.md` ("Signing in"), `docs/deploy.md` ("Sign-in") |
+| Sign-in, who may use GPRO, mentors | `docs/architecture/README-SERVER.md` ("Signing in"), `docs/deploy.md` ("Sign-in") |
 | MCP / AI access | `docs/architecture/README-MCP.md`, `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Machine control, the CNC screen, the shop-laptop agent | `plans/machine-control/README.md` and its sub-plans |
 | 3D printing, the Bambu printer | `plans/3d-printing/STATUS.md`, `docs/architecture/README-PRINTING.md` |
@@ -76,7 +76,7 @@ This project has comprehensive documentation. Reading it first will save time an
    - `mcp_allowlist.py` - Which ops AI may use (default deny)
    - `web_adapter.py` - `run_web_op`, `flash_op`, `form_data` for routes
    - `operations.py` - The shape of a job's operations (type, shared settings, points)
-   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `users.py`, `printing.py`, `print_runs.py`, `printers.py` - The ops
+   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `printing.py`, `print_runs.py`, `printers.py` - The ops
 
 3. **Check for existing patterns** in services:
    - `web/services/part_service.py` - Part CRUD, duplicate, version bump (`touch`)
@@ -86,7 +86,8 @@ This project has comprehensive documentation. Reading it first will save time an
    - `web/services/tube_service.py` - A tube's four sides, the order its jobs run in, cutting it off
    - `web/services/errors.py` - `NotFoundError`, `InvalidError`, `ConflictError`; raise these, the op funnel reports them
    - `web/services/settings_service.py` - Settings, materials, tools, seasons, categories
-   - `web/services/user_service.py` - Who may sign in, passwords; `web/auth.py` - `current_user()`, `login_required`, `mentor_required`
+   - `web/auth.py` - `current_user()`, `login_required`, `mentor_required`; who may use GPRO and who is a mentor, from what fpro.team says. GPRO keeps no list of people
+   - `web/fpro_sign_in.py` - Signing in at fpro.team. A copy: change it in the `fpro-website` repo (`fpro/sso/client.py`), then copy it here
    - `web/services/gcode_service.py` - G-code orchestration, validation (`validate_issues`), part preview
    - `web/services/onshape_client.py`, `onshape_usage.py` - The one way to call Onshape; who used the calls, what is left, daily limits (`spending`, `require`)
    - `web/services/preview_service.py` - SVG drawing of one or more jobs, with ids on every shape

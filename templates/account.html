@@ -14,45 +14,13 @@
                 <h5 class="mb-0">{{ current_user.name }}</h5>
             </div>
             <div class="card-body">
-                <dl class="mb-0">
-                    {% if current_user.email %}
-                    <dt>Signs in with Google as</dt>
-                    <dd>{{ current_user.email }}</dd>
-                    {% endif %}
-                    {% if current_user.username %}
-                    <dt>Username</dt>
-                    <dd>{{ current_user.username }}</dd>
-                    {% endif %}
-                    <dt>Role</dt>
-                    <dd class="mb-0">{{ 'Mentor' if current_user.is_mentor else 'Team member' }}</dd>
-                </dl>
+                <p>{{ 'You are a mentor here: you can also set up 3D printers and Onshape limits.' if current_user.is_mentor else 'You are a team member here.' }}
+                    That comes from what you are on the team.</p>
+                <p class="mb-0">Your name, how you sign in and what you are on are kept on
+                    <a href="{{ fpro_url }}">fpro.team</a>, for all the team's sites.</p>
             </div>
         </div>
     </div>
-
-    {% if current_user.has_password %}
-    <div class="col-lg-6">
-        <div class="card h-100">
-            <div class="card-header">
-                <h5 class="mb-0">Change Password</h5>
-            </div>
-            <div class="card-body">
-                <form action="{{ url_for('auth.change_password') }}" method="POST">
-                    <div class="mb-3">
-                        <label for="current_password" class="form-label">Current password</label>
-                        <input type="password" class="form-control" id="current_password" name="current_password" required autocomplete="current-password">
-                    </div>
-                    <div class="mb-3">
-                        <label for="new_password" class="form-label">New password</label>
-                        <input type="password" class="form-control" id="new_password" name="new_password" required minlength="8" autocomplete="new-password">
-                        <div class="form-text">At least 8 characters. If you forget it, a mentor can set a new one.</div>
-                    </div>
-                    <button type="submit" class="btn btn-primary">Change Password</button>
-                </form>
-            </div>
-        </div>
-    </div>
-    {% endif %}
 
     <div class="col-lg-6">
         <div class="card h-100">

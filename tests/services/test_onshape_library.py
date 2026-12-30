@@ -256,7 +256,7 @@ def test_a_hidden_folder_hides_all_below_it_from_all_but_mentors(copied):
 
 def test_pages_for_a_student_and_a_mentor(app, copied, client, add_user):
     student = app.test_client()
-    sign_in(student, add_user('Student', email='s@example.com'))
+    sign_in(student, add_user('Student'))
     assert b'Refresh Document List' in client.get('/onshape/').data
     assert b'Refresh Document List' not in student.get('/onshape/').data
     assert b'Load Parts' in student.get('/onshape/?folder=f26').data

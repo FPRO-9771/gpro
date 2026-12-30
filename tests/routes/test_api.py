@@ -202,28 +202,14 @@ class TestAuth:
             assert body['code'] == 'signed_out'
             assert 'signed out' in body['message']
 
-    def test_a_removed_user_is_signed_out_at_once(self, app, client, mentor):
-        assert client.get('/api/ops').status_code == 200
-
-        db.session.delete(mentor)
-        db.session.commit()
-
-        assert client.get('/api/ops').status_code == 401
-
     def test_mentor_only_ops_are_refused_to_other_users(self, app, add_user):
         client = app.test_client()
-        sign_in(client, add_user('Student', email='student@example.com'))
+        sign_in(client, add_user('Student'))
 
         assert call(client, 'list_parts').status_code == 200
-        response = call(client, 'list_users')
+        response = call(client, 'get_onshape_usage')
         assert response.status_code == 403
         assert response.get_json()['code'] == 'denied'
-
-    def test_user_ops_never_return_a_password(self, client, add_user):
-        call(client, 'create_user', {'name': 'Pat', 'username': 'pat', 'password': 'long-enough'})
-
-        text = call(client, 'list_users').get_data(as_text=True)
-        assert 'pat' in text and 'password' not in text and 'long-enough' not in text
 
     def test_other_sites_are_not_invited_to_call_the_api(self, client):
         response = client.get('/api/ops', headers={'Origin': 'https://elsewhere.example'})

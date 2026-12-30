@@ -11,8 +11,8 @@ For a team member who wants Claude's help designing parts. It takes about ten mi
 
 ## You need
 
-- **To be on GPRO's list.** Ask a mentor to add your Google address, then sign in at
-  [cnc.fpro.team](https://cnc.fpro.team).
+- **To be on the team on fpro.team.** Then sign in at [cnc.fpro.team](https://cnc.fpro.team) the
+  same way as there.
 - **A Claude account.**
 - **An Onshape account** in the team's classroom, to see finished parts. Ask a mentor.
 

@@ -83,7 +83,7 @@ class OpContext:
     """Per-call context handed to every handler."""
     source: str                    # SOURCE_WEB or SOURCE_MCP
     actor: Optional[str] = None    # attribution label, e.g. "Claude (laptop 3)"
-    user_id: Optional[int] = None  # the signed-in user, if there is one
+    user_id: Optional[str] = None  # the signed-in user's id on fpro.team, if there is one
     mentor: bool = False           # whether that user is a mentor
 
 
@@ -155,7 +155,7 @@ class Op:
     input_model: Type[OpInput]
     output_model: Type[OpOutput]
     handler: Callable[[Any, OpContext], Any]
-    mentor_only: bool = False  # only a mentor may run it (managing users)
+    mentor_only: bool = False  # only a mentor may run it
 
     def tool_definition(self) -> Dict[str, Any]:
         """This op in MCP tool-definition shape."""

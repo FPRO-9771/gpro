@@ -6,7 +6,7 @@ from app import create_app
 from tests.conftest import TestConfig
 from web.extensions import db
 
-BEFORE, AFTER = 'a4d7f1b93e62', 'b6e3a9f04d17'
+BEFORE, AFTER = 'd7c2f9a4e815', 'b6e3a9f04d17'
 
 
 def columns():

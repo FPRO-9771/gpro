@@ -288,6 +288,28 @@ def test_wrong_details_are_for_a_mentor(lab, clock):
     assert run_op('list_printer_status', {}, WEB).printers[0].trouble == 'details'
 
 
+@pytest.mark.parametrize('status,ended', [
+    ({'ended': 'done', 'part_name': 'Bracket'}, 'done'),
+    ({'ended': 'failed', 'part_name': 'Bracket'}, 'failed'),
+    ({'ended': 'done', 'part_name': 'Gear'}, 'unknown'),                        # someone printed since
+    ({'ended': 'done', 'part_name': 'Bracket', 'print_id': 'another'}, 'unknown'),  # so did GPRO
+    ({'ended': 'done'}, 'unknown'),
+    ({}, 'unknown')])                                                           # switched off and on
+def test_a_print_that_ended_while_every_mac_was_off(lab, clock, status, ended):
+    printer = lab[1]
+    check_in(printer)
+    run = send(lab)
+    check_in(printer)
+    check_in(printer, state='printing', print_id=run.id, reports=[{'print_id': run.id, 'state': 'printing'}])
+    clock(8 * 3600)
+    assert state(run).state == 'printing' and run_op('list_printer_status', {}, WEB).printers[0].trouble == 'computer'
+    check_in(helper='two')
+    check_in(printer, helper='two', state='offline')        # still connecting
+    assert state(run).state == 'printing'
+    check_in(printer, helper='two', **status)
+    assert state(run).state == ended
+
+
 def test_where_the_trouble_is(lab, clock):
     printer = lab[1]
 
@@ -360,7 +382,7 @@ def test_a_mac_is_set_up_with_a_code_and_can_be_stopped(app, lab, client, anon_c
     assert call('check_in_print_helper', {}).status_code == 401
     assert call('check_in_print_helper', {}, 'wrong').status_code == 401
     assert len(call('check_in_print_helper', {}, me['key']).get_json()['data']['printers']) == 1
-    assert call('list_users', {}, me['key']).status_code == 403
+    assert call('get_onshape_usage', {}, me['key']).status_code == 403
     helper, = run_op('list_print_helpers', {}, WEB).helpers
     assert (helper.computer, helper.on, helper.set_up_by) == ('Lab 1', True, 'Test Mentor')
 

@@ -136,12 +136,9 @@ pytest tests/src/test_gcode_generator.py
 |----------|-------------|---------|
 | `SECRET_KEY` | Flask session key | `dev-key-change-in-production` |
 | `DATABASE_URL` | Database connection | `sqlite:///gcode.db` |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google sign-in (`docs/deploy.md`) | None (only usernames and passwords work) |
+| `FPRO_URL` | Where people sign in (`docs/deploy.md`) | `https://fpro.team` |
 
-Everyone signs in. For the first user of a new database, with a Google address or a
-username and password:
-`flask add-user "Your Name" --email you@example.com --mentor`
-`flask add-user "Your Name" --username you --password <8+ characters> --mentor`
+Everyone signs in with fpro.team, also on your own computer. GPRO has no users of its own.
 
 ## Contributing
 

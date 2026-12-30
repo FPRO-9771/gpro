@@ -27,6 +27,7 @@ from web.models import OnshapeAllowance, OnshapeCall
 from web.services.errors import ConflictError, InvalidError
 
 NOBODY = 'GPRO itself'
+CLAUDE_FOR = 'Claude for '   # and then whose Claude it is
 PACE_DAYS = 28           # the pace is what was used over this many days...
 LEAST_PACE_DAYS = 7      # ...or since the first call, but never judged on less than this
 CHART_DAYS = 30
@@ -38,7 +39,7 @@ PLATE_CALLS, TUBE_CALLS = 5, 9    # about what an upload takes (plans/onshape-js
 @dataclass
 class Spender:
     who: str = NOBODY
-    user_id: Optional[int] = None
+    user_id: Optional[str] = None
     mentor: bool = False
     action: str = 'other'
     subject: Optional[str] = None
@@ -67,7 +68,7 @@ class OnshapeUsage:
 
     @staticmethod
     @contextmanager
-    def spending(who: Optional[str], user_id: Optional[int], mentor: bool, action: str):
+    def spending(who: Optional[str], user_id: Optional[str], mentor: bool, action: str):
         """Every call made inside is put down to this person and action."""
         token = _spender.set(Spender(who or NOBODY, user_id, mentor, action))
         try:
@@ -117,7 +118,7 @@ class OnshapeUsage:
             OnshapeCall.counted, *where).scalar()
 
     @staticmethod
-    def left_today(user_id: Optional[int], mentor: bool) -> Optional[int]:
+    def left_today(user_id: Optional[str], mentor: bool) -> Optional[int]:
         """How many more calls someone may use today. None for a mentor: no limit."""
         if mentor:
             return None
@@ -161,7 +162,7 @@ class OnshapeUsage:
         return start, _anniversary(today.year + 1, *when)
 
     @staticmethod
-    def summary(user_id: Optional[int] = None, mentor: bool = False) -> Dict:
+    def summary(user_id: Optional[str] = None, mentor: bool = False) -> Dict:
         """Used and left this year, how long that lasts at the present pace, and what
         this person may still use today."""
         allowance = OnshapeUsage.allowance()
@@ -239,9 +240,8 @@ class OnshapeUsage:
 
     @staticmethod
     def _name(call: OnshapeCall) -> str:
-        from web.services.user_service import UserService
-        user = UserService.get(call.user_id)
-        return user.name if user else call.who
+        """Their name as it was at their latest call, whoever made it for them."""
+        return call.who.removeprefix(CLAUDE_FOR)
 
     @staticmethod
     def _days(today: date) -> List[Dict]:
