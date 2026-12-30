@@ -26,7 +26,6 @@ person_with(pass) says who they are now.
 
 import base64
 import hashlib
-import hmac
 import json
 import secrets
 import time
@@ -37,6 +36,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from flask import Blueprint, current_app, redirect, request, session, url_for
+from itsdangerous import BadData, URLSafeTimedSerializer
 from markupsafe import escape
 
 # After this long they are quietly asked for again: they notice nothing while
@@ -45,6 +45,9 @@ GOOD_FOR = 12 * 60 * 60  # seconds
 # With FPRO_ASK_QUIETLY:
 ASK_EVERY = 60 * 60      # seconds
 TRY_AGAIN = 5 * 60       # seconds, when fpro.team could not be reached
+
+# How long someone may take to sign in and still land on the page they wanted
+ASKED_FOR = 60 * 60      # seconds
 
 fpro_sign_in = Blueprint("fpro_sign_in", __name__)
 
@@ -93,22 +96,29 @@ def sign_in():
     # A state that says it is the second try, in case the first was forgotten
     state = ("again." if request.args.get("again") else "") + secrets.token_urlsafe(16)
     secret = secrets.token_urlsafe(48)
-    session["fpro_asked"] = {"state": state, "secret": secret, "next": _own_page(request.args.get("next"))}
     digest = hashlib.sha256(secret.encode()).digest()
-    return redirect(_fpro("/sso/authorize?") + urlencode({
+    response = redirect(_fpro("/sso/authorize?") + urlencode({
         "redirect_uri": _return_address(), "state": state,
         "code_challenge": base64.urlsafe_b64encode(digest).rstrip(b"=").decode()}))
+    # Each try has a cookie of its own, not a place in the session: someone may
+    # have two tabs open, and a page working in one of them saves the session
+    # while the other is on its way.
+    asked = {"secret": secret, "next": _own_page(request.args.get("next"))}
+    response.set_cookie(_cookie_of(state), _signer(state).dumps(asked), max_age=ASKED_FOR,
+                        httponly=True, samesite="Lax", secure=request.is_secure)
+    return response
 
 
 @fpro_sign_in.get("/sign-in/return")
 def sign_in_return():
-    asked = session.pop("fpro_asked", None)
     state = request.args.get("state", "")
+    asked = _asked(state)
+    if not asked and current_person():  # signed in already, from another tab
+        return redirect("/")
     if not asked and state.startswith("again."):  # twice: asking again would never end
         return _sorry("Your browser forgot that you were signing in. Allow cookies for this "
                       "site, or open it in Safari or Chrome instead of inside another app.", 400)
-    if not asked or not hmac.compare_digest(asked["state"].encode(), state.encode()):
-        # Too old, or not asked for: ask afresh
+    if not asked:  # too old, or not asked for: ask afresh
         return redirect(url_for("fpro_sign_in.sign_in", again=1))
     try:
         person = _ask("/sso/person", 10, code=request.args.get("code", ""),
@@ -118,13 +128,31 @@ def sign_in_return():
         return _sorry("Signing in did not work this time. It is not something you did.", 503,
                       asked["next"])
     _keep(person)
-    return redirect(asked["next"])
+    response = redirect(asked["next"])
+    response.delete_cookie(_cookie_of(state))
+    return response
 
 
 @fpro_sign_in.get("/sign-out")
 def sign_out():
     session.pop("fpro_person", None)
     return redirect(_fpro("/sso/sign-out?") + urlencode({"redirect_uri": _return_address()}))
+
+
+def _cookie_of(state: str) -> str:
+    return "fpro_asked_" + hashlib.sha256(state.encode()).hexdigest()[:16]
+
+
+def _signer(state: str) -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(current_app.secret_key, salt=f"fpro-asked-{state}")
+
+
+def _asked(state: str) -> dict | None:
+    """What this browser was doing when it was sent to fpro.team with `state`."""
+    try:
+        return _signer(state).loads(request.cookies.get(_cookie_of(state), ""), max_age=ASKED_FOR)
+    except BadData:
+        return None
 
 
 def _ask(path: str, timeout: int, **form) -> dict:
@@ -143,8 +171,8 @@ def _keep(person: dict) -> None:
     now = time.time()
     session["fpro_person"] = {"person": person, "pass": ticket, "at": now,
                               "ask_at": now + ASK_EVERY}
-    if current_app.config.get("FPRO_ASK_QUIETLY"):
-        session.permanent = True  # not only until the browser is closed
+    # Kept after the browser is closed only by a site that asks quietly
+    session.permanent = bool(current_app.config.get("FPRO_ASK_QUIETLY"))
 
 
 def _ask_quietly(kept: dict) -> dict | None:

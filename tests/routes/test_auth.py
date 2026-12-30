@@ -86,6 +86,21 @@ class TestSigningIn:
 
         assert asked['redirect_uri'] == 'https://cnc.fpro.team/sign-in/return'
 
+    def test_signing_in_while_another_tab_checks_the_printers(self, client):
+        """The check must not save the session again: it would undo the sign-in."""
+        checked = client.post('/api/ops/list_printer_status', json={})
+
+        assert checked.status_code == 200 and 'Set-Cookie' not in checked.headers
+
+    def test_signing_in_ends_a_session_that_outlives_the_browser(self, anon_client, add_user):
+        """Sessions from before 2027 did, and every page saved them again."""
+        add_user('Sam')
+        with anon_client.session_transaction() as session:
+            session.permanent = True
+        self.go(anon_client)
+
+        assert 'Set-Cookie' not in anon_client.get('/settings/tools').headers
+
     def test_no_answer_from_fpro_team_is_said_plainly(self, anon_client, fpro):
         fpro.down = True
         back = self.go(anon_client)[2]
