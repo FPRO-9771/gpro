@@ -311,7 +311,8 @@ Only mentors see **Settings > 3D Printers**. Add each of the team's printers, wi
 will recognize. Name it the same in Bambu Studio, and label the printer.
 
 The **IP address**, **access code** and **serial number** are on the printer's own screen. They can be left
-blank and filled in later. Students see them when they press **Send to 3D Printer**
+blank and filled in later. **Add Printer** has the steps for getting the printer ready: LAN Only Mode and
+Developer Mode (`templates/settings/_printer_steps.html`). Students see them when they press **Send to 3D Printer**
 (`README-PARTS.md`, "3D Printing"). The access code is the printer's only protection once it is in Developer
 Mode, so don't post it anywhere else.
 
