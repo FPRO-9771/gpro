@@ -197,7 +197,7 @@ _ONSHAPE = {'current': 'up to date', 'changed': 'out of date', 'imported': 'impo
 
 def _parts(output: PartList, read: bool, arguments: Dict) -> str:
     return _text(_table({
-        'id': part.id, 'name': part.name, 'category': part.category.name,
+        'id': part.id, 'name': part.name, 'project': part.project.name, 'category': part.category.name,
         'material_id': part.material_id, 'working_length': part.working_length,
         'jobs': part.job_count, 'onshape': _ONSHAPE.get(part.onshape),
         'modified': part.modified_at.date().isoformat() if part.modified_at else None,
@@ -207,7 +207,7 @@ def _parts(output: PartList, read: bool, arguments: Dict) -> str:
 def _part(part: Part, read: bool, arguments: Dict) -> str:
     lines = _lines({
         'id': part.id, 'name': part.name, 'season': part.season.name,
-        'category': part.category.name, 'material_id': part.material_id,
+        'project': part.project.name, 'category': part.category.name, 'material_id': part.material_id,
         'working_length': part.working_length, 'tube_axis': part.tube_axis,
         'onshape': ': '.join(filter(None, (_ONSHAPE.get(part.onshape), ', '.join(part.onshape_changes))))
         or 'not sent'})
@@ -262,7 +262,7 @@ _SHAPE = {'current': 'same as Onshape', 'changed': 'may be out of date', 'unknow
 
 def _printed(part: PrintedPart) -> Dict:
     return {
-        'id': part.id, 'name': part.name, 'category': part.category.name,
+        'id': part.id, 'name': part.name, 'project': part.project.name, 'category': part.category.name,
         'size': ' x '.join(f'{side:.2f}' for side in part.size), 'too_big': part.too_big or None,
         'model_from': part.model_from.date().isoformat(), 'shape': _SHAPE[part.shape],
         'checked': part.checked_at.date().isoformat() if part.checked_at else None}

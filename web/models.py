@@ -107,7 +107,7 @@ class Tool(db.Model):
 
 
 class Season(db.Model):
-    """A competition season, e.g. "2027". Every part belongs to one.
+    """A competition season, e.g. "2027". It holds projects, and they hold the parts.
 
     The current season is GeneralSettings.current_season_id.
     """
@@ -116,10 +116,27 @@ class Season(db.Model):
     name = db.Column(db.String(50), nullable=False, unique=True)
 
 
+class Project(db.Model):
+    """What a season's parts are filed under: a robot, or things made together, e.g. "Shop".
+
+    Like a document in Onshape. Names are unique in a season, regardless of case.
+    """
+    # An id is never used again, so a deleted part can't be restored into another project
+    __table_args__ = {'sqlite_autoincrement': True}
+
+    id = db.Column(db.Integer, primary_key=True)
+    season_id = db.Column(db.Integer, db.ForeignKey('season.id'), nullable=False)
+    name = db.Column(db.String(100), nullable=False)
+    season = db.relationship('Season')
+
+
+db.Index('ix_project_season_name', Project.season_id, db.func.lower(Project.name), unique=True)
+
+
 class Category(db.Model):
     """A robot subsystem that parts are grouped by, e.g. "Shooter".
 
-    Shared by every season. Names are unique regardless of case.
+    Shared by every project. Names are unique regardless of case.
     """
 
     id = db.Column(db.Integer, primary_key=True)
@@ -144,10 +161,10 @@ class Part(db.Model):
     # caller can tell that what it loaded is stale (see plans/foundation.md).
     version = db.Column(db.Integer, nullable=False, default=1)
 
-    season_id = db.Column(db.Integer, db.ForeignKey('season.id'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('project.id'), nullable=False, index=True)
     category_id = db.Column(db.Integer, db.ForeignKey('category.id'), nullable=False, index=True)
     material_id = db.Column(db.String(50), db.ForeignKey('material.id'), nullable=True)
-    season = db.relationship('Season')
+    project = db.relationship('Project')
     category = db.relationship('Category')
     material = db.relationship('Material')
 
@@ -169,6 +186,10 @@ class Part(db.Model):
         'Job', back_populates='part', order_by='Job.position',
         cascade='all, delete-orphan'
     )
+
+    @property
+    def season(self) -> Season:
+        return self.project.season
 
     @property
     def job_count(self) -> int:
@@ -346,9 +367,9 @@ class PrintedPart(db.Model):
 
     id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     name = db.Column(db.String(200), nullable=False)
-    season_id = db.Column(db.Integer, db.ForeignKey('season.id'), nullable=False, index=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('project.id'), nullable=False, index=True)
     category_id = db.Column(db.Integer, db.ForeignKey('category.id'), nullable=False, index=True)
-    season = db.relationship('Season')
+    project = db.relationship('Project')
     category = db.relationship('Category')
 
     # Where it is in Onshape
@@ -366,6 +387,10 @@ class PrintedPart(db.Model):
 
     added_by = db.Column(db.String(100), nullable=True)     # A name: it outlives the user
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
+
+    @property
+    def season(self) -> Season:
+        return self.project.season
 
     @property
     def url(self) -> str:

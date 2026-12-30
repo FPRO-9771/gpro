@@ -31,8 +31,9 @@ MCP_ALLOWED_OPS = frozenset({
     'get_cutting_params_table',
     'update_cutting_params',
 
-    # Seasons and categories: lookups for filing parts
+    # Seasons, projects and categories: lookups for filing parts
     'list_seasons',
+    'list_projects',
     'list_categories',
 
     # Parts and jobs: read, review, create and edit
@@ -89,6 +90,9 @@ MCP_ALLOWED_OPS = frozenset({
     #   download_part                       undecided, see plans/mcp-access.md
     #   create_season, set_current_season,
     #   rename_category                     shop-wide, affect every part
+    #   create/update/delete_project,
+    #   move_parts                          how the shop files its parts: a person decides.
+    #                                       update_part can move one
     #   delete_material, delete_tool        destructive
     #   update_machine/general_settings     shop-wide settings
     #   delete_user                         destructive

@@ -47,11 +47,7 @@
                 <label class="form-label" for="name">Name</label>
                 <input class="form-control" id="name" name="name" required maxlength="200" value="{{ plan.part.title }}">
             </div>
-            <div class="mb-3">
-                <label class="form-label" for="category">Category</label>
-                <input class="form-control" id="category" name="category" required maxlength="100" list="categories" autocomplete="off" placeholder="e.g., Shooter">
-                <datalist id="categories">{% for category in categories %}<option value="{{ category.name }}">{% endfor %}</datalist>
-            </div>
+            {% with place_id = 'cut', place_categories = categories, place_project = place.project_id, place_category = place.category %}{% include 'partials/place_fields.html' %}{% endwith %}
             <div class="mb-3">
                 <label class="form-label" for="material">Material</label>
                 <select class="form-select" id="material" name="material_id">
@@ -87,11 +83,7 @@
                 <label class="form-label" for="print-name">Name</label>
                 <input class="form-control" id="print-name" name="name" required maxlength="200" value="{{ plan.part.title }}">
             </div>
-            <div class="mb-3">
-                <label class="form-label" for="print-category">Category</label>
-                <input class="form-control" id="print-category" name="category" required maxlength="100" list="print-categories" autocomplete="off" placeholder="e.g., Shooter">
-                <datalist id="print-categories">{% for category in categories %}<option value="{{ category.name }}">{% endfor %}</datalist>
-            </div>
+            {% with place_id = 'print', place_categories = categories, place_project = place.project_id, place_category = place.category %}{% include 'partials/place_fields.html' %}{% endwith %}
             <button class="btn {{ 'btn-outline-primary' if prints else 'btn-primary' }}"><i class="bi bi-download"></i> Download to GPRO</button>
             <div class="form-text">Uses about 2 Onshape calls.</div>
         </form>

@@ -1,0 +1,8 @@
+{# The options of a project <select>, grouped by season. Expects projects (from list_projects), and
+   chosen: the id of the one selected, or none, which asks for one. #}
+{% if not chosen %}<option value="">Choose a project</option>{% endif %}
+{% for season_name, inside in projects | groupby('season.name') | reverse %}
+<optgroup label="{{ season_name }}">
+    {% for option in inside %}<option value="{{ option.id }}" {% if option.id == chosen %}selected{% endif %}>{{ option.name }}</option>{% endfor %}
+</optgroup>
+{% endfor %}

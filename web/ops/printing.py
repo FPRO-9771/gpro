@@ -6,7 +6,7 @@ from pydantic import Field
 
 from web.ops.core import FileOutput, NoInput, OpContext, OpInput, OpKind, OpOutput, op
 from web.ops.onshape_usage import spending
-from web.ops.parts import Category, Season
+from web.ops.parts import Category, ProjectRef, Season
 from web.services.onshape_library import OnshapeLibrary
 from web.services.print_service import MM_PER_INCH, PrintService
 
@@ -21,6 +21,7 @@ class PrintedPart(OpOutput):
     onshape_id: str
     name: str
     season: Season
+    project: ProjectRef
     category: Category
     size: List[float]
     too_big: bool
@@ -87,6 +88,8 @@ class PrintedPartRef(OpInput):
 class ListPrintedPartsInput(OpInput):
     season_id: Optional[int] = Field(
         default=None, description='From list_seasons. Default: the current season.')
+    project_id: Optional[int] = Field(
+        default=None, description='From list_projects. Default: every project of the season.')
 
 
 class ListPrintsOfInput(OpInput):
@@ -101,6 +104,7 @@ class ListPrintsOfTabInput(OpInput):
 class AddPrintedPartInput(OpInput):
     onshape_id: str = Field(description='Part id from browse_onshape or get_onshape_document.')
     name: str = Field(min_length=1, max_length=200, description='Name for the part in GPRO.')
+    project_id: int = Field(description='The robot or other project it is for, from list_projects.')
     category: str = Field(
         min_length=1, max_length=100, description='Category name, as for create_part.')
 
@@ -113,6 +117,7 @@ class PartToPrint(OpInput):
 class AddPrintedPartsInput(OpInput):
     parts: List[PartToPrint] = Field(
         min_length=1, max_length=200, description='Parts that are all in one Onshape tab.')
+    project_id: int = Field(description='The robot or other project it is for, from list_projects.')
     category: str = Field(
         min_length=1, max_length=100, description='Category name, as for create_part.')
 
@@ -158,26 +163,26 @@ def get_print_options(params: NoInput, ctx: OpContext):
 
 @op(
     name='list_printed_parts',
-    description="List a season's 3D printed parts, which list_parts leaves out. Free.",
+    description="List a season's or project's 3D printed parts, which list_parts leaves out. Free.",
     kind=OpKind.READ,
     input=ListPrintedPartsInput,
     output=PrintedPartList,
 )
 def list_printed_parts(params: ListPrintedPartsInput, ctx: OpContext):
-    return {'parts': _shown_all(PrintService.get_all(params.season_id))}
+    return {'parts': _shown_all(PrintService.get_all(params.season_id, params.project_id))}
 
 
 @op(
     name='check_printed_parts',
-    description="Ask Onshape which of a season's parts for 3D printing may have changed since their models "
-                'were got. Spends one Onshape call for each document they came from.',
+    description="Ask Onshape which of a season's or project's parts for 3D printing may have changed since "
+                'their models were got. Spends one Onshape call for each document they came from.',
     kind=OpKind.WRITE,
     input=ListPrintedPartsInput,
     output=PrintsChecked,
 )
 def check_printed_parts(params: ListPrintedPartsInput, ctx: OpContext):
     with spending(ctx, 'check_prints'):
-        found = PrintService.check(params.season_id, ctx.mentor)
+        found = PrintService.check(params.season_id, params.project_id, ctx.mentor)
     return {'parts': _shown_all(found['parts']), 'missed': found['missed']}
 
 
@@ -229,13 +234,13 @@ def get_printed_part(params: PrintedPartRef, ctx: OpContext):
 def add_printed_part(params: AddPrintedPartInput, ctx: OpContext):
     with spending(ctx, 'get_model'):
         return _shown(PrintService.add(
-            params.onshape_id, params.name, params.category, ctx.mentor, ctx.actor))
+            params.onshape_id, params.name, params.project_id, params.category, ctx.mentor, ctx.actor))
 
 
 @op(
     name='add_printed_parts',
     description='Copy the models of several parts of one Onshape tab into GPRO, to 3D print. '
-                'Those already in GPRO this season get their latest model. Spends about two '
+                'Those already in GPRO that season get their latest model. Spends about two '
                 'Onshape calls, however many parts there are.',
     kind=OpKind.WRITE,
     input=AddPrintedPartsInput,
@@ -244,7 +249,7 @@ def add_printed_part(params: AddPrintedPartInput, ctx: OpContext):
 def add_printed_parts(params: AddPrintedPartsInput, ctx: OpContext):
     with spending(ctx, 'get_model'):
         made = PrintService.add_tab({part.onshape_id: part.name for part in params.parts},
-                                    params.category, ctx.mentor, ctx.actor)
+                                    params.project_id, params.category, ctx.mentor, ctx.actor)
     return {'parts': _shown_all(made['parts']), 'missing': made['missing']}
 
 

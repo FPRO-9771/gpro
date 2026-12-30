@@ -14,8 +14,15 @@ from web.services.onshape_library import OnshapeLibrary
 from web.services.onshape_link_service import OnshapeLinkService
 from web.services.onshape_service import OnshapeService
 from web.services.part_service import PartService
+from web.services.project_service import ProjectService
+from web.services.settings_service import SettingsService
 
 METRES = 0.0254
+
+
+def add_project(season):
+    """A season, and a project in it."""
+    return ProjectService.create('Robot', SettingsService.create_season(season).id)
 
 
 def vector(x, y, z=0.0, scale=METRES):
@@ -123,9 +130,9 @@ def test_holes_are_drilled_or_milled_and_the_outside_is_last(library):
 
 def test_imported_part_generates_gcode(library):
     """The half-circle end is the one real parts broke on: its rounded radius was too short."""
-    run_op('create_season', {'name': '2027'}, OpContext(source=SOURCE_WEB))
+    project = add_project('2027')
     part = run_op('import_onshape_part', {
-        'id': 'e.JHD', 'name': 'Side Plate', 'category': 'Shooter',
+        'id': 'e.JHD', 'project_id': project.id, 'name': 'Side Plate', 'category': 'Shooter',
         'material_id': 'test_aluminum_0125'}, OpContext(source=SOURCE_WEB))
     assert [job.job_type for job in part.jobs] == ['drill', 'cut']
     jobs = PartService.get(part.id).jobs
@@ -135,8 +142,8 @@ def test_imported_part_generates_gcode(library):
 
 def test_an_imported_part_is_linked_to_where_it_came_from(library):
     web = OpContext(source=SOURCE_WEB, actor='Sam')
-    run_op('create_season', {'name': '2027'}, web)
-    wanted = {'id': 'e.JHD', 'name': 'Plate', 'category': 'Shooter', 'material_id': 'test_aluminum_0125'}
+    project = add_project('2027')
+    wanted = {'id': 'e.JHD', 'project_id': project.id, 'name': 'Plate', 'category': 'Shooter', 'material_id': 'test_aluminum_0125'}
     first, again = (run_op('import_onshape_part', wanted, web) for _ in range(2))
     for part in (first, again):     # The same Onshape part may be imported twice
         link = run_op('get_onshape_link', {'part_id': part.id}, web).link
@@ -148,27 +155,26 @@ def test_an_imported_part_is_linked_to_where_it_came_from(library):
 
 
 def test_the_library_shows_what_is_already_in_gpro(library, client, monkeypatch):
-    web = OpContext(source=SOURCE_WEB)
-    run_op('create_season', {'name': '2027'}, web)
+    project = add_project('2027')
     pages = '/onshape/document?id=d&fragment=1', '/onshape/', '/onshape/part?id=e.JHD'
     assert not any(b'In GPRO: ' in client.get(url).data for url in pages)
 
-    part = OnshapeService.create_part('e.JHD', 'Left plate', 'Shooter', 'test_aluminum_0125')
+    part = OnshapeService.create_part('e.JHD', 'Left plate', project.id, 'Shooter', 'test_aluminum_0125')
     opens = f'href="/parts/{part.id}"'
     document, folder, plan = (client.get(url).data.decode() for url in pages)
     assert opens in document and 'In GPRO: ' in document and '/onshape/part?' not in document
     assert opens in folder and '/onshape/part?' not in folder      # Robot holds only this part
     assert opens in plan and 'Create Another' in plan
-    assert 'https://cad.onshape.com/documents/d/w/w/e/e' in client.get('/').data.decode()
+    assert 'https://cad.onshape.com/documents/d/w/w/e/e' in client.get(f'/projects/{project.id}').data.decode()
 
-    OnshapeService.create_part('e.JHD', 'Right plate', 'Shooter', 'test_aluminum_0125')
+    OnshapeService.create_part('e.JHD', 'Right plate', project.id, 'Shooter', 'test_aluminum_0125')
     assert '/onshape/part?' in client.get(pages[0]).data.decode()       # Two: it says which
 
 
 def test_a_document_not_loaded_still_shows_its_gpro_parts(library, client):
-    run_op('create_season', {'name': '2027'}, OpContext(source=SOURCE_WEB))
+    project = add_project('2027')
     (OnshapeLibrary.folder / 'document-d.json').unlink()
-    part = PartService.create({'name': 'Uploaded', 'category': 'Shooter'})
+    part = PartService.create({'project_id': project.id, 'name': 'Uploaded', 'category': 'Shooter'})
     db.session.add(OnshapeLink(part_id=part.id, document_id='d', workspace_id='w', element_id='new',
                                onshape_part_id='JHD'))
     db.session.commit()
@@ -177,8 +183,8 @@ def test_a_document_not_loaded_still_shows_its_gpro_parts(library, client):
 
 
 def test_a_linked_part_missing_from_the_copy_is_still_in_its_document(library, client):
-    run_op('create_season', {'name': '2027'}, OpContext(source=SOURCE_WEB))
-    part = PartService.create({'name': 'Uploaded', 'category': 'Shooter'})
+    project = add_project('2027')
+    part = PartService.create({'project_id': project.id, 'name': 'Uploaded', 'category': 'Shooter'})
     db.session.add(OnshapeLink(part_id=part.id, document_id='d', workspace_id='w', element_id='new',
                                onshape_part_id='JHD'))
     db.session.commit()
@@ -188,9 +194,9 @@ def test_a_linked_part_missing_from_the_copy_is_still_in_its_document(library, c
 
 def test_search_covers_both_and_shows_a_part_in_both_once(library, client):
     web = OpContext(source=SOURCE_WEB)
-    run_op('create_season', {'name': '2026'}, web)
-    PartService.create({'name': 'Old side plate', 'category': 'Arm'})
-    run_op('create_season', {'name': '2027'}, web)
+    project = add_project('2026')
+    PartService.create({'project_id': project.id, 'name': 'Old side plate', 'category': 'Arm'})
+    project = add_project('2027')
     client.get(f"/?season={run_op('list_seasons', {}, web).seasons[0].id}")
     found = client.get('/search?q=side plate').data.decode()
     assert 'Old side plate' in found and '/onshape/part?' in found and 'id="part-search"' in found
@@ -198,18 +204,17 @@ def test_search_covers_both_and_shows_a_part_in_both_once(library, client):
     assert '/onshape/part?' in piece and 'id="part-search"' not in piece
 
     # Found by its name in Onshape, though GPRO calls it something else
-    part = OnshapeService.create_part('e.JHD', 'Left', 'Shooter', 'test_aluminum_0125')
+    part = OnshapeService.create_part('e.JHD', 'Left', project.id, 'Shooter', 'test_aluminum_0125')
     found = client.get('/search?q=side plate&fragment=1').data.decode()
     assert f'href="/parts/{part.id}"' in found and '/onshape/part?' not in found
     assert client.get('/search?q= ').headers['Location'] == '/'
 
 
 def test_an_import_that_fails_leaves_nothing(library, monkeypatch):
-    web = OpContext(source=SOURCE_WEB)
-    run_op('create_season', {'name': '2027'}, web)
+    project = add_project('2027')
     monkeypatch.setattr(OnshapeLinkService, 'link_import', staticmethod(lambda *a: 1 / 0))
     with pytest.raises(ZeroDivisionError):
-        OnshapeService.create_part('e.JHD', 'Plate', 'Shooter', 'test_aluminum_0125')
+        OnshapeService.create_part('e.JHD', 'Plate', project.id, 'Shooter', 'test_aluminum_0125')
     assert Part.query.count() == 0
 
 
@@ -289,7 +294,7 @@ def test_a_small_hole_with_no_drill_is_still_a_drill_job(library):
     assert [(job['job_type'], job['tool_id'] is None) for job in plan['jobs']] == [
         ('drill', True), ('cut', False)]
     assert any('No drill in GPRO suits the 0.125" holes' in note for note in plan['notes'])
-    run_op('create_season', {'name': '2027'}, OpContext(source=SOURCE_WEB))
-    part = OnshapeService.create_part('e.JHD', 'Plate', 'Shooter', 'test_aluminum_0125')
+    project = add_project('2027')
+    part = OnshapeService.create_part('e.JHD', 'Plate', project.id, 'Shooter', 'test_aluminum_0125')
     results = {r['name']: r for r in GCodeService.validate_part(part.jobs)}
     assert 'No drill tool selected' in results['Drill 0.125" (choose a drill)']['errors']

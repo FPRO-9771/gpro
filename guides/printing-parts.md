@@ -28,7 +28,7 @@ make a printed part with `create_part`: that is for stock the CNC router cuts.
 
 1. On GPRO's Parts page, open **In Onshape** and find the part. If its document isn't loaded yet, press
    **Load Parts**.
-2. Under **3D print it**, give it a name and category, and press **Download to GPRO**.
+2. Under **3D print it**, check its name, project and category, and press **Download to GPRO**.
 3. Choose the filament, the strength and how many:
 
    | Choice | For |

@@ -58,21 +58,22 @@ class TestPartOps:
 
     def test_list_parts_defaults_to_the_current_season(self, app, sample_part):
         other = run('create_season', {'name': '2028'})
-        run('create_part', {'name': 'Next Year', 'category': 'Shooter', 'season_id': other.id})
+        robot = run('create_project', {'name': 'Robot', 'season_id': other.id})
+        run('create_part', {'name': 'Next Year', 'category': 'Shooter', 'project_id': robot.id})
 
         assert [p.name for p in run('list_parts').parts] == ['Test Part']
         assert [p.name for p in run('list_parts', {'season_id': other.id}).parts] == ['Next Year']
 
-    def test_list_parts_is_ordered_by_category_then_name(self, app, sample_part):
-        run('create_part', {'name': 'Hood', 'category': 'Shooter'})
-        run('create_part', {'name': 'bumper mount', 'category': 'drivetrain'})
+    def test_list_parts_is_ordered_by_category_then_name(self, app, sample_part, project):
+        run('create_part', {'project_id': project.id, 'name': 'Hood', 'category': 'Shooter'})
+        run('create_part', {'project_id': project.id, 'name': 'bumper mount', 'category': 'drivetrain'})
 
         parts = run('list_parts').parts
         assert [(p.category.name, p.name) for p in parts] == [
             ('Drivetrain', 'bumper mount'), ('Drivetrain', 'Test Part'), ('Shooter', 'Hood')]
 
-    def test_list_parts_by_category(self, app, sample_part, category):
-        run('create_part', {'name': 'Hood', 'category': 'Shooter'})
+    def test_list_parts_by_category(self, app, sample_part, category, project):
+        run('create_part', {'project_id': project.id, 'name': 'Hood', 'category': 'Shooter'})
         parts = run('list_parts', {'category_id': category.id}).parts
         assert [p.name for p in parts] == ['Test Part']
 
@@ -104,31 +105,31 @@ class TestPartOps:
         with pytest.raises(OpNotFound):
             run('get_part', {'part_id': 'nonexistent'})
 
-    def test_create_part(self, app, season, sample_material):
+    def test_create_part(self, app, season, sample_material, project):
         part = run('create_part', {
-            'name': 'Gusset', 'category': 'Intake', 'material_id': sample_material.id
+            'project_id': project.id, 'name': 'Gusset', 'category': 'Intake', 'material_id': sample_material.id
         })
         saved = Part.query.get(part.id)
         assert saved.material_id == sample_material.id
-        assert saved.season_id == season.id
+        assert saved.season.id == season.id and saved.project.id == project.id
         assert saved.category.name == 'Intake'
         assert part.jobs == []
 
-    def test_create_part_reuses_a_category_ignoring_case(self, app, season, category):
-        part = run('create_part', {'name': 'Gusset', 'category': 'DRIVETRAIN'})
+    def test_create_part_reuses_a_category_ignoring_case(self, app, season, category, project):
+        part = run('create_part', {'project_id': project.id, 'name': 'Gusset', 'category': 'DRIVETRAIN'})
         assert part.category.id == category.id
 
-    def test_create_part_needs_a_season(self, app):
-        with pytest.raises(OpInvalid, match='season'):
+    def test_create_part_needs_a_project(self, app, season):
+        with pytest.raises(OpInvalid, match='project_id'):
             run('create_part', {'name': 'Gusset', 'category': 'Intake'})
 
-    def test_create_part_rejects_unknown_material(self, app, season):
+    def test_create_part_rejects_unknown_material(self, app, season, project):
         with pytest.raises(OpNotFound, match='Material'):
-            run('create_part', {'name': 'Gusset', 'category': 'Intake', 'material_id': 'unobtainium'})
+            run('create_part', {'project_id': project.id, 'name': 'Gusset', 'category': 'Intake', 'material_id': 'unobtainium'})
 
-    def test_create_part_rejects_unknown_season(self, app, season):
-        with pytest.raises(OpNotFound, match='Season'):
-            run('create_part', {'name': 'Gusset', 'category': 'Intake', 'season_id': 999})
+    def test_create_part_rejects_unknown_project(self, app, season):
+        with pytest.raises(OpNotFound, match='Project'):
+            run('create_part', {'name': 'Gusset', 'category': 'Intake', 'project_id': 999})
 
     def test_update_part_changes_only_sent_fields(self, app, sample_part):
         updated = run('update_part', {'part_id': sample_part.id, 'name': 'Renamed'})
@@ -165,10 +166,11 @@ class TestPartOps:
         assert copy.jobs[0].id != sample_job.id
         assert len(copy.jobs[0].operations[0].points) == 2
 
-    def test_duplicate_part_into_another_season(self, app, sample_part):
+    def test_duplicate_part_into_another_project(self, app, sample_part):
         other = run('create_season', {'name': '2028'})
+        robot = run('create_project', {'name': 'Robot', 'season_id': other.id})
         copy = run('duplicate_part', {
-            'part_id': sample_part.id, 'name': 'Test Part', 'season_id': other.id})
+            'part_id': sample_part.id, 'name': 'Test Part', 'project_id': robot.id})
         assert copy.season.name == '2028'
         assert copy.name == 'Test Part'
 
@@ -439,8 +441,8 @@ class TestGCodeOps:
         assert result.valid is True
         assert result.errors == []
 
-    def test_validate_invalid_job(self, app, season, machine_settings):
-        part = run('create_part', {'name': 'Invalid', 'category': 'Intake'})
+    def test_validate_invalid_job(self, app, season, machine_settings, project):
+        part = run('create_part', {'project_id': project.id, 'name': 'Invalid', 'category': 'Intake'})
         job = run('create_job', {'part_id': part.id, 'job_type': 'drill'})
         result = run('validate_job', {'job_id': job.id})
         assert result.valid is False
@@ -708,8 +710,8 @@ class TestGCodeOps:
         assert 'G90' in result.main_gcode
         assert result.folder_name == 'Test_Part_Drill'
 
-    def test_generate_gcode_needs_material_and_tool(self, app, season, sample_tool):
-        part = run('create_part', {'name': 'No Material', 'category': 'Intake'})
+    def test_generate_gcode_needs_material_and_tool(self, app, season, sample_tool, project):
+        part = run('create_part', {'project_id': project.id, 'name': 'No Material', 'category': 'Intake'})
         job = run('create_job', {
             'part_id': part.id, 'job_type': 'drill', 'tool_id': sample_tool.id})
         with pytest.raises(OpInvalid, match='material'):

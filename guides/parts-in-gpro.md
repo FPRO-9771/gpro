@@ -11,7 +11,8 @@ Read [Making a part](making-parts.md) first: it says when this is the right way.
 
 ## Make it
 
-1. **Look up** the material, tools and category. Pick real ones from GPRO's lists.
+1. **Look up** the project, category, material and tools. Pick real ones from GPRO's lists. If you can't
+   tell which project it is for, ask.
 2. **Create the part,** then a job for each tool: holes first, the outline last. **Bolt and screw holes go in a drill
    job,** never a cut job: [Hole sizes](hole-sizes.md) says which few holes are milled.
 3. **Put evenly spaced holes in one row or grid,** not one by one. It is shorter, and easier
@@ -60,7 +61,7 @@ stay on their holes. An assembly in another document needs a new version there, 
 - **If someone has changed the part in Onshape,** the update is refused, and GPRO says which steps they changed.
   Updating would destroy that work. Claude: tell the person and let them decide. Steps added after GPRO's, such
   as a fillet, are kept.
-- **Wrong season?** Move the part with its Season setting. Don't copy it.
+- **Wrong project?** Move the part: press **Edit** and change its project. Don't copy it.
 
 ## Delete a mistake
 

@@ -2,11 +2,14 @@
 from datetime import datetime, UTC
 from typing import Dict, List, Optional
 
+from sqlalchemy.orm.attributes import flag_modified
+
 from src.constants import MATERIAL_FORM_TUBE, TUBE_AXIS_Y
 from web.extensions import db
-from web.models import Category, DeletedPart, Job, Material, OnshapeLink, Part
-from web.services.errors import InvalidError, NotFoundError
+from web.models import Category, DeletedPart, Job, Material, OnshapeLink, Part, PrintedPart, Project
+from web.services.errors import NotFoundError
 from web.services.operation_service import OperationService
+from web.services.project_service import ProjectService
 from web.services.settings_service import SettingsService
 
 
@@ -15,21 +18,27 @@ class PartService:
 
     @staticmethod
     def get_all(season_id: Optional[int] = None,
-                category_id: Optional[int] = None) -> List[Part]:
+                category_id: Optional[int] = None,
+                project_id: Optional[int] = None) -> List[Part]:
         """
-        Get the parts of one season, ordered by category then name.
+        Get the parts of one season, or of one project, ordered by category then name.
 
         Args:
             season_id: Season to list. Defaults to the current season.
             category_id: Only list parts in this category.
+            project_id: Only list parts in this project, whatever its season.
         """
-        if season_id is None:
+        query = Part.query.join(Category)
+        if project_id is not None:
+            query = query.filter(Part.project_id == project_id)
+        elif season_id is None:
             season = SettingsService.get_current_season()
             if not season:
                 return []
             season_id = season.id
 
-        query = Part.query.join(Category).filter(Part.season_id == season_id)
+        if project_id is None:
+            query = query.join(Project).filter(Project.season_id == season_id)
         if category_id is not None:
             query = query.filter(Part.category_id == category_id)
         return query.order_by(db.func.lower(Category.name), db.func.lower(Part.name)).all()
@@ -59,12 +68,12 @@ class PartService:
         Create a new part with no jobs.
 
         ``category`` is a category name; it is created if there is none by
-        that name. ``season_id`` defaults to the current season.
+        that name.
         """
         PartService._check_material(data.get('material_id'))
         part = Part(
             name=data['name'],
-            season_id=PartService._season_id(data.get('season_id')),
+            project=ProjectService.require(data['project_id']),
             category=SettingsService.get_or_create_category(data['category']),
             material_id=data.get('material_id'),
             working_length=data.get('working_length'),
@@ -83,8 +92,8 @@ class PartService:
             part.material_id = data['material_id']
         if 'name' in data:
             part.name = data['name']
-        if data.get('season_id') is not None:
-            part.season_id = PartService._season_id(data['season_id'])
+        if 'project_id' in data:
+            part.project = ProjectService.require(data['project_id'])
         if 'category' in data:
             part.category = SettingsService.get_or_create_category(data['category'])
         if 'working_length' in data:
@@ -98,6 +107,34 @@ class PartService:
         PartService.touch(part)
         db.session.commit()
         return part
+
+    @staticmethod
+    def move(part_ids: List[str], printed_part_ids: List[str], project_id: Optional[int] = None,
+             category: Optional[str] = None) -> int:
+        """
+        File parts, to cut and to 3D print, somewhere else: all of them, or none if one is missing.
+
+        Args:
+            project_id: Project to move them to. Each stays in its own if None
+            category: Name of the category to give them. Each keeps its own if None
+
+        Returns:
+            How many there were
+        """
+        project = ProjectService.require(project_id) if project_id is not None else None
+        parts = [PartService.require(id) for id in dict.fromkeys(part_ids)]
+        prints = [db.session.get(PrintedPart, id) for id in dict.fromkeys(printed_part_ids)]
+        if None in prints:
+            raise NotFoundError('Printed part')
+        named = SettingsService.get_or_create_category(category) if category else None
+        for part in parts + prints:
+            part.project = project or part.project
+            part.category = named or part.category
+        for part in parts:
+            part.version += 1
+            flag_modified(part, 'modified_at')      # Keeps its date: the part itself is the same
+        db.session.commit()
+        return len(parts) + len(prints)
 
     @staticmethod
     def delete(part_id: str, deleted_by: Optional[str] = None, keep: bool = True) -> bool:
@@ -150,8 +187,8 @@ class PartService:
             return model(**values)
         data = kept.data
         part = record(Part, data['part'])
-        if not SettingsService.get_season(part.season_id):
-            part.season_id = PartService._season_id(None)
+        part.project_id = ProjectService.for_restored(
+            part.project_id, data['part'].get('season_id')).id
         if not db.session.get(Category, part.category_id):
             category = SettingsService.get_or_create_category('Restored')
             db.session.flush()
@@ -167,21 +204,20 @@ class PartService:
 
     @staticmethod
     def duplicate(part_id: str, new_name: Optional[str] = None,
-                  season_id: Optional[int] = None) -> Part:
+                  project_id: Optional[int] = None) -> Part:
         """
         Deep copy a part and its jobs.
 
         Args:
             new_name: Name for the copy. Defaults to "<name> (Copy)".
-            season_id: Season for the copy. Defaults to the source's season.
+            project_id: Project for the copy. Defaults to the source's.
         """
         source = PartService.require(part_id)
-        if season_id is not None and not SettingsService.get_season(season_id):
-            raise NotFoundError('Season')
+        project = source.project if project_id is None else ProjectService.require(project_id)
 
         part = Part(
             name=new_name if new_name else f"{source.name} (Copy)",
-            season_id=season_id if season_id is not None else source.season_id,
+            project=project,
             category_id=source.category_id,
             material_id=source.material_id,
             working_length=source.working_length,
@@ -223,18 +259,6 @@ class PartService:
         if part.tube_sides and used & set(part.tube_sides):
             part.tube_sides = {
                 side: answer for side, answer in part.tube_sides.items() if side not in used}
-
-    @staticmethod
-    def _season_id(season_id: Optional[int]) -> int:
-        """The season a new part goes into: the one asked for, or the current one."""
-        if season_id is None:
-            season = SettingsService.get_current_season()
-            if not season:
-                raise InvalidError('There is no current season. Create a season first.')
-            return season.id
-        if not SettingsService.get_season(season_id):
-            raise NotFoundError('Season')
-        return season_id
 
     @staticmethod
     def _check_material(material_id: Optional[str]) -> None:

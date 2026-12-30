@@ -9,7 +9,7 @@ import pytest
 from scripts.try_slicer import cube
 from web.extensions import db
 from web.mcp.render import render
-from web.models import PrintedPart
+from web.models import PrintedPart, Project
 from web.ops import SOURCE_MCP, SOURCE_WEB, OpConflict, OpInvalid, OpNotFound, all_ops, is_allowed, run_op
 from web.ops.core import OpContext
 from web.services import print_service
@@ -23,7 +23,7 @@ WEB = OpContext(source=SOURCE_WEB, actor='Sam', mentor=True)
 
 
 @pytest.fixture
-def onshape(app, season, tmp_path, monkeypatch):
+def onshape(app, project, tmp_path, monkeypatch):
     """One part in the library. ``model`` is what Onshape sends; ``asked`` is what it was asked."""
     monkeypatch.setenv('PRINT_FILES_DIR', str(tmp_path / 'prints'))
     monkeypatch.setattr(OnshapeLibrary, 'folder', tmp_path)
@@ -60,7 +60,8 @@ def slicer(monkeypatch):
 
 def add(**fields):
     return run_op('add_printed_part', {
-        'onshape_id': 'e.J/D', 'name': 'Motor Bracket', 'category': 'Shooter', **fields}, WEB)
+        'onshape_id': 'e.J/D', 'name': 'Motor Bracket', 'project_id': Project.query.first().id,
+        'category': 'Shooter', **fields}, WEB)
 
 
 def test_the_model_comes_from_onshape_in_millimeters(onshape):
@@ -213,33 +214,34 @@ class TestChanges:
         with pytest.raises(OpNotFound):
             self.check()
 
-    def test_the_pages_say_so(self, tabs, client, season):
+    def test_the_pages_say_so(self, tabs, client, project):
         self.check_with_nothing()
         part = add()
-        assert 'Check for changes (1 call)' in client.get('/').get_data(as_text=True)
+        assert 'Check Prints for Changes (1 call)' in client.get(f'/projects/{project.id}').get_data(as_text=True)
         tabs.versions['e'] = 'm2'
-        html = client.post('/prints/check', data={'season_id': season.id},
+        html = client.post('/prints/check', data={'project_id': project.id},
                            follow_redirects=True).get_data(as_text=True)
         assert '1 of 1 may be out of date' in html and 'May be out of date</span>' in html
         assert 'Get the latest before you print' in client.get(f'/prints/{part.id}').get_data(as_text=True)
-        assert 'Check for changes' not in client.get('/search?q=motor').get_data(as_text=True)
+        assert 'Check Prints for Changes' not in client.get('/search?q=motor').get_data(as_text=True)
 
     def test_claude_is_told(self, tabs):
         self.check_with_nothing()
         part = add()
         mcp = OpContext(source=SOURCE_MCP)
         listed = render('list_printed_parts', run_op('list_printed_parts', {}, mcp), {})
-        assert f'{part.id}|Motor Bracket|Shooter|1.00 x 1.00 x 1.00|' in listed and 'same as Onshape' in listed
+        assert f'{part.id}|Motor Bracket|Robot|Shooter|1.00 x 1.00 x 1.00|' in listed and 'same as Onshape' in listed
         assert f'page: /prints/{part.id}' in render(
             'get_printed_part', run_op('get_printed_part', {'id': part.id}, mcp), {})
 
 
 def test_pages(onshape, slicer, client):
-    client.post('/prints/add', data={'onshape_id': 'e.J/D', 'name': 'Motor Bracket', 'category': 'Shooter'})
+    client.post('/prints/add', data={'onshape_id': 'e.J/D', 'name': 'Motor Bracket',
+                                     'project_id': Project.query.first().id, 'category': 'Shooter'})
     part = PrintedPart.query.one()
     html = client.get(f'/prints/{part.id}').get_data(as_text=True)
     assert 'Motor Bracket' in html and 'PETG' in html and '1.00"' in html
-    for page in ('/', '/search?q=motor'):
+    for page in (f'/projects/{part.project_id}', '/search?q=motor'):
         assert f'/prints/{part.id}' in client.get(page).get_data(as_text=True)
     assert f'/prints/{part.id}' not in client.get('/search?q=wheel').get_data(as_text=True)
     assert client.get(f'/api/ops/download_print_file?id={part.id}').data == b'PK print file'
@@ -281,7 +283,7 @@ def tab(onshape):
 def add_tab(*ids, **fields):
     return run_op('add_printed_parts', {
         'parts': [{'onshape_id': f't.{id}', 'name': f'Part {id}'} for id in ids],
-        'category': 'Raceways', **fields}, WEB)
+        'project_id': Project.query.first().id, 'category': 'Raceways', **fields}, WEB)
 
 
 def test_a_tab_comes_in_one_request(tab):
@@ -316,7 +318,7 @@ def renumber(**ids):
 
 
 def test_a_renumbered_part_keeps_its_print(tab, client):
-    before = run_op('add_printed_parts', {'category': 'Raceways', 'parts': [
+    before = run_op('add_printed_parts', {'project_id': Project.query.first().id, 'category': 'Raceways', 'parts': [
         {'onshape_id': 't.A', 'name': 'R01 Right raceway'},
         {'onshape_id': 't.C', 'name': 'Radio strap'}]}, WEB).parts
     renumber(A='A2', C='C2')
@@ -331,7 +333,7 @@ def test_a_renumbered_part_keeps_its_print(tab, client):
 
 def test_a_print_whose_part_is_still_there_is_not_taken(tab):
     before = run_op('add_printed_parts', {
-        'category': 'Raceways', 'parts': [{'onshape_id': 't.A', 'name': 'R02 Misnamed'},
+        'project_id': Project.query.first().id, 'category': 'Raceways', 'parts': [{'onshape_id': 't.A', 'name': 'R02 Misnamed'},
                                           {'onshape_id': 't.C', 'name': 'Radio strap'}]}, WEB).parts
     made = add_tab('B', 'C')
     assert made.parts[0].id not in {part.id for part in before}
@@ -372,7 +374,7 @@ def test_the_tab_page(tab, client):
     assert 'R02 Lid, in/out' in html and 'Already in GPRO' not in html
     answer = client.post('/prints/tab', data={
         'document': 'd', 'tab': 't', 'part': ['t.A', 't.C'], 'name-t.A': 'R01 Right raceway',
-        'name-t.B': 'x', 'name-t.C': 'Radio strap', 'category': 'Raceways'}, follow_redirects=True)
+        'name-t.B': 'x', 'name-t.C': 'Radio strap', 'project_id': Project.query.first().id, 'category': 'Raceways'}, follow_redirects=True)
     assert 'Got 2 parts' in answer.get_data(as_text=True)
     assert {part.name for part in PrintedPart.query} == {'R01 Right raceway', 'Radio strap'}
     assert 'Already in GPRO' in client.get('/prints/tab?id=t&document=d').get_data(as_text=True)

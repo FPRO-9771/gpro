@@ -14,7 +14,7 @@
                 <h5 class="mb-0">Seasons</h5>
             </div>
             <div class="card-body">
-                <p class="text-muted">Every part belongs to one season. New parts go into the current season, and the Parts page opens on it.</p>
+                <p class="text-muted">Every project, and the parts in it, belongs to one season. The Parts page opens on the current season.</p>
                 {% if seasons %}
                 <table class="table table-hover align-middle">
                     <tbody>
@@ -51,7 +51,7 @@
                 <h5 class="mb-0">Categories</h5>
             </div>
             <div class="card-body">
-                <p class="text-muted">Categories group parts by robot subsystem, and are shared by every season. A new one is created when a part is given a category name that doesn't exist yet.</p>
+                <p class="text-muted">Categories group parts by robot subsystem, and are shared by every project. A new one is created when a part is given a category name that doesn't exist yet.</p>
                 {% if categories %}
                 {% for category in categories %}
                 <form action="{{ url_for('settings.rename_category', category_id=category.id) }}" method="POST" class="d-flex gap-2 mb-2">

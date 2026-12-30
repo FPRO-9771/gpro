@@ -18,8 +18,8 @@ def printers():
 @prints_bp.route('/check', methods=['POST'])
 @login_required
 def check():
-    """Look in Onshape for changes to a season's parts, and say which may be out of date."""
-    found = flash_op('check_printed_parts', form_data(['season_id']))
+    """Look in Onshape for changes to a project's parts, and say which may be out of date."""
+    found = flash_op('check_printed_parts', form_data(['project_id']))
     if found:
         changed = [part for part in found.parts if part.shape == 'changed']
         unknown = [part for part in found.parts if part.shape == 'unknown']
@@ -32,7 +32,7 @@ def check():
             flash(f"GPRO can't tell for {len(unknown)} until you get the latest of each once.", 'info')
         if found.missed:
             flash(f'Could not look in Onshape for: {", ".join(found.missed)}.', 'warning')
-    return redirect(url_for('main.index', season=request.form.get('season_id')))
+    return redirect(url_for('projects.view', project_id=request.form.get('project_id', type=int) or 0))
 
 
 @prints_bp.route('/<id>')
@@ -53,7 +53,7 @@ def view(id):
 @login_required
 def add():
     """Get the model from Onshape and open the part."""
-    part = flash_op('add_printed_part', form_data(['onshape_id', 'name', 'category']))
+    part = flash_op('add_printed_part', form_data(['onshape_id', 'name', 'project_id', 'category']))
     if not part:
         return redirect(url_for('onshape.part', id=request.form.get('onshape_id', '')))
     return redirect(url_for('prints.view', id=part.id))
@@ -75,16 +75,18 @@ def tab():
         here={found.onshape_id: found.part for found in run_web_op(
             'list_prints_of_onshape_tab',
             {'document_id': document.id, 'element_id': parts[0].element_id}).prints},
+        projects=run_web_op('list_projects').projects,
+        place=run_web_op('suggest_onshape_place', {'onshape_id': parts[0].id}),
         categories=run_web_op('list_categories').categories)
 
 
 @prints_bp.route('/tab', methods=['POST'])
 @login_required
 def add_tab():
-    """Get the chosen parts, and show them on the parts page."""
+    """Get the chosen parts, and show them in their project."""
     chosen = [{'onshape_id': id, 'name': request.form.get(f'name-{id}', '')}
               for id in request.form.getlist('part')]
-    made = flash_op('add_printed_parts', {'parts': chosen, **form_data(['category'])})
+    made = flash_op('add_printed_parts', {'parts': chosen, **form_data(['project_id', 'category'])})
     if not made:
         return redirect(url_for('prints.tab', id=request.form.get('tab', ''),
                                 document=request.form.get('document', '')))
@@ -93,7 +95,7 @@ def add_tab():
     if made.missing:
         flash(f'Onshape did not send: {", ".join(made.missing)}. If a part was renamed there, a '
               'mentor can press Refresh This Document, then try again.', 'warning')
-    return redirect(url_for('main.index', season=made.parts[0].season.id))
+    return redirect(url_for('projects.view', project_id=made.parts[0].project.id))
 
 
 @prints_bp.route('/<id>/refresh', methods=['POST'])
@@ -107,7 +109,11 @@ def refresh(id):
 @prints_bp.route('/<id>/delete', methods=['POST'])
 @login_required
 def delete(id):
-    """Remove the part from GPRO."""
+    """Remove the part from GPRO, and go to the project it was in."""
+    try:
+        project = run_web_op('get_printed_part', {'id': id}).project
+    except OpNotFound:
+        abort(404)
     if flash_op('delete_printed_part', {'id': id}, 'Part removed') is None:
         return redirect(url_for('prints.view', id=id))
-    return redirect(url_for('main.index'))
+    return redirect(url_for('projects.view', project_id=project.id))

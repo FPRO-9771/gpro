@@ -20,13 +20,14 @@ import numpy as np
 
 from slicer import slicing
 from web.extensions import db
-from web.models import Category, PrintedPart, PrintRun
+from web.models import Category, PrintedPart, PrintRun, Project
 from web.services import print_picture
 from web.services.errors import ConflictError, InvalidError, NotFoundError, ServiceError
 from web.services.onshape_client import OnshapeClient
 from web.services.onshape_library import OnshapeLibrary
 from web.services.onshape_usage import OnshapeUsage
 from web.services.part_matching import match_by_name, plain_name
+from web.services.project_service import ProjectService
 from web.services.settings_service import SettingsService
 from web.services.slicer_client import SlicerClient
 
@@ -81,14 +82,21 @@ class PrintService:
         return any(side > most for side, most in zip(sorted(size_mm), sorted(room)))
 
     @staticmethod
-    def get_all(season_id: Optional[int] = None) -> List[PrintedPart]:
-        """One season's parts to print, the current one's by default, by category then name."""
-        if season_id is None:
+    def get_all(season_id: Optional[int] = None,
+                project_id: Optional[int] = None) -> List[PrintedPart]:
+        """The parts to print of one project, or of one season, the current one by default, by
+        category then name."""
+        query = PrintedPart.query.join(Category)
+        if project_id is not None:
+            query = query.filter(PrintedPart.project_id == project_id)
+        elif season_id is None:
             season = SettingsService.get_current_season()
             if not season:
                 return []
             season_id = season.id
-        return PrintedPart.query.join(Category).filter(PrintedPart.season_id == season_id).order_by(
+        if project_id is None:
+            query = query.join(Project).filter(Project.season_id == season_id)
+        return query.order_by(
             db.func.lower(Category.name), db.func.lower(PrintedPart.name)).all()
 
     @staticmethod
@@ -123,16 +131,14 @@ class PrintService:
         return {**found, **{id: made[part_id] for id, part_id in renumbered.items()}}
 
     @staticmethod
-    def add(onshape_id: str, name: str, category: str, mentor: bool = False,
+    def add(onshape_id: str, name: str, project_id: int, category: str, mentor: bool = False,
             added_by: Optional[str] = None) -> PrintedPart:
         """Get a part's model from Onshape, to print."""
         entry = OnshapeLibrary.part(onshape_id, mentor)
-        season = SettingsService.get_current_season()
-        if not season:
-            raise ConflictError('Add a season first, under Settings.')
+        project = ProjectService.require(project_id)
         where = {'document_id': entry['document_id'], 'workspace_id': entry['workspace_id'],
                  'element_id': entry['element_id'], 'onshape_part_id': entry['part_id']}
-        part = PrintedPart(name=name, season_id=season.id, added_by=added_by, **where,
+        part = PrintedPart(name=name, project=project, added_by=added_by, **where,
                            **PrintService._get_model(**where))
         part.category = SettingsService.get_or_create_category(category)
         db.session.add(part)
@@ -140,13 +146,13 @@ class PrintService:
         return part
 
     @staticmethod
-    def add_tab(names: Dict[str, str], category: str, mentor: bool = False,
+    def add_tab(names: Dict[str, str], project_id: int, category: str, mentor: bool = False,
                 added_by: Optional[str] = None) -> Dict:
         """
         Get several parts of one Onshape tab, for the calls one part takes.
 
-        A part already here this season (see ``of_tab``) gets its latest model, and keeps its
-        id and name.
+        A part already in that project's season (see ``of_tab``) gets its latest model, and
+        keeps its id, name and place.
 
         Args:
             names: The name to give each part in GPRO, by its id in the Onshape library
@@ -158,9 +164,7 @@ class PrintService:
         first = entries[0]
         if any(entry['element_id'] != first['element_id'] for entry in entries):
             raise InvalidError('Those parts are not all in one Onshape tab.')
-        season = SettingsService.get_current_season()
-        if not season:
-            raise ConflictError('Add a season first, under Settings.')
+        project = ProjectService.require(project_id)
         OnshapeUsage.about(first['studio'])
         where = {key: first[key] for key in ('document_id', 'workspace_id', 'element_id')}
         if len(entries) == 1:       # Its tab may hold nothing else, and then there is no zip
@@ -172,14 +176,15 @@ class PrintService:
                                 'can press Refresh This Document, then try again.')
 
         category = SettingsService.get_or_create_category(category)
-        already = PrintService.of_tab(first['document_id'], first['element_id'], season.id, mentor)
+        already = PrintService.of_tab(first['document_id'], first['element_id'], project.season_id,
+                                       mentor)
         parts = []
         for entry in entries:
             if entry['id'] not in models:
                 continue
             here = already.get(entry['id'])
             if not here:
-                here = [PrintedPart(name=names[entry['id']], season_id=season.id, category=category,
+                here = [PrintedPart(name=names[entry['id']], project=project, category=category,
                                     added_by=added_by, **where)]
                 db.session.add(here[0])
             for part in here:
@@ -231,15 +236,16 @@ class PrintService:
         return shapes
 
     @staticmethod
-    def check(season_id: Optional[int] = None, mentor: bool = False) -> Dict:
+    def check(season_id: Optional[int] = None, project_id: Optional[int] = None,
+              mentor: bool = False) -> Dict:
         """
-        Ask Onshape whether the tabs that one season's prints came from have changed: one call
-        for each document.
+        Ask Onshape whether the tabs that one season's or project's prints came from have changed: one
+        call for each document.
 
         Returns:
             'parts', and 'missed': the names of prints whose document couldn't be looked at
         """
-        parts = PrintService.get_all(season_id)
+        parts = PrintService.get_all(season_id, project_id)
         documents = {part.document_id for part in parts}
         OnshapeUsage.require(len(documents))
         failed, error = set(), None

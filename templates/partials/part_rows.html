@@ -1,0 +1,42 @@
+{# GPRO's parts as rows: those to cut and those to 3D print, together.
+   Import "with context": it needs materials and onshape_urls (GPRO part id to its address there). #}
+
+{# parts are from list_parts and list_printed_parts. pick adds tick boxes, for the form "move-form"
+   (static/js/parts.js shows them). where says which project and folder each is in #}
+{% macro table(parts, pick=false, where=false) %}
+<div class="table-responsive">
+    <table class="table table-hover table-sm align-middle part-table folder-table mb-0">
+        <tbody>{% for part in parts %}{{ row(part, pick, where) }}{% endfor %}</tbody>
+    </table>
+</div>
+{% endmacro %}
+
+{% macro row(part, pick, where) %}
+{% set printed = part.job_count is not defined %}
+{% set url = url_for('prints.view', id=part.id) if printed else url_for('parts.view', part_id=part.id) %}
+{% set in_onshape = part.url if printed else onshape_urls.get(part.id) %}
+{% set modified = part.model_from if printed else part.modified_at %}
+<tr>
+    <td class="part-name">
+        {% if pick %}<input type="checkbox" class="form-check-input pick" form="move-form" name="{{ 'print' if printed else 'part' }}" value="{{ part.id }}" aria-label="Select {{ part.name }}" autocomplete="off">{% endif %}
+        <i class="bi {{ 'bi-printer' if printed else 'bi-wrench-adjustable' }} part-kind" title="{{ '3D printed' if printed else 'Cut on the CNC' }}"></i>
+        <a href="{{ url }}">{{ part.name }}</a>
+        {% if in_onshape %}<a href="{{ in_onshape }}" class="ms-1" target="_blank" rel="noopener" title="Open in Onshape" aria-label="Open {{ part.name }} in Onshape">{% include 'partials/onshape_logo.html' %}</a>{% endif %}
+        {% if printed and part.shape == 'changed' %}<span class="badge text-bg-warning ms-1" title="Its tab has been edited in Onshape since this was downloaded">May be out of date</span>
+        {% elif not printed and in_onshape and part.onshape in ('changed', 'unknown') %}<span class="badge text-bg-warning ms-1" title="Changed in GPRO since it was sent to Onshape">Out of date</span>{% endif %}
+        {% if where %}<div class="small text-muted fw-normal">{{ part.season.name }} › {{ part.project.name }} › {{ part.category.name }}</div>{% endif %}
+    </td>
+    <td class="part-material text-muted">
+        {% if printed %}3D printed{% else %}
+        {% set material = materials | selectattr('id', 'equalto', part.material_id) | first %}
+        {% if material %}{{ material.display_name }}{% else %}<em>No material</em>{% endif %}{% endif %}
+    </td>
+    <td class="part-jobs text-muted text-nowrap">{% if not printed %}{{ part.job_count }} job{{ 's' if part.job_count != 1 }}{% endif %}</td>
+    <td class="part-modified text-muted text-nowrap">{{ modified.strftime('%b %d, %Y') if modified }}</td>
+    <td class="part-actions text-end text-nowrap">
+        <a href="{{ url }}" class="btn btn-sm btn-outline-primary" aria-label="Open {{ part.name }}">Open</a>
+        {% if not printed %}<a href="{{ url_for('api.call_op', name='download_part', part_id=part.id) }}"
+           class="btn btn-sm btn-outline-success" title="Download G-code for every job" aria-label="Download G-code for {{ part.name }}" data-download><i class="bi bi-download"></i></a>{% endif %}
+    </td>
+</tr>
+{% endmacro %}

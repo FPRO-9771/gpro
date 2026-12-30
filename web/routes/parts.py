@@ -11,7 +11,7 @@ from web.ops.web_adapter import flash_op, form_data, run_web_op
 
 parts_bp = Blueprint('parts', __name__)
 
-PART_FIELDS = ['name', 'category', 'material_id', 'working_length', 'tube_axis']
+PART_FIELDS = ['name', 'project_id', 'category', 'material_id', 'working_length', 'tube_axis']
 
 
 def _part_page(part_id):
@@ -27,7 +27,6 @@ def view(part_id):
     except OpNotFound:
         abort(404)
 
-    seasons = run_web_op('list_seasons')
     tools = run_web_op('list_tools').tools
     materials = run_web_op('list_materials').materials
     material = next((m for m in materials if m.id == part.material_id), None)
@@ -37,7 +36,7 @@ def view(part_id):
         material=material,
         onshape_link=run_web_op('get_onshape_link', {'part_id': part_id}).link,
         materials=materials,
-        form_seasons=seasons.seasons,
+        projects=run_web_op('list_projects').projects,
         is_tube=bool(material and material.form == 'tube'),
         categories=run_web_op('list_categories').categories,
         drills=[tool for tool in tools if tool.tool_type == 'drill'],
@@ -47,8 +46,6 @@ def view(part_id):
             other for other in run_web_op('list_parts', {'season_id': part.season.id}).parts
             if other.id != part.id
         ],
-        current_season=next(
-            (season for season in seasons.seasons if season.id == seasons.current_season_id), None),
         # What the editor (static/js/part-editor.js) starts from
         editor_data={
             'part': part.model_dump(mode='json'),
@@ -63,7 +60,7 @@ def view(part_id):
 @login_required
 def create():
     """Create a part and open it."""
-    part = flash_op('create_part', form_data(PART_FIELDS + ['season_id']))
+    part = flash_op('create_part', form_data(PART_FIELDS))
     if not part:
         return redirect(url_for('main.index'))
     return _part_page(part.id)
@@ -73,7 +70,7 @@ def create():
 @login_required
 def update(part_id):
     """Save the part form. A blank material or tube length clears it."""
-    data = {'part_id': part_id, **form_data(['name', 'category', 'season_id', 'tube_axis'])}
+    data = {'part_id': part_id, **form_data(['name', 'project_id', 'category', 'tube_axis'])}
     data.update(form_data(['material_id', 'working_length'], blank_as_none=True))
     flash_op('update_part', data, 'Part saved')
     return _part_page(part_id)
@@ -82,8 +79,8 @@ def update(part_id):
 @parts_bp.route('/<part_id>/duplicate', methods=['POST'])
 @login_required
 def duplicate(part_id):
-    """Copy a part, optionally into another season, and open the copy."""
-    data = {'part_id': part_id, **form_data(['season_id'])}
+    """Copy a part, optionally into another project, and open the copy."""
+    data = {'part_id': part_id, **form_data(['project_id'])}
     copy = flash_op('duplicate_part', data, 'Part duplicated')
     return _part_page(copy.id if copy else part_id)
 
@@ -91,10 +88,14 @@ def duplicate(part_id):
 @parts_bp.route('/<part_id>/delete', methods=['POST'])
 @login_required
 def delete(part_id):
-    """Delete a part and its jobs."""
+    """Delete a part and its jobs, and go to the project it was in."""
+    try:
+        project = run_web_op('get_part', {'part_id': part_id}).project
+    except OpNotFound:
+        abort(404)
     if flash_op('delete_part', {'part_id': part_id}, 'Part deleted. It can be restored from Deleted Parts') is None:
         return _part_page(part_id)
-    return redirect(url_for('main.index'))
+    return redirect(url_for('projects.view', project_id=project.id))
 
 
 @parts_bp.route('/deleted')

@@ -1,0 +1,19 @@
+{# The New Project form, or with project, the one to rename it. Expects season. #}
+{% set project = project | default(none) %}
+<div class="modal fade" id="projectModal" tabindex="-1" aria-labelledby="projectModalTitle">
+    <div class="modal-dialog">
+        <form class="modal-content" action="{{ url_for('projects.update', project_id=project.id) if project else url_for('projects.create') }}" method="POST">
+            <div class="modal-header">
+                <h5 class="modal-title" id="projectModalTitle">{{ 'Rename Project' if project else 'New Project in ' ~ season.name }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                {% if not project %}<input type="hidden" name="season_id" value="{{ season.id }}">{% endif %}
+                <label class="form-label" for="projectName">Name</label>
+                <input type="text" class="form-control" id="projectName" name="name" required maxlength="100" value="{{ project.name if project }}" placeholder="e.g., Competition Robot">
+                <div class="form-text">A robot, or a set of things made together. Use the same name as its Onshape document.</div>
+            </div>
+            {% with confirm_text = 'Save' if project else 'Create Project' %}{% include 'partials/modal_footer.html' %}{% endwith %}
+        </form>
+    </div>
+</div>

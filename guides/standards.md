@@ -42,7 +42,9 @@ Set this on the first day. Everything named left or right depends on it.
   or "test".
 - **Use the same name** in GPRO and in Onshape.
 - **No "v2", "old" or "draft".** Onshape keeps the history: save a named version there before a big change.
-- **File it** under the mechanism it belongs to: its category in GPRO, and a folder of tabs in Onshape.
+- **File it** in its robot's project in GPRO, which has the same name as the robot's Onshape document.
+  In there, file it under the mechanism it belongs to: its category in GPRO, and a folder of tabs in Onshape.
+- **Things that aren't for a robot,** such as a spoil board, go in a project of their own, such as Shop.
 
 **Every robot's Onshape document is laid out the same way,** so anyone can find a part. GPRO shows the same folders.
 

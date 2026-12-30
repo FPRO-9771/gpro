@@ -124,7 +124,7 @@ AI may only look: `list_printed_parts` and `get_printed_part` are on the MCP all
 **Is it still the shape in Onshape?** `PrintService.shapes` says `current`, `changed` or `unknown`, for no calls.
 
 - GPRO's copy of a document has a change id for each tab (`OnshapeLibrary.tabs`). Loading or refreshing the document
-  notes them, and so does **Check for changes** (`check_printed_parts`), for one call a document.
+  notes them, and so does **Check Prints for Changes** in a project's menu (`check_printed_parts`), for one call a document.
 - A print keeps the id its tab had when the model was got (`tab_version`), read *before* getting it, so an edit in
   between shows as `changed`. If the tab's id is another now, it is `changed`.
 - It can't tell which part of the tab was edited, so it says "may be out of date".
@@ -137,7 +137,7 @@ AI may only look: `list_printed_parts` and `get_printed_part` are on the MCP all
 takes. Onshape's Part Studio export with `grouping=false` answers with a zip of one STL per part, named
 `<Part Studio> - <part>.stl`. The files don't carry part ids, so they are matched to the library by name,
 ignoring punctuation. A name that isn't there, or that two files share, is reported in `missing`, never
-guessed. A part already here this season is updated in place, so its address stays the same.
+guessed. A part already here that season is updated in place, so its project and its address stay the same.
 
 **When Onshape renumbers parts.** Editing a tab, most of all a script, can give its parts new ids.
 `PrintService.of_tab` finds a print by its part's id, or, once that id is gone from the tab, by name:
