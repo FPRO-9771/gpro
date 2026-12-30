@@ -1,4 +1,4 @@
-"""3D printing ops: parts to print, and their print files. None is on the MCP allow list."""
+"""3D printing ops: parts to print, and their print files. AI may only list the parts."""
 from datetime import datetime
 from typing import List, Optional
 

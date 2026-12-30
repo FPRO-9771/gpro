@@ -30,6 +30,7 @@ from web.ops.library import CuttingParamsTable, Material, MaterialList
 from web.ops.onshape import OnshapeDocument, OnshapeListing, OnshapePart
 from web.ops.onshape_export import OnshapeLink, OnshapeUpdateCheck, OnshapeUpdated, OnshapeUploadCheck
 from web.ops.parts import Part, PartList
+from web.ops.print_runs import PrinterStatusList
 from web.services.onshape_export_service import UNSEEN
 from web.services.preview_service import UNITS_PER_INCH
 
@@ -149,6 +150,26 @@ def _record(output: OpOutput, read: bool, arguments: Dict) -> str:
             lines.append(f'## {key}')
         lines += _table(rows)
     return _text(lines)
+
+
+# --- 3D printers ---
+
+def _printers(output: PrinterStatusList, read: bool, arguments: Dict) -> str:
+    """Each printer in turn, its print and spools a line each, then the Macs."""
+    lines = []
+    for printer in output.printers:
+        data = printer.model_dump(mode='json', exclude={'name', 'spools', 'run', 'last'})
+        if not data['urgent']:
+            del data['urgent']
+        lines += [f'## {printer.name}', *_lines(data)]
+        for label, run in (('printing_now', printer.run), ('last_print', printer.last)):
+            if run:
+                lines.append(f'{label}: ' + ', '.join(_lines(run.model_dump(
+                    mode='json', include={'part_name', 'printed_part_id', 'state', 'problem', 'sent_by', 'changed_at'}))))
+        if printer.spools:
+            lines.append('spools: ' + '; '.join(_value(spool.name) for spool in printer.spools))
+    return _text([*(lines or ['No printers have been added.']), '## lab_macs', *_table(
+        [helper.model_dump(mode='json', exclude={'id'}) for helper in output.helpers])])
 
 
 # --- Library ---
@@ -491,6 +512,7 @@ def _fold_holes(group: ElementTree.Element) -> None:
 _RENDERERS = {
     Guide: _guide,
     GuideList: _guides,
+    PrinterStatusList: _printers,
     Material: _material,
     MaterialList: _materials,
     CuttingParamsTable: _params_table,

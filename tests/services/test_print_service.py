@@ -130,7 +130,7 @@ def test_no_slicer_says_so(onshape, monkeypatch):
 
 def test_ai_cannot_print():
     ours = [op.name for op in all_ops() if op.handler.__module__ == 'web.ops.printing']
-    assert len(ours) == 12 and not any(is_allowed(name, SOURCE_MCP) for name in ours)
+    assert len(ours) == 12 and [name for name in ours if is_allowed(name, SOURCE_MCP)] == ['list_printed_parts']
 
 
 def test_pages(onshape, slicer, client):

@@ -49,7 +49,9 @@ Send window ──send_print──► PrintRun: waiting ◄──check_in_print_
 - **It checks which printer it is** before giving it the access code: the serial number, if Settings has it,
   and the certificate it had the first time. If a printer's certificate really has changed, delete
   `certificates.json` from the helper's folder on each Mac.
-- None of these ops is on the MCP allow list. All printers are taken to be A1s, the only model
+- **Claude can look, not print.** `list_printer_status`, `list_printed_parts` and `list_print_runs` are on the MCP
+  allow list, with `guides/fixing-printers.md` for what to do. Nothing that prints, changes a printer or sets up a Mac
+  is, nor anything that gives an access code. All printers are taken to be A1s, the only model
   `presets.json` has.
 
 With no printer in reach, the window and the 3D Printers page say what to do (`templates/print/_fix.html`),
@@ -121,7 +123,7 @@ key comes from the `enroll_print_helper` op.
 ## PrintedPart
 
 Not a `Part`: that is stock with jobs to cut. A printed part is a model, and where it is in Onshape.
-None of its ops is on the MCP allow list.
+Of its ops, only `list_printed_parts` is on the MCP allow list.
 
 **Several at once.** `add_printed_parts` gets any number of parts of one tab for the two calls one part
 takes. Onshape's Part Studio export with `grouping=false` answers with a zip of one STL per part, named

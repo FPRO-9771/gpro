@@ -10,7 +10,8 @@ status: draft
 A printed part is **drawn in Onshape** and **printed from GPRO**. GPRO makes the print file, so nobody
 needs to know the printer's settings. This is new: have a mentor with you for your first print.
 
-**Claude can help with the design, but has no tools for printing.** A person does the steps in GPRO. Don't
+**Claude can help with the design, and see how prints and printers are doing, but can't print.** A person does the
+steps in GPRO. If a printer is in trouble, see [Setting up and fixing the 3D printers](fixing-printers.md). Don't
 make a printed part with `create_part`: that is for stock the CNC router cuts.
 
 ## Draw it
