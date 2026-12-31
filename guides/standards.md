@@ -58,6 +58,13 @@ categories the names they have in Onshape:
 - **Use a category that is there** before making a new one. Every project shares them, so renaming one renames it
   everywhere.
 
+**Share folders, not documents,** so everyone on the team can open everything:
+
+- **Made a new folder on the main FPro page?** Share it that day: **Share**, then **Classrooms**, **FPro**,
+  **Can edit**. For a finished season, choose **Can view**.
+- **Put every document in a shared folder.** It is then shared by itself. One left loose on the main FPro page
+  can be opened only by the person who made it, until they share it.
+
 **Every robot's Onshape document is laid out the same way,** so anyone can find a part:
 
 | Where | What is in it |
