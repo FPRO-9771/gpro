@@ -31,7 +31,7 @@ from web.ops.onshape import OnshapeDocument, OnshapeListing, OnshapePart
 from web.ops.onshape_export import OnshapeLink, OnshapeUpdateCheck, OnshapeUpdated, OnshapeUploadCheck
 from web.ops.parts import Part, PartList
 from web.ops.print_runs import PrinterStatusList
-from web.ops.printing import PrintedPart, PrintedPartList
+from web.ops.printing import PrintedPart, PrintedPartList, PrintedTab, PrintsChecked, PrintsOfTab
 from web.services.onshape_export_service import UNSEEN
 from web.services.preview_service import UNITS_PER_INCH
 
@@ -294,6 +294,24 @@ def _printed_parts(output: PrintedPartList, read: bool, arguments: Dict) -> str:
                   'looked in Onshape.', *_table(_printed(part) for part in output.parts)])
 
 
+def _printed_tab(output: PrintedTab, read: bool, arguments: Dict) -> str:
+    missing = [f"NOT GOT: {', '.join(output.missing)}. Onshape did not send them, or two share a name. If they were "
+               'renamed there, load_onshape_document with refresh, then try again.'] if output.missing else []
+    return _text([*missing, _printed_parts(output, read, arguments)])
+
+
+def _prints_checked(output: PrintsChecked, read: bool, arguments: Dict) -> str:
+    missed = [f"Could not look in Onshape for: {', '.join(output.missed)}"] if output.missed else []
+    return _text([*missed, _printed_parts(output, read, arguments)])
+
+
+def _prints_of_tab(output: PrintsOfTab, read: bool, arguments: Dict) -> str:
+    """Which part in Onshape each print is, so a wrong match is seen before its model is replaced."""
+    return _text(["For add_printed_parts: each print gets the model of its onshape_id, and keeps its name and page. If one "
+                  'is not the same piece, tell the user first.',
+                  *_table({'onshape_id': found.onshape_id, **_printed(found.part)} for found in output.prints)])
+
+
 def _printed_part(part: PrintedPart, read: bool, arguments: Dict) -> str:
     return _text(_lines({**_printed(part), 'page': f'/prints/{part.id}', 'in_onshape': part.url}))
 
@@ -374,6 +392,7 @@ def _listing(output: OnshapeListing, read: bool, arguments: Dict) -> str:
                                       for d in output.documents)]
     if output.parts:
         lines += ['## Parts', *_table({'document_id': p.document_id, 'document': p.document, **_place(p), 'part': p.name,
+                                       'id': p.id,
                                        'in_gpro': _in_gpro([p])} for p in output.parts[:_MOST_FOUND])]
         if len(output.parts) > _MOST_FOUND:
             lines.append(f'{len(output.parts) - _MOST_FOUND} more: search for more words, or use get_onshape_document.')
@@ -390,13 +409,14 @@ def _document(output: OnshapeDocument, read: bool, arguments: Dict) -> str:
                     'copied_from_onshape': output.loaded_at})
     if not output.loaded_at:
         return _text([*lines, 'Its parts are not in GPRO yet. A person can press Load Parts, in GPRO under In Onshape. Or ask '
-                      'the user about 2 Onshape calls, then use add_onshape_document with its url.'])
+                      'the user about 2 Onshape calls, then use load_onshape_document.'])
     tabs = {}
     for part in output.parts:
         tabs.setdefault(part.element_id, []).append(part)
     tabs = sorted(tabs.values(), key=lambda parts: (not parts[0].tab_folder, parts[0].tab_folder.lower(),
                                                     parts[0].studio.lower()))
     bought = [parts for parts in tabs if all(part.bought for part in parts)]
+    lines.append('Each part has its id after its name. Its whole id, where one is asked for, is <tab_id>.<id>')
     lines += ['## Tabs with solid parts', *_table(_tab(parts) for parts in tabs if parts not in bought)]
     if bought:
         lines += ['## Tabs of bought parts, going by their names', *_table(_tab(parts) for parts in bought)]
@@ -412,7 +432,8 @@ def _place(part: OnshapePart) -> Dict:
 
 
 def _tab(parts: List[OnshapePart]) -> Dict:
-    return {**_place(parts[0]), 'parts': ', '.join(part.name for part in parts), 'in_gpro': _in_gpro(parts)}
+    return {'tab_id': parts[0].element_id, **_place(parts[0]), 'in_gpro': _in_gpro(parts),
+            'parts': ', '.join(f"{part.name} ({part.id.removeprefix(f'{part.element_id}.')})" for part in parts)}
 
 
 def _in_gpro(parts: List[OnshapePart]) -> str:
@@ -547,6 +568,9 @@ _RENDERERS = {
     PartList: _parts,
     Part: _part,
     PrintedPartList: _printed_parts,
+    PrintedTab: _printed_tab,
+    PrintsChecked: _prints_checked,
+    PrintsOfTab: _prints_of_tab,
     PrintedPart: _printed_part,
     Job: _job,
     JobList: _job_list,

@@ -15,7 +15,7 @@ from web.ops.core import (
     SOURCE_MCP, NoInput, OpContext, OpInput, OpKind, OpOutput, op
 )
 from web.ops.gcode import ValidationIssue
-from web.ops.onshape_usage import OnshapeAllowance, require_approval, spending
+from web.ops.onshape_usage import NeedsApproval, OnshapeAllowance, require_approval, spending
 from web.ops.parts import PartRef
 from web.services.onshape_export_service import OnshapeExportService
 from web.services.onshape_link_service import OnshapeLinkService
@@ -72,12 +72,7 @@ class OnshapeUpdateCheck(OpOutput):
     link: OnshapeLink
 
 
-_APPROVED = ('AI only: how many Onshape calls the user said yes to, for this part, this time, after you told '
-             'them the number. Never fill it in without asking.')
-
-
-class UpdateOnshapeInput(PartRef):
-    approved_calls: Optional[int] = Field(default=None, ge=1, description=_APPROVED)
+class UpdateOnshapeInput(PartRef, NeedsApproval):
     overwrite: List[str] = Field(
         default_factory=list,
         description="Someone's changes in Onshape that the user agreed to lose, exactly as a refused update named "
@@ -111,13 +106,12 @@ class NewDocument(OpInput):
         default=None, description='Folder to make it in, from browse_onshape. Leave out for the top.')
 
 
-class UploadPartInput(PartRef):
+class UploadPartInput(PartRef, NeedsApproval):
     """Give a document_id, or a new_document to make for the part."""
     document_id: Optional[str] = Field(
         default=None, description='Id of the Onshape document to put the part in, from browse_onshape.')
     new_document: Optional[NewDocument] = Field(
         default=None, description='Make a new document for the part instead.')
-    approved_calls: Optional[int] = Field(default=None, ge=1, description=_APPROVED)
 
     @model_validator(mode='after')
     def _one_place(self):

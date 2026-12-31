@@ -132,10 +132,12 @@ def test_no_slicer_says_so(onshape, monkeypatch):
         run_op('prepare_print', {'id': add().id}, WEB)
 
 
-def test_ai_can_look_at_printed_parts_and_nothing_else():
+def test_ai_can_get_printed_parts_but_not_print_or_remove_them():
     ours = [op.name for op in all_ops() if op.handler.__module__ == 'web.ops.printing']
     assert len(ours) == 13
-    assert {name for name in ours if is_allowed(name, SOURCE_MCP)} == {'list_printed_parts', 'get_printed_part'}
+    assert {name for name in ours if is_allowed(name, SOURCE_MCP)} == {
+        'list_printed_parts', 'get_printed_part', 'list_prints_of_onshape_tab', 'add_printed_parts',
+        'check_printed_parts'}
 
 
 class TestChanges:
@@ -224,6 +226,16 @@ class TestChanges:
         assert '1 of 1 may be out of date' in html and 'May be out of date</span>' in html
         assert 'Get the latest before you print' in client.get(f'/prints/{part.id}').get_data(as_text=True)
         assert 'Check Prints for Changes' not in client.get('/search?q=motor').get_data(as_text=True)
+
+    def test_claude_checks_only_with_a_yes(self, tabs):
+        mcp = OpContext(source=SOURCE_MCP, mentor=True)
+        assert run_op('check_printed_parts', {}, mcp).parts == []       # nothing to look at, so no calls
+        add()
+        with pytest.raises(OpInvalid, match='approved_calls: 1'):
+            run_op('check_printed_parts', {}, mcp)
+        assert tabs.asked == []
+        checked = run_op('check_printed_parts', {'approved_calls': 1}, mcp)
+        assert len(tabs.asked) == 1 and 'Motor Bracket' in render('check_printed_parts', checked, {})
 
     def test_claude_is_told(self, tabs):
         self.check_with_nothing()
@@ -329,6 +341,26 @@ def test_a_renumbered_part_keeps_its_print(tab, client):
     assert [(part.name, part.onshape_id) for part in made.parts] == [
         ('R01 Right raceway', 't.A2'), ('Part B', 't.B'), ('Radio strap', 't.C2')]
     assert 'found by its name' not in client.get('/prints/tab?id=t&document=d').get_data(as_text=True)
+
+
+def test_claude_updates_a_tab_only_with_a_yes(tab):
+    before = add_tab('A', 'C').parts
+    renumber(A='A2')
+    tab.asked.clear()
+    mcp = OpContext(source=SOURCE_MCP, actor='Claude for Sam', mentor=True)
+    where = {'document_id': 'd', 'element_id': 't'}
+    text = render('list_prints_of_onshape_tab', run_op('list_prints_of_onshape_tab', where, mcp), where)
+    assert f't.C|{before[1].id}|Part C' in text
+    asked = {'parts': [{'onshape_id': 't.B', 'name': 'Lid'}, {'onshape_id': 't.C', 'name': 'Another name'}],
+             'project_id': Project.query.first().id, 'category': 'Raceways'}
+    for approved in ({}, {'approved_calls': 1}):
+        with pytest.raises(OpInvalid, match='approved_calls: 2'):
+            run_op('add_printed_parts', {**asked, **approved}, mcp)
+    assert not tab.asked
+    tab.model = zipped(**{'Raceways - Radio strap.stl': cube()})
+    text = render('add_printed_parts', run_op('add_printed_parts', {**asked, 'approved_calls': 2}, mcp), asked)
+    assert len(tab.asked) == 1
+    assert text.startswith('NOT GOT: R02 Lid, in/out.') and f'{before[1].id}|Part C|' in text   # its name is kept
 
 
 def test_a_print_whose_part_is_still_there_is_not_taken(tab):

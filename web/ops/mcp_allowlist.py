@@ -82,10 +82,15 @@ MCP_ALLOWED_OPS = frozenset({
     # above, without the calls a person has agreed to
     'add_onshape_document',
 
-    # 3D printed parts, since 2026-12-30: only to look at them. Getting models and checking for
-    # changes spend Onshape calls, and a person sends a print
+    # 3D printed parts: looking at them since 2026-12-30, and since 2026-12-31 getting and updating
+    # their models. Loading, checking and getting are refused, like the ones above, without the calls
+    # a person has agreed to. A person still makes the print file and sends it
     'list_printed_parts',
     'get_printed_part',
+    'load_onshape_document',
+    'list_prints_of_onshape_tab',
+    'add_printed_parts',
+    'check_printed_parts',
 
     # 3D printers, since 2026-12-30: only to look, so that Claude can help when one is in trouble
     # (guides/fixing-printers.md). Neither gives a printer's access code
@@ -97,7 +102,10 @@ MCP_ALLOWED_OPS = frozenset({
     #   list_printers, update_printer, ...  a printer's access code is its only protection
     #   start_print_helper_setup            sets up computers that are given those codes
     #   unlink_onshape_part                 leads to a second copy of the part in Onshape
-    #   read/import_onshape_part, load_*    spend Onshape calls to look around
+    #   read/import_onshape_part,
+    #   load_onshape_pictures               spend Onshape calls to look around
+    #   add_printed_part,
+    #   refresh_printed_part                add_printed_parts does both, and finds renumbered parts
     #   generate_gcode, download_gcode,
     #   download_part                       undecided, see plans/mcp-access.md
     #   create_season, set_current_season,

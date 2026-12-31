@@ -176,10 +176,11 @@ class TestRegisteredOps:
         assert destructive & set(MCP_ALLOWED_OPS) == {'delete_part', 'delete_job'}
 
     def test_ai_is_told_to_ask_before_anything_that_spends_onshape_calls(self):
-        """And it is refused if it doesn't: tests/ops/test_onshape_mcp.py and
-        tests/services/test_onshape_library.py."""
-        spend = {'upload_part_to_onshape', 'update_onshape_part', 'add_onshape_document'}
-        onshape = {name for name in MCP_ALLOWED_OPS if 'onshape' in name}
+        """And it is refused if it doesn't: tests/ops/test_onshape_mcp.py,
+        tests/services/test_onshape_library.py and tests/services/test_print_service.py."""
+        spend = {'upload_part_to_onshape', 'update_onshape_part', 'add_onshape_document', 'load_onshape_document',
+                 'add_printed_parts', 'check_printed_parts'}
+        onshape = {name for name in MCP_ALLOWED_OPS if 'onshape' in name or 'printed_part' in name} - {'get_printed_part'}
         assert spend <= onshape
         for definition in tool_definitions(SOURCE_MCP):
             if definition['name'] in spend:

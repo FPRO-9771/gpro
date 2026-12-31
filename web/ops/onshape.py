@@ -1,8 +1,8 @@
 """Onshape ops: browse the saved library, read a part, make it a GPRO part.
 
-ROUGH TEST (plans/onshape-import.md). Only what reads the saved copy is on the MCP allow
-list, and adding a document by its link, which AI needs a person's yes for: loading a document
-or opening a part spends the team's yearly Onshape allowance.
+ROUGH TEST (plans/onshape-import.md). On the MCP allow list are what reads the saved copy, and
+adding or loading a document, which AI needs a person's yes for: they spend the team's yearly
+Onshape allowance.
 """
 from datetime import datetime
 from typing import List, Literal, Optional
@@ -11,7 +11,7 @@ from pydantic import Field
 
 from web.ops.core import FileOutput, NoInput, OpContext, OpInput, OpKind, OpOutput, op
 from web.ops.library import Material
-from web.ops.onshape_usage import require_approval, spending
+from web.ops.onshape_usage import NeedsApproval, require_approval, spending
 from web.ops.operations import Operation
 from web.ops.parts import Part
 from web.services.onshape_library import OnshapeLibrary
@@ -103,17 +103,13 @@ class OnshapeDocumentRef(OpInput):
     id: str = Field(description='Document id from browse_onshape.')
 
 
-class LoadOnshapeDocumentInput(OnshapeDocumentRef):
+class LoadOnshapeDocumentInput(OnshapeDocumentRef, NeedsApproval):
     refresh: bool = Field(
         default=False, description='Load again even if already loaded. Mentors only.')
 
 
-class AddOnshapeDocumentInput(OpInput):
+class AddOnshapeDocumentInput(NeedsApproval):
     link: str = Field(max_length=2000, description="The document's address in Onshape, at any of its tabs.")
-    approved_calls: Optional[int] = Field(
-        default=None, ge=1,
-        description='AI only: how many Onshape calls the user said yes to, for this document, this time. '
-                    'Never fill it in without asking.')
 
 
 class HideOnshapeFolderInput(OpInput):
@@ -240,13 +236,14 @@ def get_onshape_document(params: OnshapeDocumentRef, ctx: OpContext):
 
 @op(
     name='load_onshape_document',
-    description="Copy an Onshape document's parts into GPRO, without their pictures. Spends "
-                'two Onshape calls; a big document takes over a minute.',
+    description="Copy a document's list of parts into GPRO, or refresh it. ASK THE USER FIRST, each time: it spends 2 "
+                'limited calls. Can take minutes.',
     kind=OpKind.WRITE,
     input=LoadOnshapeDocumentInput,
     output=OnshapeDocument,
 )
 def load_onshape_document(params: LoadOnshapeDocumentInput, ctx: OpContext):
+    require_approval(ctx, params.approved_calls, OnshapeLibrary.calls_to_load(params.id, params.refresh), 'Loading it')
     with spending(ctx, 'load_parts'):
         return _linked(OnshapeLibrary.load_document(params.id, params.refresh, ctx.mentor))
 

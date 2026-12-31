@@ -18,6 +18,13 @@ def spending(ctx: OpContext, action: str):
     return OnshapeUsage.spending(ctx.actor, ctx.user_id, ctx.mentor, action)
 
 
+class NeedsApproval(OpInput):
+    """Input of an op that spends Onshape calls and that AI may use. The op calls ``require_approval``."""
+    approved_calls: Optional[int] = Field(
+        default=None, ge=1,
+        description='AI only: how many Onshape calls the user said yes to, for this. Never fill it in without asking.')
+
+
 def require_approval(ctx: OpContext, approved: Optional[int], needed: int, doing: str) -> None:
     """Refuse AI unless a person has agreed to at least the calls this needs."""
     if ctx.source == SOURCE_MCP and (approved or 0) < needed:
