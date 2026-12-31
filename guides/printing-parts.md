@@ -10,8 +10,8 @@ status: draft
 A printed part is **drawn in Onshape** and **printed from GPRO**. GPRO makes the print file, so nobody
 needs to know the printer's settings. This is new: have a mentor with you for your first print.
 
-**Claude can help with the design, and see which parts are in GPRO** (`list_printed_parts`) **and how the printers
-are doing** (`list_printer_status`), but it can't print. A person does the steps in GPRO. If a printer is in trouble,
+**Claude can help with the design, get parts from Onshape and update them** (`add_printed_parts`), **and see how the
+printers are doing** (`list_printer_status`), but it can't print. It asks you before it uses any Onshape calls. A person does the steps in GPRO. If a printer is in trouble,
 see [Setting up and fixing the 3D printers](fixing-printers.md). Don't
 make a printed part with `create_part`: that is for stock the CNC router cuts.
 
@@ -67,6 +67,10 @@ updates them together. Check that the size on its page is the new one.
 **Not sure what has changed?** Open the project in GPRO, press **⋯**, then **Check Prints for Changes**. Parts whose tab was edited in
 Onshape are marked **May be out of date**. Do this before a robot's parts are printed. It goes by the
 whole tab, so a part can be marked when only its neighbor changed.
+
+**Claude:** to update many, `load_onshape_document` with `refresh` once (mentors only), then for each tab
+`list_prints_of_onshape_tab` and `add_printed_parts` with those parts. Tell the user the calls for all of it, 2 a tab
+and 2 to refresh, and get one yes.
 
 ## Onshape calls
 

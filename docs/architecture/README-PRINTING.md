@@ -123,7 +123,8 @@ key comes from the `enroll_print_helper` op.
 ## PrintedPart
 
 Not a `Part`: that is stock with jobs to cut. A printed part is a model, and where it is in Onshape.
-AI may only look: `list_printed_parts` and `get_printed_part` are on the MCP allow list, and no others.
+AI may look at them, and get or update their models with a person's yes to the Onshape calls (`README-MCP.md`, "3D
+printed parts"). It can't make a print file, print or remove one.
 
 **Is it still the shape in Onshape?** `PrintService.shapes` says `current`, `changed` or `unknown`, for no calls.
 

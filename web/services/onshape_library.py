@@ -301,7 +301,12 @@ class OnshapeLibrary:
         if document_id not in tree['documents']:
             return LINK_CALLS + LOAD_CALLS
         OnshapeLibrary._document(tree, document_id, mentor)
-        return 0 if OnshapeLibrary._contents(document_id)['loaded_at'] else LOAD_CALLS
+        return OnshapeLibrary.calls_to_load(document_id)
+
+    @staticmethod
+    def calls_to_load(document_id: str, refresh: bool = False) -> int:
+        """The calls ``load_document`` would make now."""
+        return LOAD_CALLS if refresh or not OnshapeLibrary._contents(document_id)['loaded_at'] else 0
 
     @staticmethod
     def add_by_link(link: str, mentor: bool = False) -> Dict:

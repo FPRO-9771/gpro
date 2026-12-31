@@ -427,12 +427,14 @@ class TestPrinters:
         for name in ('list_printer_status', 'list_printed_parts'):
             assert 'SECRET99' not in call(name)[0]
 
-    def test_it_only_looks(self, rpc):
+    def test_it_only_looks_at_printers_and_never_prints(self, rpc):
         import re
         names = {t['name']: t for t in rpc('tools/list').json['result']['tools']}
         printing = {name for name in names if re.search('print', name)}
-        assert printing == {'list_printer_status', 'list_print_runs', 'list_printed_parts', 'get_printed_part'}
-        assert all(names[name]['annotations']['readOnlyHint'] for name in printing)
+        looks = {'list_printer_status', 'list_print_runs', 'list_printed_parts', 'get_printed_part',
+                 'list_prints_of_onshape_tab'}
+        assert printing == looks | {'add_printed_parts', 'check_printed_parts'}
+        assert all(names[name]['annotations']['readOnlyHint'] for name in looks)
 
     def test_the_guide_is_there_and_names_what_it_says(self, call):
         text, failed = call('read_guide', name='fixing-printers')

@@ -96,18 +96,26 @@ one that is nested or wordy. The web pages and the JSON API are not affected.
 ### Onshape
 
 Looking around is free: `browse_onshape` finds documents, and parts by name; `get_onshape_document` lists a document's
-tabs, their folders and their parts. Both read GPRO's saved copy, which only a person can refresh. `add_onshape_document`
-adds one document to it from its link, or loads one that is listed, for up to 4 calls.
+tabs, their folders and their parts. Both read GPRO's saved copy. `add_onshape_document`
+adds one document to it from its link, or loads one that is listed, for up to 4 calls. `load_onshape_document` loads
+one, or refreshes it for a mentor, for 2. The whole list of documents only a person can refresh.
 
-Adding, uploading and updating spend the team's limited calls, so they are refused without `approved_calls`
-(`require_approval` in `web/ops/onshape_usage.py`), and an update that would undo someone's work in Onshape is refused
+Adding, loading, uploading and updating spend the team's limited calls, so they are refused without `approved_calls`
+(`NeedsApproval` and `require_approval` in `web/ops/onshape_usage.py`: use both on any op that spends calls), and an update that would undo someone's work in Onshape is refused
 until it names it (`web/ops/onshape_export.py`, `plans/onshape-json/sync.md`). What Claude is told, warnings first, is
 in `web/mcp/render.py` ("Onshape"). A search that finds nothing points Claude to `add_onshape_document`.
 
 ### 3D printed parts
 
 `list_printed_parts` and `get_printed_part` let Claude see them: name, size, page, and whether the model may be out of
-date as of the last check. Getting models, checking and printing are a person's.
+date as of the last check. With a person's yes to the calls, `check_printed_parts` looks for changes (1 a document) and
+`add_printed_parts` gets or updates any number of one tab's parts (2 a tab). The cheapest way to update many:
+
+1. `load_onshape_document` with `refresh`, so GPRO has the tabs' change ids and the parts' ids as they are now.
+2. For each tab, `list_prints_of_onshape_tab` (free) says which print is which part. Send those `onshape_id`s, and no
+   others, to `add_printed_parts`. Parts already in GPRO keep their names, places and pages.
+
+Making the print file, printing and removing a part are a person's.
 
 ### Sorting parts
 

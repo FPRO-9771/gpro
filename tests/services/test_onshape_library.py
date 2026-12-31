@@ -237,12 +237,35 @@ def test_claude_sees_tabs_folders_and_parts_without_calling_onshape(copied):
     Library.load_document('robot')
     copied.calls.clear()
     text = say('get_onshape_document', id='robot')
-    assert 'Chassis|Side Plate|Left, Right' in text
-    assert text.index('Left, Right') < text.index('bought parts') < text.index('WCP-0990')
+    assert 't1|Chassis|Side Plate|Left (A), Right (B)' in text and '<tab_id>.<id>' in text
+    assert text.index('Left (A)') < text.index('bought parts') < text.index('WCP-0990')
     found = say('browse_onshape', query='left', everywhere=True)
-    assert 'robot|Robot 2026|Chassis|Side Plate|Left' in found and 'add_onshape_document' not in found
+    assert 'robot|Robot 2026|Chassis|Side Plate|Left|t1.A' in found and 'add_onshape_document' not in found
     assert 'add_onshape_document' in say('browse_onshape', query='wcp-1627', everywhere=True)
     assert copied.calls == []
+
+
+def test_claude_loads_a_document_only_with_a_yes(copied):
+    copied.parts = [part('t1', 'A', 'Left')]
+    copied.calls.clear()
+
+    def load(mentor=True, **params):
+        return run_op('load_onshape_document', {'id': 'robot', **params}, OpContext(source=SOURCE_MCP, mentor=mentor))
+
+    for params in ({}, {'approved_calls': 1}):
+        with pytest.raises(OpInvalid, match='approved_calls: 2'):
+            load(**params)
+    assert copied.calls == []
+    load(approved_calls=2)
+    assert len(copied.calls) == 2
+    load()      # already here, so it costs nothing
+    with pytest.raises(OpInvalid, match='approved_calls: 2'):
+        load(refresh=True)
+    with pytest.raises(OpInvalid, match='Only a mentor'):
+        load(mentor=False, refresh=True, approved_calls=2)
+    assert len(copied.calls) == 2
+    load(refresh=True, approved_calls=2)
+    assert len(copied.calls) == 4
 
 
 def test_a_hidden_folder_hides_all_below_it_from_all_but_mentors(copied):

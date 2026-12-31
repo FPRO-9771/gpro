@@ -236,6 +236,11 @@ class PrintService:
         return shapes
 
     @staticmethod
+    def calls_to_check(season_id: Optional[int] = None, project_id: Optional[int] = None) -> int:
+        """The calls ``check`` would make now."""
+        return len({part.document_id for part in PrintService.get_all(season_id, project_id)})
+
+    @staticmethod
     def check(season_id: Optional[int] = None, project_id: Optional[int] = None,
               mentor: bool = False) -> Dict:
         """

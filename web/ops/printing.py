@@ -1,14 +1,18 @@
-"""3D printing ops: parts to print, and their print files. AI may only look at the parts."""
+"""3D printing ops: parts to print, and their print files.
+
+AI may look at the parts, and with a person's yes to the Onshape calls get their models and check
+for changes. It can't make a print file or print.
+"""
 from datetime import datetime
 from typing import List, Optional
 
 from pydantic import Field
 
 from web.ops.core import FileOutput, NoInput, OpContext, OpInput, OpKind, OpOutput, op
-from web.ops.onshape_usage import spending
+from web.ops.onshape_usage import NeedsApproval, require_approval, spending
 from web.ops.parts import Category, ProjectRef, Season
 from web.services.onshape_library import OnshapeLibrary
-from web.services.print_service import MM_PER_INCH, PrintService
+from web.services.print_service import MM_PER_INCH, MODEL_CALLS, PrintService
 
 
 # --- Shapes ---
@@ -92,6 +96,10 @@ class ListPrintedPartsInput(OpInput):
         default=None, description='From list_projects. Default: every project of the season.')
 
 
+class CheckPrintedPartsInput(ListPrintedPartsInput, NeedsApproval):
+    pass
+
+
 class ListPrintsOfInput(OpInput):
     onshape_id: str = Field(description='Part id from browse_onshape or get_onshape_document.')
 
@@ -114,7 +122,7 @@ class PartToPrint(OpInput):
     name: str = Field(min_length=1, max_length=200, description='Name for the part in GPRO.')
 
 
-class AddPrintedPartsInput(OpInput):
+class AddPrintedPartsInput(NeedsApproval):
     parts: List[PartToPrint] = Field(
         min_length=1, max_length=200, description='Parts that are all in one Onshape tab.')
     project_id: int = Field(description='The robot or other project it is for, from list_projects.')
@@ -174,13 +182,15 @@ def list_printed_parts(params: ListPrintedPartsInput, ctx: OpContext):
 
 @op(
     name='check_printed_parts',
-    description="Ask Onshape which of a season's or project's parts for 3D printing may have changed since "
-                'their models were got. Spends one Onshape call for each document they came from.',
+    description='See which 3D printed parts may have changed in Onshape. ASK THE USER FIRST, each time: a limited '
+                'call for each document.',
     kind=OpKind.WRITE,
-    input=ListPrintedPartsInput,
+    input=CheckPrintedPartsInput,
     output=PrintsChecked,
 )
-def check_printed_parts(params: ListPrintedPartsInput, ctx: OpContext):
+def check_printed_parts(params: CheckPrintedPartsInput, ctx: OpContext):
+    require_approval(ctx, params.approved_calls, PrintService.calls_to_check(params.season_id, params.project_id),
+                     'Checking them')
     with spending(ctx, 'check_prints'):
         found = PrintService.check(params.season_id, params.project_id, ctx.mentor)
     return {'parts': _shown_all(found['parts']), 'missed': found['missed']}
@@ -200,8 +210,8 @@ def list_prints_of_onshape_part(params: ListPrintsOfInput, ctx: OpContext):
 
 @op(
     name='list_prints_of_onshape_tab',
-    description="List this season's parts for 3D printing that were made from the parts of one "
-                'Onshape tab, even if Onshape has renumbered them since.',
+    description="List this season's 3D printed parts made from one Onshape tab, even if Onshape has renumbered them. "
+                'Free.',
     kind=OpKind.READ,
     input=ListPrintsOfTabInput,
     output=PrintsOfTab,
@@ -239,14 +249,14 @@ def add_printed_part(params: AddPrintedPartInput, ctx: OpContext):
 
 @op(
     name='add_printed_parts',
-    description='Copy the models of several parts of one Onshape tab into GPRO, to 3D print. '
-                'Those already in GPRO that season get their latest model. Spends about two '
-                'Onshape calls, however many parts there are.',
+    description="Get, or update, any number of one tab's parts to 3D print. ASK THE USER FIRST, each time: it spends "
+                '2 limited calls.',
     kind=OpKind.WRITE,
     input=AddPrintedPartsInput,
     output=PrintedTab,
 )
 def add_printed_parts(params: AddPrintedPartsInput, ctx: OpContext):
+    require_approval(ctx, params.approved_calls, MODEL_CALLS, 'Getting them')
     with spending(ctx, 'get_model'):
         made = PrintService.add_tab({part.onshape_id: part.name for part in params.parts},
                                     params.project_id, params.category, ctx.mentor, ctx.actor)
