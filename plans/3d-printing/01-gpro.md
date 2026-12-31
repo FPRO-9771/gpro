@@ -1,10 +1,9 @@
 # Plan 01: The Coding
 
-> **Built, 29 December 2026.** How it really works is in `docs/architecture/README-PRINTING.md`. This is the plan it
+> **Built.** How it really works is in `docs/architecture/README-PRINTING.md`. This is the plan it
 > was built from, and differs in places: each Mac has its own key, and each printer is one Mac's at a time.
 
-**Status:** 1 and 2 built 25 December 2026 (`docs/architecture/README-PRINTING.md`); 27 December: printer settings, and a guided **Send to 3D Printer** (beta).
-29 December: 3 and 4 built, installer included · Part of [3d-printing](README.md)
+Part of [3d-printing](README.md), which has what is left to do
 
 Four pieces: printed parts in GPRO, the slicer, the list of prints, the helper.
 
@@ -108,8 +107,8 @@ Rules:
   After the start command it is `unknown`, and a person looks.
 - **Status stays in memory**, like the CNC plan: writing progress to the database would copy it to the
   bucket every few seconds. Only a change of state is written.
-- **The access code** is stored in GPRO so changing it once reaches all 8 helpers. It goes to helpers
-  and, while students type it into Bambu Studio, to anyone signed in (27 December 2026). Never to a log, the
+- **The access code** is stored in GPRO so changing it once reaches every helper. It goes to helpers
+  and, while students type it into Bambu Studio, to anyone signed in. Never to a log, the
   MCP or this repo. Once helpers send every print, stop showing it.
 - **AI never prints.** None of these ops go on the MCP allow list. Reading parts and status may, later.
 
@@ -126,7 +125,7 @@ Python, in a new top-level package, tested with pytest against a pretend printer
   Studio.
 - **Checks it is the right printer**: remember its certificate when set up, and refuse a different one.
 - **Reports** progress, finished, and errors in plain words ("The printer is out of filament").
-- One helper at a time reports the printer's status, so 8 of them don't all connect to it.
+- One helper at a time reports the printer's status, so they don't all connect to it.
 
 ### Installing it
 
@@ -138,32 +137,8 @@ Python, in a new top-level package, tested with pytest against a pretend printer
 - One line to paste, the same line to repair or update, and it updates itself. A sleeping computer
   can't send, so at least one has to be awake: the one the student is using is.
 
-## Tasks
-
-- [ ] Tests 3 and 4 from the [README](README.md#test-before-building)
-- [x] `OnshapeClient`: a part as STL in millimeters
-- [ ] Get one from Onshape for real: only its redirect has been seen. Check a 1" part is 25.4 mm, and
-      count the calls
-- [x] Open a print file in Bambu Studio: a project it wants to slice again
-- [x] Models, migration, `print_service.py`, ops, file storage
-- [x] Onshape part page: CNC or 3D print; printed part page; In GPRO tab
-- [x] Slicer service: container, endpoint, presets
-- [ ] Deploy the slicer; the team's own presets
-- [ ] Delete old print files
-- [x] **Download print file**
-- [x] Helper: claim, send, start, report; pretend printer for tests
-- [x] **Send to 3D Printer** (beta), guided: file, printer details, steps in Bambu Studio
-- [x] **Send to 3D Printer** for real, to the printer chosen: bed check, busy, expiry, status
-- [x] A real print through the helper; the picture on the printer's screen
-- [x] Printer settings for mentors, for several printers
-- [x] Install, update and uninstall for all users; the setup page
-- [x] Installed for real, with an admin password
-- [ ] Still there after that Mac is restarted
-- [ ] Docs: `README-DATA.md`, `README-OPS.md`, `README-SERVER.md`, `docs/deploy.md`, `README-PARTS.md`,
-      `guides/printing-parts.md` (says today's guided steps)
-
 ## Open questions
 
-- 8 computers asking every few seconds keeps GPRO's server awake whenever they are on. Check the cost.
+- Computers asking every few seconds keep GPRO's server awake whenever they are on. Check the cost.
 - Bambu Studio's and OrcaSlicer's licence is AGPL. Running it unchanged as its own service should be
   fine; confirm before changing its code.

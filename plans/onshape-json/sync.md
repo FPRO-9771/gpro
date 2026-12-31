@@ -1,6 +1,6 @@
 # Staying in Sync with Onshape
 
-**Status:** Built 26 December 2026 for parts made in GPRO. Tried on real Onshape in the Claude Test folder.
+Built, for parts made in GPRO.
 
 **GPRO owns the shape; Onshape owns where the part sits in the robot.** A part is changed in GPRO and sent again
 into the same tab, as often as needed. Before this, a change meant a new part in both places.
@@ -20,19 +20,19 @@ into the same tab, as often as needed. Before this, a change meant a new part in
 
 ## Claude
 
-Since 27 December 2026 Claude can upload and update over MCP. GPRO holds it to these, whatever its instructions say:
+Claude can upload and update over MCP. GPRO holds it to these, whatever its instructions say:
 
 - **A person's yes, each time.** Without `approved_calls`, the number of calls the person agreed to, it is refused. The
   free checks give the number. If more turn out to be needed, the update stops before changing anything.
 - **Someone's changes are never lost by accident.** An update that would undo them is refused and names them. Only sending
   those names back in `overwrite` goes ahead. The same goes for parts sent before GPRO kept what it sent.
-- **Unlinking, and reading or importing from Onshape,** are not offered to it.
+- **Unlinking, and importing parts to cut from Onshape,** are not offered to it.
 
 GPRO can't tell whether Claude really asked. The Usage page shows what it sent, as "Claude for" whoever it was.
 
 ## Entities keep their ids
 
-Tried on 26 December 2026, two plates fastened hole to hole:
+Tried with two plates fastened hole to hole:
 
 | Change | The mate |
 |---|---|
@@ -49,7 +49,7 @@ A plate that grows to the left keeps its 0,0, so it stays put in the robot. One 
 ## Left to do
 
 - [ ] **Drill sizes on a round trip.** Importing picks the closest drill, up to 0.010" bigger or 0.003" smaller, and GPRO
-      keeps only the drill. The 2026 Baseplate's 0.159" holes became 0.156".
+      keeps only the drill. A 0.159" hole can come back as 0.156".
 - [ ] **Imported parts** are changed in Onshape and can't be updated from GPRO, or refreshed from Onshape.
 - [ ] **Fewer calls for a first send.** One custom feature in FeatureScript could make it about 3 whatever the part. Someone
       would have to maintain it, and people would see one step in place of sketches. Not needed for updates.

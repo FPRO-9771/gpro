@@ -1,17 +1,14 @@
 # UX Sub-plan 5: Parts, Jobs and the Home Screen
 
-**Status:** Done (7 December 2026) · **Next:** [06-part-screen.md](06-part-screen.md)
-
 Two pieces of work, both built: the Part → Job data model with its migration and ops,
 and the new home screen with a placeholder part page. Every existing project is now a
 Job inside a Part. The placeholder part page built here has since been replaced by the
 part screen, [06-part-screen.md](06-part-screen.md), which is where holes and cuts are
 edited.
 
-## Schema and backend: built (7 December 2026)
+## Schema and backend
 
-Decided on 3 December: get the schema and backend right first, then do the screens. The
-schema was confirmed on 7 December and built as proposed.
+The schema and backend came first, then the screens.
 
 ### What was built
 
@@ -31,7 +28,6 @@ How it works is in `docs/architecture/README-DATA.md` (tables, operations shape)
   (`web/services/errors.py`) and `run_op` reports them.
 - **Ops:** `web/ops/parts.py`, `web/ops/jobs.py`, job-based G-code ops, `download_part`;
   MCP allow list updated.
-- **Seed data:** season "2027" and a sample part with a drill job and a cut job.
 - **Tests:** ops, services, the migration (up and down, on SQLite), and that converted
   operations generate the same G-code.
 
@@ -55,7 +51,7 @@ How it works is in `docs/architecture/README-DATA.md` (tables, operations shape)
 10. Operation and point ids were generated fresh in the migration.
 11. In the migration, neighbouring holes, circles and hexagons with the same settings
     were merged into one operation with several points (06 had one operation per
-    hole). "Base Plate Holes" went from 29 operations to one with 29 points.
+    hole).
 12. `save_part_jobs` and `reorder_jobs` must name every job of the part exactly once.
     They don't add or remove jobs.
 13. Season and category ops are in `web/ops/parts.py`. `list_seasons` returns
@@ -65,41 +61,16 @@ Not built, because each can be added later without breaking anything: per-job pa
 overrides (02), per-vertex fillet radius (04), a `closed` flag on lines, change log and
 comments tables.
 
-### Local dev database
-
-Migrated on 7 December. Every job generates the same G-code its project did, apart from
-the output folder name. The parts were then given made-up categories through
-`update_part`: Drivetrain (the six "Base Plate" parts), Feeder (the two "V Feed"
-parts) and Test Pieces. Four of them were then combined with `move_job` into one part,
-"Base Plate", with jobs Holes, Holes 2, Holes 3 and Cuts, as an example of a part with
-several jobs; the four emptied parts were deleted. The G-code still matches.
-
-Kept in `instance/schema-migration/` (not in git):
-
-- `before.json`: G-code for all 10 projects, generated with the code at `921b440`.
-- `compare_after.py`: compares each job's G-code with `before.json`
-  (`PYTHONPATH=. python instance/schema-migration/compare_after.py instance/schema-migration/before.json`).
-- `gcode_generator_before.sql` and `gcode_generator_before_upgrade_20261207.sql`:
-  `pg_dump`s of the dev database before the migration.
-
-### Before running the migration on the hosted instance
-
-- Take a database backup.
-- Every project lands in season "2026 Rebuilt", which becomes the current season, and
-  category "Uncategorized". Add the 2027 season and re-file parts afterwards.
-- The migration stops, changing nothing, if a project's operations don't fit the
-  schema, and names the project.
-
 ## Goal
 
-- A **Part** is one piece of stock. It has many **Jobs**. A Job is what a Project is
-  today: one type (drill or cut), one tool, one G-code program.
+- A **Part** is one piece of stock. It has many **Jobs**. A Job is what a Project
+  was: one type (drill or cut), one tool, one G-code program.
 - Parts are organised by **Category** (shooter, intake, ...) and **Season**.
 - The home screen lists Parts for the selected season, grouped by category, compactly.
 
 ## Background
 
-- Today: `Project` (`web/models.py`) is `drill` or `cut`, with a material, one tool,
+- Before: `Project` (`web/models.py`) is `drill` or `cut`, with a material, one tool,
   and operations as JSON. A plate with holes and a profile is two or more unrelated
   projects. Local data shows the shape already: "Base Plate Holes", "Base Plate
   Holes 2", "Base Plate Cuts", "Base Plate Cut Real" are jobs of one part.
@@ -172,7 +143,7 @@ So this session ships something usable:
   Duplicate, Delete (`data-confirm`), Download.
 - A plain list of jobs: name, type, tool, operation count; Delete and "Move to
   part..." per job.
-- **Jobs are read-only here** (decided 7 December). The plan was to relabel the old
+- **Jobs are read-only here**. The plan was to relabel the old
   editor (`templates/project/edit.html`, `project-editor.js`) as the job editor, but it
   reads and writes the old four-list operations shape. Adapting it would be work that
   06 throws away, so the part page shows each job's operations, preview and validation,

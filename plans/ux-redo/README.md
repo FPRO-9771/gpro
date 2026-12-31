@@ -1,13 +1,11 @@
 # Plan: UX Redo
 
-**Status:** In progress: 05 and 06 built (7 December 2026) · **Priority:** 1
-
 ## Goal
 
 Make it fast for students to design a part and check it on screen before cutting.
 Fewer pages, fewer clicks, no mental math, no copy/paste between screens.
 
-## What's painful today
+## What this set out to fix
 
 1. **Drill and cut are separate projects.** A plate with a profile and holes is two
    unrelated projects, each with its own origin. Lining them up takes finesse and students
@@ -40,21 +38,17 @@ All jobs of a part share one origin and one drawing.
 
 | Order | Sub-plan | Fixes | Size |
 |-------|----------|-------|------|
-| 1 | [05-parts-and-home.md](05-parts-and-home.md): Part → Job model, categories, seasons, migration, new home screen. **Done** | Pain 1 | Medium |
+| 1 | [05-parts-and-home.md](05-parts-and-home.md): Part → Job model, categories, seasons, migration, new home screen. | Pain 1 | Medium |
 | 2 | [06-part-screen.md](06-part-screen.md): the part screen, a jobs / operations / points accordion with a live combined preview | Pains 1, 2 | Large |
 | 3 | [02-inline-tool-params.md](02-inline-tool-params.md): feeds and speeds panel per job | Pain 3 | Small |
 | 4 | [04-shapes-and-fillets.md](04-shapes-and-fillets.md): rounded rectangles, corner fillets | Pain 4 | Medium |
 
-05 and 06 are each written to be done in their own session. Showing edits made by
+Showing edits made by
 others (including Claude via MCP) live, and comments, come after 06 in
 [../foundation.md](../foundation.md).
 
-## Done so far
+## Pieces to reuse
 
-- **Compare Materials** (Settings > Materials > Compare All) covers the library half of
-  pain 3: all feeds, speeds and depths side by side, editable, with the pass counts the
-  machine will run. The editor half is still [02-inline-tool-params.md](02-inline-tool-params.md),
-  which now has less to build (see its Background).
 - **Shared UI pieces** the new screens should use, not rebuild:
   - `Notify` (`static/js/notify.js`) for every message and every "are you sure?".
   - `partials/unsaved_indicator.html` with `UnsavedChanges` for the save/discard box.

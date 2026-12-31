@@ -77,7 +77,7 @@ The team's Onshape folders, from a copy GPRO keeps.
 - **Load Parts**: a document GPRO hasn't looked inside yet. Its parts can't be found by
   searching until someone loads it.
 - **Tabs in a folder in Onshape** are under one row that opens, with the folder's name. Sort tabs into folders in
-  Onshape, then press **Refresh This Document**. A document copied before 27 December 2026 shows none until then.
+  Onshape, then press **Refresh This Document**. A document copied before GPRO kept folders shows none until then.
 - **Refresh This Document**, at the top of an open document, copies its tabs, folders and parts again: 2 calls.
   **Refresh Document List**, at the top of the page, copies only the list of folders and documents.
 - **Add by Link**, beside it, is for a document made since that list was copied: paste its address from Onshape.

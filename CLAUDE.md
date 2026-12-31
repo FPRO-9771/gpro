@@ -28,6 +28,15 @@ This project has comprehensive documentation. Reading it first will save time an
 - `docs/usage/README-SETTINGS.md` - Materials, tools, machine configuration
 - `docs/usage/README-GUIDES.md` - The public guides in `guides/`: what belongs in them, editing one
 
+### Writing Docs: Nothing That Goes Stale
+
+GPRO is in daily use. Docs and guides say how it works and why, never how things stand:
+
+- No counts of live things: parts, prints, documents, people, computers, tests, Onshape calls used or left.
+  Say where to look them up instead (a page, an op, a file).
+- No status pages. What is left to do goes in a plan's checklist, and comes out when it is done.
+- Fine to write: rules, limits and costs the code sets, sizes, and what was measured in a test.
+
 ### Which Docs to Read
 
 | Task | Read First |
@@ -38,7 +47,7 @@ This project has comprehensive documentation. Reading it first will save time an
 | Sign-in, who may use GPRO, mentors | `docs/architecture/README-SERVER.md` ("Signing in"), `docs/deploy.md` ("Sign-in") |
 | MCP / AI access | `docs/architecture/README-MCP.md`, `docs/architecture/README-OPS.md`, `plans/mcp-access.md` |
 | Machine control, the CNC screen, the shop-laptop agent | `plans/machine-control/README.md` and its sub-plans |
-| 3D printing, the Bambu printer | `plans/3d-printing/STATUS.md`, `docs/architecture/README-PRINTING.md` |
+| 3D printing, the Bambu printer | `docs/architecture/README-PRINTING.md`, `plans/3d-printing/README.md` |
 | Sending parts to Onshape, and updating them | `plans/onshape-json/README.md`, `plans/onshape-json/sync.md` |
 | A guide or shop standard (`guides/`) | `docs/usage/README-GUIDES.md` |
 | Tubes | `plans/tubes.md`, `docs/usage/README-PARTS.md` ("Tube Stock") |

@@ -212,7 +212,7 @@ Configure your CNC machine's capabilities and limits.
 | grbl | GRBL-based controllers |
 | linuxcnc | LinuxCNC |
 
-Different controllers may have different subroutine syntax. Currently, only Mach3 M98 syntax is fully implemented.
+Different controllers may have different subroutine syntax. Only Mach3 M98 syntax is fully implemented.
 
 ### G-Code Base Path
 
@@ -375,7 +375,7 @@ left, whether they will last at the present pace, and who used them on what.
 - **It is GPRO's own count.** It can't see calls made outside GPRO, such as by Onshape's own Claude
   connectors. Now and then, look up the number used in your Onshape account and type it into
   **Onshape says**. The count goes on from there.
-- **Limits:** 25 calls a day for each person and 75 for the team, to begin with. They start again at
+- **Limits:** so many calls a day for each person, and for the team. Set them on this page. They start again at
   midnight. Mentors' calls count toward the team's, but nothing stops a mentor.
 - **An upload that would go over** is refused before it starts, never half-way.
 - **"Claude for Sam"** is a call Claude made for Sam. It counts as Sam's.

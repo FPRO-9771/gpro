@@ -1,7 +1,7 @@
 # 3D Printing Architecture
 
-From a part in Onshape to a print on the team's Bambu Lab A1. Where the work stands:
-`plans/3d-printing/STATUS.md`.
+From a part in Onshape to a print on the team's Bambu Lab A1. Why it works this way, and what is
+left to do: `plans/3d-printing/README.md`.
 
 ```
 Onshape ──STL, mm──► PrintService ──► SlicerClient ──HTTP──► slicer/ (OrcaSlicer) ──► .gcode.3mf
@@ -78,7 +78,7 @@ seconds while something prints, every 20 when nothing does, and not at all in a 
 ### Talking to an A1
 
 Bambu documents none of this. `print_helper/bambu.py` was worked out on a real A1, firmware 01.09, in
-Developer Mode, 29 December 2026.
+Developer Mode.
 
 - Files: FTP, TLS from the first byte, the data connection on the same TLS session. The printer never
   answers TLS's goodbye, so don't wait for it (Python's own `storbinary` does).
@@ -181,6 +181,8 @@ docker build -t gpro-slicer -f slicer/Dockerfile .
 docker run --rm -p 8099:8080 gpro-slicer
 SLICER_URL=http://127.0.0.1:8099 python scripts/try_slicer.py [some.stl]
 ```
+
+In a cloud session, start `dockerd` first; the image comes from Docker Hub, which is allowed there.
 
 To use a preset of the team's own, export it from Bambu Studio and put what differs from its parent
 in `settings`. Deploy the slicer **and** GPRO: both read the file.

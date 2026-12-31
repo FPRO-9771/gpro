@@ -1,13 +1,10 @@
 # Plan: Onshape → G-code
 
-**Status:** **It works on real flat plates** (22 December 2026). A rough version of the
-whole path runs locally: browse the team's parts in GPRO, click one, get jobs and
-G-code. Nothing has been cut from it. Not yet tried: pockets, tubes, splines.
+**It works on real flat plates and tubes:** browse the team's parts in GPRO, click one, get jobs and G-code. Still to
+try: pockets and splines.
 
 This is the only plan for Onshape to G-code; [onshape-json/](onshape-json/README.md) goes
-the other way. On 22 December 2026 it replaced two that overlapped:
-`onshape-to-gcode.md` (branch `claude/compassionate-ritchie-qui9gg`, never merged) and
-the earlier version of this file. [dxf-import.md](dxf-import.md) is the fallback.
+the other way. [dxf-import.md](dxf-import.md) is the fallback.
 
 ## Goal
 
@@ -20,10 +17,10 @@ Onshape part ──► A. get the data ──► B. turn it into ──► C. im
                                                             GPRO couldn't make)
 ```
 
-| Stage | What | Status |
+| Stage | What | How it stands |
 |---|---|---|
-| **A** | Read a part's geometry from an Onshape link | Works on flat plates; pockets, tubes and splines to check |
-| **B** | Work out how real parts become jobs and operations | Rough rules work on 11 real parts |
+| **A** | Read a part's geometry from an Onshape link | Works on flat plates and tubes; pockets and splines to check |
+| **B** | Work out how real parts become jobs and operations | Rough rules work on real parts |
 | **C** | Pick a part in GPRO, answer only the open questions, get a Part | Rough: one page, asks name, category and material |
 | **D** | An Onshape Library that browses the team's parts inside GPRO | Rough version works: folders like Onshape's, from saved files. **Now the main way in**, ahead of pasting a link |
 
@@ -32,27 +29,27 @@ Onshape part ──► A. get the data ──► B. turn it into ──► C. im
 - [x] Read Onshape's API guides and its published specification.
 - [x] `scripts/onshape_probe.py`: Onshape link in, geometry and likely operations out.
 - [x] API key in `.env` (`ONSHAPE_ACCESS_KEY`, `ONSHAPE_SECRET_KEY`). It was meant to be
-      read-only but **can also write** (found 23 December 2026). Make a read-only one
-      before this is deployed.
+      read-only but **can also write**. Make a read-only one
+      if GPRO ever stops sending parts to Onshape.
 - [x] Run it on real plates.
 - [x] Rough test of the whole idea, from library to G-code (below).
 - [ ] Look over the imported parts with someone who knows them, then **cut one in scrap**.
-- [ ] Run it on a part with a pocket or counterbore, a tube, and one with a spline.
+- [ ] Run it on a part with a pocket or counterbore, and one with a spline.
 - [ ] Decide: build it properly, or DXF.
 
-### The rough test (22 December 2026)
+### The rough test
 
-11 real parts from `Robot 2026` and `Test_Cut` were read and turned into jobs with no
+Real parts from `Robot 2026` and `Test_Cut` were read and turned into jobs with no
 numbers typed. Their cut jobs all make G-code; drill jobs do once the drill and its
 settings are in GPRO. What we learned:
 
 - **Listing is cheap but slow.** One call lists every part in a document, with links to
-  pictures. For `Robot 2026` that is 426 parts, and it took over a minute. So GPRO must
+  pictures. For a whole robot it took over a minute. So GPRO must
   browse a saved copy, as planned, but refreshing costs 2 calls a document, not 1 per
   Part Studio.
-- **Each picture is a separate request.** All 426 would be 426 requests. Whether they
+- **Each picture is a separate request.** Whether they
   count against the yearly allowance is not confirmed; assume they do.
-- **Material is not set:** 3 of 426 parts have one. The student always has to choose.
+- **Material is not set:** almost no parts have one. The student always has to choose.
   Offering only sheets of the right thickness makes it a short list.
 - **Names don't help much.** Most parts are called "Part 1", so the library shows the
   Part Studio's name. Bought parts (motors, gears, WCP and REV items) and old copies
@@ -63,8 +60,6 @@ settings are in GPRO. What we learned:
   exact drill, which was wrong. Now every round through-hole up to 0.27" becomes a drill
   job. A drill is chosen if it is at most 0.01" over or 0.003" under the hole; if not,
   the job has no drill and GPRO won't generate it until someone picks one.
-- **We are short of drills.** Nothing suits 0.1695", 0.172", 0.175" or 0.257" holes, which
-  are common on team parts. The 0.201" drill has no settings for 1/8" aluminum.
 - **Validation misses a drill with no settings** for the material: the job looks fine
   until G-code is made, then fails. To fix in GPRO generally.
 - **An end mill needs room.** One nearly as wide as the hole just plunges, so the import
@@ -72,26 +67,20 @@ settings are in GPRO. What we learned:
 - **Only FPro's documents.** Documents owned by anyone else are never kept, and a
   student can only open what is in the copy.
 
-### Hole patterns (23 December 2026)
+### Hole patterns
 
 The import groups drilled holes into rows and grids (`find_patterns` in
-`src/pattern_expander.py`), which are easier to edit and are drilled by a loop. The
-Baseplate went from 1,178 holes listed one by one to 33 rows, and its drill program from
-11,789 lines to about 1,000, with the same holes at the same depths. Bolt circles
-stay single holes, and so do milled circles. Not tried on the machine yet.
+`src/pattern_expander.py`), which are easier to edit and are drilled by a loop. A
+base plate goes from over a thousand holes listed one by one to a few dozen rows, and its drill program is a
+fraction of the length, with the same holes at the same depths. Bolt circles
+stay single holes, and so do milled circles.
 
-Re-importing the Baseplate also showed an engine bug, now fixed: a path made mostly of
-arcs and drawn clockwise was cut on the wrong side of its line. Parts typed in by hand
-could have it too. Every part read from Onshape so far has since been measured, tool
-path against outline.
-
-### The folder view (23 December 2026)
+### The folder view
 
 The library now opens on FPro's top level and is browsed like Onshape: folders, then
 documents, then parts, with a trail back up and a search over a folder or everything.
 
-- **Copying all of FPro's folders took 10 calls** and about five seconds: 97 documents in
-  4 folders. It is a button for mentors.
+- **Copying all of FPro's folders is a call per 20 documents and one per folder.** It is a button for mentors.
 - **A document's parts load the first time someone presses Load Parts,** then stay. Only
   a mentor can refresh them. If the document changed, geometry read before is dropped.
 - **Pictures come only when asked for,** at most 40 at a time, and never for bought parts.
@@ -101,9 +90,9 @@ documents, then parts, with a trail back up and a search over a folder or everyt
   list** (`/globaltreenodes/folder/{id}`). Without it, only the names are lost.
 - A folder with no documents in it, at any depth, doesn't show.
 
-**Now a tab of the Parts page** (later the same day), not a page of its own: GPRO and Onshape
+**A tab of the Parts page**, not a page of its own: GPRO and Onshape
 look alike, in two colours, with one search over both. Lists stay apart because Onshape's
-would bury GPRO's: `Robot 2026` alone has 425 parts, 320 of them bought. Those are folded
+would bury GPRO's: a robot's document has hundreds of parts, most of them bought. Those are folded
 away by name, and a Part Studio with several parts is one row.
 
 **A part's page says what the part is** even if GPRO can't import it: size, a drawing of each
@@ -111,10 +100,7 @@ flat face, and its holes. It comes from the geometry already read, so it costs n
 
 The rough code: `src/onshape_geometry.py`; `onshape_client.py`, `onshape_library.py` (the
 copy) and `onshape_service.py` (part to jobs) in `web/services/`; `web/ops/onshape.py`;
-`web/routes/onshape.py`; `templates/onshape/`; `static/js/onshape.js`. Before real use it
-needs: tables in the database in place of files under `output/` (they don't last on
-Cloud Run), a longer way to load big documents than one web request.
-Requests are signed, and calls are counted and limited by person, since 24 December 2026
+`web/routes/onshape.py`; `templates/onshape/`; `static/js/onshape.js`. Requests are signed, and calls are counted and limited by person
 (`web/services/onshape_usage.py`).
 
 ## Decisions
@@ -229,7 +215,7 @@ drawn in mm, a pocket, a spline if any exist, a tube.
 **Pockets.** An operation can already stop at a `depth`, which is enough for a
 counterbore the tool can cover in one lap. The tool only follows the outline, though:
 nothing clears the middle of a wider pocket. **That is an engine to-do, not a blocker**
-(decided 22 December 2026; listed in [README.md](README.md) under "Engine: what is
+(listed in [README.md](README.md) under "Engine: what is
 left"). Import goes ahead without it: the rest of the part comes in as normal, and a
 wide pocket is flagged so nobody cuts it expecting a clean floor. Once the engine can
 clear pockets, the importer uses that and the flag goes.

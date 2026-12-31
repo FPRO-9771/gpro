@@ -1,10 +1,6 @@
 # Plan: MCP Access
 
-**Status:** Op registry, MCP server and sign-in built (December 2026;
-`docs/architecture/README-MCP.md`); the rest builds on Parts and Jobs
-([ux-redo/05-parts-and-home.md](ux-redo/05-parts-and-home.md)) and on
-[foundation.md](foundation.md) for versions and comments · **Priority:** 3 (can run in
-parallel with the part screen once the Part and Job ops exist)
+The op registry, the server and sign-in are built: `docs/architecture/README-MCP.md`. What is left is in "Tasks".
 
 ## Goal
 
@@ -36,7 +32,7 @@ comments.
 - **MCP edits show up live** in any open editor, and **comments** are the channel
   between students and Claude.
 - **A dedicated render tool** returns the drawing to Claude as an image for review.
-- **User accounts exist** (December 2026; `docs/architecture/README-SERVER.md`,
+- **User accounts exist** (`docs/architecture/README-SERVER.md`,
   "Signing in"), but what MCP may do is still controlled by the **MCP allow list** over
   the op registry, not by user roles.
 
@@ -59,7 +55,7 @@ comments.
 ## Op registry (built)
 
 Every action GPRO can perform is declared **once**, as an *op* in `web/ops/`. This
-part is done, including the Part and Job ops (December 2026); see
+part is done, including the Part and Job ops; see
 `docs/architecture/README-OPS.md` for how it works and how to add an op.
 
 ```python
@@ -100,27 +96,8 @@ def get_part(params, ctx):
 
 ### Starting policy
 
-The first block is what `web/ops/mcp_allowlist.py` holds today, for the ops that exist.
-The rest is the intended policy, including ops that arrive with history, comments and
-DXF.
-
-**Today:**
-
-| Op | Kind | MCP |
-|----|------|-----|
-| `list_materials`, `get_material`, `list_tools`, `get_cutting_params`, `get_machine_settings`, `get_general_settings` | read | allow |
-| `list_seasons`, `list_categories`, `list_parts`, `get_part`, `get_job`, `preview_job`, `validate_job`, `preview_part`, `validate_part` | read | allow |
-| `create_part`, `update_part`, `duplicate_part`, `create_job`, `update_job`, `save_part_jobs`, `move_job`, `reorder_jobs` | write | allow |
-| `list_users`, `create_user`, `update_user` | read / write, mentors | allow (offered to mentors only) |
-| `generate_gcode`, `download_gcode`, `download_part` | output | deny until decided |
-| `delete_part`, `delete_job`, `delete_material`, `delete_tool` | destructive | deny |
-| `create_season`, `set_current_season`, `rename_category` | write (shop-wide) | deny |
-| `create_material`, `update_material`, `create_tool`, `update_tool`, `update_cutting_params`, `get_cutting_params_table` | write / read | allow (decided 2026-12-14: the library is editable over MCP, as it is for anyone on the Settings pages) |
-| `update_machine_settings`, `update_general_settings` | write (settings) | deny |
-
-**Planned.** History, undo, fine-grained
-operation ops and comments arrive with
-[foundation.md](foundation.md).
+What AI may do now is `web/ops/mcp_allowlist.py`, and nowhere else. This is the intended policy, including ops that
+arrive with [foundation.md](foundation.md) (history, undo, comments) and DXF.
 
 | Action | Kind | MCP | Why |
 |--------|------|-----|-----|
@@ -134,9 +111,9 @@ operation ops and comments arrive with
 | `undo_last_change` | write | allow | Claude can back out its own change |
 | `list_comments`, `add_comment`, `resolve_comment` | write | allow | The student ↔ Claude channel |
 | `generate_gcode` | output | **decide** | Harmless (running is the risk), but may be worth keeping human as a teaching moment |
-| `delete_part`, `delete_job` | destructive | deny | |
+| `delete_part`, `delete_job` | destructive | allow | For its own mistakes. A part can be restored |
 | `create_season`, `set_current_season`, `rename_category` | write (shop-wide) | deny | |
-| `create_tool`, `update_cutting_params` | write (library) | allow (was: deny, later propose; changed 2026-12-14) | Shared library affects every part, so Claude is told to change only what was asked and report old and new values |
+| `create_tool`, `update_cutting_params` | write (library) | allow | Shared library affects every part, so Claude is told to change only what was asked and report old and new values |
 | General/machine settings | write (settings) | deny | |
 | `import_dxf` | write | allow (when built) | |
 | Machine status | read | deny until [machine-control/](machine-control/README.md) is built | |
@@ -222,14 +199,6 @@ people in as those same users rather than add a second kind of credential.
 - Each call runs as a user, so `OpContext` gets that user's `user_id`, `actor` and
   `mentor`, with `source=SOURCE_MCP`. `mentor_only` ops stay off the allow list (a test
   enforces it).
-- **Wanted (asked for 2026-12-14): mentors manage users from their AI**, as ScoutPro's
-  lead mentors do ("let Sam sign in, his address is ..."). The user ops exist
-  (`list_users`, `create_user`, `update_user`, `set_user_password`, `delete_user`) and
-  are `mentor_only`, so the funnel already refuses them to anyone else. Today a test
-  keeps every `mentor_only` op off the allow list; to do this, allow the non-destructive
-  ones for a connection signed in as a mentor and change that test to match. Passwords
-  typed into a chat stay in that chat's history, so consider leaving `set_user_password`
-  and password users to the page.
 - Later, the registry can gain per-role policies
   (e.g. `mcp={"student": "allow", "mentor": "allow"}`).
 
@@ -250,20 +219,20 @@ people in as those same users rather than add a second kind of credential.
       point (`addOperation`, `addPoint`), "Close the path", and where a new operation
       goes in the run order (the server re-sorts on save, so that one is only for
       show).
-- [x] Action registry for the **current** system (December 2026). Built as `web/ops/`
+- [x] Action registry for the **current** system: built as `web/ops/`
       and called "ops" rather than "actions": `op()` / `run_op()` funnel, allow list in
       `web/ops/mcp_allowlist.py`, one `/api/ops/<name>` endpoint, all routes and JS moved
       onto it. See `docs/architecture/README-OPS.md`.
 - [ ] Part and Job ops and their allow-list entries (done as part of
       [ux-redo/05-parts-and-home.md](ux-redo/05-parts-and-home.md)); version checks,
       attribution and change events go in `run_op` with [foundation.md](foundation.md).
-- [x] ~~Spike: FastMCP alongside Flask.~~ Not needed (December 2026): `/mcp` is a plain
+- [x] ~~Spike: FastMCP alongside Flask.~~ Not needed: `/mcp` is a plain
       Flask route that answers the protocol's few messages itself, as ScoutPro's does.
       No MCP library, no ASGI, still gunicorn, and the database save after a write is
       the ordinary one. The "Architecture" section above is kept as the record of what
       was considered.
 - [x] MCP server generated from registry; deny = absent + refused (`web/mcp/protocol.py`,
-      `tests/mcp/`). Not yet tried from a real Claude client against the live site.
+      `tests/mcp/`).
 - [ ] `render_part`: SVG → PNG with what installs from `requirements.txt`; readability
       options (labels, dims, zoom). Until then Claude reads the SVG from `preview_part`.
       Needs a decision on a library that draws SVG: matplotlib and Pillow don't, and the
@@ -272,14 +241,11 @@ people in as those same users rather than add a second kind of credential.
 - [x] Connector auth: OAuth for GPRO's users, after ScoutPro's (`web/mcp/oauth.py`).
       Differs in one way: it goes through GPRO's own sign-in page, so password users can
       connect too, and then asks the person to Allow.
-- [x] Mentors manage users from their AI: `list_users`, `create_user`, `update_user`
-      allowed, offered to mentors only. Deleting users and setting passwords stay on
-      the page. `create_user` still takes a password if a mentor types one.
 - [ ] Verify live updates: MCP edit → open editor refreshes and highlights.
 - [ ] Try it with students: design 3–5 real team parts from plain-English requests,
       including a comment round-trip. Fix action descriptions and errors wherever
       Claude stumbles.
-- [x] Rate limiting: 120 calls a minute per user.
+- [x] Rate limiting per user.
 - [ ] Later: Settings page for the allow list; `propose` mode.
 - [x] Docs: `docs/architecture/README-MCP.md`. The student-facing instructions are the
       card on the Account page.

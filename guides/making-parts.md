@@ -24,8 +24,8 @@ The finished part should be in **GPRO**, which writes the file that cuts or prin
 | A drawing, an assembly, measuring, checking for clashes | **Onshape by hand** | 0 |
 | A small change to a part someone drew in Onshape | **Onshape by hand** | 0 |
 
-**GPRO first is the default.** The same plate took Claude 13 seconds in GPRO and nearly 8
-minutes by hand in Onshape. Don't draw a plate or a tube in Onshape unless the person asks.
+**GPRO first is the default.** It takes Claude seconds, where the same plate by hand in Onshape
+takes minutes. Don't draw a plate or a tube in Onshape unless the person asks.
 
 Next, read one of these:
 

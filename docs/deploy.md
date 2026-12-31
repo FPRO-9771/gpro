@@ -61,7 +61,6 @@ Things to know:
 
 3D printing needs a second service, which makes the print files
 (`docs/architecture/README-PRINTING.md`). Deploy it again only when `slicer/` changes.
-First deployed 29 December 2026.
 
 ```bash
 IMAGE=us-central1-docker.pkg.dev/fpro-web/cloud-run-source-deploy/gpro-slicer:$(git rev-parse --short HEAD)

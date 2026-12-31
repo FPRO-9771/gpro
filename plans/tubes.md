@@ -1,6 +1,6 @@
 # Plan: Tubes
 
-**Status:** Built 23 December 2026, both ways with Onshape. Merged to main; not cut or deployed. Tried on the three chassis tubes read from Onshape and one test part.
+Built, both ways with Onshape. How it works: `docs/usage/README-PARTS.md` ("Tube Stock").
 
 ## Goal
 
@@ -11,41 +11,18 @@ without guessing, and a GPRO tube can go to Onshape.
 
 ## Background
 
-### GPRO today
+### Before
 
-- A tube part has a length (`part.working_length`); its section and wall come from the
-  material.
-- Each job says which face is up, `wide` or `narrow` (`job.tube_orientation`). That is
-  two faces, not four: the two wide sides can't be told apart.
-- Depth is one wall thickness (`get_material_depth`).
-- `job.tube_axis` ("Lies along X/Y") is stored and written to the config file. It
-  changes nothing in the G-code.
-- `job.tube_void_skip` ("Skip the hollow", `src/tube_void_checker.py`) is left from
-  cutting a whole tube in one go with an end mill, which never worked well. It compares
-  positions with the tube's section, not its length.
-- The drawing shows one face at a time.
+A job said only which face was up, `wide` or `narrow`, so the two wide sides couldn't be told apart. Import took a tube
+for a thick plate, and upload refused tubes.
 
-### Onshape today
+### The team's tubes
 
-- **Import** takes a part's largest flat face and looks for a sheet of that thickness. A
-  2 x 1 tube reads as a 1" plate with 0.125" pockets, and no sheet matches.
-- **Upload** refuses tubes (`onshape_export/guards.py`).
-
-### The team's tubes (read 23 December 2026)
-
-The two chassis tubes of `Robot 2026` and the 2027 long tube, all 2 x 1 x 1/8":
-
-| Tube | Wide sides | Narrow sides |
-|---|---|---|
-| 2026 long, 21.5" | 129 holes each | 43 holes each |
-| 2026 short, 16" | 96 holes each | 32 holes each |
-| 2027 long, 21.5" | 129 holes each | 43 holes each, two sizes |
-
-- **Opposite sides match,** hole for hole (checked by position on the 2026 tubes).
+- **Opposite sides match,** hole for hole.
 - **Each side reads as its own face,** with its holes at wall depth.
 - Three tubes is a small sample. Part names don't find tubes: "Rail" is a flat plate.
 
-## Decisions (23 December 2026)
+## Decisions
 
 | Question | Decision |
 |---|---|
@@ -56,8 +33,7 @@ The two chassis tubes of `Robot 2026` and the 2027 long tube, all 2 x 1 x 1/8":
 | Cutting a whole tube in one go | Dropped, with "Skip the hollow". |
 | Z zero | The top of the side that is up. It moves when the tube is rolled (1" on a 2 x 1), so it is set again for each side. Depths are measured down from it, so the G-code doesn't change. |
 | Does the fence get in the tool's way? | Assume not: the tool can run off both edges of a face. |
-| Bed size | The dev setting (15") is wrong; the bed is about 30". Not part of this. |
-| Which way does it lie? (28 December 2026) | Along the machine's Y or X, chosen for each part. Y unless it says: better for long tubes. See "Along Y". |
+| Which way does it lie? | Along the machine's Y or X, chosen for each part. Y unless it says: better for long tubes. See "Along Y". |
 | Ends, mitres | Saw work. Out, except "Cut the tube at X" below. |
 
 ## How a tube is described
@@ -73,7 +49,7 @@ stop│                                           │  ↑
 
 - **X** runs along the tube from the end on the stop. **Y** runs across the face from
   the fence. The same on every side.
-- **Sides 1 and 3** are `outer_width` across; **2 and 4** are `outer_height`. Today's
+- **Sides 1 and 3** are `outer_width` across; **2 and 4** are `outer_height`. The old
   `wide` is side 1 and `narrow` is side 2.
 - **Rolling:** the side that was against the fence comes up next. So on every side Y = 0
   is the edge shared with the next side.
@@ -179,16 +155,16 @@ label. After that they are ordinary operations.
 - [x] Import asks whether to cut the tube to length
 - [x] Made a tube over MCP, uploaded it, and read it back
 - [x] Docs: `README-DATA.md`, `README-GCODE.md`, `README-PARTS.md`, `README-UI.md`
-- [x] Lie along Y or X (28 December 2026)
+- [x] Lie along Y or X
 - [ ] Cut a tube from it in scrap, along Y: check the way it is rolled, and that side 1's holes
       are not mirrored
 
-### Onshape, both ways (23 December 2026)
+### Onshape, both ways
 
 - **A tube made over MCP** ("Intake Pivot Arm": a bearing bore, a hexagon, two slots and
   a rivet grid on side 1, side 3 the same, a bolt row on side 2, two holes and a shallow
-  pocket on side 4, cut off at 18") **went to Onshape in 15 calls** and read back the
-  same on all four sides: 64 shapes, each the right size, place and depth.
+  pocket on side 4, cut off at 18") **went to Onshape** and read back the
+  same on all four sides, each shape the right size, place and depth.
 - **How a tube is laid out in Onshape:** along X from the Right plane, with its middle on
   the Top and Front planes. A cut from either plane to half the tube's size goes through
   one wall and stops in the hollow, so no extra planes are needed. Side 1 is the top;
@@ -210,9 +186,6 @@ label. After that they are ordinary operations.
 
 ### What was found building it
 
-- **The import reads the three chassis tubes right** from their saved geometry: side 1 a
-  43 x 3 grid (32 x 3 on the short one), side 2 a row, sides 3 and 4 the same as their
-  opposites. None of the 28 flat parts saved is taken for a tube.
 - **A tube is recognised by its shape,** at any angle: four flat outside faces round a
   hollow that runs most of its length, with walls the same all round
   (`tube_shape` in `src/onshape_geometry.py`). Then it has to match a tube material's
@@ -224,8 +197,6 @@ label. After that they are ordinary operations.
   tool stays on the same piece.
 - **A path may put the tool one tool width past the tube's length,** so a cut-off at the
   very end is allowed.
-- **Neither shop drill has settings for the tube** in the dev data (0.156", 0.201"), so
-  an imported chassis tube won't generate until they are added.
 
 ## Open questions
 

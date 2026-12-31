@@ -1,7 +1,6 @@
 # UX Sub-plan 6: The Part Screen
 
-**Status:** Built (7 December 2026): stages A, B and C. Not yet used by students; see
-"What was built" for where it differs from the plan and what is left.
+Built. "What was built" says where it differs from the plan, and what is left.
 
 The big rework: one screen per Part, with its jobs, operations and points in an
 accordion on the left and one live preview of the whole part on the right. It replaced
@@ -14,14 +13,14 @@ in [../foundation.md](../foundation.md).
 It is large. It is written as three stages that each leave the app working, so it can
 be one long session or three.
 
-## What was built (7 December 2026)
+## What was built
 
 How it works is in `docs/architecture/README-UI.md` ("Part Screen", "Part Editor"),
 `README-OPS.md` and `README-SERVER.md`; how to use it is in
 `docs/usage/README-PARTS.md`.
 
 A mock-up was built first (`static/mockups/part-screen.html`, on real parts and the
-real drawing), agreed on 7 December, then built as the screen and deleted.
+real drawing), agreed, then built as the screen and deleted.
 
 - **Drawing:** `PreviewService` draws any number of jobs on one SVG with `data-job`,
   `data-op` and `data-point`; ops `preview_part` and `validate_part` take unsaved jobs.
@@ -56,10 +55,9 @@ Decisions made, where they differ from the plan below:
 13. A modal that holds a form (Edit Part, New Job, Move to part) asks to save first
     before it opens, rather than on top of the filled-in form.
 14. Changing a job's face on a tube part shows that face. An empty job starts open.
-15. Lead-ins are drawn for circles and hexagons as well as paths (asked for on 7
-    December), and come from the engine (`WebGCodeGenerator.plan_cut`), not from a
+15. Lead-ins are drawn for circles and hexagons as well as paths, and come from the engine (`WebGCodeGenerator.plan_cut`), not from a
     second calculation in the preview. This made two engine problems visible, which
-    led to the Trace lead-in (see "Done so far" in [../README.md](../README.md)).
+    led to the Trace lead-in (`docs/architecture/README-GCODE-SAFETY.md`).
 
 Left to do:
 
@@ -80,7 +78,7 @@ Left to do:
 - `Part` has ordered `Job`s; each Job has a type, a tool and `operations`: an ordered
   list of type + shared settings + points (`web/ops/operations.py`,
   `docs/architecture/README-DATA.md`).
-- Today's editor is one class of ~1,500 lines built around a single project and a
+- The old editor was one class built around a single project and a
   modal per operation type. Modals hide the preview.
 - `PreviewService.generate_svg` (`web/services/preview_service.py`) draws one
   job's operations with no ids on the SVG elements. `preview_job` and `validate_job`
@@ -95,9 +93,9 @@ Left to do:
   here: `saved` and `current` copies, everything else derived, hints updated in place
   while typing.
 
-### Problems in today's editor to design out
+### Problems in the old editor to design out
 
-Found by using the current editor in December 2026:
+Found by using the old editor:
 
 - The preview is empty until "Refresh Preview" is clicked, and adding, editing or
   deleting an operation does not refresh it (only reorder and duplicate do).
@@ -114,7 +112,7 @@ Found by using the current editor in December 2026:
 - Line paths have no "closed" option (the first point is retyped at the end), and arcs
   need a hand-typed centre.
 - Changing the project type wipes every operation.
-- One plate's 114 holes took 29 separate drill operations, each through a modal.
+- One plate's holes took dozens of separate drill operations, each through a modal.
 - Overlaying "Base Plate Cut Real" and "Base Plate Holes" shows holes on the edge of
   the large cutout: the two were designed apart and don't agree.
 
@@ -216,7 +214,7 @@ a list of points**:
 - **Hover:** hovering a job, operation or point row adds a highlight class to the
   matching SVG elements and dims the rest. Hovering a shape in the preview highlights
   its row; clicking it opens and scrolls to it.
-- Keep zoom controls and the coords selector from today's editor.
+- Keep zoom controls and the coords selector from the old editor.
 - Validation runs per job (`validate_job` on unsaved state, or a `validate_part` op)
   and is listed under the preview, grouped by job, each message linked to its row.
 
@@ -233,8 +231,8 @@ a list of points**:
 ## Stages
 
 **A. Layout and combined preview.** New part screen with the jobs accordion and
-`preview_part`, toggles and hover at job and operation level. Operations keep today's
-shape and are still added and edited with today's modals, moved onto this page. Per-job
+`preview_part`, toggles and hover at job and operation level. Operations keep their
+shape and are still added and edited with the old modals, moved onto this page. Per-job
 editor page retired. This already delivers "one part, one drawing".
 
 **B. Operations as points, inline editing.** Schema change, adapter and data migration;
@@ -302,7 +300,7 @@ Defaults below are what gets built unless changed.
   lines) and show operations in that order, with dragging limited to within a type.
   Honouring free order means an engine change and is worth doing, but separately (see
   Later).
-- **Mock-up first?** Yes (decided 7 December); done.
+- **Mock-up first?** Yes; done.
 - **Tube parts.** Jobs on different faces don't share a 2D drawing. Default: the
   preview draws jobs that share the part's first job's orientation, and lists the
   others as "other face" with a switch.

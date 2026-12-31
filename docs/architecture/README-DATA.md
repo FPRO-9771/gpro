@@ -346,8 +346,8 @@ before its first call to Onshape. Until the upload finishes, `onshape_part_id`, 
 of its own is in `plans/onshape-json/README.md`.
 
 `sent` (JSON), `sent_name` and `sent_at` are what was last sent, to work out what has changed since
-(`onshape_export/changes.py`, `plans/onshape-json/sync.md`). Empty for imports, and for uploads from before 26
-December 2026 until their first update.
+(`onshape_export/changes.py`, `plans/onshape-json/sync.md`). Empty for imports, and for uploads made before GPRO kept
+this, until their first update.
 
 ### DeletedPart
 

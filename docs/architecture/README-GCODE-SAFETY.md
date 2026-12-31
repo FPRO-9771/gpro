@@ -122,8 +122,8 @@ What a lap is depends on the path:
   A pass is at least two traverses (there and back), each going down half a pass
   depth or less. Where the tool turns round it is cutting what two traverses have
   gone down between them, so this keeps the deepest bite, at the ends, to one
-  pass depth. (With one traverse a pass, as it was until 8 December 2026, the ends
-  of a long path were cut two pass depths at once.)
+  pass depth. (With one traverse a pass the ends
+  of a long path would be cut two pass depths at once.)
 
 Because the tool stays on the cut, the entry is the same for interior and exterior
 cuts, there is no move to or from the profile, and nothing beside the cut can be
@@ -192,7 +192,7 @@ The tool starts at a lead-in point beside the cut, one ramp length away (pass de
 descending one pass depth. After a closed shape's lap it returns to the lead-in
 point for the next pass.
 
-Known problem, left as it is by decision (8 December 2026): a circle's or hexagon's
+Known problem, left as it is by decision: a circle's or hexagon's
 lead-in point is always outside the shape, whichever side is kept
 (`calculate_circle_lead_in_point` and `calculate_hexagon_lead_in_point` in
 `src/utils/lead_in.py` take no compensation). So on an interior cut the ramp crosses

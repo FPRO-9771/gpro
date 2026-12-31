@@ -1,7 +1,5 @@
 # Plan: Foundation: Versioning, Live Updates, Comments
 
-**Status:** After the part screen ([ux-redo/06-part-screen.md](ux-redo/06-part-screen.md)) · **Priority:** 3
-
 ## Goal
 
 The shared base for more than one person, or a person and Claude, working on the same
@@ -14,7 +12,7 @@ Part:
 3. **Comments:** on a Part, a job or one operation: the student ↔ Claude review
    channel.
 
-**User accounts exist** (December 2026): everyone signs in as a user, with Google or
+**User accounts exist**: everyone signs in as a user, with Google or
 a username and password (`docs/architecture/README-SERVER.md`, "Signing in"). Nothing
 records who changed what yet; that is this plan's change log (see "Identity" below).
 
@@ -43,9 +41,6 @@ records who changed what yet; that is this plan's change log (see "Identity" bel
 | Part screen ([ux-redo/06](ux-redo/06-part-screen.md)) | Show other people's and Claude's edits live; conflict handling on Save; comments panel |
 | MCP ([mcp-access.md](mcp-access.md)) | Versions for safe edits; change log for undo; comments |
 | Inline tool parameters ([ux-redo/02](ux-redo/02-inline-tool-params.md)) | Nothing new; overrides are part of the Job and versioned with it |
-
-The G-code engine fixes are done (see "Done so far" in [README.md](README.md)) and
-were independent.
 
 ## Approach
 

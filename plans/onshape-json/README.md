@@ -1,7 +1,6 @@
 # Making Onshape Parts
 
-**Status:** All three ways work, 23 December 2026. A flat GPRO part goes to Onshape from a
-button on the part screen, and GPRO remembers the link. Merged to main; not deployed
+All three ways work. A GPRO part goes to Onshape from a button on the part screen, and GPRO remembers the link.
 
 Getting shapes **into** Onshape. The other direction, Onshape to G-code, is
 [onshape-import.md](../onshape-import.md).
@@ -19,7 +18,7 @@ well. The chassis below used A for the holes and B for nearly everything else.
 
 ## The comparison
 
-The same plate made twice by Claude on 23 December 2026: 6 x 4 x 1/4 in, rounded
+The same plate made twice by Claude: 6 x 4 x 1/4 in, rounded
 corners, nine 0.201 holes, a bore with a step round it, a hexagon and a slot. Read back
 from Onshape, the two are identical: 13 shapes, same sizes, places and depths. Figures
 are from the session's own log.
@@ -38,12 +37,10 @@ What the figures leave out:
 - **Chrome could do better.** It was the first plate drawn that way, and roughly a third to
   a half of it went on mistakes: a document in millimetres, letters taken as shortcuts,
   finding the right zoom. Even at half the cost it is far behind.
-- **GPRO had help.** The exporter took a morning to build, and Claude already knew GPRO's
-  format. An AI meeting it fresh first reads the tool descriptions, an estimated 29,000 tokens,
-  once a session.
+- **GPRO had help.** Claude already knew GPRO's format. An AI meeting it fresh first reads the tool
+  descriptions, once a session.
 - **One plate, one try each.** More holes widen the gap: a row or grid is one line in
   GPRO, however many it has.
-- **6 calls a plate** is about 400 plates from a 2,500-call year.
 
 **When Chrome is still the way:** anything not flat, drawings, assemblies, measuring,
 small changes to a part already in Onshape, or when a person will go on editing the
@@ -56,7 +53,6 @@ sketch by its dimensions.
 - **2027 test chassis:** two 21.5 in and two 16 in tubes (300 holes in one of each, all
   through both walls), a dimensioned drawing of each, and an assembly with four WCP X2St swerve
   modules. It keeps the 2026 robot's 30 x 24.5 in frame so its bumpers can be reused.
-  Not cut or built.
 
 How the chassis went, as a pattern to follow:
 
@@ -193,7 +189,7 @@ python -m onshape_export part.json --to "<document URL>"  # into a new tab
 The file is what three ops return: `{"part": get_part, "material": get_material,
 "tools": list_tools}`.
 
-**Tried 23 December 2026:** an 8 x 4 plate made through MCP, with drilled grids and rows,
+**Tried:** an 8 x 4 plate made through MCP, with drilled grids and rows,
 two drill sizes, a bore with a step round it, hexagons, a slot, and rounded and angled
 corners. It took 5 calls and 4 seconds, and every loop read back the same size, in the
 same place and at the same depth.
@@ -256,9 +252,6 @@ Uploading and updating are offered over MCP, with a person's yes each time: [syn
   unlinks the part.
 - **Copying** a part doesn't copy its link. **Deleting** one forgets it and leaves
   Onshape alone.
-
-Tried for real on 23 December 2026, from the button too: linked on the first upload,
-refused on the second.
 
 An **imported** part is linked too, to the part it came from, so it doesn't offer to
 upload itself again. The Onshape Library uses the links the other way: a document

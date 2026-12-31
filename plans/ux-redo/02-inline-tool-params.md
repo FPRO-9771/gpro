@@ -1,7 +1,5 @@
 # UX Sub-plan 2: Inline Tool Parameters
 
-**Status:** After the part screen ([06-part-screen.md](06-part-screen.md))
-
 ## Goal
 
 While editing a job on the part screen, see (and adjust) the exact feeds, speeds and depths that will
@@ -14,9 +12,9 @@ run, without leaving the page.
 - The `get_cutting_params` op (`web/ops/gcode.py`) returns the parameters for one
   material + tool: `API.op('get_cutting_params', {material_id, tool_id})`.
 - Safety settings (first-pass factor, arc/corner slowdown, stepdown limit)
-  are in General Settings and modify the effective feed. Students currently can't see
+  are in General Settings and modify the effective feed. Students can't see
   the combined effect.
-- **Already built (December 2026, with Compare Materials):**
+- **Already built (with Compare Materials):**
   - The parameter fields, labels and units are defined once: `CUTTING_PARAMS` and
     `TOOL_TYPE_INFO` in `src/constants.py`. The panel should take its rows from there
     (the `get_cutting_params_table` op returns them as `tool_types`).
@@ -59,4 +57,4 @@ run, without leaving the page.
 
 - Who may "save to library"? With no accounts yet (see ../foundation.md), anyone in
   the UI can; for MCP it's controlled by the allow list in
-  `web/ops/mcp_allowlist.py` (denied today, see ../mcp-access.md). Revisit when accounts land.
+  `web/ops/mcp_allowlist.py` (see ../mcp-access.md). Revisit when accounts land.

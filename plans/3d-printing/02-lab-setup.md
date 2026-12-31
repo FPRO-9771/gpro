@@ -1,6 +1,6 @@
 # Plan 02: Setting Up the Lab
 
-**Status:** Proposed; nothing has been tried on our printer · Part of [3d-printing](README.md)
+Tried with Brian's printer at home, not yet in the lab · Part of [3d-printing](README.md)
 
 Menu names can differ a little between versions.
 
@@ -28,10 +28,10 @@ Menu names can differ a little between versions.
 
 ## 2. The network
 
-The printer and the 8 computers must be able to reach each other, and the computers need the internet
+The printer and the lab's computers must be able to reach each other, and the computers need the internet
 for GPRO.
 
-**Today** everything is on the school's private, password-protected network (Brian, 25 December 2026).
+The lab is on the school's private, password-protected network.
 **Try that first.** It will do if the checks below succeed and only a limited group has the password.
 In Developer Mode the access code is the printer's only protection, so keep the code private, and
 don't use a network that every student's phone is on.
@@ -98,6 +98,6 @@ once from Bambu Studio (**File > Export**) and put the file where students can g
 - [ ] LAN Only Mode and Developer Mode on
 - [ ] One print from Bambu Studio, access code only, on an account not signed in to Bambu
 - [ ] Closed Bambu Studio and opened it again: does it remember the code?
-- [ ] Both checks succeed on all 8 computers
+- [ ] Both checks succeed on every lab computer
 - [ ] Team presets exported and shared
 - [ ] Team told what changes

@@ -1,6 +1,6 @@
 # Plan: DXF Import (the fallback)
 
-**Status:** On hold. Built only if needed.
+To be built only if needed.
 
 The fallback for [onshape-import.md](onshape-import.md), which reads parts straight from
 Onshape's API, with depths. This is for when that doesn't work out, for parts not from

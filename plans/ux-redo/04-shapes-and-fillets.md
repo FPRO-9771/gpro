@@ -1,6 +1,6 @@
 # UX Sub-plan 4: Shapes and Corner Fillets
 
-**Status:** Corner fillets and arcs by radius built; rounded rectangle, slot and bolt circle not started
+Left: the rounded rectangle, slot and bolt circle. Corner fillets and arcs by radius are built.
 
 ## Goal
 
