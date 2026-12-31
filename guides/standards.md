@@ -1,7 +1,7 @@
 ---
 title: Shop standards
 about: The sizes, screws, stock, names and folders we use unless someone says otherwise.
-when: Choosing any size, material, screw, corner or name that the person didn't give, or organizing an Onshape document.
+when: Choosing any size, material, screw, corner or name that the person didn't give, or filing parts in GPRO or Onshape.
 group: shop
 order: 4
 status: draft
@@ -42,11 +42,23 @@ Set this on the first day. Everything named left or right depends on it.
   or "test".
 - **Use the same name** in GPRO and in Onshape.
 - **No "v2", "old" or "draft".** Onshape keeps the history: save a named version there before a big change.
-- **File it** in its robot's project in GPRO, which has the same name as the robot's Onshape document.
-  In there, file it under the mechanism it belongs to: its category in GPRO, and a folder of tabs in Onshape.
-- **Things that aren't for a robot,** such as a spoil board, go in a project of their own, such as Shop.
 
-**Every robot's Onshape document is laid out the same way,** so anyone can find a part. GPRO shows the same folders.
+**GPRO and Onshape are filed the same way,** so a part is in the same place in both. Give a project and its
+categories the names they have in Onshape:
+
+| In GPRO | In Onshape | Example |
+|---|---|---|
+| Season | The folder the document is in | 2027 Pre-Season |
+| Project | The robot's document | Sensor Validation Platform |
+| Category | A folder of tabs in it | Raceways and cables |
+| Part, to cut or to 3D print | A tab, or a part in one | R04 Front branch |
+
+- **One project for each robot.** Things that aren't for a robot, such as the spoil board, go in **Shop**.
+- **File a part by the area it is on,** not by how it is made or what it is made of.
+- **Use a category that is there** before making a new one. Every project shares them, so renaming one renames it
+  everywhere.
+
+**Every robot's Onshape document is laid out the same way,** so anyone can find a part:
 
 | Where | What is in it |
 |---|---|

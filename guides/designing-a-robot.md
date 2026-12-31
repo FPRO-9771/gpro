@@ -15,7 +15,7 @@ Several people on it? Read [Working together in Onshape](working-together.md) fi
 ## Order of work
 
 1. **Set the directions and names,** as the [shop standards](standards.md) say. Changing left and right later means
-   renaming everything.
+   renaming everything. Make its Onshape document and its project in GPRO, with the same name.
 2. **Place the big parts and leave space** for what comes later: bumpers, lifting points, the battery going in and out
    with its strap, hands and tools.
 3. **List every wire,** as below, before drawing any raceway.
@@ -23,8 +23,8 @@ Several people on it? Read [Working together in Onshape](working-together.md) fi
 5. **Put in every bolt with its nut.** Choose its length from what it clamps.
 6. **Settle the choices that change parts:** screw sizes, connectors, fuses.
 7. **Do the design check** below, with someone who didn't do the design.
-8. **Freeze it.** Save a named version, "Design frozen for build guide". In GPRO, press **Check for changes** on the 3D
-   printed parts and get the latest of any that changed.
+8. **Freeze it.** Save a named version, "Design frozen for build guide". In its GPRO project, press **⋯**,
+   then **Check Prints for Changes**, and get the latest of any that changed.
 9. **Then [write the build guide](writing-a-build-guide.md),** and make its [pictures](build-guide-pictures.md) last.
 
 **Keep experiments beside the main build,** so the robot can be built and driven without them.

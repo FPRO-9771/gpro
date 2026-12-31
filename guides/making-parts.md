@@ -74,4 +74,4 @@ The team gets a fixed number a year. When they run out, everything that uses the
   so. A mentor adds them.
 - **Say a part is safe to cut.** A person checks the G-code and runs the machine.
 - **Change the shared materials or tools** to make one part work.
-- **Delete, move or rename** someone else's work. Clean up your own mistakes, and say what you deleted.
+- **Delete, move or rename** someone else's work, unless you are asked to. Clean up your own mistakes, and say what you deleted.
