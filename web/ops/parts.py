@@ -315,6 +315,13 @@ def set_current_season(params: SeasonRef, ctx: OpContext):
     return SettingsService.set_current_season(params.season_id)
 
 
+def _with_contents(projects):
+    """Projects, each with how much is in it."""
+    contents = ProjectService.contents()
+    return [Project.model_validate(project).model_copy(update=contents.get(project.id, {}))
+            for project in projects]
+
+
 @op(
     name='list_projects',
     description='List the projects parts are filed under: robots, and other things made together. '
@@ -324,9 +331,7 @@ def set_current_season(params: SeasonRef, ctx: OpContext):
     output=ProjectList,
 )
 def list_projects(params: ListProjectsInput, ctx: OpContext):
-    contents = ProjectService.contents()
-    return {'projects': [Project.model_validate(project).model_copy(update=contents.get(project.id, {}))
-                         for project in ProjectService.get_all(params.season_id)]}
+    return {'projects': _with_contents(ProjectService.get_all(params.season_id))}
 
 
 @op(
@@ -348,8 +353,9 @@ def create_project(params: CreateProjectInput, ctx: OpContext):
     output=Project,
 )
 def update_project(params: UpdateProjectInput, ctx: OpContext):
-    return ProjectService.update(
+    project = ProjectService.update(
         params.project_id, params.model_dump(exclude_unset=True, exclude={'project_id'}))
+    return _with_contents([project])[0]
 
 
 @op(

@@ -48,6 +48,7 @@ class TestProjects:
         add()
         ProjectService.create('Shop')
         robot, shop = run_op('list_projects', {}, WEB).projects
+        assert run_op('update_project', {'project_id': robot.id, 'name': 'Robot'}, WEB) == robot
         assert (robot.cut_count, robot.print_count, shop.cut_count, shop.modified_at) == (1, 1, 0, None)
         assert robot.modified_at == max(sample_part.modified_at, PrintedPart.query.one().model_from)
 
@@ -68,6 +69,15 @@ class TestMove:
     def test_what_is_not_sent_stays(self, app, sample_part, project):
         run_op('move_parts', {'part_ids': [sample_part.id], 'category': 'CNC'}, WEB)
         assert (sample_part.project_id, sample_part.category.name) == (project.id, 'CNC')
+
+    def test_every_part_keeps_its_date(self, app, add_part):
+        parts, shop = [add_part('Hood'), add_part('Rail', category='Shooter')], ProjectService.create('Shop')
+        dates = [part.modified_at for part in parts]
+        ids = [part.id for part in parts]
+        db.session.expire_all()     # As in a new request
+        run_op('move_parts', {'part_ids': ids, 'project_id': shop.id}, WEB)
+        db.session.expire_all()
+        assert [part.modified_at for part in parts] == dates
 
     def test_all_or_none(self, app, sample_part, project):
         shop = ProjectService.create('Shop')
