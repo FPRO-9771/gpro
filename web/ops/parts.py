@@ -331,7 +331,7 @@ def list_projects(params: ListProjectsInput, ctx: OpContext):
 
 @op(
     name='create_project',
-    description='Add a project to a season.',
+    description="Add a project to a season. Only when asked. Name a robot's like its Onshape document.",
     kind=OpKind.WRITE,
     input=CreateProjectInput,
     output=Project,
@@ -451,7 +451,8 @@ def update_part(params: UpdatePartInput, ctx: OpContext):
 
 @op(
     name='move_parts',
-    description='Move parts, to cut and to 3D print, to another project or category.',
+    description='Move parts, to cut and to 3D print, to another project or category. Name categories '
+                'like the folders of tabs in Onshape.',
     kind=OpKind.WRITE,
     input=MovePartsInput,
     output=PartsMoved,

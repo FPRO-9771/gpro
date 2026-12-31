@@ -3,6 +3,7 @@ import pytest
 
 from tests.services.test_print_service import WEB, add, onshape  # noqa: F401
 from web.extensions import db
+from web.mcp.render import render
 from web.models import DeletedPart, OnshapeLink, PrintedPart
 from web.ops import SOURCE_MCP, OpContext, OpDenied, OpInvalid, OpNotFound, run_op
 from web.routes.parts_page import by_category
@@ -77,12 +78,16 @@ class TestMove:
         with pytest.raises(OpInvalid, match='at least one'):
             run_op('move_parts', {'project_id': shop.id}, WEB)
 
-    def test_ai_may_look_at_projects_but_not_change_them(self, app, project):
+    def test_ai_may_sort_parts_but_not_delete_a_project(self, app, project, sample_part):
         ai = OpContext(source=SOURCE_MCP)
-        assert run_op('list_projects', {}, ai).projects
-        for name in ('create_project', 'update_project', 'delete_project', 'move_parts'):
-            with pytest.raises(OpDenied):
-                run_op(name, {}, ai)
+        shop = run_op('create_project', {'name': 'Shop'}, ai)
+        run_op('update_project', {'project_id': project.id, 'name': 'SVP'}, ai)
+        moved = run_op('move_parts', {'part_ids': [sample_part.id], 'project_id': shop.id}, ai)
+        assert render('move_parts', moved, {}) == 'count: 1'
+        listed = render('list_projects', run_op('list_projects', {}, ai), {})
+        assert '|Shop|' in listed and '|SVP|' in listed
+        with pytest.raises(OpDenied):
+            run_op('delete_project', {'project_id': project.id}, ai)
 
 
 class TestRestore:

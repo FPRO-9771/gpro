@@ -62,6 +62,8 @@ stay on their holes. An assembly in another document needs a new version there, 
   Updating would destroy that work. Claude: tell the person and let them decide. Steps added after GPRO's, such
   as a fillet, are kept.
 - **Wrong project?** Move the part: press **Edit** and change its project. Don't copy it.
+- **Many to sort?** Open the project, press **Select**, and move them together. Claude can do it too, and make or
+  rename projects, but only when someone asks. A person deletes a project, once it is empty.
 
 ## Delete a mistake
 

@@ -107,6 +107,11 @@ would undo someone's work in Onshape is refused until it names it (`web/ops/onsh
 `list_printed_parts` and `get_printed_part` let Claude see them: name, size, page, and whether the model may be out of
 date as of the last check. Getting models, checking and printing are a person's.
 
+### Sorting parts
+
+Claude can make and rename projects and move parts of both kinds between them (`create_project`, `update_project`,
+`move_parts`). It can't delete a project. How to name them is in the tools and in `guides/standards.md`.
+
 ### Not built yet
 
 - **A picture of the part.** Claude gets the drawing as SVG text (`preview_part`).

@@ -36,6 +36,12 @@ MCP_ALLOWED_OPS = frozenset({
     'list_projects',
     'list_categories',
 
+    # Filing parts, since 2026-12-30: making and renaming projects, and moving parts between them.
+    # All of it can be undone. Deleting a project is left to a person
+    'create_project',
+    'update_project',
+    'move_parts',
+
     # Parts and jobs: read, review, create and edit
     'list_parts',
     'get_part',
@@ -84,9 +90,7 @@ MCP_ALLOWED_OPS = frozenset({
     #   download_part                       undecided, see plans/mcp-access.md
     #   create_season, set_current_season,
     #   rename_category                     shop-wide, affect every part
-    #   create/update/delete_project,
-    #   move_parts                          how the shop files its parts: a person decides.
-    #                                       update_part can move one
+    #   delete_project                      destructive
     #   delete_material, delete_tool        destructive
     #   update_machine/general_settings     shop-wide settings
 })

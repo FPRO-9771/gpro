@@ -137,9 +137,9 @@ done by the op's input model, not by the route.
 | Op | Kind | MCP | What |
 |----|------|-----|------|
 | `list_seasons`, `list_projects`, `list_categories` | read | allow | Lookups for filing parts. `list_seasons` also gives `current_season_id`; `list_projects` what is in each, for every season unless `season_id` is sent |
-| `create_project`, `update_project` | write | deny | `update_project` renames it, or moves it to another season with its parts |
+| `create_project`, `update_project` | write | allow | `update_project` renames it, or moves it to another season with its parts |
 | `delete_project` | destructive | deny | Only when it is empty |
-| `move_parts` | write | deny | Parts to cut and to 3D print, any number, to another project or category: all or none. AI can move one with `update_part` |
+| `move_parts` | write | allow | Parts to cut and to 3D print, any number, to another project or category: all or none. They keep their dates |
 | `suggest_onshape_place` | read | deny | The project and category an Onshape part most likely belongs in. Fills in the import forms |
 | `create_season`, `set_current_season`, `rename_category` | write | deny | Shop-wide |
 | `list_parts` | read | allow | The parts of one project, or of one season (the current one by default), by category then name, without jobs |

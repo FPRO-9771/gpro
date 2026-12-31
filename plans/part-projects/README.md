@@ -19,7 +19,8 @@ between the season and the category, so GPRO is laid out like Onshape:
   it in every project.
 - **A part's season is its project's.** `season_id` is gone from parts and printed parts.
 - **Prints are in the same folders** as the parts to cut.
-- **Claude can see projects and file parts in them,** but not make, change or delete a project.
+- **Claude can sort parts:** make and rename projects, and move parts between them. All of it can be undone.
+  Only a person can delete a project. (At first Claude could only look; changed the same day.)
 
 ## After deploying
 
