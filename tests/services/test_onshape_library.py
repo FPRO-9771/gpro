@@ -5,7 +5,8 @@ import pytest
 
 from tests.conftest import sign_in
 from web.mcp.render import render
-from web.ops.core import SOURCE_MCP, OpContext, run_op
+from web.ops.core import SOURCE_MCP, OpContext, OpInvalid, run_op
+from web.onshape_url import linked_document
 from web.services.errors import ConflictError, InvalidError, NotFoundError
 from web.services.onshape_client import OnshapeClient
 from web.models import OnshapeCall
@@ -30,6 +31,7 @@ def onshape(app, monkeypatch, tmp_path):
     documents that must not be copied."""
     class Fake:
         calls, folder_names, tab_folders = [], True, None
+        linked = {}     # documents made since the list was copied, by id
         parts = [part('t1', 'A', 'Part 1'), part('t2', 'B', 'Bracket')]
         documents = [document('robot', 'Robot 2026', 'f26'), document('hood', 'Hood', 'shoot'),
                      document('mine', 'Private', owner='someone'),
@@ -44,6 +46,8 @@ def onshape(app, monkeypatch, tmp_path):
                 start = params['offset']
                 more = start + 20 < len(self.documents)
                 answer = {'items': self.documents[start:start + 20], 'next': 'more' if more else None}
+            elif url.startswith('/documents/') and url.count('/') == 2:
+                answer = self.linked[url.split('/')[-1]]
             elif url.startswith('/globaltreenodes'):
                 if not self.folder_names:
                     raise ConflictError('no')
@@ -63,6 +67,7 @@ def onshape(app, monkeypatch, tmp_path):
 
     fake = Fake()
     fake.calls = []
+    fake.linked = {}
     fake.forgotten = []
     monkeypatch.setattr(Library, 'folder', tmp_path)
     monkeypatch.setattr(OnshapeClient, 'get', staticmethod(fake.get))
@@ -234,7 +239,9 @@ def test_claude_sees_tabs_folders_and_parts_without_calling_onshape(copied):
     text = say('get_onshape_document', id='robot')
     assert 'Chassis|Side Plate|Left, Right' in text
     assert text.index('Left, Right') < text.index('bought parts') < text.index('WCP-0990')
-    assert 'robot|Robot 2026|Chassis|Side Plate|Left' in say('browse_onshape', query='left', everywhere=True)
+    found = say('browse_onshape', query='left', everywhere=True)
+    assert 'robot|Robot 2026|Chassis|Side Plate|Left' in found and 'add_onshape_document' not in found
+    assert 'add_onshape_document' in say('browse_onshape', query='wcp-1627', everywhere=True)
     assert copied.calls == []
 
 
@@ -269,3 +276,98 @@ def test_pages_for_a_student_and_a_mentor(app, copied, client, add_user):
     assert b'Robot 2026' not in student.get('/search?q=robot&fragment=1').data
     assert student.get('/onshape/?folder=f26').status_code == 302
     assert client.get('/onshape/?folder=f26').status_code == 200
+
+
+NEW = 'adb6f978ab2cc54858418891'
+LINK = f'https://cad.onshape.com/documents/{NEW}/w/f3b03e8d41179e9ba5322ca6/e/50e3c84a838b4db792631da1'
+
+
+@pytest.mark.parametrize('link, id', [
+    (LINK, NEW), (f' {LINK}?renderMode=0#x ', NEW), (f'https://cad.onshape.com/documents/{NEW}', NEW),
+    (f'https://cad.onshape.com/documents/d/{NEW}/v/1', NEW), (f'fpro.onshape.com/documents/{NEW}', NEW),
+    (NEW, None), ('https://cad.onshape.com/documents?nodeId=1&resourceType=folder', None),
+    (f'https://example.com/documents/{NEW}', None), (f'https://onshape.com.example.com/documents/{NEW}', None),
+    (f'https://cad.onshape.com/documents/{NEW}0', None)])
+def test_which_links_go_to_a_document(link, id):
+    assert linked_document(link) == id
+
+
+def test_a_document_is_added_by_its_link_without_copying_the_list(copied):
+    copied.linked[NEW] = document(NEW, 'WCP-1627', 'bought')
+    copied.paths['bought'], copied.names['bought'] = ['bought', 'f27'], 'Bought Parts'
+    copied.names['f27'] = '2027'
+    try:
+        added = Library.add_by_link(LINK)
+    finally:
+        del copied.paths['bought'], copied.names['bought'], copied.names['f27']
+    assert (added['name'], names(added['trail']), len(added['parts'])) == ('WCP-1627', ['2027', 'Bought Parts'], 2)
+    assert len(copied.calls) == 4 and '/documents' not in copied.calls
+    assert names(Library.browse()['folders']) == ['2026', '2027']
+    Library.add_by_link(LINK)       # here already, so free
+    assert len(copied.calls) == 4
+
+
+def test_adding_to_a_folder_gpro_knows_or_none_takes_three_calls(copied):
+    other = NEW[::-1]
+    copied.linked = {NEW: document(NEW, 'Arm', 'shoot'), other: document(other, 'Loose')}
+    Library.add_by_link(LINK)
+    assert len(copied.calls) == 3 and names(Library.browse('shoot')['documents']) == ['Arm', 'Hood']
+    copied.calls.clear()
+    assert Library.add_by_link(f'https://cad.onshape.com/documents/{other}')['trail'] == []
+    assert len(copied.calls) == 3
+
+
+@pytest.mark.parametrize('item', [document(NEW, 'Secret', owner='someone'), document(NEW, 'Secret', trash=True)])
+def test_a_document_that_is_not_fpros_is_not_added_or_named(copied, item):
+    copied.linked[NEW] = item
+    with pytest.raises(InvalidError, match='FPro owns') as refused:
+        Library.add_by_link(LINK)
+    assert 'Secret' not in str(refused.value)
+    assert NEW not in Library._tree()['documents'] and len(copied.calls) == 1
+
+
+def test_a_bad_link_or_one_over_the_days_limit_costs_nothing(app, copied):
+    with pytest.raises(InvalidError, match='not a link'):
+        Library.add_by_link('https://cad.onshape.com/documents')
+    OnshapeUsage.update({'daily_per_person': 3})
+    with OnshapeUsage.spending('Sam', 1, False, 'add_document'):
+        with pytest.raises(ConflictError, match='needs 4 Onshape calls'):
+            Library.add_by_link(LINK)
+    assert copied.calls == []
+
+
+def test_a_link_into_a_hidden_folder_shows_a_student_nothing(copied):
+    copied.linked[NEW] = document(NEW, 'Arm', 'shoot')
+    Library.set_hidden('f26', True)
+    for _ in range(2):      # new to GPRO, then not
+        with pytest.raises(NotFoundError):
+            Library.add_by_link(LINK)
+    assert len(copied.calls) == 1
+    assert Library.add_by_link(LINK, mentor=True)['name'] == 'Arm'
+
+
+def test_claude_adds_a_document_only_with_a_yes_to_the_calls(copied):
+    copied.linked[NEW] = document(NEW, 'Arm', 'shoot')
+    ctx = OpContext(source=SOURCE_MCP, actor='Claude for Sam')
+
+    def add(**more):
+        arguments = {'link': LINK, **more}
+        return render('add_onshape_document', run_op('add_onshape_document', arguments, ctx), arguments)
+
+    with pytest.raises(OpInvalid, match='approved_calls: 4'):
+        add()
+    with pytest.raises(OpInvalid, match='agreed to 2'):
+        add(approved_calls=2)
+    assert copied.calls == []
+    assert 'name: Arm' in add(approved_calls=4) and len(copied.calls) == 3
+    assert 'Side Plate' in add() and len(copied.calls) == 3      # free, so nothing to agree to
+
+
+def test_a_student_can_add_a_document_from_the_page(app, copied, add_user):
+    student = app.test_client()
+    sign_in(student, add_user('Student'))
+    assert b'id="add-document-form"' in student.get('/onshape/').data
+    copied.linked[NEW] = document(NEW, 'Arm', 'shoot')
+    answer = student.post('/api/ops/add_onshape_document', json={'link': LINK})
+    assert answer.status_code == 200 and answer.get_json()['data']['id'] == NEW
+    assert 'folder=shoot' in student.get(f'/onshape/document?id={NEW}').location

@@ -377,6 +377,10 @@ def _listing(output: OnshapeListing, read: bool, arguments: Dict) -> str:
                                        'in_gpro': _in_gpro([p])} for p in output.parts[:_MOST_FOUND])]
         if len(output.parts) > _MOST_FOUND:
             lines.append(f'{len(output.parts) - _MOST_FOUND} more: search for more words, or use get_onshape_document.')
+    if arguments.get('query') and not output.documents and not output.parts:
+        lines.append('Nothing found. The copy lacks documents made since it was made, and parts of documents not loaded. '
+                     'Ask the user for the link to the document in Onshape and about up to 4 calls, then use '
+                     'add_onshape_document. Never have the whole list refreshed for one document.')
     return _text(lines)
 
 
@@ -385,7 +389,8 @@ def _document(output: OnshapeDocument, read: bool, arguments: Dict) -> str:
     lines = _lines({'id': output.id, 'name': output.name, 'url': output.url,
                     'copied_from_onshape': output.loaded_at})
     if not output.loaded_at:
-        return _text([*lines, 'Its parts are not in GPRO yet. A person can press Load Parts, in GPRO under In Onshape.'])
+        return _text([*lines, 'Its parts are not in GPRO yet. A person can press Load Parts, in GPRO under In Onshape. Or ask '
+                      'the user about 2 Onshape calls, then use add_onshape_document with its url.'])
     tabs = {}
     for part in output.parts:
         tabs.setdefault(part.element_id, []).append(part)

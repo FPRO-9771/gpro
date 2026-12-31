@@ -96,11 +96,13 @@ one that is nested or wordy. The web pages and the JSON API are not affected.
 ### Onshape
 
 Looking around is free: `browse_onshape` finds documents, and parts by name; `get_onshape_document` lists a document's
-tabs, their folders and their parts. Both read GPRO's saved copy, which only a person can load or refresh.
+tabs, their folders and their parts. Both read GPRO's saved copy, which only a person can refresh. `add_onshape_document`
+adds one document to it from its link, or loads one that is listed, for up to 4 calls.
 
-Uploading and updating spend the team's limited calls, so they are refused without `approved_calls`, and an update that
-would undo someone's work in Onshape is refused until it names it (`web/ops/onshape_export.py`,
-`plans/onshape-json/sync.md`). What Claude is told, warnings first, is in `web/mcp/render.py` ("Onshape").
+Adding, uploading and updating spend the team's limited calls, so they are refused without `approved_calls`
+(`require_approval` in `web/ops/onshape_usage.py`), and an update that would undo someone's work in Onshape is refused
+until it names it (`web/ops/onshape_export.py`, `plans/onshape-json/sync.md`). What Claude is told, warnings first, is
+in `web/mcp/render.py` ("Onshape"). A search that finds nothing points Claude to `add_onshape_document`.
 
 ### 3D printed parts
 

@@ -325,6 +325,7 @@ reads **a copy kept in GPRO's database**, so browsing costs no calls.
 | Action | Calls (estimate) |
 |---|---|
 | Refresh the document list | 1 per page of results |
+| Add one document by its link, with its parts | 3, or 4 if its folder is new to GPRO |
 | Refresh one document's parts | 2, plus 1 per new picture |
 | Import a part, or check it for changes | 1 |
 

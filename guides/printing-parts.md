@@ -25,10 +25,20 @@ make a printed part with `create_part`: that is for stock the CNC router cuts.
 **Several parts in one tab?** Get them together: open the tab in GPRO's **In Onshape** list and press
 **3D Print Several**. It costs the same as getting one.
 
+## A file from someone else
+
+For a STEP file, such as a bought part's. Importing it by hand uses no Onshape calls.
+
+1. In Onshape, open the team's folder for the year, then **Bought Parts**. Choose **Create**, then **Import files**.
+   If it was drawn with Y up, as in SolidWorks, tick **Orient imported models with Y Axis Up**.
+2. Name the document and the part alike, such as the maker's part number.
+3. In GPRO, press **Add by Link**, then print it as below. File it in the **Bought Parts** project.
+
 ## Print it
 
 1. On GPRO's Parts page, open **In Onshape** and find the part. If its document isn't loaded yet, press
-   **Load Parts**.
+   **Load Parts**. If the document isn't listed, press **Add by Link** and paste its address from Onshape. Don't
+   refresh the whole list for it: that uses three times the calls.
 2. Under **3D print it**, check its name, project and category, and press **Download to GPRO**.
 3. Choose the filament, the strength and how many:
 
@@ -60,7 +70,7 @@ whole tab, so a part can be marked when only its neighbor changed.
 
 ## Onshape calls
 
-About 3 to get a part the first time, and 2 more if its document wasn't loaded. **Get the latest** uses
-about 2. **3D Print Several** uses about 2 for a whole tab, and
+About 3 to get a part the first time, and 2 more if its document wasn't loaded, or 3 to 4 if it wasn't listed and
+you use **Add by Link**. **Get the latest** uses about 2. **3D Print Several** uses about 2 for a whole tab, and
 **Check Prints for Changes** 1 for each document.
 Printing again uses none, so finish the changes in Onshape before you get it.

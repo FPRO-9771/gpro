@@ -1,7 +1,8 @@
 """Onshape ops: browse the saved library, read a part, make it a GPRO part.
 
 ROUGH TEST (plans/onshape-import.md). Only what reads the saved copy is on the MCP allow
-list: loading a document or opening a part spends the team's yearly Onshape allowance.
+list, and adding a document by its link, which AI needs a person's yes for: loading a document
+or opening a part spends the team's yearly Onshape allowance.
 """
 from datetime import datetime
 from typing import List, Literal, Optional
@@ -10,7 +11,7 @@ from pydantic import Field
 
 from web.ops.core import FileOutput, NoInput, OpContext, OpInput, OpKind, OpOutput, op
 from web.ops.library import Material
-from web.ops.onshape_usage import spending
+from web.ops.onshape_usage import require_approval, spending
 from web.ops.operations import Operation
 from web.ops.parts import Part
 from web.services.onshape_library import OnshapeLibrary
@@ -105,6 +106,14 @@ class OnshapeDocumentRef(OpInput):
 class LoadOnshapeDocumentInput(OnshapeDocumentRef):
     refresh: bool = Field(
         default=False, description='Load again even if already loaded. Mentors only.')
+
+
+class AddOnshapeDocumentInput(OpInput):
+    link: str = Field(max_length=2000, description="The document's address in Onshape, at any of its tabs.")
+    approved_calls: Optional[int] = Field(
+        default=None, ge=1,
+        description='AI only: how many Onshape calls the user said yes to, for this document, this time. '
+                    'Never fill it in without asking.')
 
 
 class HideOnshapeFolderInput(OpInput):
@@ -240,6 +249,20 @@ def get_onshape_document(params: OnshapeDocumentRef, ctx: OpContext):
 def load_onshape_document(params: LoadOnshapeDocumentInput, ctx: OpContext):
     with spending(ctx, 'load_parts'):
         return _linked(OnshapeLibrary.load_document(params.id, params.refresh, ctx.mentor))
+
+
+@op(
+    name='add_onshape_document',
+    description="Add an Onshape document browse_onshape doesn't find, by its link. ASK THE USER FIRST, each time: it "
+                'spends up to 4 limited calls.',
+    kind=OpKind.WRITE,
+    input=AddOnshapeDocumentInput,
+    output=OnshapeDocument,
+)
+def add_onshape_document(params: AddOnshapeDocumentInput, ctx: OpContext):
+    require_approval(ctx, params.approved_calls, OnshapeLibrary.calls_to_add(params.link, ctx.mentor), 'Adding it')
+    with spending(ctx, 'add_document'):
+        return _linked(OnshapeLibrary.add_by_link(params.link, ctx.mentor))
 
 
 @op(

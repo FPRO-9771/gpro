@@ -1,6 +1,6 @@
 /**
  * Parts page, what is in Onshape: the buttons that copy from Onshape or hide a
- * folder, and opening a document to see its parts.
+ * folder, adding a document by its link, and opening a document to see its parts.
  */
 
 // A button with data-onshape-op runs that op, then shows the page again, or the data-then page
@@ -14,18 +14,38 @@ document.addEventListener('click', async (event) => {
     if (hidden) params.hidden = hidden === 'true';
     if (refresh) params.refresh = true;
 
+    await runOnshapeOp(button, busy, onshapeOp, params, () => {
+        if (then) window.location.href = then;
+        else window.location.reload();
+    });
+});
+
+/** Run an op with its button busy, then done(answer). The button comes back only if it fails. */
+async function runOnshapeOp(button, busy, name, params, done) {
     const label = button.innerHTML;
     button.disabled = true;
     if (busy) button.innerHTML = `<span class="spinner-border spinner-border-sm"></span> ${API.escapeHtml(busy)}`;
     try {
-        await API.op(onshapeOp, params);
-        if (then) window.location.href = then;
-        else window.location.reload();
+        done(await API.op(name, params));
     } catch (error) {
         Notify.error(error.message);
         button.disabled = false;
         button.innerHTML = label;
     }
+}
+
+// Add by Link: adds the document, then opens it in its folder
+document.getElementById('add-document-form')?.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = event.target;
+    const button = form.querySelector('[type="submit"]');
+    if (button.disabled) return;
+    runOnshapeOp(button, 'Adding...', 'add_onshape_document', { link: form.elements.link.value }, (added) => {
+        window.location.href = `${form.dataset.then}?${new URLSearchParams({ id: added.id })}`;
+    });
+});
+document.getElementById('addDocumentModal')?.addEventListener('shown.bs.modal', () => {
+    document.getElementById('add-document-link').focus();
 });
 
 // A document's parts are fetched the first time it is opened. Which are open is kept in the

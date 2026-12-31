@@ -1,0 +1,21 @@
+{# Add one Onshape document by its link. static/js/onshape.js sends it, then opens the document. #}
+<div class="modal fade" id="addDocumentModal" tabindex="-1" aria-labelledby="add-document-title">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form id="add-document-form" data-then="{{ url_for('onshape.document') }}">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="add-document-title">Add an Onshape Document</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label" for="add-document-link">Link to the document</label>
+                    <input class="form-control" id="add-document-link" name="link" required maxlength="2000" autocomplete="off"
+                           placeholder="https://cad.onshape.com/documents/...">
+                    <div class="form-text">Open it in Onshape and copy the address from the top of the browser. It has to be one of
+                        FPro's documents. Uses 3 or 4 Onshape calls, or none if GPRO has its parts already.</div>
+                </div>
+                {% with confirm_text = 'Add Document' %}{% include 'partials/modal_footer.html' %}{% endwith %}
+            </form>
+        </div>
+    </div>
+</div>

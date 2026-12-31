@@ -2,7 +2,7 @@
 
 AI may upload and update only with a person's yes each time, because calls to
 Onshape are few and shared and what it changes is the team's robot. That isn't
-left to its instructions: ``_approved`` refuses it without the number of calls
+left to its instructions: ``require_approval`` refuses it without the number of calls
 the person agreed to, and an update names the changes it may undo, which can
 only be learned from being refused.
 """
@@ -12,10 +12,10 @@ from typing import List, Optional
 from pydantic import Field, model_validator
 
 from web.ops.core import (
-    SOURCE_MCP, NoInput, OpContext, OpInput, OpInvalid, OpKind, OpOutput, op
+    SOURCE_MCP, NoInput, OpContext, OpInput, OpKind, OpOutput, op
 )
 from web.ops.gcode import ValidationIssue
-from web.ops.onshape_usage import OnshapeAllowance, spending
+from web.ops.onshape_usage import OnshapeAllowance, require_approval, spending
 from web.ops.parts import PartRef
 from web.services.onshape_export_service import OnshapeExportService
 from web.services.onshape_link_service import OnshapeLinkService
@@ -82,16 +82,6 @@ class UpdateOnshapeInput(PartRef):
         default_factory=list,
         description="Someone's changes in Onshape that the user agreed to lose, exactly as a refused update named "
                     'them. Leave out otherwise.')
-
-
-def _approved(ctx: OpContext, approved: Optional[int], needed: int, doing: str) -> None:
-    """Refuse AI unless a person has agreed to at least the calls this needs."""
-    if ctx.source == SOURCE_MCP and (approved or 0) < needed:
-        said = f'The user agreed to {approved}. ' if approved else ''
-        raise OpInvalid(
-            f"Not sent: this needs the user's approval. {said}{doing} uses up to {needed} of the team's limited "
-            'Onshape calls. Tell the user that number and what will change, and wait for a yes. Then call again '
-            f'with approved_calls: {needed}.')
 
 
 class OnshapeUpdated(OpOutput):
@@ -181,7 +171,7 @@ def check_onshape_upload(params: PartRef, ctx: OpContext):
 def upload_part_to_onshape(params: UploadPartInput, ctx: OpContext):
     check = OnshapeExportService.check(params.part_id)
     if check['can_upload']:     # If not, the service says why
-        _approved(ctx, params.approved_calls, check['calls'] + bool(params.new_document), 'Uploading it')
+        require_approval(ctx, params.approved_calls, check['calls'] + bool(params.new_document), 'Uploading it')
     with spending(ctx, 'upload'):
         return OnshapeExportService.with_state(OnshapeExportService.upload(
             params.part_id, params.document_id,
@@ -214,7 +204,7 @@ def update_onshape_part(params: UpdateOnshapeInput, ctx: OpContext):
         check = OnshapeExportService.check_update(params.part_id)
         if check['can_update'] and not (check['link'].state == 'current' and check['calls'] is not None):
             # If what is there has to be read first, the service stops at what was agreed to
-            _approved(ctx, params.approved_calls, check['most_calls'], 'Updating it')
+            require_approval(ctx, params.approved_calls, check['most_calls'], 'Updating it')
             most_calls = params.approved_calls
     with spending(ctx, 'update'):
         return OnshapeExportService.update(params.part_id, params.overwrite, most_calls)
