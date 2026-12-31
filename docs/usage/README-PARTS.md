@@ -80,7 +80,10 @@ The team's Onshape folders, from a copy GPRO keeps.
   Onshape, then press **Refresh This Document**. A document copied before 27 December 2026 shows none until then.
 - **Refresh This Document**, at the top of an open document, copies its tabs, folders and parts again: 2 calls.
   **Refresh Document List**, at the top of the page, copies only the list of folders and documents.
-- Both of those, and hiding a folder from students, are for mentors.
+- **Add by Link**, beside it, is for a document made since that list was copied: paste its address from Onshape.
+  It adds that document and its parts, for 3 or 4 calls, where the whole list takes 11 or more. Anyone can use it,
+  for documents FPro owns.
+- **Refresh This Document**, **Refresh Document List**, and hiding a folder from students, are for mentors.
 
 ## 3D Printing
 

@@ -1,9 +1,10 @@
 """The Onshape library: a saved copy of the team's folders, documents and parts.
 
 ROUGH TEST (plans/onshape-import.md): the copy is files under output/onshape.
-Browsing and searching read only the copy. Five things call Onshape:
+Browsing and searching read only the copy. Six things call Onshape:
 
 - ``refresh_folders`` copies the folders and the list of documents;
+- ``add_by_link`` adds one document to that list, from its link;
 - ``load_document`` copies one document's parts, the first time it is opened
   or when a mentor refreshes it;
 - ``check_tabs`` asks which of a document's tabs have changed;
@@ -23,7 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from web.onshape_url import document_url, folder_url
+from web.onshape_url import document_url, folder_url, linked_document
 from web.services.errors import ConflictError, InvalidError, NotFoundError, ServiceError
 from web.services.onshape_client import SAVE_DIR, OnshapeClient
 from web.services.onshape_usage import OnshapeUsage
@@ -32,6 +33,8 @@ TEAM_ID = '66ace5f1a80acc5249ebf6ac'   # FPro, the Onshape company that owns the
 TEAM_NAME = 'FPro'
 PAGE = 20              # documents per call: the most Onshape gives
 MAX_PAGES = 50         # a stop, in case Onshape's paging never ends
+LOAD_CALLS = 2         # to copy a document's parts
+LINK_CALLS = 2         # to add a document by its link: itself, and its folder if that is new
 MAX_PICTURES = 40      # pictures fetched each time they are asked for: one call each
 
 _BOUGHT = re.compile(r'\b(WCP|REV|AM)-\d', re.IGNORECASE)
@@ -257,12 +260,8 @@ class OnshapeLibrary:
                 'filter': 7, 'owner': TEAM_ID, 'ownerType': 1, 'sortColumn': 'createdAt',
                 'sortOrder': 'asc', 'limit': PAGE, 'offset': page * PAGE}))
             for item in listing['items']:
-                # The company's list also has documents that people shared with it
-                if (item.get('owner') or {}).get('id') == TEAM_ID and not item.get('trash'):
-                    documents[item['id']] = {
-                        'name': item['name'], 'parent': item.get('parentId'),
-                        'workspace_id': item['defaultWorkspace']['id'],
-                        'modified_at': item.get('modifiedAt')}
+                if OnshapeLibrary._is_ours(item):
+                    documents[item['id']] = OnshapeLibrary._listed(item)
             if not listing.get('next'):
                 break
 
@@ -274,6 +273,57 @@ class OnshapeLibrary:
         tree.update(refreshed_at=_now(), folders=folders, documents=documents)
         OnshapeLibrary._save('tree.json', tree)
         return tree
+
+    @staticmethod
+    def _is_ours(item: Dict) -> bool:
+        """The company's list also has documents that people shared with it, and the key can
+        open the personal ones of whoever it belongs to."""
+        return (item.get('owner') or {}).get('id') == TEAM_ID and not item.get('trash')
+
+    @staticmethod
+    def _listed(item: Dict) -> Dict:
+        """What the copy keeps of a document, from what Onshape says of it."""
+        return {'name': item['name'], 'parent': item.get('parentId'),
+                'workspace_id': item['defaultWorkspace']['id'], 'modified_at': item.get('modifiedAt')}
+
+    @staticmethod
+    def _from_link(link: str) -> str:
+        document_id = linked_document(link)
+        if not document_id:
+            raise InvalidError("That is not a link to an Onshape document. Open the document in Onshape and "
+                               "copy the address from the top of the browser.")
+        return document_id
+
+    @staticmethod
+    def calls_to_add(link: str, mentor: bool = False) -> int:
+        """The most calls ``add_by_link`` would make now."""
+        document_id, tree = OnshapeLibrary._from_link(link), OnshapeLibrary._tree()
+        if document_id not in tree['documents']:
+            return LINK_CALLS + LOAD_CALLS
+        OnshapeLibrary._document(tree, document_id, mentor)
+        return 0 if OnshapeLibrary._contents(document_id)['loaded_at'] else LOAD_CALLS
+
+    @staticmethod
+    def add_by_link(link: str, mentor: bool = False) -> Dict:
+        """Add one of the team's documents to the list, and copy its parts, without copying the
+        whole list again: a call for the document, one for its folder if that is new here,
+        and two for its parts. One that is here already is only loaded, if it wasn't."""
+        document_id = OnshapeLibrary._from_link(link)
+        OnshapeUsage.require(OnshapeLibrary.calls_to_add(link, mentor))
+        if document_id not in OnshapeLibrary._tree()['documents']:
+            item = json.loads(OnshapeClient.get(f'/documents/{document_id}'))
+            if not OnshapeLibrary._is_ours(item):
+                raise InvalidError(f"That document isn't one of {TEAM_NAME}'s, or it is in the trash. GPRO only "
+                                   f'copies documents that {TEAM_NAME} owns.')
+            OnshapeUsage.about(item['name'])
+            document, folders = OnshapeLibrary._listed(item), {}
+            if document['parent'] and document['parent'] not in OnshapeLibrary._tree()['folders']:
+                folders = OnshapeLibrary._folder_path(document['parent'])
+            tree = OnshapeLibrary._tree()
+            tree['folders'] = {**folders, **tree['folders']}
+            tree['documents'][document_id] = document
+            OnshapeLibrary._save('tree.json', tree)
+        return OnshapeLibrary.load_document(document_id, mentor=mentor)
 
     @staticmethod
     def _folder_path(folder_id: str) -> Dict:
@@ -313,7 +363,7 @@ class OnshapeLibrary:
             before = OnshapeLibrary._contents(document_id)
             if refresh or not before['loaded_at']:
                 OnshapeUsage.about(document['name'])
-                OnshapeUsage.require(2)
+                OnshapeUsage.require(LOAD_CALLS)
                 where = f'/d/{document_id}/w/{document["workspace_id"]}'
                 listed = json.loads(OnshapeClient.get(f'/documents{where}/contents'))
                 raw = json.loads(OnshapeClient.get(

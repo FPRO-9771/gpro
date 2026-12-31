@@ -19,9 +19,13 @@
     {% endif %}
 </div>
 {% else %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+<div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
     {% with trail = listing.trail %}{% include 'onshape/_trail.html' %}{% endwith %}
     <span class="d-flex gap-2">
+    <button type="button" class="btn btn-sm btn-outline-onshape text-nowrap" data-bs-toggle="modal" data-bs-target="#addDocumentModal"
+            title="Add a document that isn't listed here yet">
+        <i class="bi bi-link-45deg"></i> Add by Link
+    </button>
     {% if mentor %}
     <button type="button" class="btn btn-sm btn-outline-onshape text-nowrap" data-onshape-op="refresh_onshape_folders"
             data-busy="Copying folders..." title="Copy the folders and list of documents from Onshape again, not what is in them. Last copied {{ listing.refreshed_at }}">
@@ -113,4 +117,8 @@
 <p class="text-muted">This folder is empty.</p>
 {% endif %}
 {% endif %}
+{% endblock %}
+
+{% block modals %}
+{% if listing.refreshed_at %}{% include 'onshape/_add_document_modal.html' %}{% endif %}
 {% endblock %}

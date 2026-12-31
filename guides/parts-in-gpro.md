@@ -73,8 +73,13 @@ back: **Deleted parts**, at the bottom of the Parts page. A deleted job can't. N
 ## Import one from Onshape
 
 Claude can find the part, but a person imports it. On GPRO's Parts page, open **In Onshape** and find the document.
-If it isn't loaded, **Load Parts** lists its parts (2 calls) without adding them to GPRO. If it has changed since, a
-mentor presses **Refresh This Document** (2 calls). Then press **Import** on the part, and check:
+
+- **Not listed?** **Add by Link** adds it and its parts from its address in Onshape (3 or 4 calls). Claude can do that
+  too, once the person agrees to the calls. Don't refresh the whole list for one document.
+- **Not loaded?** **Load Parts** lists its parts (2 calls) without adding them to GPRO.
+- **Changed since?** A mentor presses **Refresh This Document** (2 calls).
+
+Then press **Import** on the part, and check:
 
 - **The material.** Onshape parts rarely have one set.
 - **The drills.** GPRO picks a close one, so a size may differ by a few thousandths. A hole that

@@ -213,6 +213,7 @@ show only names (`.folder-table`).
 - Open documents are in the address (`?open=`), so Back shows them open. `/onshape/document?id=`
   goes to a document wherever it is filed.
 
+- **Add by Link** (`onshape/_add_document_modal.html`) adds a document that isn't listed yet, then opens it.
 - Everything has a button to open it in Onshape (`partials/onshape_link.html`; the addresses come
   from `web/onshape_url.py`).
 

@@ -78,6 +78,10 @@ MCP_ALLOWED_OPS = frozenset({
     'check_onshape_update',
     'update_onshape_part',
 
+    # Adding one document to the saved copy by its link, since 2026-12-30. Refused, like the two
+    # above, without the calls a person has agreed to
+    'add_onshape_document',
+
     # 3D printed parts, since 2026-12-30: only to look at them. Getting models and checking for
     # changes spend Onshape calls, and a person sends a print
     'list_printed_parts',

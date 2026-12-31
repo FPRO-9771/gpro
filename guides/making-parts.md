@@ -19,7 +19,8 @@ The finished part should be in **GPRO**, which writes the file that cuts or prin
 | A part GPRO already sent to Onshape needs a change | **Change it in GPRO**, then update it | 2 to 4 |
 | Drawn in Onshape, flat or a tube, and to be cut | **Change it in Onshape,** then import it into GPRO | 1 to 3 |
 | Bent, turned, or cut on its edges | **Onshape by hand** | 0 |
-| 3D printed | **Onshape by hand,** then print it from its page in GPRO | 3 to 5 |
+| 3D printed | **Onshape by hand,** then print it from its page in GPRO | 3 to 7 |
+| A file from someone else, such as a STEP | **Import it in Onshape** ([how](printing-parts.md)), then as if drawn there | 3 to 7 |
 | A drawing, an assembly, measuring, checking for clashes | **Onshape by hand** | 0 |
 | A small change to a part someone drew in Onshape | **Onshape by hand** | 0 |
 
@@ -60,6 +61,9 @@ anything it must line up with.
 The team gets a fixed number a year. When they run out, everything that uses them stops.
 
 - **Make all the changes in GPRO first,** then send or update once.
+- **A document GPRO doesn't list yet? Add that one by its link.** It takes 3 or 4 calls, parts and all. Refreshing the
+  whole document list takes 11 or more, and then 2 to load it. A person presses **Add by Link** in GPRO, under
+  **In Onshape**. Claude uses `add_onshape_document`, after a yes to the calls. Never refresh the list to get one document.
 - **Don't load, refresh or upload again just to check.** Looking in Onshape itself is free, and so is GPRO's saved
   copy: `browse_onshape` finds a part, and `get_onshape_document` lists a document's folders, tabs and parts.
 - **That copy can be old:** it says when it was made. Use it to find things. For a size or a list that matters, look

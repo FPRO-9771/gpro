@@ -8,7 +8,7 @@ from typing import List, Optional
 
 from pydantic import Field
 
-from web.ops.core import NoInput, OpContext, OpInput, OpKind, OpOutput, op
+from web.ops.core import SOURCE_MCP, NoInput, OpContext, OpInput, OpInvalid, OpKind, OpOutput, op
 from web.services.onshape_usage import OnshapeUsage
 
 
@@ -16,6 +16,16 @@ def spending(ctx: OpContext, action: str):
     """Put every Onshape call made inside down to the caller. ``action`` is one of ACTIONS
     in web/routes/settings.py, which has the words shown for it."""
     return OnshapeUsage.spending(ctx.actor, ctx.user_id, ctx.mentor, action)
+
+
+def require_approval(ctx: OpContext, approved: Optional[int], needed: int, doing: str) -> None:
+    """Refuse AI unless a person has agreed to at least the calls this needs."""
+    if ctx.source == SOURCE_MCP and (approved or 0) < needed:
+        said = f'The user agreed to {approved}. ' if approved else ''
+        raise OpInvalid(
+            f"Not done: this needs the user's approval. {said}{doing} uses up to {needed} of the team's limited "
+            'Onshape calls. Tell the user that number and what will change, and wait for a yes. Then call again '
+            f'with approved_calls: {needed}.')
 
 
 class OnshapeAllowance(OpOutput):

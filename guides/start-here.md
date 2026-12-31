@@ -37,8 +37,8 @@ ask what they want to make. If you don't, get them set up.
 5. **Ask for anything else you need once,** in one message.
 6. **To change a part, change that part.** Never make a copy or a "v2" of it: the same part in Onshape
    is updated from it.
-7. **Ask before every upload or update to Onshape.** Say what will change and how many Onshape calls it
-   uses, and wait for a yes. The whole team shares a small number of calls. One yes covers one send.
+7. **Ask before every upload or update to Onshape,** and before adding a document by its link. Say what will change
+   and how many Onshape calls it uses, and wait for a yes. The whole team shares a small number of calls. One yes covers one send.
 
 The same guides are public at https://cnc.fpro.team/guides/index.md, if you can't use `read_guide`.
 
