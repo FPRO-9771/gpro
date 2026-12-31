@@ -4,7 +4,7 @@
 
 {% macro printer_modal(id, title, action, confirm_text, printer=None) %}
 <div class="modal fade" id="{{ id }}" tabindex="-1" aria-labelledby="{{ id }}-title">
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-dialog-scrollable">
         <form class="modal-content" action="{{ action }}" method="POST" autocomplete="off">
             <div class="modal-header">
                 <h5 class="modal-title" id="{{ id }}-title">{{ title }}</h5>
@@ -16,10 +16,23 @@
                     <input class="form-control" id="{{ id }}-name" name="name" value="{{ printer.name if printer }}" required maxlength="30">
                     <div class="form-text">Name the printer the same in Bambu Studio, and put a label on it.</div>
                 </div>
-                <p class="mb-2">The rest is on the printer's own screen, in its settings. You can fill it in later.</p>
+                {% if printer %}
+                <details class="mb-3">
+                    <summary>Getting the printer ready</summary>
+                    <div class="mt-2">{% include 'settings/_printer_steps.html' %}</div>
+                </details>
+                {% else %}
+                <div class="mb-3">
+                    <h6>Get the printer ready, on its own screen</h6>
+                    {% include 'settings/_printer_steps.html' %}
+                </div>
+                <h6>Then copy these from its screen</h6>
+                <p class="form-text mt-0 mb-2">You can add it with just a name, and fill these in later.</p>
+                {% endif %}
                 <div class="mb-3">
                     <label class="form-label" for="{{ id }}-ip">IP address</label>
                     <input class="form-control" id="{{ id }}-ip" name="ip_address" value="{{ printer.ip_address or '' if printer }}" maxlength="15" placeholder="e.g., 192.168.1.50">
+                    <div class="form-text">If this changes, GPRO loses the printer. The school's IT people can give it a fixed address.</div>
                 </div>
                 <div class="mb-3">
                     <label class="form-label" for="{{ id }}-code">Access code</label>
@@ -27,8 +40,9 @@
                     <div class="form-text">Everyone who can sign in to GPRO can see this when they print.</div>
                 </div>
                 <div>
-                    <label class="form-label" for="{{ id }}-serial">Serial number</label>
+                    <label class="form-label" for="{{ id }}-serial">Serial number <span class="text-muted fw-normal">(optional)</span></label>
                     <input class="form-control" id="{{ id }}-serial" name="serial_number" value="{{ printer.serial_number or '' if printer }}" maxlength="30">
+                    <div class="form-text">GPRO then prints only on the printer with this number, so check every character. Leave it blank if you aren't sure.</div>
                 </div>
             </div>
             {% include 'partials/modal_footer.html' %}

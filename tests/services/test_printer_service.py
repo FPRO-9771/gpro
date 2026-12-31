@@ -57,7 +57,9 @@ def test_only_mentors_change_printers_and_ai_sees_none(app):
 def test_settings_page(client, add_user, app):
     client.post('/settings/printers/create', data={'name': 'Purple', **DETAILS})
     printer = Printer.query.one()
-    assert '192.168.1.50' in client.get('/settings/printers').get_data(as_text=True)
+    html = client.get('/settings/printers').get_data(as_text=True)
+    assert '192.168.1.50' in html
+    assert html.count('<strong>Developer Mode</strong>') == 2      # to add one, and to edit the one there is
     client.post(f'/settings/printers/{printer.id}/update', data={'name': 'Gold', 'ip_address': ''})
     assert (printer.name, printer.ip_address, printer.access_code) == ('Gold', None, '12345678')
     student = app.test_client()

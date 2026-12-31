@@ -392,3 +392,53 @@ class TestTools:
         assert not call('get_part', part_id=sample_part.id)[1]
         text, failed = call('get_part', part_id=sample_part.id)
         assert failed and 'Too many calls' in text
+
+
+class TestPrinters:
+    """Claude can help when a printer is in trouble, but can't print or see how to connect to one."""
+
+    @pytest.fixture
+    def printer(self, app):
+        from web.models import Printer
+        from web.extensions import db
+        from web.services import print_run_service
+        print_run_service.forget()
+        db.session.add(Printer(name='Purple', ip_address='10.0.0.9', access_code='SECRET99', serial_number='S1'))
+        db.session.commit()
+        yield Printer.query.one()
+        print_run_service.forget()
+
+    def test_it_sees_what_is_wrong(self, call, printer):
+        from web.services.print_helper_service import PrintHelperService
+        from web.services.print_run_service import PrintRunService
+        text, failed = call('list_printer_status')
+        assert not failed and 'trouble: computer' in text
+        mac = PrintHelperService.enroll(PrintHelperService.setup_code('Pat'), 'Lab Mac 3')['id']
+        PrintRunService.check_in(mac, [], [])
+        PrintRunService.check_in(mac, [{
+            'printer_id': printer.id, 'state': 'paused', 'problem': 'The nozzle is clogged.',
+            'fix': 'Ask a mentor to clean it.', 'code': '0300-8016', 'percent': 20,
+            'spools': [{'id': 0, 'name': 'Slot 1: PLA Basic', 'type': 'PLA', 'color': 'FF0000'}]}], [])
+        text, _ = call('list_printer_status')
+        assert '## Purple' in text and 'problem: The nozzle is clogged.' in text and 'fix: Ask a mentor' in text
+        assert 'Slot 1: PLA Basic' in text and 'Lab Mac 3|true' in text
+
+    def test_it_never_sees_an_access_code(self, call, printer):
+        for name in ('list_printer_status', 'list_printed_parts'):
+            assert 'SECRET99' not in call(name)[0]
+
+    def test_it_only_looks(self, rpc):
+        import re
+        names = {t['name']: t for t in rpc('tools/list').json['result']['tools']}
+        printing = {name for name in names if re.search('print', name)}
+        assert printing == {'list_printer_status', 'list_print_runs', 'list_printed_parts', 'get_printed_part'}
+        assert all(names[name]['annotations']['readOnlyHint'] for name in printing)
+
+    def test_the_guide_is_there_and_names_what_it_says(self, call):
+        text, failed = call('read_guide', name='fixing-printers')
+        assert not failed and 'list_printer_status' in text
+        # Every kind of trouble GPRO can report is in it
+        from typing import get_args
+        from web.ops.print_runs import PrinterStatus
+        kinds = get_args(get_args(PrinterStatus.model_fields['trouble'].annotation)[0])
+        assert kinds and all(f'| `{kind}` |' in text for kind in kinds)

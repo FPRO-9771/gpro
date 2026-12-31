@@ -83,7 +83,15 @@ MCP_ALLOWED_OPS = frozenset({
     'list_printed_parts',
     'get_printed_part',
 
+    # 3D printers, since 2026-12-30: only to look, so that Claude can help when one is in trouble
+    # (guides/fixing-printers.md). Neither gives a printer's access code
+    'list_printer_status',
+    'list_print_runs',
+
     # Deliberately not listed:
+    #   send_print, cancel_print            a person has to look at the bed
+    #   list_printers, update_printer, ...  a printer's access code is its only protection
+    #   start_print_helper_setup            sets up computers that are given those codes
     #   unlink_onshape_part                 leads to a second copy of the part in Onshape
     #   read/import_onshape_part, load_*    spend Onshape calls to look around
     #   generate_gcode, download_gcode,

@@ -1,5 +1,6 @@
-"""Ops for sending prints to the 3D printers, and following them. None is on the MCP allow
-list: a person has to look at the bed. The last two are only for the print helper."""
+"""Ops for sending prints to the 3D printers, and following them. AI may look, to help when a
+printer is in trouble, but not print: a person has to look at the bed. The last ones are only for
+the print helper."""
 from datetime import datetime
 from typing import List, Literal, Optional
 
@@ -131,7 +132,8 @@ class SendPrintInput(PrintInput):
 
 @op(
     name='list_printer_status',
-    description='What each 3D printer is doing now, and the filament in it.',
+    description='What each 3D printer is doing, what is wrong with it, its filament, and which lab Macs '
+                'are on. To fix one, read_guide fixing-printers.',
     kind=OpKind.READ,
     input=NoInput,
     output=PrinterStatusList,

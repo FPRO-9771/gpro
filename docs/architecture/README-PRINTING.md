@@ -49,7 +49,9 @@ Send window ──send_print──► PrintRun: waiting ◄──check_in_print_
 - **It checks which printer it is** before giving it the access code: the serial number, if Settings has it,
   and the certificate it had the first time. If a printer's certificate really has changed, delete
   `certificates.json` from the helper's folder on each Mac.
-- None of these ops is on the MCP allow list. All printers are taken to be A1s, the only model
+- **Claude can look, not print.** `list_printer_status` and `list_print_runs` are on the MCP
+  allow list, with `guides/fixing-printers.md` for what to do. Nothing that prints, changes a printer or sets up a Mac
+  is, nor anything that gives an access code. All printers are taken to be A1s, the only model
   `presets.json` has.
 
 With no printer in reach, the window and the 3D Printers page say what to do (`templates/print/_fix.html`),
