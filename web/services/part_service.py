@@ -127,12 +127,14 @@ class PartService:
         if None in prints:
             raise NotFoundError('Printed part')
         named = SettingsService.get_or_create_category(category) if category else None
-        for part in parts + prints:
-            part.project = project or part.project
-            part.category = named or part.category
         for part in parts:
             part.version += 1
             flag_modified(part, 'modified_at')      # Keeps its date: the part itself is the same
+        for part in parts + prints:
+            if project:
+                part.project = project
+            if named:
+                part.category = named
         db.session.commit()
         return len(parts) + len(prints)
 
