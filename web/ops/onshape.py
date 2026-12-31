@@ -186,6 +186,7 @@ class OnshapePartRef(OpInput):
 class ImportOnshapePartInput(OpInput):
     id: str = Field(description='Part id from browse_onshape or get_onshape_document.')
     name: str = Field(min_length=1, max_length=200, description='Name for the GPRO part.')
+    project_id: int = Field(description='The robot or other project it is for, from list_projects.')
     category: str = Field(
         min_length=1, max_length=100, description='Category name, as for create_part.')
     material_id: str = Field(
@@ -319,5 +320,5 @@ def read_onshape_part(params: ReadOnshapePartInput, ctx: OpContext):
 def import_onshape_part(params: ImportOnshapePartInput, ctx: OpContext):
     with spending(ctx, 'read_part'):
         return OnshapeService.create_part(
-            params.id, params.name, params.category, params.material_id, ctx.mentor, ctx.actor,
-            params.cut_to_length)
+            params.id, params.name, params.project_id, params.category, params.material_id,
+            ctx.mentor, ctx.actor, params.cut_to_length)

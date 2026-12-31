@@ -4,6 +4,7 @@ from web.extensions import db
 from web.models import Material, MachineSettings, GeneralSettings, Part, Season, Tool
 from web.services.job_service import JobService
 from web.services.part_service import PartService
+from web.services.project_service import ProjectService
 from web.services.settings_service import SettingsService
 
 DEFAULT_SEASON = '2027'
@@ -173,7 +174,9 @@ def seed_sample_part():
     drill = Tool.query.filter_by(tool_type='drill', size=0.1875).first()
     end_mill = Tool.query.filter_by(tool_type='end_mill_2flute', size=0.125).first()
 
+    project = ProjectService.create('Samples')
     part = PartService.create({
+        'project_id': project.id,
         'name': 'Sample Bearing Plate',
         'category': 'Samples',
         'material_id': 'aluminum_sheet_0125'

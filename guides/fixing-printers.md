@@ -3,7 +3,7 @@ title: Setting up and fixing the 3D printers
 about: Getting a printer or a lab Mac working with GPRO, and what to do when it stops.
 when: A 3D printer or a lab Mac is being set up, isn't connected, or a print has stopped or gone wrong.
 group: team
-order: 8
+order: 12
 status: draft
 ---
 

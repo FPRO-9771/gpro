@@ -7,7 +7,8 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <h1><i class="bi bi-puzzle"></i> Parts</h1>
     {% if season %}
-    <button type="button" class="btn btn-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#partFormModal">
+    {# With no project there is nowhere to put a part, so that comes first #}
+    <button type="button" class="btn btn-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#{{ 'partFormModal' if projects else 'projectModal' }}">
         <i class="bi bi-plus-lg"></i> New Part
     </button>
     {% endif %}
@@ -39,10 +40,12 @@
 {% endif %}
 
 {% if season %}
-{% set form_season = season %}
+{% set form_project = project.id if project else season_projects[0].id if season_projects | length == 1 else none %}
 {% set form_categories = all_categories %}
 {% include 'partials/part_form_modal.html' %}
+{% include 'partials/project_modal.html' %}
 {% endif %}
+{% block modals %}{% endblock %}
 {% endblock %}
 
 {% block scripts %}

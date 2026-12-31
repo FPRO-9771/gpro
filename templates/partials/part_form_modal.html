@@ -6,8 +6,8 @@ Expected context variables:
 - materials: Materials to choose from
 - form_categories: Existing categories, offered as suggestions
 - form_part: The part to edit. Leave unset for a new part.
-- form_season: The season a new part goes into (new part only)
-- form_seasons: Seasons to choose from (when editing)
+- form_project: The id of the project to offer for a new part, or none
+- projects: Projects to choose from
 
 The modal's id is "partFormModal". static/js/parts.js shows the tube length
 field only when the chosen material is a tube.
@@ -21,41 +21,21 @@ field only when the chosen material is a tube.
             <form action="{{ url_for('parts.update', part_id=form_part.id) if form_part else url_for('parts.create') }}" method="POST">
                 <div class="modal-header">
                     <h5 class="modal-title">
-                        {% if form_part %}Edit Part{% else %}New Part in {{ form_season.name }}{% endif %}
+                        {% if form_part %}Edit Part{% else %}New Part{% endif %}
                     </h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
-                    {% if not form_part %}
-                    <input type="hidden" name="season_id" value="{{ form_season.id }}">
-                    {% endif %}
                     <div class="mb-3">
                         <label class="form-label" for="partFormName">Name</label>
                         <input type="text" class="form-control" id="partFormName" name="name" required maxlength="200"
                                value="{{ form_part.name if form_part else '' }}" placeholder="e.g., Base Plate">
                     </div>
-                    <div class="mb-3">
-                        <label class="form-label" for="partFormCategory">Category</label>
-                        <input type="text" class="form-control" id="partFormCategory" name="category" required maxlength="100"
-                               list="partFormCategories" autocomplete="off"
-                               value="{{ form_part.category.name if form_part else '' }}" placeholder="e.g., Shooter">
-                        <datalist id="partFormCategories">
-                            {% for category in form_categories %}
-                            <option value="{{ category.name }}"></option>
-                            {% endfor %}
-                        </datalist>
-                        <div class="form-text">Pick an existing category, or type a new one to create it.</div>
-                    </div>
-                    {% if form_part %}
-                    <div class="mb-3">
-                        <label class="form-label" for="partFormSeason">Season</label>
-                        <select class="form-select" id="partFormSeason" name="season_id">
-                            {% for season in form_seasons %}
-                            <option value="{{ season.id }}" {% if season.id == form_part.season.id %}selected{% endif %}>{{ season.name }}</option>
-                            {% endfor %}
-                        </select>
-                    </div>
-                    {% endif %}
+                    {% with place_id = 'partForm', place_categories = form_categories,
+                            place_project = form_part.project.id if form_part else form_project,
+                            place_category = form_part.category.name if form_part else '' %}
+                    {% include 'partials/place_fields.html' %}
+                    {% endwith %}
                     <div class="mb-3">
                         <label class="form-label" for="partFormMaterial">Material</label>
                         <select class="form-select" id="partFormMaterial" name="material_id" data-part-material>

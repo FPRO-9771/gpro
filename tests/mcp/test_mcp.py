@@ -283,10 +283,8 @@ class TestSigningIn:
         page = _authorize(anon_client, _register(anon_client).json['client_id'])
         assert page.status_code == 403 and b'Switch person' in page.data
 
-    def test_account_page_says_how_to_connect(self, client):
-        page = client.get('/account')
-        assert b'http://localhost/mcp' in page.data
-        assert b'connectorUrl=http%3A%2F%2Flocalhost%2Fmcp' in page.data
+    def test_account_page_leads_to_the_shared_steps(self, client):
+        assert b'href="https://fpro.team/connect"' in client.get('/account').data
 
 
 class TestProtocol:
@@ -433,7 +431,7 @@ class TestPrinters:
         import re
         names = {t['name']: t for t in rpc('tools/list').json['result']['tools']}
         printing = {name for name in names if re.search('print', name)}
-        assert printing == {'list_printer_status', 'list_printed_parts', 'list_print_runs'}
+        assert printing == {'list_printer_status', 'list_print_runs', 'list_printed_parts', 'get_printed_part'}
         assert all(names[name]['annotations']['readOnlyHint'] for name in printing)
 
     def test_the_guide_is_there_and_names_what_it_says(self, call):

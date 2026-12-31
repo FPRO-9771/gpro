@@ -14,6 +14,16 @@ person's own Chrome. To print a 3D part afterwards, see [3D printing a part](pri
 **Works well:** folders, documents, tabs and names; measuring; drawings with suggested views;
 Check interference. **Doesn't:** placing many exact holes, or drawing anything freehand.
 
+## Before you start
+
+- **Use the person's own Chrome,** signed in to Onshape. If two computers are connected, ask which one, and check
+  that Onshape opens there. It has to stay awake, with Chrome open, until you are done.
+- **Work in your own Chrome tab,** and in Onshape tabs nobody else is in. Others may be working in the same document:
+  [Working together in Onshape](working-together.md).
+- **Ask once, with the whole list of changes.** The yes comes from the person, never from another Claude.
+- **Find out whether a script draws the part.** If one does, change the script, names too: a change made
+  anywhere else is lost when it runs again.
+
 ## Always
 
 - **Check the units first.** Many documents are in millimetres. Type the unit every time: `6 in`.
@@ -61,12 +71,25 @@ first shape in a sketch.
 - **Measure the real thing first.** Click an edge and its length shows at the bottom right.
 - **Read a maker's drawing carefully:** a dimension may run to the centre of a hole, not to the
   end of the tube.
+- **After swapping a bolt, make its mates again.** They break with the old one.
 - **Run Check interference** at the end. Tick **Show top level only** to leave out clashes
-  inside bought parts.
+  inside bought parts. **It leaves out standard screws and nuts,** so measure those yourself.
+- **Reload the page and look at the main assembly.** A change can look right in its own tab and wrong there.
+
+## Export the model
+
+For pictures, or for exact measurements of many parts. Onshape's own **Export** menu uses no calls.
+
+- **Finish every change first,** so you export once.
+- **Leave the tab open until the file is in Downloads.** It lands on the computer that Chrome is on: check that
+  you can read that folder before you start.
+- **A whole robot is hundreds of megabytes.** Choose the smaller format, and count a few parts in it afterwards.
 
 ## Leave it tidy
 
-- **Before a big change,** save a named version, such as "Before new battery mount". It is the way back.
+- **Save a named version before a big change and after it:** "Before new battery mount", "After new battery mount".
+  The two together show what changed.
+- **Renamed several parts?** Keep a list of old and new names. When left and right swap, the same name means the other part.
 - **Put each new tab in its folder.** The [shop standards](standards.md) say which.
 - **Delete test tabs when they have done their job,** such as a fit check. First make sure the assembly doesn't use
   the tab: right-click a part there, and **Switch to** names the tab it comes from.

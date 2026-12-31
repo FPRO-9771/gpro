@@ -139,7 +139,7 @@ class OnshapeService:
         }
 
     @staticmethod
-    def create_part(part_id: str, name: str, category: str, material_id: str,
+    def create_part(part_id: str, name: str, project_id: int, category: str, material_id: str,
                     mentor: bool = False, linked_by: Optional[str] = None,
                     cut_to_length: bool = True):
         """
@@ -155,7 +155,7 @@ class OnshapeService:
             raise InvalidError("That material doesn't fit this part.")
         tube = plan['tube']
         part = PartService.create({
-            'name': name, 'category': category, 'material_id': material_id,
+            'name': name, 'project_id': project_id, 'category': category, 'material_id': material_id,
             'working_length': tube['length'] if tube else None})
         try:
             for job in plan['jobs']:

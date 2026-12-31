@@ -11,6 +11,7 @@ const Parts = {
         this.initAutoSubmit();
         this.initSearch();
         this.initTubeLength();
+        this.initPicking();
     },
 
     /** A select with data-auto-submit submits its form when changed (the season selector). */
@@ -72,6 +73,31 @@ const Parts = {
             select.addEventListener('change', update);
             update();
         });
+    },
+
+    /** A project: Select shows a tick box on each part, and a bar to move the ticked ones. */
+    initPicking() {
+        const list = document.getElementById('project-parts');
+        const toggle = list?.querySelector('[data-pick-toggle]');
+        if (!toggle) return;
+        const bar = list.querySelector('[data-pick-bar]');
+        const boxes = [...list.querySelectorAll('.pick')];
+
+        const count = () => {
+            const ticked = boxes.filter(box => box.checked).length;
+            bar.querySelector('[data-pick-count]').textContent = ticked;
+            bar.querySelector('[data-pick-move]').disabled = !ticked;
+        };
+        toggle.addEventListener('click', () => {
+            const picking = list.classList.toggle('picking');
+            toggle.textContent = picking ? 'Done' : 'Select';
+            toggle.classList.toggle('btn-primary', picking);
+            toggle.classList.toggle('btn-outline-primary', !picking);
+            bar.hidden = !picking;
+            boxes.forEach(box => { box.checked = false; });
+            count();
+        });
+        list.addEventListener('change', count);
     }
 };
 

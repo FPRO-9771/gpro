@@ -14,22 +14,39 @@
     </a>
 </div>
 {% else %}
-<form method="GET" action="{{ url_for('main.index') }}" class="d-flex justify-content-end mb-3">
-    <select class="form-select form-select-sm w-auto" name="season" aria-label="Season" data-auto-submit>
-        {% for option in seasons %}
-        <option value="{{ option.id }}" {% if season and option.id == season.id %}selected{% endif %}>{{ option.name }}</option>
-        {% endfor %}
-    </select>
-</form>
-{% include 'partials/part_cards.html' %}
-{% include 'partials/print_cards.html' %}
-{% if season and not categories and not prints %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <form method="GET" action="{{ url_for('main.index') }}">
+        <select class="form-select w-auto" name="season" aria-label="Season" data-auto-submit>
+            {% for option in seasons %}
+            <option value="{{ option.id }}" {% if season and option.id == season.id %}selected{% endif %}>{{ option.name }}</option>
+            {% endfor %}
+        </select>
+    </form>
+    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#projectModal"><i class="bi bi-folder-plus"></i> New Project</button>
+</div>
+{% if season_projects %}
+<div class="card gpro-card mb-3">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle part-table folder-table project-table mb-0">
+            <tbody>
+                {% for item in season_projects %}
+                <tr>
+                    <td class="part-name"><i class="bi bi-folder-fill"></i><a href="{{ url_for('projects.view', project_id=item.id) }}" class="stretched-link">{{ item.name }}</a></td>
+                    <td class="part-material text-muted">{{ [item.cut_count ~ ' to cut' if item.cut_count, item.print_count ~ ' to print' if item.print_count] | select | join(', ') or 'Empty' }}</td>
+                    <td class="part-modified text-muted text-nowrap">{{ item.modified_at.strftime('%b %d, %Y') if item.modified_at }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
 <div class="empty-state">
-    <i class="bi bi-puzzle"></i>
-    <h4>No parts in {{ season.name }} yet</h4>
-    <p>A part is one piece of stock. Add jobs to it to drill and cut.</p>
-    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#partFormModal">
-        <i class="bi bi-plus-lg"></i> New Part
+    <i class="bi bi-folder-plus"></i>
+    <h4>No projects in {{ season.name }} yet</h4>
+    <p>Parts are filed in projects. A project is a robot, or a set of things made together.</p>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#projectModal">
+        <i class="bi bi-plus-lg"></i> New Project
     </button>
 </div>
 {% endif %}

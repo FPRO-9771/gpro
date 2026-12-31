@@ -1,4 +1,4 @@
-"""Part ops: seasons, categories and parts (list, read, create, edit, duplicate, delete)."""
+"""Part ops: seasons, projects, categories and parts (list, read, create, edit, duplicate, delete)."""
 from datetime import datetime
 from typing import List, Literal, Optional
 
@@ -11,6 +11,7 @@ from web.ops.jobs import Job
 from web.models import Part as PartModel
 from web.services.onshape_export_service import OnshapeExportService
 from web.services.part_service import PartService
+from web.services.project_service import ProjectService
 from web.services.settings_service import SettingsService
 from web.services.tube_service import TubeService
 
@@ -32,6 +33,38 @@ class SeasonList(OpOutput):
     current_season_id: Optional[int] = None
 
 
+class ProjectRef(OpOutput):
+    id: int
+    name: str
+
+
+class Project(ProjectRef):
+    """``modified_at`` is the latest change to any of its parts."""
+    season: Season
+    cut_count: int = 0
+    print_count: int = 0
+    modified_at: Optional[datetime] = None
+
+
+class ProjectList(OpOutput):
+    projects: List[Project]
+
+
+class ProjectDeleted(OpOutput):
+    project_id: int
+    deleted: bool = True
+
+
+class PartsMoved(OpOutput):
+    count: int
+
+
+class OnshapePlace(OpOutput):
+    """Where to file an Onshape part. Null and '' if GPRO can't tell."""
+    project_id: Optional[int] = None
+    category: str = ''
+
+
 class Category(OpOutput):
     id: int
     name: str
@@ -47,6 +80,7 @@ class PartSummary(OpOutput):
     id: str
     name: str
     season: Season
+    project: ProjectRef
     category: Category
     material_id: Optional[str] = None
     working_length: Optional[float] = None
@@ -128,6 +162,44 @@ class CreateSeasonInput(OpInput):
     name: str = Field(min_length=1, max_length=50, description='Season name, e.g. "2027".')
 
 
+class ListProjectsInput(OpInput):
+    season_id: Optional[int] = Field(
+        default=None, description='From list_seasons. Default: every season.')
+
+
+class CreateProjectInput(OpInput):
+    name: str = Field(min_length=1, max_length=100, description='Project name, e.g. "Competition Robot".')
+    season_id: Optional[int] = Field(
+        default=None, description='From list_seasons. Default: the current season.')
+
+
+class ProjectIdInput(OpInput):
+    project_id: int = Field(description='Project id from list_projects.')
+
+
+class UpdateProjectInput(ProjectIdInput):
+    """Only the fields that are sent are changed."""
+    name: str = Field(default=None, min_length=1, max_length=100, description='New name.')
+    season_id: int = Field(
+        default=None, description='From list_seasons, to move it and all its parts to another season.')
+
+
+class MovePartsInput(OpInput):
+    part_ids: List[str] = Field(
+        default_factory=list, max_length=500, description='Ids from list_parts.')
+    printed_part_ids: List[str] = Field(
+        default_factory=list, max_length=500, description='Ids from list_printed_parts.')
+    project_id: Optional[int] = Field(
+        default=None, description='From list_projects. Default: each stays in its own.')
+    category: Optional[str] = Field(
+        default=None, min_length=1, max_length=100,
+        description='Category name. A new name creates one. Default: each keeps its own.')
+
+
+class OnshapePartInput(OpInput):
+    onshape_id: str = Field(description='Part id from browse_onshape or get_onshape_document.')
+
+
 class RenameCategoryInput(OpInput):
     category_id: int = Field(description='Category id from list_categories.')
     name: str = Field(min_length=1, max_length=100, description='New name for the category.')
@@ -137,20 +209,20 @@ class ListPartsInput(OpInput):
     season_id: Optional[int] = Field(
         default=None,
         description='From list_seasons. Default: the current season.')
+    project_id: Optional[int] = Field(
+        default=None, description='From list_projects. Default: every project of the season.')
     category_id: Optional[int] = Field(
         default=None, description='From list_categories. Default: all.')
 
 
 class CreatePartInput(OpInput):
     name: str = Field(min_length=1, max_length=200, description='Part name.')
+    project_id: int = Field(description='The robot or other project it is for, from list_projects.')
     category: str = Field(
         min_length=1, max_length=100,
         description='Category name, e.g. "Shooter". A new name creates one.')
     material_id: Optional[str] = Field(
         default=None, description='From list_materials.')
-    season_id: Optional[int] = Field(
-        default=None,
-        description='From list_seasons. Default: the current season.')
     working_length: Optional[float] = Field(
         default=None, gt=0, description='Tubes only: length in inches.')
     tube_axis: TubeAxis = Field(default='y', description=_TUBE_AXIS_HELP + ' Default: y.')
@@ -163,7 +235,7 @@ class UpdatePartInput(OpInput):
     category: str = Field(
         default=None, min_length=1, max_length=100,
         description='Category name. A new name creates one.')
-    season_id: int = Field(default=None, description='From list_seasons, to move it to another season.')
+    project_id: int = Field(default=None, description='From list_projects, to move it to another project.')
     material_id: Optional[str] = Field(
         default=None, description='From list_materials. Null for none.')
     working_length: Optional[float] = Field(
@@ -198,16 +270,16 @@ class DuplicatePartInput(OpInput):
     name: Optional[str] = Field(
         default=None, min_length=1, max_length=200,
         description='Default: "<name> (Copy)".')
-    season_id: Optional[int] = Field(
+    project_id: Optional[int] = Field(
         default=None,
-        description="From list_seasons. Default: the original's season.")
+        description="From list_projects. Default: the original's project.")
 
 
-# --- Season and category ops ---
+# --- Season, project and category ops ---
 
 @op(
     name='list_seasons',
-    description='List the seasons parts are filed under, and which is current.',
+    description='List the seasons, and which is current.',
     kind=OpKind.READ,
     input=NoInput,
     output=SeasonList,
@@ -233,7 +305,7 @@ def create_season(params: CreateSeasonInput, ctx: OpContext):
 
 @op(
     name='set_current_season',
-    description='Choose the current season: the one new parts go into and the '
+    description='Choose the current season: the one new projects go into and the '
                 'part list shows by default.',
     kind=OpKind.WRITE,
     input=SeasonRef,
@@ -241,6 +313,67 @@ def create_season(params: CreateSeasonInput, ctx: OpContext):
 )
 def set_current_season(params: SeasonRef, ctx: OpContext):
     return SettingsService.set_current_season(params.season_id)
+
+
+@op(
+    name='list_projects',
+    description='List the projects parts are filed under: robots, and other things made together. '
+                'Each is in one season.',
+    kind=OpKind.READ,
+    input=ListProjectsInput,
+    output=ProjectList,
+)
+def list_projects(params: ListProjectsInput, ctx: OpContext):
+    contents = ProjectService.contents()
+    return {'projects': [Project.model_validate(project).model_copy(update=contents.get(project.id, {}))
+                         for project in ProjectService.get_all(params.season_id)]}
+
+
+@op(
+    name='create_project',
+    description="Add a project to a season. Only when asked. Name a robot's like its Onshape document.",
+    kind=OpKind.WRITE,
+    input=CreateProjectInput,
+    output=Project,
+)
+def create_project(params: CreateProjectInput, ctx: OpContext):
+    return ProjectService.create(params.name, params.season_id)
+
+
+@op(
+    name='update_project',
+    description='Rename a project, or move it to another season with all its parts.',
+    kind=OpKind.WRITE,
+    input=UpdateProjectInput,
+    output=Project,
+)
+def update_project(params: UpdateProjectInput, ctx: OpContext):
+    return ProjectService.update(
+        params.project_id, params.model_dump(exclude_unset=True, exclude={'project_id'}))
+
+
+@op(
+    name='delete_project',
+    description='Delete a project that has no parts in it.',
+    kind=OpKind.DESTRUCTIVE,
+    input=ProjectIdInput,
+    output=ProjectDeleted,
+)
+def delete_project(params: ProjectIdInput, ctx: OpContext):
+    ProjectService.delete(params.project_id)
+    return {'project_id': params.project_id}
+
+
+@op(
+    name='suggest_onshape_place',
+    description='The project and category an Onshape part most likely belongs in, from its '
+                'document and folder of tabs. Free.',
+    kind=OpKind.READ,
+    input=OnshapePartInput,
+    output=OnshapePlace,
+)
+def suggest_onshape_place(params: OnshapePartInput, ctx: OpContext):
+    return ProjectService.suggest(params.onshape_id, ctx.mentor)
 
 
 @op(
@@ -256,7 +389,7 @@ def list_categories(params: NoInput, ctx: OpContext):
 
 @op(
     name='rename_category',
-    description='Rename a category, for every part in it in every season.',
+    description='Rename a category, for every part in it in every project.',
     kind=OpKind.WRITE,
     input=RenameCategoryInput,
     output=Category,
@@ -269,7 +402,7 @@ def rename_category(params: RenameCategoryInput, ctx: OpContext):
 
 @op(
     name='list_parts',
-    description="List a season's parts, without their jobs.",
+    description="List a season's or project's parts to cut, without their jobs. For 3D printed ones, use list_printed_parts.",
     kind=OpKind.READ,
     input=ListPartsInput,
     output=PartList,
@@ -277,7 +410,8 @@ def rename_category(params: RenameCategoryInput, ctx: OpContext):
 def list_parts(params: ListPartsInput, ctx: OpContext):
     states = OnshapeExportService.states()
     return {'parts': [PartSummary.model_validate(part).model_copy(update={'onshape': states.get(part.id)})
-                      for part in PartService.get_all(params.season_id, params.category_id)]}
+                      for part in PartService.get_all(
+                          params.season_id, params.category_id, params.project_id)]}
 
 
 @op(
@@ -304,7 +438,7 @@ def create_part(params: CreatePartInput, ctx: OpContext):
 
 @op(
     name='update_part',
-    description="Change a part's name, category, season, material, tube length "
+    description="Change a part's name, project, category, material, tube length "
                 'or tube axis. Only the fields sent change.',
     kind=OpKind.WRITE,
     input=UpdatePartInput,
@@ -313,6 +447,20 @@ def create_part(params: CreatePartInput, ctx: OpContext):
 def update_part(params: UpdatePartInput, ctx: OpContext):
     changes = params.model_dump(exclude_unset=True, exclude={'part_id'})
     return PartService.update(params.part_id, changes)
+
+
+@op(
+    name='move_parts',
+    description='Move parts, to cut and to 3D print, to another project or category. Name categories '
+                'like the folders of tabs in Onshape.',
+    kind=OpKind.WRITE,
+    input=MovePartsInput,
+    output=PartsMoved,
+)
+def move_parts(params: MovePartsInput, ctx: OpContext):
+    if not (params.part_ids or params.printed_part_ids):
+        raise OpInvalid('Choose at least one part to move.')
+    return {'count': PartService.move(**params.model_dump())}
 
 
 @op(
@@ -347,7 +495,7 @@ def cut_off_tube(params: CutOffTubeInput, ctx: OpContext):
     output=Part,
 )
 def duplicate_part(params: DuplicatePartInput, ctx: OpContext):
-    return PartService.duplicate(params.part_id, params.name, params.season_id)
+    return PartService.duplicate(params.part_id, params.name, params.project_id)
 
 
 @op(

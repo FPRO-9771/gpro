@@ -271,6 +271,18 @@ class TestValidate:
 
         assert 'No drill tool selected' in GCodeService.validate(job)
 
+    def test_validate_tool_without_settings_for_the_material(
+            self, app, sample_part, add_job, sample_tool, machine_settings):
+        """Generating would fail, so the part is not ready."""
+        with app.app_context():
+            job = add_job(sample_part, 'Drill', 'drill', sample_tool, [f.drill(f.single(1, 1))])
+            assert GCodeService.validate(job) == []
+            job.tool.size = 0.196
+            db.session.commit()
+            assert GCodeService.validate(job) == [
+                '1/8" test drill has no speeds and feeds for Test Aluminum 1/8". '
+                'A mentor adds them under Settings, Materials']
+
     def test_validate_missing_end_mill_tool(self, app, sample_part, add_job, machine_settings):
         """Test validation catches missing end mill for cut job."""
         job = add_job(sample_part, 'Cut', 'cut', None, [f.circle(1.0, f.single(5.0, 5.0))])

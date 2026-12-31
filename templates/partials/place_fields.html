@@ -1,0 +1,18 @@
+{# Where a part is filed: its project and category, for the inside of a form. Expects projects, and
+   - place_id: start of the fields' ids
+   - place_categories: existing categories, offered as suggestions
+   - place_project, place_category: what to start with, if anything #}
+<div class="mb-3">
+    <label class="form-label" for="{{ place_id }}Project">Project</label>
+    <select class="form-select" id="{{ place_id }}Project" name="project_id" required>
+        {% with chosen = place_project | default(none) %}{% include 'partials/project_options.html' %}{% endwith %}
+    </select>
+    {% if not projects %}<div class="form-text">There are no projects yet. Add one on the <a href="{{ url_for('main.index') }}">Parts page</a> first.</div>{% endif %}
+</div>
+<div class="mb-3">
+    <label class="form-label" for="{{ place_id }}Category">Category</label>
+    <input type="text" class="form-control" id="{{ place_id }}Category" name="category" required maxlength="100"
+           list="{{ place_id }}Categories" autocomplete="off" value="{{ place_category | default('') }}" placeholder="e.g., Shooter">
+    <datalist id="{{ place_id }}Categories">{% for category in place_categories %}<option value="{{ category.name }}"></option>{% endfor %}</datalist>
+    <div class="form-text">Pick an existing category, or type a new one to create it.</div>
+</div>

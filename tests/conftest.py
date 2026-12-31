@@ -12,7 +12,7 @@ from sqlalchemy.orm import object_session
 from app import create_app
 from web.extensions import db
 from web.models import (
-    Category, GeneralSettings, Job, MachineSettings, Material, Part, Season, Tool
+    Category, GeneralSettings, Job, MachineSettings, Material, Part, Project, Season, Tool
 )
 from tests import factories as f
 from web import fpro_sign_in
@@ -224,6 +224,16 @@ def season(app):
 
 
 @pytest.fixture
+def project(app, season):
+    """Create a project in the season."""
+    with app.app_context():
+        project = Project(name='Robot', season_id=season.id)
+        db.session.add(project)
+        db.session.commit()
+        yield project
+
+
+@pytest.fixture
 def category(app):
     """Create a category for testing."""
     with app.app_context():
@@ -233,7 +243,7 @@ def category(app):
         yield category
 
 
-def _add_part(name, season, category, material, **fields):
+def _add_part(name, project, category, material, **fields):
     """Add a part with no jobs. ``category`` is a Category, or a name to file it under."""
     if isinstance(category, str):
         named = Category.query.filter_by(name=category).first()
@@ -244,7 +254,7 @@ def _add_part(name, season, category, material, **fields):
         category = named
     part = Part(
         name=name,
-        season_id=season.id,
+        project_id=project.id,
         category_id=category.id,
         material_id=material.id if material else None,
         **fields
@@ -271,13 +281,13 @@ def _add_job(part, name, job_type, tool, operations, **fields):
 
 
 @pytest.fixture
-def add_part(app, season, category):
+def add_part(app, project, category):
     """A function that adds a part: add_part(name, material=None, category=None, **fields).
 
     ``category`` is a category name; it defaults to the ``category`` fixture.
     """
     def add(name, material=None, **fields):
-        return _add_part(name, season, fields.pop('category', category), material, **fields)
+        return _add_part(name, project, fields.pop('category', category), material, **fields)
     return add
 
 
@@ -288,10 +298,10 @@ def add_job(app):
 
 
 @pytest.fixture
-def sample_part(app, sample_material, season, category):
+def sample_part(app, sample_material, project, category):
     """Create a sample part with no jobs."""
     with app.app_context():
-        yield _add_part('Test Part', season, category, sample_material)
+        yield _add_part('Test Part', project, category, sample_material)
 
 
 @pytest.fixture
@@ -305,10 +315,10 @@ def sample_job(app, sample_part, sample_tool):
 
 
 @pytest.fixture
-def sample_cut_job(app, sample_material, sample_end_mill, season, category):
+def sample_cut_job(app, sample_material, sample_end_mill, project, category):
     """Create a sample cut job, with one circle, on a part of its own."""
     with app.app_context():
-        part = _add_part('Test Cut Part', season, category, sample_material)
+        part = _add_part('Test Cut Part', project, category, sample_material)
         yield _add_job(
             part, 'Cut', 'cut', sample_end_mill,
             [f.circle(1.0, f.single(5.0, 5.0))]
@@ -351,10 +361,10 @@ def general_settings(app):
 
 
 @pytest.fixture
-def sample_tube_job(app, sample_tube_material, sample_tool, season, category):
+def sample_tube_job(app, sample_tube_material, sample_tool, project, category):
     """Create a sample drill job on a part made of tube."""
     with app.app_context():
-        part = _add_part('Test Tube Part', season, category, sample_tube_material,
+        part = _add_part('Test Tube Part', project, category, sample_tube_material,
                          working_length=24.0)
         yield _add_job(
             part, 'Drill', 'drill', sample_tool,

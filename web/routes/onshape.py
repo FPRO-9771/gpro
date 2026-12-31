@@ -67,6 +67,8 @@ def part():
     return render_template('onshape/part.html', plan=plan,
                            prints=run_web_op('list_prints_of_onshape_part',
                                              {'onshape_id': plan.part.id}).parts,
+                           projects=run_web_op('list_projects').projects,
+                           place=run_web_op('suggest_onshape_place', {'onshape_id': plan.part.id}),
                            categories=run_web_op('list_categories').categories)
 
 
@@ -75,7 +77,7 @@ def part():
 def import_part():
     """Create the GPRO part and open it."""
     created = flash_op('import_onshape_part',
-                       form_data(['id', 'name', 'category', 'material_id'],
+                       form_data(['id', 'name', 'project_id', 'category', 'material_id'],
                                  checkboxes=['cut_to_length']),
                        'Part created from Onshape. Check every job before cutting.')
     if not created:

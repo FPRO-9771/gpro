@@ -213,6 +213,63 @@ body {
     border-left: 4px solid var(--bs-primary);
 }
 
+/* A project's parts, and a season's projects. On a phone only the names are shown */
+.folder-table .part-material { width: 25%; }
+.folder-table .part-jobs { width: 11%; }
+.folder-table .part-modified { width: 17%; }
+.folder-table .part-actions { width: 14%; }
+
+.project-table tr { position: relative; }
+
+.project-table td {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+}
+
+.project-table .bi-folder-fill {
+    margin-right: 0.75rem;
+    color: var(--bs-primary);
+    font-size: 1.25rem;
+    vertical-align: -0.1em;
+}
+
+.folder-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    border: 0;
+    text-align: left;
+}
+
+.part-kind {
+    display: inline-block;
+    width: 1.5rem;
+    color: #6c757d;
+}
+
+.pick { display: none; }
+
+.picking .pick {
+    display: inline-block;
+    margin-right: 0.6rem;
+}
+
+.move-bar {
+    position: sticky;
+    bottom: 1rem;
+    z-index: 5;
+}
+
+@media (max-width: 575.98px) {
+    .folder-table { min-width: 0; }
+    .folder-table .part-material,
+    .folder-table .part-jobs,
+    .folder-table .part-modified,
+    .folder-table .part-actions { display: none; }
+    .folder-table .part-name { width: auto; }
+}
+
 .onshape-card {
     border-left: 4px solid var(--onshape);
 }

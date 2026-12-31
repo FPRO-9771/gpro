@@ -54,14 +54,14 @@ team on fpro.team. They ask the coach, and come back to this chat afterwards.
 
 **Step 2: connect GPRO to Claude.** Ask them to:
 
-1. Open https://cnc.fpro.team/account and press **Add GPRO to Claude**. Claude opens with the name
+1. Open https://fpro.team/connect and press **Add to Claude** beside GPRO. Claude opens with the name
    and address filled in.
 2. Add it, then connect it. When GPRO asks, press **Allow**.
 3. **Start a new chat,** add this file again, and say "Let's get set up". A chat that was already open
    may not see the new tools.
 
-If the button doesn't work: in Claude open **Customize**, then **Connectors**, then **Add custom
-connector**. The name is `GPRO` and the address is `https://cnc.fpro.team/mcp`.
+If the button doesn't work, the same page says how to add it by hand. The name is `GPRO` and the
+address is `https://cnc.fpro.team/mcp`.
 
 If it is connected but you still have no GPRO tools, ask them to check that GPRO is switched on for
 this chat, in the menu by the message box.

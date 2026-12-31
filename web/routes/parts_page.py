@@ -1,5 +1,5 @@
 """What the pages that share templates/parts_base.html have in common: the In GPRO tab
-(main.py), the In Onshape tab (onshape.py) and the search over both (main.py)."""
+(main.py and projects.py), the In Onshape tab (onshape.py) and the search over both (main.py)."""
 import re
 from itertools import groupby
 
@@ -23,15 +23,21 @@ def _selected_season(seasons):
     return seasons.current_season_id
 
 
-def page_frame():
-    """What parts_base.html needs: the seasons, the one shown and its parts, and the lists
-    for the New Part form."""
+def page_frame(project_id=None):
+    """What parts_base.html needs: the seasons, the one shown and its projects and parts, and the
+    lists for the New Part form. With ``project_id``, that project, or None if there is no such
+    one, and its season."""
     seasons = run_web_op('list_seasons')
-    season_id = _selected_season(seasons)
+    projects = run_web_op('list_projects').projects
+    project = next((project for project in projects if project.id == project_id), None)
+    season_id = project.season.id if project else _selected_season(seasons)
     season = next((season for season in seasons.seasons if season.id == season_id), None)
     return {
         'seasons': seasons.seasons,
         'season': season,
+        'projects': projects,
+        'project': project,
+        'season_projects': [item for item in projects if item.season.id == season_id],
         'prints': printed_parts(season),
         'parts': run_web_op('list_parts', {'season_id': season_id}).parts if season_id else [],
         'all_categories': run_web_op('list_categories').categories,
@@ -39,11 +45,19 @@ def page_frame():
     }
 
 
-def by_category(parts):
-    """(category, its parts) for each category. list_parts orders by category, so each
-    category's parts are together."""
-    return [(category, list(group))
-            for category, group in groupby(parts, key=lambda part: part.category.name)]
+def natural(text):
+    """To sort by: ignores case, and puts 10 after 9."""
+    return [(piece.isdigit(), int(piece) if piece.isdigit() else piece)
+            for piece in re.split(r'([0-9]+)', text.lower())]
+
+
+def by_category(parts, prints):
+    """(category, its parts) for each category: those to cut and to 3D print together, by name."""
+    def category(part):
+        return natural(part.category.name)
+    everything = sorted([*parts, *prints], key=lambda part: (category(part), natural(part.name)))
+    return [(group[0].category.name, group)
+            for group in (list(group) for _, group in groupby(everything, key=category))]
 
 
 def onshape_urls():

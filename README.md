@@ -4,7 +4,7 @@ A web-based G-code generator for OMIO CNC machines, built for FIRST Robotics tea
 
 ## Features
 
-- **Parts and jobs**: A part is one piece of stock; each job on it is one tool and one G-code program. Parts are grouped by season and robot subsystem
+- **Parts and jobs**: A part is one piece of stock; each job on it is one tool and one G-code program. Parts are filed by season, project (a robot) and robot subsystem
 - **Multiple operation types**: Drill holes, circular cuts, hexagonal cuts, line cuts
 - **Pattern support**: Single points, linear patterns, grid patterns
 - **Visual preview**: See toolpath before generating G-code
@@ -55,7 +55,7 @@ See [Deployment](docs/deploy.md) for the database, settings and first-time setup
 ## Usage
 
 1. **Configure Settings**: Set up your machine limits, tools, and materials
-2. **Create a Part**: Give it a name, a category and a material
+2. **Create a Part**: In a project, give it a name, a category and a material
 3. **Add Jobs**: A drill job or a cut job, each with its tool and its operations (drill holes, circles, hexagons, or line paths)
 4. **Preview**: Verify the toolpath visually
 5. **Download**: Generate and download G-code as a ZIP file, for one job or the whole part

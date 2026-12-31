@@ -21,13 +21,17 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
 │   ├── oauth/                  # Connecting an AI app to /mcp: the Allow page, and "can't connect" (extend bare.html)
 │   ├── account.html            # Who you are signed in as; how to add GPRO to Claude
 │   ├── parts_base.html         # Parts page frame: heading, search, the In GPRO and In Onshape tabs
-│   ├── index.html              # Parts page, In GPRO tab: one season's parts, grouped by category
+│   ├── index.html              # Parts page, In GPRO tab: one season's projects
+│   ├── project.html            # Parts page, inside a project: a folder for each category
 │   ├── search.html             # Parts page, search results (_search_results.html is the results alone)
 │   ├── onshape/                # Parts page, In Onshape tab (library.html, _document.html, _rows.html); importing a part (part.html)
 │   ├── partials/               # Reusable components
 │   │   ├── modal_footer.html   # Modal buttons
 │   │   ├── unsaved_indicator.html # Floating Unsaved changes / Save / Discard box
-│   │   ├── part_cards.html     # GPRO's parts: a card per category, a row per part
+│   │   ├── part_rows.html      # GPRO's parts as rows: to cut and to 3D print, together
+│   │   ├── place_fields.html   # Where a part is filed: project and category, inside a form
+│   │   ├── project_options.html # The options of a project select, by season
+│   │   ├── project_modal.html  # New Project / Rename Project form
 │   │   ├── onshape_logo.html, gpro_mark.html # The two tools' logos
 │   │   └── part_form_modal.html # New Part / Edit Part form
 │   ├── guides/                 # The public guides: the start file and the list, and one guide (Markdown from guides/)
@@ -186,9 +190,15 @@ Both tabs are cards with compact rows (`.part-table`, fixed column widths, so th
 card to card). Colour says where a part is: GPRO purple (`.gpro-card`, **Open**), Onshape green
 (`.onshape-card`, `.btn-outline-onshape`, **Import**). A part in both carries the other's logo.
 
-**In GPRO (`index.html`, `/`).** One season's parts, a card per category (`partials/part_cards.html`).
+**In GPRO (`index.html`, `/`).** One season's projects, a row each.
 The season comes from `?season=`, then the `season` cookie (set whenever `?season=` is used), then
-the current season. Empty states: no seasons at all, and no parts in the season.
+the current season. Empty states: no seasons at all, and no projects in the season.
+
+**A project (`project.html`, `/projects/<id>`).** A card per category that folds, with parts to cut and to
+3D print together (`by_category()`; rows from `partials/part_rows.html`). **Select** (`Parts.initPicking`)
+shows a tick box on each row and a bar with **Move**; the boxes belong to the move window's form. The menu
+has renaming, another season, checking prints for changes, and deleting an empty project. On a phone, rows
+show only names (`.folder-table`).
 
 **In Onshape (`onshape/library.html`, `/onshape/?folder=`).** One folder of GPRO's saved copy:
 
@@ -211,7 +221,7 @@ size, material, each different flat face drawn from its geometry, and what is cu
 Then the import form and the jobs GPRO would make, or why it can't. All from `read_onshape_part`,
 which spends one Onshape call the first time a Part Studio is read.
 
-**Search (`search.html`, `/search?q=`).** GPRO's parts of every season, then Onshape's. A part that
+**Search (`search.html`, `/search?q=`).** GPRO's parts of every season, each saying where it is filed, then Onshape's. A part that
 is in both is shown once, under GPRO, whichever of its two names matched. `parts.js` asks for
 the results alone (`&fragment=1`) while someone types.
 
@@ -243,7 +253,8 @@ the outputs of `get_part` and `list_tools` and the part's material as
 ### Part Form (`partials/part_form_modal.html`)
 
 One modal (`#partFormModal`) for New Part (home) and Edit Part (part page). Set
-`form_part` to edit; otherwise set `form_season`. `form_categories` fills a
+`form_part` to edit; otherwise `form_project` is the project to offer. `projects`
+fills the project select. `form_categories` fills a
 `<datalist>`, so the category input offers existing names and accepts a new one.
 
 ```html
@@ -356,6 +367,7 @@ only if the page has the element it works on:
 |--------|----------|------|
 | `initAutoSubmit` | `select[data-auto-submit]` | Submits its form on change (season selector) |
 | `initSearch` | `#part-search` | Shows what matches in GPRO and Onshape in place of the page, while typing |
+| `initPicking` | `#project-parts` | **Select**: tick boxes on a project's parts, and the bar that moves them |
 | `initTubeLength` | `select[data-part-material]` | Shows `[data-tube-only]` when the material is a tube |
 
 ### Part Editor (`part-editor.js`, `part-editor-tree.js`, `part-editor-preview.js`)

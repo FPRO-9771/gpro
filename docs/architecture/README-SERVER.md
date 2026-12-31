@@ -45,12 +45,14 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     ├── routes/         # Flask blueprints (thin callers of ops)
     │   ├── main.py     # Home
     │   ├── auth.py     # The signed-in person's own page
+    │   ├── projects.py # Parts page inside a project; projects; moving parts
     │   ├── parts.py    # Part screen and its form posts
     │   ├── settings.py # Settings management
     │   └── api.py      # /api/ops/<name> endpoint
     ├── services/       # Business logic
     │   ├── errors.py            # NotFoundError, InvalidError, ConflictError
     │   ├── part_service.py
+    │   ├── project_service.py   # Projects, and where an Onshape part belongs
     │   ├── job_service.py
     │   ├── operation_service.py # Ids, ordering, conversion to the engine's input
     │   ├── settings_service.py  # Materials, tools, settings, seasons, categories
@@ -178,11 +180,9 @@ main_bp = Blueprint('main', __name__)
 @main_bp.route('/')
 @login_required
 def index():
-    """Home page - the parts of one season, grouped by category."""
-    seasons = run_web_op('list_seasons')
-    season_id = _selected_season(seasons)   # ?season=, then the cookie, then the current season
-    parts = run_web_op('list_parts', {'season_id': season_id}).parts if season_id else []
-    # ... render index.html with the parts grouped by category;
+    """Home page - the projects of one season."""
+    frame = page_frame()   # the season: ?season=, then the cookie, then the current season
+    # ... render index.html with the season's projects;
     # remember a season chosen with ?season= in a cookie
 ```
 
@@ -209,7 +209,7 @@ def view(part_id):
 @login_required
 def update(part_id):
     """Save the part form. A blank material or tube length clears it."""
-    data = {'part_id': part_id, **form_data(['name', 'category'])}
+    data = {'part_id': part_id, **form_data(['name', 'project_id', 'category', 'tube_axis'])}
     data.update(form_data(['material_id', 'working_length'], blank_as_none=True))
     flash_op('update_part', data, 'Part saved')
     return redirect(url_for('parts.view', part_id=part_id))
@@ -232,7 +232,8 @@ bad ones is the op input model's job, so a bad value becomes a flashed error.
 
 | Blueprint | Pages | Form posts |
 |-----------|-------|------------|
-| `main` | `/` (parts of one season) | |
+| `main` | `/` (projects of one season), `/search` | |
+| `projects` | `/projects/<id>` (a project's parts) | `create`, `<id>/update` (name, season), `<id>/delete`, `<id>/move` (the ticked parts) |
 | `auth` | `/account`; `/login` only goes on to `/sign-in` | |
 | `fpro_sign_in` | `/sign-in`, `/sign-in/return`, `/sign-out` | |
 | `parts` | `/parts/<id>` | `create`, `<id>/update`, `<id>/duplicate`, `<id>/delete`; `<id>/jobs/create`. Everything else about jobs is done by the part screen's editor through `/api/ops` |
@@ -277,13 +278,24 @@ op error. Simple lookups (`get`) return `None` instead.
 
 | Method | What |
 |--------|------|
-| `get_all(season_id=None, category_id=None)` | One season's parts (the current season by default), by category then name |
+| `get_all(season_id=None, category_id=None, project_id=None)` | The parts of one project, or of one season (the current one by default), by category then name |
 | `get(part_id)` / `require(part_id)` | One part, or `None` / `NotFoundError` |
-| `create(data)` | New part with no jobs. `category` is a name (get-or-create); `season_id` defaults to the current season |
+| `create(data)` | New part with no jobs. `category` is a name (get-or-create); `project_id` is required |
 | `update(part_id, data)` | Changes the fields in `data` |
-| `duplicate(part_id, new_name=None, season_id=None)` | Deep copy with its jobs; operations and points get new ids |
+| `move(part_ids, printed_part_ids, project_id=None, category=None)` | Files parts of both kinds elsewhere, all or none. They keep their `modified_at` |
+| `duplicate(part_id, new_name=None, project_id=None)` | Deep copy with its jobs; operations and points get new ids |
 | `delete(part_id)` | Deletes the part and its jobs |
 | `touch(part)` | Raises `version` and `modified_at`. Called by every write to a part or its jobs |
+
+### ProjectService (`web/services/project_service.py`)
+
+`get_all`, `require`, `create`, `update` (name, season) and `delete` (only when empty), and:
+
+| Method | What |
+|--------|------|
+| `contents()` | How many parts to cut and to print each project has, and when one last changed |
+| `suggest(onshape_id)` | Where an Onshape part belongs: the project with other parts of its document, or else with the document's name; and the category named like its folder of tabs |
+| `for_restored(project_id, season_id)` | Where a deleted part goes back: its project, or one called "Restored" if that has gone |
 
 ### JobService (`web/services/job_service.py`)
 

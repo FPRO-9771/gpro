@@ -244,16 +244,16 @@ def test_a_fault_in_comparing_never_breaks_a_page(plate, client, monkeypatch):
     edit(plate, f.circle(0.75, f.single(2, 2)))
     monkeypatch.setattr(OnshapeExportService, '_export_update', staticmethod(lambda *a: 1 / 0))
     assert client.get(f'/parts/{plate.id}').status_code == 200
-    assert client.get(f'/?season={plate.season_id}').status_code == 200
+    assert client.get(f'/projects/{plate.project_id}').status_code == 200
 
 
 def test_pages_and_claude_say_it_is_out_of_date(plate, client):
     from web.mcp.render import render
     edit(plate, f.circle(0.75, f.single(2, 2)))
-    assert 'Out of date' in client.get(f'/?season={plate.season_id}').get_data(as_text=True)
+    assert 'Out of date' in client.get(f'/projects/{plate.project_id}').get_data(as_text=True)
     page = client.get(f'/parts/{plate.id}').get_data(as_text=True)
     assert 'id="onshapeUpdate"' in page and 'Out of date: 1 hole' in page
-    listed = render('list_parts', run_op('list_parts', {'season_id': plate.season_id}, MCP), {})
+    listed = render('list_parts', run_op('list_parts', {'project_id': plate.project_id}, MCP), {})
     assert 'out of date' in listed
     read = render('get_part', run_op('get_part', {'part_id': plate.id}, MCP), {})
     assert 'onshape: out of date: 1 hole 1" to 0.75"' in read
@@ -312,5 +312,6 @@ def test_the_deleted_parts_page(plate, client):
 
 def test_moving_a_part_to_another_season(plate):
     season = run_op('create_season', {'name': '2028'}, WEB)
-    assert run_op('update_part', {'part_id': plate.id, 'season_id': season.id}, MCP).season.name == '2028'
+    project = run_op('create_project', {'name': 'Robot', 'season_id': season.id}, WEB)
+    assert run_op('update_part', {'part_id': plate.id, 'project_id': project.id}, MCP).season.name == '2028'
     assert [p.id for p in run_op('list_parts', {'season_id': season.id}, MCP).parts] == [plate.id]

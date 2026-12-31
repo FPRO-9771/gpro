@@ -52,7 +52,8 @@ def onshape(app, monkeypatch, tmp_path):
                     for f in self.paths[url.split('/')[-1]]] + [
                     {'id': TEAM_ID, 'name': 'FPro', 'resourceType': 'resourcecompanyowner'}]}
             elif url.endswith('/contents'):
-                answer = {'elements': [{'id': 't1', 'name': 'Side Plate'}, {'id': 't2', 'name': 'Part Studio 2'}],
+                answer = {'elements': [{'id': 't1', 'name': 'Side Plate', 'microversionId': 'm1'},
+                                       {'id': 't2', 'name': 'Part Studio 2'}],
                           'folders': self.tab_folders}
             elif url.startswith('/parts'):
                 answer = self.parts
@@ -109,6 +110,14 @@ def test_loading_a_document_happens_once(copied):
     calls = len(copied.calls)
     Library.load_document('robot')
     assert len(copied.calls) == calls == 2
+
+
+def test_loading_a_document_notes_the_change_ids_of_its_tabs(copied):
+    assert Library.tabs('robot') == {'tabs': {}, 'tabs_checked_at': None}
+    Library.load_document('robot')
+    assert Library.tabs('robot')['tabs'] == {'t1': 'm1'}
+    Library.add_part('robot', 'New Plate', part('t3', 'A', 'New Plate'))
+    assert Library.tabs('robot')['tabs'] == {'t1': 'm1'} and Library.tabs('robot')['tabs_checked_at']
 
 
 def test_pictures_are_fetched_when_asked_for_and_again_after_a_change(copied):

@@ -6,7 +6,7 @@ This document describes the database models, schemas, and data conventions in GP
 
 GPRO uses SQLAlchemy ORM with Flask-Migrate for database management. The data layer includes:
 
-- SQLAlchemy models: `Season`, `Category`, `Part`, `Job`, `Material`, `Tool`,
+- SQLAlchemy models: `Season`, `Project`, `Category`, `Part`, `Job`, `Material`, `Tool`,
   `MachineSettings`, `GeneralSettings`, `OnshapeLink`, `OnshapeCall`, `OnshapeAllowance`, `DeletedPart`
 - JSON fields for nested data (a job's operations, a material's cutting parameters)
 - Singleton pattern for settings
@@ -31,17 +31,20 @@ web/
 
 ## Database Models
 
-### Part, Job, Season and Category
+### Part, Job, Season, Project and Category
 
 A **Part** is one piece of stock and everything machined from it. It has ordered
 **Jobs**. A Job is one setup: one type (drill or cut), one tool, one G-code program.
-Parts are filed under a **Season** and a **Category** (a robot subsystem).
+Parts are filed like tabs in Onshape: a **Season** holds **Projects** (a robot, or things made
+together, like an Onshape document), and in a project each part has a **Category** (a robot
+subsystem, like a folder of tabs). `PrintedPart` is filed the same way.
 
 | Table | Columns | Notes |
 |-------|---------|-------|
 | `season` | `id`, `name` | Name is unique, e.g. "2027". The current season is `general_settings.current_season_id`. |
-| `category` | `id`, `name` | Unique ignoring case (index on `lower(name)`). Shared by every season. Created on demand when a part names a new one. |
-| `part` | `id` (UUID), `name`, `season_id`, `category_id`, `material_id`, `working_length`, `tube_sides`, `tube_axis`, `version`, `created_at`, `modified_at` | Season and category are required; material is optional. `working_length`, `tube_sides` and `tube_axis` are for tube stock. |
+| `project` | `id`, `season_id`, `name` | Name is unique in its season, ignoring case. Ids are never used again, so a deleted part can't be restored into another project. Only an empty one can be deleted. |
+| `category` | `id`, `name` | Unique ignoring case (index on `lower(name)`). Shared by every project. Created on demand when a part names a new one. |
+| `part` | `id` (UUID), `name`, `project_id`, `category_id`, `material_id`, `working_length`, `tube_sides`, `tube_axis`, `version`, `created_at`, `modified_at` | Project and category are required; material is optional. `part.season` is its project's. `working_length`, `tube_sides` and `tube_axis` are for tube stock. |
 | `job` | `id` (UUID), `part_id`, `position`, `name`, `job_type`, `tool_id`, `operations`, `tube_side`, `created_at`, `modified_at` | Deleting a part deletes its jobs. `position` is the run order in the part, from 0. |
 
 - **Material and `working_length` are on the part**: one piece of stock, one material.
@@ -325,7 +328,7 @@ class GeneralSettings(db.Model):
 
     # ... lead-in, feed reduction and bounds settings ...
 
-    # The season new parts go into and the home screen opens on
+    # The season new projects go into and the home screen opens on
     current_season_id = db.Column(db.Integer, db.ForeignKey('season.id'), nullable=True)
 ```
 
@@ -367,8 +370,9 @@ Onshape's own usage page. The count goes on from there until the year renews.
 
 ### PrintedPart
 
-A part from Onshape to be 3D printed (`printed_part`): name, season, category, where it is in
-Onshape, `size_mm`, and `model`, the hash that names its file. See `README-PRINTING.md`.
+A part from Onshape to be 3D printed (`printed_part`): name, project, category, where it is in
+Onshape, `size_mm`, `model`, the hash that names its file, and
+`tab_version`, the state of its Onshape tab the model came from. See `README-PRINTING.md`.
 
 ### PrintHelper
 
@@ -394,12 +398,12 @@ someone did is kept with their name as it was: `OnshapeCall.who`, `PrintRun.sent
 ## Entity Relationships
 
 ```
-Season ◀──┐
-          ├── Part ──────> Material ──> gcode_standards (JSON)
-Category ◀┘    │
-               └──< Job ─> Tool
-                     │
-                     └──> operations (JSON list)
+Season ◀── Project ◀──┐
+                      ├── Part ──────> Material ──> gcode_standards (JSON)
+Category ◀────────────┘    │
+                           └──< Job ─> Tool
+                                 │
+                                 └──> operations (JSON list)
 
 MachineSettings (singleton, id=1)
 
@@ -441,7 +445,7 @@ migrations/
 ## Seed Data (`seed_data.py`)
 
 Fills an empty database: machine and general settings, materials with cutting
-parameters, tools, the season "2027" (as the current season) and one sample part with a
+parameters, tools, the season "2027" (as the current season) and a project with one sample part with a
 drill job and a cut job. Each step is skipped if its data is already there, so it is
 safe to run again.
 
@@ -473,7 +477,8 @@ Business rules are checked in services, which raise the errors in
 
 - `JobService`: the tool matches the job type; operations belong in the job's type;
   `save_part_jobs` and `reorder_jobs` name every job of the part exactly once.
-- `PartService`: the material and season exist.
+- `PartService`: the material and project exist.
+- `ProjectService`: the season exists, and has no other project by that name; a project is empty before it is deleted.
 - `SettingsService`: season and category names are not already in use.
 - `GCodeService.validate(job, operations=None)`: what generation needs (material, tool,
   at least one point, everything inside machine bounds). It can check unsaved

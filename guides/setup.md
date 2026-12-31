@@ -25,7 +25,7 @@ For a team member who wants Claude's help designing parts. It takes about ten mi
 ## Or connect it yourself
 
 1. In GPRO, open the menu under your name and choose **Account**.
-2. Press **Add GPRO to Claude** and follow the steps. When GPRO asks, press **Allow**.
+2. Press **Add GPRO to Claude**. On the page that opens, press **Add to Claude** beside GPRO and follow the steps. When GPRO asks, press **Allow**.
 3. In a new chat, ask: *"Which GPRO guides are there?"* If Claude lists them, it works.
 
 You never need an Onshape key. GPRO has the team's.

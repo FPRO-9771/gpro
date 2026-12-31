@@ -232,6 +232,9 @@ class GCodeService:
             problem("No material selected")
         if not tool:
             problem("No drill tool selected" if is_drill else "No end mill tool selected")
+        if material and tool and not GCodeService.build_tool_params(material, tool):
+            problem(f"{tool.description or f'The {tool.size:g} {tool.size_unit} tool'} has no speeds and feeds "
+                    f"for {material.display_name}. A mentor adds them under Settings, Materials")
 
         # Validate stepdown for cutting operations (blocking errors)
         if not is_drill and tool and material:

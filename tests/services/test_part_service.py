@@ -15,8 +15,8 @@ from web.services.settings_service import SettingsService
 
 class TestPartService:
 
-    def test_new_part_starts_at_version_one(self, app, season):
-        part = PartService.create({'name': 'Gusset', 'category': 'Intake'})
+    def test_new_part_starts_at_version_one(self, app, project):
+        part = PartService.create({'project_id': project.id, 'name': 'Gusset', 'category': 'Intake'})
         assert part.version == 1
         assert part.created_at is not None
 

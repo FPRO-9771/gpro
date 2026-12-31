@@ -4,10 +4,10 @@ Anyone who can sign in to GPRO can add it to Claude (or another AI app that spea
 Model Context Protocol) as a connector, and ask it to make, change and check parts, or
 to look up and change materials, tools and cutting parameters. The connector address is `https://cnc.fpro.team/mcp`.
 
-The instructions for people are the card on the **Account** page: a button that opens
-Claude's "Add custom connector" box with the name and address filled in, the address to
-paste, and the command for Claude Code
-(`claude mcp add --transport http gpro https://cnc.fpro.team/mcp`).
+The instructions for people are https://fpro.team/connect, the one page for all the team's
+connectors (in the `fpro-website` repo: "Offer a site in Claude" in its `docs/patterns.md`).
+The card on the **Account** page links there. GPRO's name, address and description on that page
+are in that repo's `fpro/site.py`.
 
 It is built the way ScoutPro's is (that project's `docs/mcp.md`): a plain Flask route,
 no MCP library and no second server.
@@ -101,6 +101,16 @@ tabs, their folders and their parts. Both read GPRO's saved copy, which only a p
 Uploading and updating spend the team's limited calls, so they are refused without `approved_calls`, and an update that
 would undo someone's work in Onshape is refused until it names it (`web/ops/onshape_export.py`,
 `plans/onshape-json/sync.md`). What Claude is told, warnings first, is in `web/mcp/render.py` ("Onshape").
+
+### 3D printed parts
+
+`list_printed_parts` and `get_printed_part` let Claude see them: name, size, page, and whether the model may be out of
+date as of the last check. Getting models, checking and printing are a person's.
+
+### Sorting parts
+
+Claude can make and rename projects and move parts of both kinds between them (`create_project`, `update_project`,
+`move_parts`). It can't delete a project. How to name them is in the tools and in `guides/standards.md`.
 
 ### Not built yet
 

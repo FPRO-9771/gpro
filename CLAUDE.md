@@ -80,6 +80,7 @@ This project has comprehensive documentation. Reading it first will save time an
 
 3. **Check for existing patterns** in services:
    - `web/services/part_service.py` - Part CRUD, duplicate, version bump (`touch`)
+   - `web/services/project_service.py` - Projects (what a season's parts are filed under), where an Onshape part belongs
    - `web/services/job_service.py` - Jobs of a part: CRUD, save all, move, reorder
    - `web/services/operation_service.py` - Operation ids, ordering, conversion to the engine's input, mirroring
    - `web/services/tube_service.py` - A tube's four sides, the order its jobs run in, cutting it off
@@ -95,13 +96,14 @@ This project has comprehensive documentation. Reading it first will save time an
    - `templates/partials/modal_footer.html` - Modal buttons
    - `templates/partials/unsaved_indicator.html` - Floating Unsaved changes / Save / Discard box
    - `templates/parts_base.html` - Frame of the parts page: search, In GPRO and In Onshape tabs
-   - `templates/partials/part_cards.html` - GPRO parts as category cards; `templates/onshape/_rows.html` for Onshape's
+   - `templates/partials/part_rows.html` - GPRO parts as rows, to cut and to 3D print; `templates/onshape/_rows.html` for Onshape's
+   - `templates/partials/place_fields.html` - Project and category fields, for any form that files a part
    - `templates/partials/part_form_modal.html` - New Part / Edit Part form
 
 5. **Check for existing JS utilities** in static:
    - `static/js/notify.js` - Notifications and confirmations: `Notify.success/error/warning/info(message)`, `await Notify.confirm(message, options)`, `data-confirm` on forms; never `alert()`, `confirm()` or inline alert markup
    - `static/js/api.js` - API communication (`API.op(name, params)`)
-   - `static/js/parts.js` - Parts page and the part form (search, season selector, tube length)
+   - `static/js/parts.js` - Parts page and the part form (search, season selector, tube length, ticking parts to move)
    - `static/js/onshape.js` - Parts page: buttons that copy from Onshape, opening a document
    - `static/js/part-editor.js` - Part screen: state, saving, job actions (`PartEditor`)
    - `static/js/part-editor-tree.js` - Part screen: the accordion of jobs, operations and points (`PartTree`)
@@ -158,7 +160,7 @@ onshape_export/         # GPRO part → Onshape. Walled off: only web/services/o
    - **Ops**: Every action declared once in `web/ops/`; UI, API and MCP all call `run_op()`
 3. **Static Service Methods**: No instance state, all methods are `@staticmethod`
 4. **Singleton Settings**: Machine/General settings auto-create with `id=1`
-5. **Parts and Jobs**: A Part (one piece of stock) has ordered Jobs (one tool, one G-code program each)
+5. **Seasons, Projects, Parts and Jobs**: A Season has Projects (a robot), and a Project has Parts. A Part (one piece of stock) has ordered Jobs (one tool, one G-code program each)
 6. **JSON Operations**: A job's operations are a JSON list (type + shared settings + points), with one schema in `web/ops/operations.py`
 
 ## Development Commands
@@ -203,7 +205,7 @@ Do not add per-feature API routes. Every action is an op.
    typed input and output models, every input field described
 4. Call it with `API.op(...)` from JS or `run_web_op` / `flash_op` from a page route
 5. Only if AI should be able to use it: add its name to `web/ops/mcp_allowlist.py`
-6. Add tests in `tests/ops/` (fixtures `sample_part`, `sample_job`, `add_part`, `add_job`, `add_user`; operation builders in `tests/factories.py`). The `client` fixture is signed in as a mentor; `anon_client` is signed out
+6. Add tests in `tests/ops/` (fixtures `project`, `sample_part`, `sample_job`, `add_part`, `add_job`, `add_user`; operation builders in `tests/factories.py`). The `client` fixture is signed in as a mentor; `anon_client` is signed out
 
 ### Adding a New Template
 

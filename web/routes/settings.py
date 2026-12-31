@@ -15,7 +15,7 @@ MATERIAL_FIELDS = ['display_name', 'base_material', 'form',
 ACTIONS = {
     'upload': 'Upload a part', 'update': 'Update a part', 'read_part': "Read a part's shape", 'load_parts': "Load a document's parts",
     'load_pictures': 'Get pictures', 'copy_folders': 'Refresh folders',
-    'get_model': 'Get a model to print', 'other': 'Other',
+    'get_model': 'Get a model to print', 'check_prints': 'Check prints for changes', 'other': 'Other',
 }
 
 

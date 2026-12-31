@@ -29,13 +29,13 @@ SPOOLS = [{'id': 0, 'name': 'Slot 1: PLA', 'type': 'PLA', 'color': 'FF0000'},
 
 
 @pytest.fixture
-def lab(app, season, category, tmp_path, monkeypatch):
+def lab(app, project, category, tmp_path, monkeypatch):
     """A part to print and a printer, with a slicer that is stood in for."""
     service.forget()
     monkeypatch.setenv('PRINT_FILES_DIR', str(tmp_path / 'prints'))
     monkeypatch.setattr(SlicerClient, 'slice', staticmethod(
         lambda model, **_: {'file': b'PK print file', 'seconds': 1440, 'grams': 6.4}))
-    part = PrintedPart(name='Bracket', season_id=season.id, category_id=category.id, document_id='d',
+    part = PrintedPart(name='Bracket', project_id=project.id, category_id=category.id, document_id='d',
                        workspace_id='w', element_id='e', onshape_part_id='p', **PrintService._keep(cube()))
     printer = Printer(name='Lab A1', ip_address='10.0.0.9', access_code='secret')
     db.session.add_all([part, printer])

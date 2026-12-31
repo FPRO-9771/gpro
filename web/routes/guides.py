@@ -18,6 +18,8 @@ START_FILE = 'FPRO-GPRO.md'
 GROUPS = {
     'team': ('For you', 'bi-person', 'Things you do yourself, step by step.'),
     'shop': ('Sizes and standards', 'bi-rulers', 'Look up a size. Claude uses these too, for anything you leave out.'),
+    'robot': ('Designing a whole robot', 'bi-robot',
+              'For a project with many parts and several people: the order to work in, and the build guide.'),
     'claude': ('What Claude reads', 'bi-stars',
                'Claude opens these by itself, so you never have to. Read them to see how it works.'),
 }

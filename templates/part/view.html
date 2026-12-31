@@ -8,8 +8,8 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
     <div class="d-flex align-items-center gap-3">
-        <a href="{{ url_for('main.index', season=part.season.id) }}" class="btn btn-outline-secondary btn-sm">
-            <i class="bi bi-arrow-left"></i> Parts
+        <a href="{{ url_for('projects.view', project_id=part.project.id) }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> {{ part.project.name }}
         </a>
         <div>
             <h3 class="mb-0">{{ part.name }}</h3>
@@ -17,7 +17,7 @@
                 {% if material %}{{ material.display_name }}{% else %}<em>No material</em>{% endif %}
                 {% if part.working_length %}· {{ part.working_length }}" long{% endif %}
                 {% if is_tube %}· lies along {{ part.tube_axis | upper }}{% endif %}
-                · {{ part.category.name }} · {{ part.season.name }}
+                · {{ part.season.name }} › {{ part.project.name }} › {{ part.category.name }}
             </div>
         </div>
     </div>
@@ -39,14 +39,7 @@
                         <button type="submit" class="dropdown-item"><i class="bi bi-copy"></i> Duplicate</button>
                     </form>
                 </li>
-                {% if current_season and current_season.id != part.season.id %}
-                <li>
-                    <form action="{{ url_for('parts.duplicate', part_id=part.id) }}" method="POST">
-                        <input type="hidden" name="season_id" value="{{ current_season.id }}">
-                        <button type="submit" class="dropdown-item"><i class="bi bi-copy"></i> Duplicate into {{ current_season.name }}</button>
-                    </form>
-                </li>
-                {% endif %}
+                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#duplicateModal"><i class="bi bi-copy"></i> Duplicate into Another Project</button></li>
                 <li><hr class="dropdown-divider"></li>
                 <li>
                     <form action="{{ url_for('parts.delete', part_id=part.id) }}" method="POST"
@@ -228,7 +221,7 @@
                     <label class="form-label">Part</label>
                     <select class="form-select" name="part_id" required>
                         {% for other in other_parts %}
-                        <option value="{{ other.id }}">{{ other.category.name }} / {{ other.name }}</option>
+                        <option value="{{ other.id }}">{{ other.project.name }} / {{ other.category.name }} / {{ other.name }}</option>
                         {% endfor %}
                     </select>
                     <div class="form-text">
@@ -256,6 +249,22 @@
 {% set controller = 'partEditor' %}
 {% set indicator_left = true %}
 {% include 'partials/unsaved_indicator.html' %}
+
+<div class="modal fade" id="duplicateModal" tabindex="-1" aria-labelledby="duplicateModalTitle">
+    <div class="modal-dialog">
+        <form class="modal-content" action="{{ url_for('parts.duplicate', part_id=part.id) }}" method="POST">
+            <div class="modal-header">
+                <h5 class="modal-title" id="duplicateModalTitle">Duplicate into Another Project</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="duplicateProject">Project</label>
+                <select class="form-select" id="duplicateProject" name="project_id" required>{% with chosen = none %}{% include 'partials/project_options.html' %}{% endwith %}</select>
+            </div>
+            {% with confirm_text = 'Duplicate' %}{% include 'partials/modal_footer.html' %}{% endwith %}
+        </form>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}

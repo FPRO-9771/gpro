@@ -49,7 +49,7 @@ Send window ──send_print──► PrintRun: waiting ◄──check_in_print_
 - **It checks which printer it is** before giving it the access code: the serial number, if Settings has it,
   and the certificate it had the first time. If a printer's certificate really has changed, delete
   `certificates.json` from the helper's folder on each Mac.
-- **Claude can look, not print.** `list_printer_status`, `list_printed_parts` and `list_print_runs` are on the MCP
+- **Claude can look, not print.** `list_printer_status` and `list_print_runs` are on the MCP
   allow list, with `guides/fixing-printers.md` for what to do. Nothing that prints, changes a printer or sets up a Mac
   is, nor anything that gives an access code. All printers are taken to be A1s, the only model
   `presets.json` has.
@@ -123,13 +123,25 @@ key comes from the `enroll_print_helper` op.
 ## PrintedPart
 
 Not a `Part`: that is stock with jobs to cut. A printed part is a model, and where it is in Onshape.
-Of its ops, only `list_printed_parts` is on the MCP allow list.
+AI may only look: `list_printed_parts` and `get_printed_part` are on the MCP allow list, and no others.
+
+**Is it still the shape in Onshape?** `PrintService.shapes` says `current`, `changed` or `unknown`, for no calls.
+
+- GPRO's copy of a document has a change id for each tab (`OnshapeLibrary.tabs`). Loading or refreshing the document
+  notes them, and so does **Check Prints for Changes** in a project's menu (`check_printed_parts`), for one call a document.
+- A print keeps the id its tab had when the model was got (`tab_version`), read *before* getting it, so an edit in
+  between shows as `changed`. If the tab's id is another now, it is `changed`.
+- It can't tell which part of the tab was edited, so it says "may be out of date".
+- `unknown` is a print got before GPRO knew its tab's id. Getting the latest once settles it, after a check.
+- **Not yet seen on the real Onshape:** that a tab's `microversionId` in `/documents/.../contents` changes only when that
+  tab is edited. In the list of *parts* it is the same for the whole document. If it is here too, the check marks
+  every print of a document after any edit in it: too many, but never too few.
 
 **Several at once.** `add_printed_parts` gets any number of parts of one tab for the two calls one part
 takes. Onshape's Part Studio export with `grouping=false` answers with a zip of one STL per part, named
 `<Part Studio> - <part>.stl`. The files don't carry part ids, so they are matched to the library by name,
 ignoring punctuation. A name that isn't there, or that two files share, is reported in `missing`, never
-guessed. A part already here this season is updated in place, so its address stays the same.
+guessed. A part already here that season is updated in place, so its project and its address stay the same.
 
 **When Onshape renumbers parts.** Editing a tab, most of all a script, can give its parts new ids.
 `PrintService.of_tab` finds a print by its part's id, or, once that id is gone from the tab, by name:

@@ -92,7 +92,7 @@ class TestAnswers:
 
     def test_a_list_is_a_table_without_its_empty_columns(self, app, sample_part):
         lines = answer('list_parts').splitlines()
-        assert lines[0].startswith('id|name|category|material_id')
+        assert lines[0].startswith('id|name|project|category|material_id')
         assert 'working_length' not in lines[0] and '|Test Part|' in lines[2]
 
     def test_an_empty_list_says_so(self, app):

@@ -289,9 +289,9 @@ The entry angle of a ramp, and the steepest slope of a trace (a short cut takes 
 
 **Settings > Seasons and Categories** controls how parts are filed.
 
-- **Seasons**: every part belongs to one season. **Add Season** creates one. **Make
-  Current** chooses the season new parts go into and the Parts page opens on.
-- **Categories**: the robot subsystems parts are grouped by, shared by every season. A
+- **Seasons**: every project, and the parts in it, belongs to one season. **Add Season** creates
+  one. **Make Current** chooses the season the Parts page opens on. Projects are made there.
+- **Categories**: the robot subsystems parts are grouped by, shared by every project. A
   category is created when a part is given a category name that doesn't exist yet.
   **Rename** changes it for every part in it.
 

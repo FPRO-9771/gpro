@@ -1,0 +1,125 @@
+{# The parts page's In GPRO tab, inside a project: a folder for each category. Expects page_frame(),
+   folders (web/routes/parts_page.py), project_prints and onshape_urls. #}
+{% extends "parts_base.html" %}
+{% set tab = 'gpro' %}
+{% import 'partials/part_rows.html' as rows with context %}
+
+{% block title %}{{ project.name }} - GPRO{% endblock %}
+
+{% block parts %}
+<div id="project-parts">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <nav aria-label="Folders">
+        <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item"><a href="{{ url_for('main.index', season=season.id) }}">{{ season.name }}</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ project.name }}</li>
+        </ol>
+    </nav>
+    <div class="d-flex gap-2">
+        {% if folders %}
+        <button type="button" class="btn btn-sm btn-outline-primary" data-pick-toggle>Select</button>
+        {% endif %}
+        <div class="dropdown">
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="dropdown" aria-label="Project actions"><i class="bi bi-three-dots"></i></button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#projectModal"><i class="bi bi-pencil"></i> Rename Project</button></li>
+                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#projectSeasonModal"><i class="bi bi-calendar3"></i> Move to Another Season</button></li>
+                {% if project_prints %}
+                {% set calls = project_prints | map(attribute='document_id') | unique | list | length %}
+                <li>
+                    <form action="{{ url_for('prints.check') }}" method="POST">
+                        <input type="hidden" name="project_id" value="{{ project.id }}">
+                        <button class="dropdown-item" title="See which have changed in Onshape since they were downloaded. Uses {{ calls }} Onshape call{{ 's' if calls != 1 }}."><i class="bi bi-arrow-repeat"></i> Check Prints for Changes ({{ calls }} call{{ 's' if calls != 1 }})</button>
+                    </form>
+                </li>
+                {% endif %}
+                <li>
+                    {% if folders %}
+                    <button type="button" class="dropdown-item" disabled><i class="bi bi-trash"></i> Delete (only when empty)</button>
+                    {% else %}
+                    <form action="{{ url_for('projects.delete', project_id=project.id) }}" method="POST">
+                        <input type="hidden" name="season_id" value="{{ season.id }}">
+                        <button class="dropdown-item text-danger"><i class="bi bi-trash"></i> Delete</button>
+                    </form>
+                    {% endif %}
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+{% for category, parts in folders %}
+<div class="card mb-3 gpro-card">
+    <button type="button" class="card-header folder-header" data-bs-toggle="collapse" data-bs-target="#folder-{{ loop.index }}" aria-expanded="true" aria-controls="folder-{{ loop.index }}">
+        <span class="h5 mb-0"><i class="bi bi-folder"></i> {{ category }}</span>
+        <span class="text-muted small text-nowrap">{{ parts | length }} part{{ 's' if parts | length != 1 }} <i class="bi bi-chevron-down ms-1"></i></span>
+    </button>
+    <div class="collapse show" id="folder-{{ loop.index }}">{{ rows.table(parts, pick=true) }}</div>
+</div>
+{% else %}
+<div class="empty-state">
+    <i class="bi bi-puzzle"></i>
+    <h4>No parts in {{ project.name }} yet</h4>
+    <p>A part is one piece of stock. Add jobs to it to drill and cut.</p>
+    <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#partFormModal">
+        <i class="bi bi-plus-lg"></i> New Part
+    </button>
+</div>
+{% endfor %}
+
+<div class="card shadow move-bar" data-pick-bar hidden>
+    <div class="card-body py-2 d-flex justify-content-between align-items-center">
+        <span aria-live="polite"><span data-pick-count>0</span> selected</span>
+        <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#moveModal" data-pick-move disabled><i class="bi bi-folder-symlink"></i> Move</button>
+    </div>
+</div>
+</div>
+{% endblock %}
+
+{% block modals %}
+{# The rows' tick boxes belong to this form #}
+<div class="modal fade" id="moveModal" tabindex="-1" aria-labelledby="moveModalTitle">
+    <div class="modal-dialog">
+        <form class="modal-content" id="move-form" action="{{ url_for('projects.move', project_id=project.id) }}" method="POST">
+            <div class="modal-header">
+                <h5 class="modal-title" id="moveModalTitle">Move Parts</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <label class="form-label" for="moveProject">Project</label>
+                    <select class="form-select" id="moveProject" name="project_id">
+                        {% with chosen = project.id %}{% include 'partials/project_options.html' %}{% endwith %}
+                    </select>
+                </div>
+                <div>
+                    <label class="form-label" for="moveCategory">Category</label>
+                    <select class="form-select" id="moveCategory" name="category">
+                        <option value="">Keep the one each has</option>
+                        {% for category in all_categories %}<option>{{ category.name }}</option>{% endfor %}
+                    </select>
+                </div>
+            </div>
+            {% with confirm_text = 'Move' %}{% include 'partials/modal_footer.html' %}{% endwith %}
+        </form>
+    </div>
+</div>
+<div class="modal fade" id="projectSeasonModal" tabindex="-1" aria-labelledby="projectSeasonTitle">
+    <div class="modal-dialog">
+        <form class="modal-content" action="{{ url_for('projects.update', project_id=project.id) }}" method="POST">
+            <div class="modal-header">
+                <h5 class="modal-title" id="projectSeasonTitle">Move to Another Season</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="projectSeason">Season</label>
+                <select class="form-select" id="projectSeason" name="season_id">
+                    {% for option in seasons %}<option value="{{ option.id }}" {% if option.id == season.id %}selected{% endif %}>{{ option.name }}</option>{% endfor %}
+                </select>
+                <div class="form-text">All its parts go with it.</div>
+            </div>
+            {% with confirm_text = 'Move' %}{% include 'partials/modal_footer.html' %}{% endwith %}
+        </form>
+    </div>
+</div>
+{% endblock %}

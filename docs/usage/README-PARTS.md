@@ -5,12 +5,13 @@ This guide explains how parts and jobs are organised in GPRO and what each scree
 ## Overview
 
 - A **part** is one piece of stock: a plate, a length of tube. It has a name, a
-  material, a category and a season.
+  material, a project and a category.
 - A part has **jobs**. A job is one setup on the machine: one tool, one G-code program.
   A plate with drilled holes and a milled outline is one part with two jobs.
 - A job has **operations**: groups of holes, circles, hexagons or paths.
-- Parts are grouped by **category** (a robot subsystem such as Shooter or Drivetrain)
-  and filed under a **season**.
+- Parts are filed as in Onshape: a **season** has **projects** (a robot, or things made together,
+  such as Shop), and a project has a folder for each **category** (a robot subsystem such as
+  Shooter or Drivetrain).
 
 ## Job Types
 
@@ -29,19 +30,25 @@ first, then hexagons, then paths.
 
 The home page has every part, in two tabs. Purple is GPRO, green is Onshape.
 
-**Search** looks in both at once, and in every season. A part that is in both is listed once,
-under GPRO.
+**Search** looks in both at once, and in every season, and says where each part is filed. A part
+that is in both is listed once, under GPRO.
 
 ### In GPRO
 
-The parts of one season, with a card for each category that has any.
+The projects of one season. Open one to see its parts, in a folder for each category. A wrench
+marks a part to cut on the CNC, and a printer one to 3D print.
 
 - **Season selector**: switches season. Your choice is remembered. It starts on the
   current season.
+- **New Project**: a robot, or a set of things made together. Use the same name as its Onshape
+  document: then GPRO offers that project for parts you import from there.
+- **Select**, in a project: tick parts, then **Move** them to another project or category.
+- **The ... menu**, in a project: rename it, move it and all its parts to another season, check its
+  prints for changes in Onshape, or delete it once it is empty.
 - **Open**: goes to the part's page.
 - **Download**: the G-code for every job of the part, as one ZIP.
-- **New Part**: name, category, material. For the category, pick one from the list or
-  type a new name to create it. The part is created in the season being shown.
+- **New Part**: name, project, category, material. For the category, pick one from the list or
+  type a new name to create it.
 - The **Onshape logo** by a part's name opens it in Onshape. **Out of date** beside it: the part has been
   changed in GPRO since it was sent.
 - **Deleted parts**, at the bottom: parts anyone deleted, Claude included, each with a button to restore it.
@@ -77,8 +84,8 @@ The team's Onshape folders, from a copy GPRO keeps.
 
 ## 3D Printing
 
-1. In **In Onshape**, open the part. Under **3D print it**, give it a category and press
-   **Download to GPRO**.
+1. In **In Onshape**, open the part. Under **3D print it**, check the project and category
+   and press **Download to GPRO**.
 2. Choose the filament, the strength and how many. The first of each is the usual choice.
 3. **Get it ready** says how long it prints and how much filament it takes.
 4. **Send to 3D Printer** (beta): choose the printer and the filament in it, tick that you looked at the bed,
@@ -100,7 +107,7 @@ update several after a change.
 
 Supports are added where the part needs them. **Turn it the best way up** lets GPRO choose which side
 goes on the bed. **Get the latest** fetches the part again after it changes in Onshape.
-Printed parts are listed under the CNC parts in **In GPRO**.
+Printed parts are in the same folders as the CNC parts in **In GPRO**.
 
 The steps for students, and for their Claude, are in `guides/printing-parts.md`: change both together.
 
@@ -118,15 +125,13 @@ first.
 
 **Part actions** (top right)
 
-- **Edit**: change the name, category or material. For tube stock, set the length of
+- **Edit**: change the name, project, category or material. For tube stock, set the length of
   the piece.
 - **Download**: every job, one ZIP (see "Downloading G-Code").
-- **Duplicate** (in the "..." menu): copies the part and all of its jobs. When you are
-  looking at a part from an earlier season, **Duplicate into <current season>** copies
-  it into this year's parts.
+- **Duplicate** (in the "..." menu): copies the part and all of its jobs. **Duplicate
+  into Another Project** copies it into any project, such as one of this season's.
 - **Delete**: deletes the part and all of its jobs. It can be restored from **Deleted parts** on the
   Parts page. Nothing in Onshape is deleted.
-- **Edit** also moves the part to another season.
 - **Onshape**: sends the part there. Once it is there, the button is red when the part has been changed since,
   and its menu says what changed. **Update in Onshape** shows what will change and the calls it uses, then
   changes the same part there, so assemblies in that document follow. If someone has changed the part in
@@ -309,6 +314,7 @@ the row it is about; the row is marked in red.
 |-------|-----|
 | "No material selected" | Edit the part and choose a material |
 | "No drill tool selected" / "No end mill tool selected" | Open the job and choose a tool |
+| "... has no speeds and feeds for ..." | A mentor adds them for that tool and material under Settings. Or choose another tool |
 | "Job has no operations" | The job needs at least one point |
 | "... exceeds machine bounds" | Move the point inside the machine's travel |
 | "... negative coordinate" / "... extends past zero" | Move it, or allow negative coordinates in General Settings |
@@ -416,12 +422,11 @@ to the next. Nothing is ever cut through the whole tube.
 **Settings → Seasons and Categories**
 
 - **Add Season**: adds a season, e.g. "2027".
-- **Make Current**: new parts go into the current season, and the Parts page opens on
-  it.
-- **Rename** a category: changes it for every part in it, in every season.
+- **Make Current**: the Parts page opens on the current season.
+- **Rename** a category: changes it for every part in it, in every project.
 
-Categories are shared by all seasons. To reuse last year's part, open it and use
-**Duplicate into <current season>**.
+Categories are shared by all projects. To reuse last year's part, open it and use
+**Duplicate into Another Project**. To carry on with a whole project, move it to the new season.
 
 ## Best Practices
 

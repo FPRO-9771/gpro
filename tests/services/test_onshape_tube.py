@@ -4,11 +4,9 @@ import math
 import pytest
 
 from src.onshape_geometry import tube_shape
-from tests.services.test_onshape_service import METRES, Body, slot_end_plate, vector
+from tests.services.test_onshape_service import METRES, Body, add_project, slot_end_plate, vector
 from web.extensions import db
 from web.models import Tool
-from web.ops import run_op
-from web.ops.core import SOURCE_WEB, OpContext
 from web.services.gcode_service import GCodeService
 from web.services.onshape_client import OnshapeClient
 from web.services.onshape_library import OnshapeLibrary
@@ -165,9 +163,9 @@ def test_an_imported_tube_has_its_length_sides_and_gcode(tools, monkeypatch, tmp
         'id': 'e.JHD', 'document': 'Robot', 'document_id': 'd', 'workspace_id': 'w',
         'element_id': 'e', 'part_id': 'JHD', 'studio': 'Rail', 'name': 'Part 1', 'material': None}]})
     monkeypatch.setattr(OnshapeClient, 'body_details', staticmethod(lambda *a, **k: data))
-    run_op('create_season', {'name': '2027'}, OpContext(source=SOURCE_WEB))
+    project = add_project('2027')
 
-    part = OnshapeService.create_part('e.JHD', 'Rail', 'Drivetrain', 'test_tube_2x1',
+    part = OnshapeService.create_part('e.JHD', 'Rail', project.id, 'Drivetrain', 'test_tube_2x1',
                                       cut_to_length=False)
 
     assert part.working_length == LENGTH
@@ -196,12 +194,12 @@ def test_a_tube_is_cut_to_length_unless_the_stock_already_is(tools, monkeypatch,
         'id': 'e.JHD', 'document': 'Robot', 'document_id': 'd', 'workspace_id': 'w',
         'element_id': 'e', 'part_id': 'JHD', 'studio': 'Rail', 'name': 'Part 1', 'material': None}]})
     monkeypatch.setattr(OnshapeClient, 'body_details', staticmethod(lambda *a, **k: data))
-    run_op('create_season', {'name': '2027'}, OpContext(source=SOURCE_WEB))
+    project = add_project('2027')
 
     db.session.add(Tool(tool_type='end_mill_2flute', size=0.25, description='1/4" mill'))
     db.session.commit()
 
-    part = OnshapeService.create_part('e.JHD', 'Rail', 'Drivetrain', 'test_tube_2x1')
+    part = OnshapeService.create_part('e.JHD', 'Rail', project.id, 'Drivetrain', 'test_tube_2x1')
 
     cuts = [job for job in part.jobs if job.job_type == 'cut']
     assert [side['answer'] for side in TubeService.sides(part)].count('same') == 1

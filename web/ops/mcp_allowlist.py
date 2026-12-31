@@ -31,9 +31,16 @@ MCP_ALLOWED_OPS = frozenset({
     'get_cutting_params_table',
     'update_cutting_params',
 
-    # Seasons and categories: lookups for filing parts
+    # Seasons, projects and categories: lookups for filing parts
     'list_seasons',
+    'list_projects',
     'list_categories',
+
+    # Filing parts, since 2026-12-30: making and renaming projects, and moving parts between them.
+    # All of it can be undone. Deleting a project is left to a person
+    'create_project',
+    'update_project',
+    'move_parts',
 
     # Parts and jobs: read, review, create and edit
     'list_parts',
@@ -71,10 +78,14 @@ MCP_ALLOWED_OPS = frozenset({
     'check_onshape_update',
     'update_onshape_part',
 
-    # 3D printing, since 2026-12-30: looking only, so that Claude can help when a printer is in trouble
-    # (guides/fixing-printers.md). None of these gives a printer's access code
-    'list_printer_status',
+    # 3D printed parts, since 2026-12-30: only to look at them. Getting models and checking for
+    # changes spend Onshape calls, and a person sends a print
     'list_printed_parts',
+    'get_printed_part',
+
+    # 3D printers, since 2026-12-30: only to look, so that Claude can help when one is in trouble
+    # (guides/fixing-printers.md). Neither gives a printer's access code
+    'list_printer_status',
     'list_print_runs',
 
     # Deliberately not listed:
@@ -87,6 +98,7 @@ MCP_ALLOWED_OPS = frozenset({
     #   download_part                       undecided, see plans/mcp-access.md
     #   create_season, set_current_season,
     #   rename_category                     shop-wide, affect every part
+    #   delete_project                      destructive
     #   delete_material, delete_tool        destructive
     #   update_machine/general_settings     shop-wide settings
 })

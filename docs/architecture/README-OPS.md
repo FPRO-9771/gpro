@@ -19,7 +19,7 @@ web/ops/
 ├── mcp_allowlist.py # The one place that says what AI may do
 ├── web_adapter.py   # How Flask routes call ops (run_web_op, flash_op, form_data)
 ├── operations.py    # The shape of a job's operations (models only, no ops)
-├── parts.py         # seasons, categories; list/get/create/update/duplicate/delete part
+├── parts.py         # seasons, projects, categories; list/get/create/update/move/duplicate/delete part
 ├── jobs.py          # get/create/update/move/reorder/delete job, save_part_jobs
 ├── gcode.py         # preview, validate, cutting params, generate, download (job and part)
 ├── library.py       # materials, tools and the cutting parameter table
@@ -29,7 +29,7 @@ web/ops/
 ├── onshape_usage.py # Onshape calls: how many are left, who used them, the limits; `spending`
 ├── print_runs.py    # sending prints to a printer; the print helper's own ops (none for AI)
 ├── printers.py      # the team's 3D printers (changed by mentors; none for AI)
-└── printing.py      # 3D printing: parts to print, slicing, print files (none for AI)
+└── printing.py      # 3D printing: parts to print, slicing, print files (AI may list and look at the parts)
 ```
 
 ## The shape of an op
@@ -136,11 +136,15 @@ done by the op's input model, not by the route.
 
 | Op | Kind | MCP | What |
 |----|------|-----|------|
-| `list_seasons`, `list_categories` | read | allow | Lookups for filing parts. `list_seasons` also gives `current_season_id` |
+| `list_seasons`, `list_projects`, `list_categories` | read | allow | Lookups for filing parts. `list_seasons` also gives `current_season_id`; `list_projects` what is in each, for every season unless `season_id` is sent |
+| `create_project`, `update_project` | write | allow | `update_project` renames it, or moves it to another season with its parts |
+| `delete_project` | destructive | deny | Only when it is empty |
+| `move_parts` | write | allow | Parts to cut and to 3D print, any number, to another project or category: all or none. They keep their dates |
+| `suggest_onshape_place` | read | deny | The project and category an Onshape part most likely belongs in. Fills in the import forms |
 | `create_season`, `set_current_season`, `rename_category` | write | deny | Shop-wide |
-| `list_parts` | read | allow | One season's parts (the current one by default), by category then name, without jobs |
+| `list_parts` | read | allow | The parts of one project, or of one season (the current one by default), by category then name, without jobs |
 | `get_part` | read | allow | A part with its jobs in run order and their operations |
-| `create_part`, `update_part`, `duplicate_part` | write | allow | `category` is a **name**: matched ignoring case, created if new. `duplicate_part` can copy into another season |
+| `create_part`, `update_part`, `duplicate_part` | write | allow | `category` is a **name**: matched ignoring case, created if new. `project_id` is from `list_projects` and never guessed: `create_part` needs it. `duplicate_part` can copy into another project |
 | `delete_part` | destructive | **allow** | Deletes its jobs too. Kept for `restore_part`. AI must send the name with the id |
 | `list_deleted_parts` | read | allow | |
 | `restore_part` | write | allow | With its jobs and its Onshape link |

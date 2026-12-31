@@ -132,8 +132,8 @@ class SendPrintInput(PrintInput):
 
 @op(
     name='list_printer_status',
-    description="What each 3D printer is doing now, what is wrong with it and what to do, the filament in "
-                'it, and which lab Macs are on to pass prints to it.',
+    description='What each 3D printer is doing, what is wrong with it, its filament, and which lab Macs '
+                'are on. To fix one, read_guide fixing-printers.',
     kind=OpKind.READ,
     input=NoInput,
     output=PrinterStatusList,
