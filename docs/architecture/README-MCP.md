@@ -4,10 +4,10 @@ Anyone who can sign in to GPRO can add it to Claude (or another AI app that spea
 Model Context Protocol) as a connector, and ask it to make, change and check parts, or
 to look up and change materials, tools and cutting parameters. The connector address is `https://cnc.fpro.team/mcp`.
 
-The instructions for people are the card on the **Account** page: a button that opens
-Claude's "Add custom connector" box with the name and address filled in, the address to
-paste, and the command for Claude Code
-(`claude mcp add --transport http gpro https://cnc.fpro.team/mcp`).
+The instructions for people are https://fpro.team/connect, the one page for all the team's
+connectors (in the `fpro-website` repo: "Offer a site in Claude" in its `docs/patterns.md`).
+The card on the **Account** page links there. GPRO's name, address and description on that page
+are in that repo's `fpro/site.py`.
 
 It is built the way ScoutPro's is (that project's `docs/mcp.md`): a plain Flask route,
 no MCP library and no second server.
