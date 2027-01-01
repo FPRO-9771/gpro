@@ -1,4 +1,4 @@
-{# A project's list on paper (web/routes/projects.py): a box to tick, how many, how it stands, and room to
+{# A project's list on paper (web/routes/projects.py): a box to tick (ticked already when it is in the bin), how many, how it stands, and room to
    write a count. The menu and the buttons aren't printed (styles.css). #}
 {% extends "base.html" %}
 
@@ -39,7 +39,7 @@
             <tr class="paper-folder"><th colspan="6">{{ name }}</th></tr>
             {% for line in lines %}
             <tr>
-                <td class="paper-box"><span></span></td>
+                <td class="paper-box"><span{% if line.need and line.done %} class="ticked" role="img" aria-label="Done"{% endif %}></span></td>
                 <td>{{ line.name }}{% with about = [{'cut': 'Cut', 'print': '3D print'}.get(line.kind), materials.get(line.id), line.note] | select | join(', ') %}{% if about %} <small>{{ about }}</small>{% endif %}{% endwith %}</td>
                 <td class="paper-number">{{ amount(line.need, line) }}</td>
                 <td class="paper-number">{{ line.have }}</td>

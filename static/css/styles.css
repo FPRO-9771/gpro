@@ -1453,7 +1453,9 @@ a:hover {
 .paper .paper-status { width: 30%; }
 .paper .paper-write { width: 4.5rem; }
 .paper .paper-box { width: 1.5rem; }
-.paper .paper-box span { display: block; width: 0.85rem; height: 0.85rem; margin-top: 0.1rem; border: 1.5px solid #000; }
+.paper .paper-box span { display: block; position: relative; width: 0.85rem; height: 0.85rem; margin-top: 0.1rem; border: 1.5px solid #000; }
+/* Drawn with borders: browsers leave backgrounds off paper */
+.paper .paper-box .ticked::after { content: ''; position: absolute; left: 32%; top: 2%; width: 32%; height: 68%; border: solid #000; border-width: 0 2px 2px 0; transform: rotate(45deg); }
 
 @media screen and (max-width: 767.98px) {
     .paper .paper-write { display: none; }

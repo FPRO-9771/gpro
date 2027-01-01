@@ -96,7 +96,7 @@ has. Something big or shared, such as tube or a roll of tape, counts once it is 
 - **Count This Bin**, at the end of a folder, is the same kind of list, and corrects its numbers. Do it before a build: people take things and forget to say.
 - **From before the last change**: the part was changed after those were made. If they are still fine, press the numbers and
   say so. If not, take them out and count the bin.
-- **Print List** is everything on paper: a box to tick, how many, how each stands, and room to write a count. It can also
+- **Print List** is everything on paper: a box to tick (ticked already for what is in the bin), how many, how each stands, and room to write a count. It can also
   be only what isn't in a bin, to check in the lab, or to make.
 - **On a phone** press a line for all about it and what to do next. Links and documents are behind buttons at the top, and
   **New Part** is in the ... menu.
