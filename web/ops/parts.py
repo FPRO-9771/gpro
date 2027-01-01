@@ -9,6 +9,7 @@ from web.ops.core import (
 )
 from web.ops.jobs import Job
 from web.models import Part as PartModel
+from web.services.document_service import DocumentService
 from web.services.onshape_export_service import OnshapeExportService
 from web.services.part_service import PartService
 from web.services.project_service import ProjectService
@@ -390,8 +391,11 @@ def create_project(params: CreateProjectInput, ctx: OpContext):
     output=Project,
 )
 def update_project(params: UpdateProjectInput, ctx: OpContext):
+    was = ProjectService.require(params.project_id).name
     project = ProjectService.update(
         params.project_id, params.model_dump(exclude_unset=True, exclude={'project_id'}))
+    if project.name != was:
+        DocumentService.project_renamed(project, ctx.ticket)
     return _with_contents([project])[0]
 
 
@@ -403,6 +407,7 @@ def update_project(params: UpdateProjectInput, ctx: OpContext):
     output=ProjectDeleted,
 )
 def delete_project(params: ProjectIdInput, ctx: OpContext):
+    DocumentService.require_none(params.project_id, ctx.ticket)
     ProjectService.delete(params.project_id)
     return {'project_id': params.project_id}
 

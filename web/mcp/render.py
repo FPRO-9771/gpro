@@ -23,6 +23,7 @@ from xml.etree import ElementTree
 from src.constants import CUTTING_PARAMS
 from web.ops import OpKind, get_op
 from web.ops.build_list import BoughtItem, BoughtItemList, BuildList
+from web.ops.documents import Document, DocumentList, DocumentUploadAddress
 from web.ops.core import OpOutput
 from web.ops.gcode import JobValidation, PartPreview, PartValidation, Preview, ValidationResult
 from web.ops.guides import Guide, GuideList
@@ -304,6 +305,30 @@ def _bought(item: BoughtItem) -> Dict:
 
 def _bought_items(output: BoughtItemList, read: bool, arguments: Dict) -> str:
     return _text(_table(_bought(item) for item in output.items))
+
+
+# --- Documents ---
+
+def _document_row(document: Document) -> Dict:
+    newest = document.versions[-1]
+    return {'id': document.id, 'name': document.name, 'kind': newest.kind, 'version': newest.number,
+            'size_mb': f'{newest.size / 1024 / 1024:.1f}', 'by': newest.by, 'at': newest.at.date().isoformat(),
+            'url': document.url}
+
+
+def _documents(output: DocumentList, read: bool, arguments: Dict) -> str:
+    return _text(['A url opens for a person who is signed in to fpro.team, not for you.',
+                  *_table(_document_row(document) for document in output.documents)])
+
+
+def _document_address(output: DocumentUploadAddress, read: bool, arguments: Dict) -> str:
+    page = f', or it does not get there, give the user this page to add it on: {output.page}' if output.page else \
+        ', the user can add the newer version on the project\'s page.'
+    return _text([
+        f'Now send the file itself, as it is, within {output.minutes} minutes:',
+        f"curl -sS -T FILE '{output.url}'",
+        'It answers with the document, or an error that says why.',
+        f"If you can't run that{page}"])
 
 
 # --- 3D printed parts ---
@@ -610,6 +635,9 @@ def _fold_holes(group: ElementTree.Element) -> None:
 
 _RENDERERS = {
     BuildList: _build_list,
+    DocumentList: _documents,
+    DocumentUploadAddress: _document_address,
+    Document: lambda document, read, arguments: _text(_lines(_document_row(document))),
     BoughtItemList: _bought_items,
     BoughtItem: lambda item, read, arguments: _text(_lines(_bought(item))),
     Guide: _guide,

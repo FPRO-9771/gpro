@@ -161,6 +161,7 @@ Environment variables on the service:
 | `ONSHAPE_SAVE_DIR` | A folder on the mounted bucket, e.g. `/mnt/gprodb/onshape`. The copy of Onshape is kept here; without it every restart loses it and spends calls copying it again |
 | `SLICER_URL` | The slicer's address ("The slicer", above) |
 | `PRINT_FILES_DIR` | A folder on the mounted bucket, e.g. `/mnt/gprodb/prints`, for 3D models and print files |
+| `FPRO_SITE_KEY` | Secret: shows fpro.team that it is GPRO asking for its documents. The same as `SITE_KEY_GPRO` on the `fpro-website` service. Without it, projects say that documents can't be reached |
 
 `FPRO_URL` is not set: it is `https://fpro.team` unless it says otherwise. `GOOGLE_CLIENT_ID` and
 `GOOGLE_CLIENT_SECRET` are not used any more and can be taken off.
@@ -169,6 +170,12 @@ Change one with (this restarts the site):
 
 ```bash
 gcloud run services update gpro --region us-central1 --update-env-vars NAME=value $G
+```
+
+An admin copies fpro.team's key for GPRO with this, which never shows it. Keep it out of files and chats:
+
+```bash
+gcloud run services update gpro --project=fpro-web --region=us-central1 --account=admin@fpro.team --update-env-vars="FPRO_SITE_KEY=$(gcloud run services describe fpro-website --project=fpro-web --region=us-central1 --account=admin@fpro.team --format=json | python3 -c "import json,sys; print(next(e['value'] for e in json.load(sys.stdin)['spec']['template']['spec']['containers'][0]['env'] if e['name']=='SITE_KEY_GPRO'))")"
 ```
 
 ## Sign-in

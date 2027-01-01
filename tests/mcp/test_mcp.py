@@ -234,6 +234,16 @@ class TestSigningIn:
         assert resp.headers['Cache-Control'] == 'no-store'
         assert OAuthService.user_for_token(resp.json['access_token']).id == mentor.id
 
+    def test_the_persons_pass_goes_with_each_call(self, app, tokens, mentor, rpc, project, fpro_docs):
+        assert OAuthService.caller(tokens['access_token'])[1] == mentor.id      # In tests it is their id
+        rpc('tools/call', {'name': 'list_documents', 'arguments': {'project_id': project.id}})
+        assert fpro_docs.asked[0][2] == mentor.id
+
+    def test_a_token_from_before_it_had_the_pass_still_works(self, app, mentor):
+        old = oauth_service._sign('access', {'person': person(mentor.name, kind='adult', fpro='coach')})
+        user, ticket = OAuthService.caller(old)
+        assert user.id == mentor.id and ticket is None
+
     def test_an_access_token_does_not_refresh(self, anon_client, tokens):
         resp = anon_client.post('/oauth/token', data={
             'grant_type': 'refresh_token', 'refresh_token': tokens['access_token'],

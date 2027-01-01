@@ -25,7 +25,7 @@ const BuildList = (() => {
 
     // --- Words ---
 
-    const esc = text => String(text ?? '').replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
+    const esc = text => API.escapeHtml(text);
     const amount = (number, line) => `${number} ${line.unit || ''}`.trim();
     // The server's times are UTC, and don't say so
     const day = time => new Date(`${time}Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });

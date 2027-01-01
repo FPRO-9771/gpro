@@ -55,7 +55,7 @@ CALLS_PER_MINUTE = 120
 _calls = defaultdict(deque)     # user id -> when each recent call was made
 
 
-def handle(message, user):
+def handle(message, user, ticket=None):
     method, params = message.get('method'), message.get('params') or {}
     if 'id' not in message or not method:        # a notification, or a reply to us
         return None
@@ -69,7 +69,7 @@ def handle(message, user):
         name = params.get('name')
         if name not in _tools(user):
             return error(message['id'], INVALID_PARAMS, f'Unknown tool: {name}')
-        return _result(message, _call(name, user, params.get('arguments') or {}))
+        return _result(message, _call(name, user, params.get('arguments') or {}, ticket))
     return error(message['id'], METHOD_NOT_FOUND, f'Method not found: {method}')
 
 
@@ -109,13 +109,13 @@ def _tools(user):
     }
 
 
-def _call(name, user, arguments):
+def _call(name, user, arguments, ticket):
     """Run a tool. What the caller got wrong goes back as a result Claude can
     read and correct, not as a protocol error."""
     if _too_many_calls(user.id):
         return _content('Too many calls in a minute. Wait a little, then carry on.', True)
     ctx = OpContext(source=SOURCE_MCP, actor=CLAUDE_FOR + user.name, person=user.name,
-                    user_id=user.id, mentor=user.is_mentor)
+                    user_id=user.id, mentor=user.is_mentor, ticket=ticket)
     try:
         output = run_op(name, arguments, ctx)
     except OpError as e:

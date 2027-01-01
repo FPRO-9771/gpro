@@ -98,14 +98,14 @@ const API = {
     },
 
     /**
-     * Escape HTML to prevent XSS
+     * Escape HTML to prevent XSS, for text or inside an attribute's quotes
      * @param {string} text - The text to escape
      * @returns {string} - The escaped text
      */
     escapeHtml(text) {
         const div = document.createElement('div');
         div.textContent = text;
-        return div.innerHTML;
+        return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     },
 
     /**

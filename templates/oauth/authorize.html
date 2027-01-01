@@ -6,7 +6,7 @@
             <h5 class="mb-3">Connect {{ client_name or 'an AI app' }} to GPRO?</h5>
             <p>It will be able to create, change and check parts, and add to or change the
                 shared materials, tools and cutting parameters, as <strong>{{ current_user.name }}</strong>.</p>
-            <p class="text-muted small">It can't delete anything, make G-code or run the machine.</p>
+            <p class="text-muted small">It can also add to projects: what to buy, and documents. It can delete a part, which you can put back. It can't make G-code, print or run the machine.</p>
             <form method="POST" action="{{ url_for('oauth.decide') }}">
                 <input type="hidden" name="request" value="{{ held_request }}">
                 <button type="submit" name="decision" value="allow" class="btn btn-primary w-100 mb-2">Allow</button>

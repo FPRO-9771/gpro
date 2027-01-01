@@ -27,3 +27,7 @@ class InvalidError(ServiceError):
 
 class ConflictError(ServiceError):
     """The request is blocked by other data, e.g. a name already in use."""
+
+
+class DeniedError(ServiceError):
+    """The person may not do this, or has to sign in again."""

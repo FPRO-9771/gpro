@@ -78,6 +78,8 @@
 <p><button type="button" class="btn btn-link btn-sm p-0 text-muted" data-bs-toggle="modal" data-bs-target="#aboutModal">Add a description, or a link to a build guide</button></p>
 {% endif %}
 
+{% include 'partials/documents.html' %}
+
 {% if build_list %}
 <div id="build-list"></div>
 {% else %}
@@ -204,6 +206,7 @@
 
 {% block scripts %}
 {{ super() }}
+<script src="{{ url_for('static', filename='js/documents.js') }}"></script>
 {% if build_list %}
 {% set logo %}{% include 'partials/onshape_logo.html' %}{% endset %}
 <script>

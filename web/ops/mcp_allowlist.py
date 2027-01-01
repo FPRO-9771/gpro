@@ -52,6 +52,13 @@ MCP_ALLOWED_OPS = frozenset({
     'record_order',
     'correct_order',
 
+    # A project's documents, which fpro.team keeps, since 2027-01-01. AI gets an address to send a
+    # file to; every version is kept. Not remove_document, put_back_document or use_document_version:
+    # a person looks at it first
+    'list_documents',
+    'start_document_upload',
+    'rename_document',
+
     # Parts and jobs: read, review, create and edit
     'list_parts',
     'get_part',

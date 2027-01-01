@@ -12,7 +12,7 @@ mcp_bp = Blueprint('mcp', __name__)
 @mcp_bp.route('/mcp', methods=['POST'])
 def call():
     scheme, _, token = request.headers.get('Authorization', '').partition(' ')
-    user = OAuthService.user_for_token(token.strip()) if scheme.lower() == 'bearer' else None
+    user, ticket = OAuthService.caller(token.strip()) if scheme.lower() == 'bearer' else (None, None)
     if not user:
         response = jsonify(error='invalid_token')
         response.headers['WWW-Authenticate'] = f'Bearer resource_metadata="{resource_metadata_url()}"'
@@ -21,5 +21,5 @@ def call():
     message = request.get_json(silent=True)
     if not isinstance(message, dict):
         return jsonify(protocol.error(None, protocol.INVALID_REQUEST, 'Expected one JSON-RPC message')), 400
-    reply = protocol.handle(message, user)
+    reply = protocol.handle(message, user, ticket)
     return ('', 202) if reply is None else jsonify(reply)

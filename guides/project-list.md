@@ -7,8 +7,8 @@ order: 13
 status: draft
 ---
 
-Open a project on GPRO's Parts page. Its page has links, such as its build guide, and **everything it needs**: parts to
-cut, to 3D print and to buy. **It is the only list to order from.** If there are no numbers yet, press **Start
+Open a project on GPRO's Parts page. Its page has links, such as its build guide, its documents, and **everything it
+needs**: parts to cut, to 3D print and to buy. **It is the only list to order from.** If there are no numbers yet, press **Start
 Counting Parts**.
 
 ## The one rule: it counts when it is in the bin
@@ -37,6 +37,9 @@ things, such as tube or tape, count once they are set aside for the project.
 - **Made something?** Press **Put in the bin**. After a 3D print sent from GPRO, its page asks how many are good.
 - **Something broke or got lost?** Press **Count this bin** and put in what is left. Do this before a build too.
 
+- **A drawing or a plan, as a PDF?** Press **Add a Document**. If it changed, use **Add a Newer Version** in its **⋯** menu,
+  so nobody builds from the old one. Parents can open these too, so nothing private.
+
 The rest is for Claude.
 
 ## For Claude
@@ -54,6 +57,12 @@ before you say that something can be built.
 
 **You can't** say what is in a bin, start an order for someone, or delete an item. You can't see the bin, and a
 started order tells everyone that a person is buying. Say which button to press.
+
+### A document
+
+Look with `list_documents` first. If it is there already, this is a newer version: send its `document_id`, not the project.
+Then use `start_document_upload` and send the file as it says. If you can't send files, give the person the project's page.
+You can't read a document from the list. Ask the person to add the file to this chat.
 
 ### A receipt
 
