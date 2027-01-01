@@ -15,6 +15,7 @@ Onshape ──STL, mm──► PrintService ──► SlicerClient ──HTTP─
 | `slicer/step.py` | Turns a STEP file into an STL, with OpenCASCADE (`cascadio`) |
 | `slicer/server.py` | `POST /slice` and `POST /convert` |
 | `web/services/model_file.py` | Reads a file someone sent: STL here, STEP by the slicer |
+| `web/services/original_file.py` | The file as it was sent, kept at fpro.team |
 | `web/services/model_upload.py` | Short-lived addresses Claude sends a file to |
 | `web/services/print_service.py` | `PrintedPart`s, their models, their print files |
 | `web/services/slicer_client.py` | The one place that calls the slicer |
@@ -167,12 +168,17 @@ checking for changes passes over it. **Replace the file** is its **Get the lates
 - **STEP files are read by the slicer service,** in a program of its own with a time limit: a broken file can crash
   OpenCASCADE, and GPRO is one process. A model over 20 MB is tried again rougher. All the solids in a file
   become one model.
-- GPRO doesn't keep the STEP file itself, only the model made from it.
+- **The original is kept at fpro.team** (`web/services/original_file.py`), with the projects' documents
+  (`README-SERVER.md`, "Documents") but in a folder of its own, **3D print files**. GPRO keeps its id, as `original`. Replacing
+  the file adds a newer version there, and removing the part removes it there, where it can be put back.
+- **Printing never waits on that.** If fpro.team doesn't answer, the part is made, and the person is told its file wasn't
+  kept. Unlike documents, these files do go through GPRO, which has to read them.
 
 **Claude** can't put a file in a tool call, so `start_model_upload` gives it an address to `curl` the file to
 (`/prints/upload/<token>`). The address is the permission: it is signed, lasts 15 minutes, and is for one part. The id
 of a new part is in it, so using it twice doesn't make two. It runs `add_printed_file` or `replace_printed_file`, which
-are not on the allow list themselves.
+are not on the allow list themselves. It carries fpro.team's own address for the original too, asked for with the
+person's pass when Claude starts. The pass is never in it: an address is signed, not secret.
 
 ## Files
 

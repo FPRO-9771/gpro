@@ -369,6 +369,7 @@ class PrintedPart(db.Model):
     onshape_part_id = db.Column(db.String(50), nullable=True)
 
     file_name = db.Column(db.String(200), nullable=True)    # The file it came from, if it did
+    original = db.Column(db.String(40), nullable=True)      # That file's id at fpro.team, if it was kept
 
     # The model: the hash of its file, which is also the file's name, and the box it fits in
     model = db.Column(db.String(64), nullable=False)

@@ -20,6 +20,8 @@ log = logging.getLogger(__name__)
 
 UNREACHABLE = "Documents can't be reached just now. The rest of GPRO works. Try again in a minute."
 SIGN_IN = 'Sign in again to see the documents.'
+LONGEST_NAME = 120      # as fpro.team has it
+PRINT_FILES = {'folder': 'print-files', 'folder_name': '3D print files', 'folder_path': '/'}
 
 
 def _ask(question: Callable, *args, **more) -> Dict:
@@ -78,6 +80,12 @@ class DocumentService:
         return {**_ask(fpro_documents.start_upload, file_name, folder=project.id, folder_name=project.name,
                        folder_path=_page(project.id), name=name, ticket=ticket),
                 'page': request.url_root.rstrip('/') + _page(project.id)}
+
+    @staticmethod
+    def start_print_upload(file_name: str, name: str, ticket: Optional[str] = None) -> Dict:
+        """An address to send the file a printed part was made from (original_file.py). Those are in a
+        folder of their own: on their projects' pages they would hide the documents people open."""
+        return _ask(fpro_documents.start_upload, file_name, **PRINT_FILES, name=name[:LONGEST_NAME], ticket=ticket)
 
     @staticmethod
     def rename(id: str, name: str, ticket: Optional[str] = None) -> Dict:

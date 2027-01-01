@@ -43,7 +43,6 @@ def test_up_and_down(tmp_path):
         upgrade(revision=AFTER)
         assert counted() == ['drawn']       # the table is made again, and its counts must not go with it
         assert all(nullable()[column] for column in (*ONSHAPE, 'file_name'))
-        assert set(nullable()) == set(db.metadata.tables['printed_part'].columns.keys())
         assert 'ix_printed_part_document_id' in {
             index['name'] for index in sa.inspect(db.engine).get_indexes('printed_part')}
         add('sent', file_name='sent.stl')

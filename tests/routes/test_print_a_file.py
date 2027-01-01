@@ -1,8 +1,10 @@
 """Printing a file someone sent, with no Onshape: on the pages, and by Claude."""
 import io
+import json
 import re
 
 import pytest
+import requests
 
 from scripts.try_slicer import cube
 from tests.mcp.test_mcp import call, fresh_limits, rpc, tokens  # noqa: F401 (fixtures)
@@ -11,11 +13,13 @@ from web.models import PrintedPart
 from web.ops import SOURCE_WEB, OpInvalid, run_op
 from web.ops.core import OpContext
 from web.routes import prints
-from web.services import model_upload
+from web.services import model_upload, original_file
+from web.services.errors import NotFoundError
 from web.services.onshape_client import OnshapeClient
 from web.services.slicer_client import SlicerClient
 
 WEB = OpContext(source=SOURCE_WEB, actor='Sam', mentor=True)
+ADDRESS = 'https://fpro.team/api/documents/uploads/signed'
 
 
 @pytest.fixture(autouse=True)
@@ -26,6 +30,27 @@ def nowhere_else(app, tmp_path, monkeypatch):
     def refuse(*args, **options):
         raise AssertionError('Onshape was asked')
     monkeypatch.setattr(OnshapeClient, 'get', staticmethod(refuse))
+
+
+@pytest.fixture(autouse=True)
+def kept(fpro_docs, monkeypatch):
+    """fpro.team's end of keeping a file. ``files`` is each one sent and its address; ``reply`` is the answer."""
+    class Kept:
+        files, reply = [], (201, {'id': '7f3a', 'removed_by': None})
+    kept = Kept()
+    kept.files = []
+    fpro_docs.answer = {'url': ADDRESS, 'document': '7f3a', 'minutes': 15}
+
+    def put(url, data, timeout, allow_redirects):
+        kept.files.append((url, data))
+        if isinstance(kept.reply, Exception):
+            raise kept.reply
+        response = requests.Response()
+        response.status_code, answer = kept.reply
+        response._content = json.dumps(answer).encode()
+        return response
+    monkeypatch.setattr(original_file.requests, 'put', put)
+    return kept
 
 
 def form(project, content=None, file_name='WCP-1600-009.stl', **fields):
@@ -174,3 +199,81 @@ class TestClaude:
     def test_it_cannot_send_a_file_in_a_call(self, rpc):  # noqa: F811
         names = {tool['name'] for tool in rpc('tools/list').json['result']['tools']}
         assert 'start_model_upload' in names and not names & {'add_printed_file', 'replace_printed_file'}
+
+
+class TestTheOriginal:
+    """The file as it was sent is kept at fpro.team. Printing never depends on it."""
+
+    def test_it_is_kept_apart_from_the_projects_documents(self, client, project, kept, fpro_docs):
+        html = page(client.post('/prints/new', data=form(project), follow_redirects=True))
+        assert kept.files == [(ADDRESS, cube())] and PrintedPart.query.one().original == '7f3a'
+        (_, said, ticket), = fpro_docs.asked
+        assert said == {'file_name': 'WCP-1600-009.stl', 'name': 'Spacer', 'folder': 'print-files',
+                        'folder_name': '3D print files', 'folder_path': '/'} and ticket == 'test-mentor'
+        assert 'href="https://fpro.team/documents/7f3a"' in html and "wasn't kept" not in html
+
+    def test_a_corrected_file_is_a_newer_version(self, client, project, kept, fpro_docs):
+        client.post('/prints/new', data=form(project))
+        part, sent = PrintedPart.query.one(), {'file': (io.BytesIO(cube(50.8)), 'v2.stl'), 'units': 'mm'}
+        client.post(f'/prints/{part.id}/file', data=sent)
+        assert fpro_docs.asked[-1][1] == {'file_name': 'v2.stl', 'document': '7f3a'}
+        assert kept.files[-1] == (ADDRESS, cube(50.8))
+
+    def test_one_that_is_gone_there_is_started_again(self, client, project, kept, monkeypatch):
+        client.post('/prints/new', data=form(project))
+
+        def gone(*args, **options):
+            raise NotFoundError('Document')
+        monkeypatch.setattr(original_file.DocumentService, 'start_upload', staticmethod(gone))
+        kept.reply = (201, {'id': 'b2'})
+        client.post(f'/prints/{PrintedPart.query.one().id}/file', data={'file': (io.BytesIO(cube()), 'v2.stl')})
+        assert PrintedPart.query.one().original == 'b2'
+
+    @pytest.mark.parametrize('reply, why', [
+        (requests.ConnectionError('down'), 'answer'), ((500, {}), 'answer'),
+        ((413, {'error': 'This file is over 30 MB.'}), 'over 30 MB')])
+    def test_if_it_cannot_be_kept_the_part_is_made_and_the_person_told(self, client, project, kept, reply, why):
+        kept.reply = reply
+        html = page(client.post('/prints/new', data=form(project), follow_redirects=True))
+        part = PrintedPart.query.one()
+        assert part.original is None and 'Original File' not in html
+        assert re.search(rf"original file wasn\S*t kept: .*{why}", html) and 'Get it ready' in html
+
+    def test_fpro_team_being_down_stops_nothing(self, client, project, kept, fpro_docs):
+        fpro_docs.answer = OSError('down')
+        html = page(client.post('/prints/new', data=form(project), follow_redirects=True))
+        part = PrintedPart.query.one()
+        assert part.original is None and kept.files == [] and 'The rest of GPRO works' not in html
+        client.post(f'/prints/{part.id}/delete')
+        assert PrintedPart.query.count() == 0
+
+    def test_a_bad_file_is_not_kept(self, client, project, kept):
+        client.post('/prints/new', data=form(project, b'PK'))
+        assert kept.files == []
+
+    def test_removing_the_part_removes_it_there(self, client, project, fpro_docs):
+        client.post('/prints/new', data=form(project))
+        client.post(f'/prints/{PrintedPart.query.one().id}/delete')
+        assert fpro_docs.asked[-1][0] == '/7f3a/remove'
+
+    def test_it_is_only_ever_sent_to_fpro_team(self, app, project, kept):
+        part = run_op('add_printed_file', {
+            'file': cube(), 'file_name': 'x.stl', 'name': 'X', 'project_id': project.id, 'category': 'Y',
+            'keep_at': 'https://fpro.team.example.com/api/documents/uploads/x'}, WEB)
+        assert part.not_kept and kept.files == []
+
+    def test_claudes_is_kept_for_the_person_and_the_pass_is_not_in_the_address(
+            self, call, anon_client, project, kept, fpro_docs):  # noqa: F811
+        address = TestClaude.address(TestClaude().start(call, project)[0])
+        assert fpro_docs.asked[0][2] and kept.files == []
+        said = model_upload.ModelUpload.read(address.rsplit('/', 1)[1])
+        assert said['keep_at'] == ADDRESS and fpro_docs.asked[0][2] not in json.dumps(said)
+        answer = page(anon_client.put(address, data=cube()))
+        assert kept.files == [(ADDRESS, cube())] and len(fpro_docs.asked) == 1
+        assert 'original_file: https://fpro.team/documents/7f3a' in answer and 'tell_the_user' not in answer
+
+    def test_claude_is_told_if_it_was_not_kept(self, call, anon_client, project, kept):  # noqa: F811
+        address = TestClaude.address(TestClaude().start(call, project)[0])
+        kept.reply = requests.Timeout('slow')
+        answer = page(anon_client.put(address, data=cube()))
+        assert "tell_the_user: The original file wasn't kept" in answer and PrintedPart.query.count() == 1

@@ -93,6 +93,11 @@ def _model_file():
     return {'file': file.read(), 'file_name': file.filename[-200:], **form_data(['units'])}
 
 
+def _say_if_not_kept(part):
+    if part and part.not_kept:
+        flash(part.not_kept, 'warning')
+
+
 @prints_bp.route('/new')
 @login_required
 def new():
@@ -113,6 +118,7 @@ def add_file():
         return redirect(url_for('prints.new'))
     place = form_data(['name', 'project_id', 'category'])
     part = flash_op('add_printed_file', {**file, **place})
+    _say_if_not_kept(part)
     return redirect(url_for('prints.view', id=part.id) if part else url_for('prints.new', **place))
 
 
@@ -122,7 +128,7 @@ def replace_file(id):
     """Give the part a corrected file."""
     file = _model_file()
     if file:
-        flash_op('replace_printed_file', {'id': id, **file}, 'File replaced. Check the size.')
+        _say_if_not_kept(flash_op('replace_printed_file', {'id': id, **file}, 'File replaced. Check the size.'))
     return redirect(url_for('prints.view', id=id))
 
 

@@ -33,7 +33,7 @@ from web.ops.onshape import OnshapeDocument, OnshapeListing, OnshapePart
 from web.ops.onshape_export import OnshapeLink, OnshapeUpdateCheck, OnshapeUpdated, OnshapeUploadCheck
 from web.ops.parts import Part, PartList
 from web.ops.print_runs import PrinterStatusList
-from web.ops.printing import ModelUploadAddress, PrintedPart, PrintedPartList, PrintedTab, PrintsChecked, PrintsOfTab
+from web.ops.printing import ModelUploadAddress, PrintedFromFile, PrintedPart, PrintedPartList, PrintedTab, PrintsChecked, PrintsOfTab
 from web.services.onshape_export_service import UNSEEN
 from web.services.preview_service import UNITS_PER_INCH
 
@@ -370,7 +370,7 @@ def _prints_of_tab(output: PrintsOfTab, read: bool, arguments: Dict) -> str:
 
 def _printed_part(part: PrintedPart, read: bool, arguments: Dict) -> str:
     return _text(_lines({**_printed(part), 'page': f'/prints/{part.id}', 'in_onshape': part.url,
-                         'file': part.file_name}))
+                         'file': part.file_name, 'original_file': part.original_url}))
 
 
 def _upload_address(output: ModelUploadAddress, read: bool, arguments: Dict) -> str:
@@ -381,11 +381,12 @@ def _upload_address(output: ModelUploadAddress, read: bool, arguments: Dict) -> 
         f"If you can't run that, or it can't reach GPRO, give the user this page to upload the file on: {output.page}"])
 
 
-def render_upload(part: PrintedPart, page: str) -> str:
+def render_upload(part: PrintedFromFile, page: str) -> str:
     """What is said to whoever sent a file to an address from start_model_upload."""
     return _text([
         'In GPRO. Nothing is printing yet.',
-        *_lines({**_printed(part), 'file': part.file_name, 'page': page}),
+        *_lines({**_printed(part), 'file': part.file_name, 'original_file': part.original_url, 'page': page,
+                 'tell_the_user': part.not_kept}),
         'Size is in inches: tell the user, and check it with what they expect. If an STL came out 25.4 times too '
         'small or too big, start_model_upload again with this id and the other units.',
         'A person prints it from its page, where they choose the filament, the strength and how many.'])

@@ -104,6 +104,7 @@ GPRO is in daily use. Docs and guides say how it works and why, never how things
    - `web/fpro_sign_in.py` - Signing in at fpro.team. A copy: change it in the `fpro-website` repo (`fpro/sso/client.py`), then copy it here
    - `web/services/gcode_service.py` - G-code orchestration, validation (`validate_issues`), part preview
    - `web/services/onshape_client.py`, `onshape_usage.py` - The one way to call Onshape; who used the calls, what is left, daily limits (`spending`, `require`)
+   - `web/services/original_file.py` - The file a print was made from, as it was sent, kept at fpro.team
    - `web/services/model_file.py`, `model_upload.py` - Reading an STL or STEP file someone sent, and the addresses Claude sends one to
    - `web/services/preview_service.py` - SVG drawing of one or more jobs, with ids on every shape
 
