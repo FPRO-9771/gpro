@@ -117,6 +117,18 @@ class TestSheet:
             assert words in said, words
         assert '1 in the bins, 1 to check in the lab, 2 to make, 2 to buy, 1 on order' in said
 
+    def test_only_what_is_in_the_bin_is_ticked(self, client, project):
+        nut, _, spare = run_op('add_bought_items', {'project_id': project.id, 'items': [
+            {'name': 'Nut', 'category': 'Shooter', 'check_lab': False},
+            {'name': 'Gear', 'category': 'Shooter', 'check_lab': False},
+            {'name': 'Spare', 'category': 'Shooter', 'check_lab': False}]}, SAM).items
+        run_op('set_need', {'lines': [{'kind': 'buy', 'id': spare.id, 'need': 0}]}, SAM)
+        run_op('put_in_bin', {'kind': 'buy', 'id': nut.id, 'count': 1}, SAM)
+        html = client.get(f'/projects/{project.id}/sheet').get_data(as_text=True)
+        ticked = {re.search(r'<td>(\w+)', row).group(1): 'class="ticked"' in row
+                  for row in html.split('<tr>')[1:] if 'class="paper-box"' in row}
+        assert ticked == {'Nut': True, 'Gear': False, 'Spare': False}
+
     def test_a_part_of_it(self, client, project, sample_part):
         run_op('add_bought_items', {'project_id': project.id, 'items': [{'name': 'Belt', 'category': 'Shooter'}]}, SAM)
         assert 'Belt' in self.sheet(client, project, '?show=check')
