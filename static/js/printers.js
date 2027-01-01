@@ -109,7 +109,7 @@ window.PrinterFix = {
                 Notify.warning(`${run.part_name} needs help on ${printer.name}. ${printer.problem || ''} ${printer.fix || ''}`.trim());
             }
             if (!last?.mine || !['going', 'paused'].includes(before[last.id])) return;
-            if (last.state === 'done') Notify.success(`${last.part_name} is done! Go and get it from ${printer.name}.`);
+            if (last.state === 'done') Notify.success(`${last.part_name} is done! Go and get it from ${printer.name}.${last.ask_good ? ' Then say on its page how many are good.' : ''}`);
             else if (last.state !== 'cancelled') Notify.warning(`${last.part_name} didn't finish on ${printer.name}. ${last.problem || ''}`.trim());
         });
     }

@@ -1,10 +1,25 @@
 {# What a search found, GPRO's parts first. Expects what main.search gives. #}
-<h5 class="mb-2"><span class="gpro-mark brand-logo">GPRO</span> In GPRO <small class="text-muted">{{ gpro_parts | length }}</small></h5>
+<h5 class="mb-2"><span class="gpro-mark brand-logo">GPRO</span> In GPRO <small class="text-muted">{{ gpro_parts | length + bought_items | length }}</small></h5>
 {% if gpro_parts %}
 {% import 'partials/part_rows.html' as part_rows with context %}
 <div class="card mb-3 gpro-card">{{ part_rows.table(gpro_parts, where=true) }}</div>
 {% endif %}
-{% if not gpro_parts %}<p class="text-muted">No parts match.</p>{% endif %}
+{% if bought_items %}
+<div class="card mb-3 gpro-card">
+    <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle part-table folder-table mb-0">
+            <tbody>{% for item in bought_items %}
+                <tr>
+                    <td class="part-name"><i class="bi bi-cart3 part-kind" title="Bought"></i><a href="{{ url_for('projects.view', project_id=item.project.id) }}">{{ item.name }}</a>
+                        <div class="small text-muted fw-normal">{{ item.season.name }} › {{ item.project.name }} › {{ item.category.name }}</div></td>
+                    <td class="part-material text-muted">{{ item.store or 'No store yet' }}</td>
+                </tr>
+            {% endfor %}</tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% if not gpro_parts and not bought_items %}<p class="text-muted">No parts match.</p>{% endif %}
 
 {% import 'onshape/_rows.html' as rows %}
 <h5 class="mt-4 mb-2">{% include 'partials/onshape_logo.html' %} In Onshape</h5>

@@ -1,0 +1,1695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mockup: the project page - GPRO</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+<style>
+/* GPRO's static/css/styles.css, as it was when this was made */
+/* GPRO Custom Styles */
+
+/* Brand font for logo: SD Glitch, the same files and declaration as the FPRO website */
+@font-face {
+    font-family: 'SD Glitch';
+    src: url('../../static/fonts/SDGlitch.woff2') format('woff2'),
+         url('../../static/fonts/SDGlitch.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+}
+
+/* Color palette overrides */
+:root {
+    --bs-primary: #2F055A;
+    --bs-primary-rgb: 47, 5, 90;
+    --bs-info: #5a7a8a;
+    --bs-info-rgb: 90, 122, 138;
+    --bs-success: #5a8a6e;
+    --bs-success-rgb: 90, 138, 110;
+    --bs-warning: #c9a87c;
+    --bs-warning-rgb: 201, 168, 124;
+    --bs-danger: #a85a6e;
+    --bs-danger-rgb: 168, 90, 110;
+}
+
+/* Base font */
+body {
+    font-family: 'Avenir', 'Avenir Next', 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+/* Brand logo styling */
+.brand-logo {
+    font-family: 'SD Glitch', 'Arial Black', Impact, sans-serif;
+    /* The font has one weight. Asking for bold makes the browser smear a fake one. */
+    font-weight: 400;
+    letter-spacing: 0.05em;
+}
+
+/* Primary button styling */
+.btn-primary {
+    --bs-btn-bg: #2F055A;
+    --bs-btn-border-color: #2F055A;
+    --bs-btn-hover-bg: #240445;
+    --bs-btn-hover-border-color: #240445;
+    --bs-btn-active-bg: #1a0333;
+    --bs-btn-active-border-color: #1a0333;
+    --bs-btn-disabled-bg: #2F055A;
+    --bs-btn-disabled-border-color: #2F055A;
+}
+
+.btn-outline-primary {
+    --bs-btn-color: #2F055A;
+    --bs-btn-border-color: #2F055A;
+    --bs-btn-hover-bg: #2F055A;
+    --bs-btn-hover-border-color: #2F055A;
+    --bs-btn-active-bg: #240445;
+    --bs-btn-active-border-color: #240445;
+}
+
+/* Info button (teal) */
+.btn-info {
+    --bs-btn-bg: #5a7a8a;
+    --bs-btn-border-color: #5a7a8a;
+    --bs-btn-hover-bg: #4a6a7a;
+    --bs-btn-hover-border-color: #4a6a7a;
+    --bs-btn-color: #fff;
+    --bs-btn-hover-color: #fff;
+}
+
+/* Success button (green) */
+.btn-success {
+    --bs-btn-bg: #5a8a6e;
+    --bs-btn-border-color: #5a8a6e;
+    --bs-btn-hover-bg: #4a7a5e;
+    --bs-btn-hover-border-color: #4a7a5e;
+}
+
+/* Warning button (amber) */
+.btn-warning {
+    --bs-btn-bg: #c9a87c;
+    --bs-btn-border-color: #c9a87c;
+    --bs-btn-hover-bg: #b9986c;
+    --bs-btn-hover-border-color: #b9986c;
+    --bs-btn-color: #000;
+}
+
+/* Danger button (pink) */
+.btn-danger {
+    --bs-btn-bg: #a85a6e;
+    --bs-btn-border-color: #a85a6e;
+    --bs-btn-hover-bg: #984a5e;
+    --bs-btn-hover-border-color: #984a5e;
+}
+
+/* Navbar styling */
+.navbar {
+    background-color: #2F055A !important;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+}
+
+.navbar-brand {
+    font-size: 2rem;
+    line-height: 1;
+    /* SD Glitch's capitals sit high in their line (nothing hangs below the
+       baseline), so push them down to centre them on the nav links. */
+    padding-top: 0.21em;
+    padding-bottom: 0;
+}
+
+/* Badge styling for operation types */
+.badge.bg-primary {
+    background-color: #2F055A !important;
+}
+
+.badge.bg-info {
+    background-color: #5a7a8a !important;
+    color: #fff !important;
+}
+
+.badge.bg-success {
+    background-color: #5a8a6e !important;
+}
+
+.badge.bg-warning {
+    background-color: #c9a87c !important;
+    color: #000 !important;
+}
+
+.badge.bg-danger {
+    background-color: #a85a6e !important;
+}
+
+/* Card styling */
+.card {
+    border-radius: 0.5rem;
+    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075);
+}
+
+.card-header {
+    background-color: rgba(47, 5, 90, 0.05);
+    border-bottom: 1px solid rgba(47, 5, 90, 0.1);
+}
+
+/* Parts home screen: one card per category, a compact row per part */
+/* Fixed column widths, so the columns line up from one category card to the next */
+.part-table {
+    table-layout: fixed;
+    min-width: 40rem;
+}
+
+.part-table td {
+    padding: 0.4rem 1rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.part-table .part-name {
+    width: 32%;
+    font-weight: 600;
+}
+
+.part-table .part-material {
+    width: 32%;
+}
+
+.part-table .part-jobs {
+    width: 9%;
+}
+
+.part-table .part-modified {
+    width: 13%;
+}
+
+/* Parts page: what is in GPRO is purple and what is in Onshape green, on the tabs, the
+   cards' edges and the buttons */
+:root {
+    --onshape: #3f8f2c;
+    --onshape-dark: #2c6b1e;
+}
+
+.source-tabs {
+    gap: 0.5rem;
+    border-bottom: 3px solid var(--source);
+}
+
+.source-gpro { --source: var(--bs-primary); }
+.source-onshape { --source: var(--onshape-dark); }
+
+.source-tabs .nav-link {
+    padding: 0.55rem 1.1rem;
+    border: 1px solid #dee2e6;
+    border-bottom: 0;
+    border-radius: 0.5rem 0.5rem 0 0;
+    background: #f8f9fa;
+    color: #495057;
+    text-decoration: none;
+}
+
+.source-tabs .nav-link.active {
+    border-color: var(--source);
+    background: var(--source);
+    color: #fff;
+}
+
+.source-tabs .nav-link.active .gpro-mark {
+    background: #fff;
+    color: var(--bs-primary);
+}
+
+.gpro-card {
+    border-left: 4px solid var(--bs-primary);
+}
+
+/* A project's parts, and a season's projects. On a phone only the names are shown */
+.folder-table .part-material { width: 25%; }
+.folder-table .part-jobs { width: 11%; }
+.folder-table .part-modified { width: 17%; }
+.folder-table .part-actions { width: 14%; }
+
+.project-table tr { position: relative; }
+
+.project-table td {
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+}
+
+.project-table .bi-folder-fill {
+    margin-right: 0.75rem;
+    color: var(--bs-primary);
+    font-size: 1.25rem;
+    vertical-align: -0.1em;
+}
+
+.folder-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    border: 0;
+    text-align: left;
+}
+
+.part-kind {
+    display: inline-block;
+    width: 1.5rem;
+    color: #6c757d;
+}
+
+.pick { display: none; }
+
+.picking .pick {
+    display: inline-block;
+    margin-right: 0.6rem;
+}
+
+.move-bar {
+    position: sticky;
+    bottom: 1rem;
+    z-index: 5;
+}
+
+@media (max-width: 575.98px) {
+    .folder-table { min-width: 0; }
+    .folder-table .part-material,
+    .folder-table .part-jobs,
+    .folder-table .part-modified,
+    .folder-table .part-actions { display: none; }
+    .folder-table .part-name { width: auto; }
+}
+
+.onshape-card {
+    border-left: 4px solid var(--onshape);
+}
+
+.onshape-card .card-header {
+    background-color: rgba(63, 143, 44, 0.09);
+    border-bottom-color: rgba(63, 143, 44, 0.2);
+    color: inherit;
+    text-decoration: none;
+}
+
+.onshape-card td a:not(.btn),
+.onshape-card .btn-link {
+    color: var(--onshape-dark);
+}
+
+.onshape-card .part-name .btn-link {
+    padding: 0;
+    font-size: inherit;
+    font-weight: inherit;
+}
+
+.btn-outline-onshape {
+    --bs-btn-color: var(--onshape-dark);
+    --bs-btn-border-color: var(--onshape);
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: var(--onshape-dark);
+    --bs-btn-hover-border-color: var(--onshape-dark);
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: var(--onshape-dark);
+    --bs-btn-active-border-color: var(--onshape-dark);
+    --bs-btn-disabled-color: var(--onshape-dark);
+    --bs-btn-disabled-border-color: var(--onshape);
+}
+
+.part-picture {
+    display: inline-block;
+    width: 52px;
+    height: 30px;
+    margin-right: 0.6rem;
+    object-fit: contain;
+    vertical-align: middle;
+    color: #adb5bd;
+    line-height: 30px;
+    text-align: center;
+}
+
+.onshape-card .part-name {
+    white-space: nowrap;
+}
+
+/* A name with nothing beside it has both columns */
+.part-table .part-name[colspan] {
+    width: 64%;
+}
+
+/* A face of an Onshape part, drawn to fit */
+.face-drawing {
+    display: block;
+    width: 100%;
+    height: 16rem;
+}
+
+.face-drawing path {
+    fill: rgba(63, 143, 44, 0.12);
+    fill-rule: evenodd;
+    stroke: var(--onshape-dark);
+    stroke-width: 1.25px;
+    vector-effect: non-scaling-stroke;
+}
+
+/* The parts of a tab that has several, under its row */
+.part-table .tab-parts td {
+    background-color: #fafcf9;
+}
+
+.part-table .tab-parts .part-name {
+    padding-left: 3rem;
+    font-weight: 400;
+}
+
+/* A long name is cut short, not left out whole. The rest is the picture beside it */
+.part-table .part-name .btn-link {
+    max-width: calc(100% - 4rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+}
+
+/* The tabs of a folder, under its row, and the parts of one of them */
+.part-table .folder-tabs .part-name {
+    padding-left: 2rem;
+}
+
+.part-table .folder-tabs .tab-parts .part-name {
+    padding-left: 4rem;
+}
+
+.part-table .collapsing {
+    display: none;    /* Rows can't slide open */
+    transition: none;
+}
+
+[data-bs-toggle="collapse"] .bi-chevron-down {
+    display: inline-block;
+    transition: transform 0.2s;
+}
+
+[data-bs-toggle="collapse"]:not(.collapsed) .bi-chevron-down {
+    transform: rotate(180deg);
+}
+
+.collapsed > .when-open,
+:not(.collapsed) > .when-closed {
+    display: none;
+}
+
+/* Form styling */
+.form-label {
+    font-weight: 600;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: #2F055A;
+    box-shadow: 0 0 0 0.25rem rgba(47, 5, 90, 0.25);
+}
+
+/* Link styling */
+a {
+    color: #2F055A;
+}
+
+a:hover {
+    color: #240445;
+}
+
+/* Table styling */
+.table {
+    --bs-table-hover-bg: rgba(47, 5, 90, 0.05);
+}
+
+/* Modal styling */
+.modal-header {
+    background-color: rgba(47, 5, 90, 0.05);
+    border-bottom: 1px solid rgba(47, 5, 90, 0.1);
+}
+
+/* Unsaved changes indicator */
+.unsaved-indicator {
+    position: fixed;
+    bottom: 1rem;
+    right: 1rem;
+    z-index: 1050;
+}
+
+/* For a page with something at the bottom right */
+.unsaved-indicator-left {
+    right: auto;
+    left: 1rem;
+}
+
+/* Settings tabs */
+.nav-tabs .nav-link {
+    color: #2F055A;
+}
+
+.nav-tabs .nav-link.active {
+    color: #2F055A;
+    font-weight: 600;
+    border-bottom-color: #2F055A;
+}
+
+/* Empty state */
+.empty-state {
+    text-align: center;
+    padding: 3rem;
+    color: #6c757d;
+}
+
+.empty-state i {
+    font-size: 3rem;
+    margin-bottom: 1rem;
+}
+
+/* Footer */
+.footer {
+    margin-top: auto;
+    padding: 1rem 0;
+    background-color: #f8f9fa;
+    border-top: 1px solid #dee2e6;
+}
+
+/* Utility classes */
+.text-primary {
+    color: #2F055A !important;
+}
+
+.bg-primary {
+    background-color: #2F055A !important;
+}
+
+.border-primary {
+    border-color: #2F055A !important;
+}
+
+/* Compare Materials: one table of every material's cutting parameters */
+.compare-table {
+    table-layout: fixed;
+    margin-bottom: 0;
+}
+
+.compare-table thead th {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-bottom: 2px solid #dee2e6;
+    vertical-align: bottom;
+}
+
+.compare-table thead th small {
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 400;
+}
+
+.compare-table td {
+    vertical-align: middle;
+}
+
+.compare-table .col-label {
+    width: 34%;
+}
+
+.compare-table .col-derived {
+    width: 9%;
+}
+
+.compare-table .group-row {
+    background: rgba(47, 5, 90, 0.06);
+    cursor: pointer;
+    user-select: none;
+}
+
+.compare-table .group-row td {
+    border-top: 2px solid #dee2e6;
+    padding-top: 0.6rem;
+    padding-bottom: 0.6rem;
+}
+
+.compare-table .group-row .chevron {
+    display: inline-block;
+    width: 1.1rem;
+    transition: transform 0.15s;
+}
+
+.compare-table .group-row.collapsed .chevron {
+    transform: rotate(-90deg);
+}
+
+.compare-table .group-title {
+    font-weight: 700;
+    font-size: 1.05rem;
+}
+
+.compare-table .group-range {
+    font-size: 0.85rem;
+    color: #6c757d;
+    font-variant-numeric: tabular-nums;
+}
+
+.compare-table .child-row td:first-child {
+    padding-left: 2.4rem;
+}
+
+.compare-table .child-row.is-unset {
+    background: repeating-linear-gradient(135deg, #fff, #fff 8px, #fafafa 8px, #fafafa 16px);
+}
+
+.compare-table input.form-control-sm {
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.compare-table .derived {
+    font-size: 0.85rem;
+    color: #6c757d;
+    white-space: nowrap;
+}
+
+.base-chip {
+    display: inline-block;
+    width: 0.6rem;
+    height: 0.6rem;
+    border-radius: 50%;
+    margin-right: 0.45rem;
+}
+
+.legend-swatch {
+    display: inline-block;
+    width: 1.6rem;
+    height: 1rem;
+    border: 1px solid #ced4da;
+    border-radius: 3px;
+    vertical-align: middle;
+    margin-right: 0.3rem;
+    background: #fff;
+}
+
+/* Cell states (also used by the legend swatches, so they come after it) */
+.cell-missing {
+    border-style: dashed;
+    background: #fcfcfc;
+}
+
+.cell-odd {
+    box-shadow: inset 4px 0 0 #e0a030;
+}
+
+.cell-dirty {
+    border-color: #2F055A;
+    background: rgba(47, 5, 90, 0.07);
+    font-weight: 700;
+}
+
+/* Notifications (static/js/notify.js): toasts that float over the page and over modals, and the confirm modal */
+/* Top centre: clear of the page's action buttons (top right) and the unsaved-changes box (bottom right) */
+.notify-container {
+    position: fixed;
+    top: 3.75rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1090;
+}
+
+.notify-toast {
+    background: #fff;
+    border-left: 4px solid var(--notify-color);
+}
+
+.notify-toast .notify-icon {
+    color: var(--notify-color);
+}
+
+.notify-message {
+    white-space: pre-line;
+}
+
+.notify-success { --notify-color: #5a8a6e; }
+.notify-info { --notify-color: #5a7a8a; }
+.notify-warning { --notify-color: #c9a87c; }
+.notify-error { --notify-color: #a85a6e; }
+
+/* ==========================================================================
+   Part screen (templates/part/view.html)
+   ps-: the page layout. pj-: the accordion of jobs, operations and points.
+   pv-: the preview. The drawing's own look is set inside the SVG
+   (web/services/preview_service.py); only what the page adds is here.
+   ========================================================================== */
+
+.ps-columns {
+    display: grid;
+    grid-template-columns: minmax(380px, 5fr) 7fr;
+    gap: 1rem;
+    align-items: start;
+}
+
+/* The preview stays in view while the accordion scrolls */
+.ps-preview {
+    position: sticky;
+    top: 0.75rem;
+    height: calc(100vh - 1.5rem);
+    min-height: 420px;
+    display: flex;
+    flex-direction: column;
+}
+
+@media (max-width: 991px) {
+    .ps-columns {
+        grid-template-columns: 1fr;
+    }
+
+    .ps-preview {
+        position: static;
+        height: 70vh;
+    }
+}
+
+/* --- Accordion --- */
+
+.ps-tree {
+    --row-pad: 0.28rem;
+    --gap: 0.35rem;
+    font-size: 0.9rem;
+    padding-bottom: 4rem;  /* Room to scroll the last rows clear of the Save box */
+}
+
+/* Tube parts: the four sides, each holding the jobs cut on it */
+.pj-side {
+    border-left: 3px solid #adb5bd;
+    padding-left: 0.6rem;
+    margin-bottom: 1rem;
+}
+
+.pj-side-open {
+    border-left-color: #ffc107;
+}
+
+.pj-side-row {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    padding: 0.15rem 0 0.4rem;
+}
+
+.pj-side-row select {
+    width: auto;
+}
+
+.pj-side-jobs {
+    min-height: 0.5rem;  /* Somewhere to drop a job on a side that has none */
+}
+
+.pj-side-note {
+    color: #6c757d;
+    font-size: 0.85rem;
+}
+
+.pj-job {
+    border: 1px solid #dee2e6;
+    border-radius: 0.5rem;
+    background: #fff;
+    margin-bottom: 0.6rem;
+}
+
+.pj-row {
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    padding: var(--row-pad) 0.5rem;
+    cursor: pointer;
+}
+
+.pj-job-row {
+    background: rgba(47, 5, 90, 0.07);
+    border-radius: 0.5rem;
+    font-weight: 600;
+}
+
+.pj-job.open > .pj-job-row {
+    border-radius: 0.5rem 0.5rem 0 0;
+}
+
+.pj-op {
+    border-top: 1px solid #edf0f2;
+}
+
+.pj-op-row:hover,
+.pj-pt:hover,
+.row-hot {
+    background: #f3eefb;
+}
+
+.pj-job-row.row-hot {
+    background: rgba(47, 5, 90, 0.16);
+}
+
+.pj-job > .pj-body {
+    padding-top: 0.5rem;
+}
+
+.pj-op > .pj-body {
+    padding: 0 0.5rem 0.5rem 3.4rem;
+}
+
+.pj-grip {
+    color: #adb5bd;
+    cursor: grab;
+}
+
+.pj-icon-btn {
+    border: 0;
+    background: none;
+    padding: 0 0.15rem;
+    color: #6c757d;
+    line-height: 1;
+}
+
+.pj-icon-btn:hover {
+    color: #2F055A;
+}
+
+.pj-icon-btn.off {
+    color: #ced4da;
+}
+
+.pj-chevron {
+    display: inline-block;
+    transition: transform 0.12s;
+}
+
+.open > .pj-row .pj-chevron {
+    transform: rotate(90deg);
+}
+
+/* The job's run-order number, in the colour the job is drawn in */
+.pj-swatch {
+    min-width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 0.3rem;
+    color: #fff;
+    font-size: 0.75rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #adb5bd;
+}
+
+.pj-job-name {
+    white-space: nowrap;
+}
+
+.pj-meta {
+    color: #6c757d;
+    font-weight: 400;
+    font-size: 0.85em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+}
+
+.pj-spacer {
+    flex: 1;
+    min-width: 0.5rem;
+}
+
+/* An operation's name: reads as text until it is pointed at or typed in */
+.pj-label {
+    border: 1px solid transparent;
+    background: transparent;
+    border-radius: 0.25rem;
+    padding: 0 0.3rem;
+    font-weight: 600;
+    min-width: 5rem;
+    width: 11rem;
+    cursor: text;
+}
+
+.pj-label:hover {
+    border-color: #dee2e6;
+}
+
+.pj-label:focus {
+    border-color: #2F055A;
+    background: #fff;
+    outline: 0;
+}
+
+.pj-label::placeholder {
+    font-weight: 400;
+    font-style: italic;
+}
+
+/* Hidden in the preview */
+.pj-hidden-row > .pj-row {
+    opacity: 0.45;
+}
+
+.pj-settings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.3rem 0.9rem;
+    padding: 0.3rem 0.5rem 0.4rem 2.1rem;
+}
+
+.pj-op .pj-settings {
+    padding-left: 0;
+}
+
+.pj-settings label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    color: #495057;
+    margin: 0;
+}
+
+.pj-name-input {
+    width: 11rem;
+}
+
+/* Hold time, lead-in and repeat, behind the gear */
+.pj-settings.pj-more {
+    background: #f8f9fa;
+    border-radius: 0.35rem;
+    padding: 0.35rem 0.5rem;
+    margin-bottom: 0.35rem;
+}
+
+.pj-pt {
+    display: grid;
+    grid-template-columns: auto 1.4rem 1fr auto;
+    align-items: start;
+    gap: var(--gap);
+    padding: calc(var(--row-pad) * 0.6) 0.25rem;
+    border-radius: 0.25rem;
+    border-left: 3px solid transparent;
+}
+
+.pj-pt.has-issue {
+    border-left-color: var(--bs-danger);
+    background: rgba(168, 90, 110, 0.08);
+}
+
+.pj-pt > * {
+    min-height: 1.95rem;
+    display: flex;
+    align-items: center;
+}
+
+.pj-pt-n {
+    justify-content: flex-end;
+    color: #adb5bd;
+    font-size: 0.8em;
+}
+
+.pj-fields {
+    flex-wrap: wrap;
+    gap: 0.25rem var(--gap);
+}
+
+/* Words that belong together stay together when a row wraps */
+.pj-fields .grp {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gap);
+    white-space: nowrap;
+}
+
+.pj-pt .lbl {
+    color: #868e96;
+    font-size: 0.85em;
+}
+
+.pj-pt .pj-start {
+    width: 4.9rem;
+}
+
+.pj-pt .eq {
+    color: #6c757d;
+    font-size: 0.85em;
+    white-space: nowrap;
+}
+
+.pj-arc {
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    gap: var(--gap);
+    padding-left: 1rem;
+}
+
+.ps-tree input.num {
+    width: 4.3rem;
+    padding: 0.1rem 0.35rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.ps-tree input.int {
+    width: 2.9rem;
+    padding: 0.1rem 0.35rem;
+}
+
+.ps-tree select.sm {
+    width: auto;
+    padding: 0.1rem 1.6rem 0.1rem 0.35rem;
+    font-size: 0.9em;
+}
+
+/* No room for Bootstrap's warning icon in a field this small */
+.ps-tree .form-control.is-invalid {
+    background-image: none;
+}
+
+.pj-add {
+    display: flex;
+    gap: 0.4rem;
+    padding: 0.35rem 0 0.1rem;
+}
+
+/* Narrow, so a path's row stays on one line */
+.ps-tree input[data-field="corner_radius"] {
+    width: 3.4rem;
+}
+
+/* Sits at the far end of a path's add buttons */
+.pj-round-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-left: auto;
+    color: #6c757d;
+    font-size: 0.8rem;
+    white-space: nowrap;
+}
+
+.pj-add .btn {
+    --bs-btn-padding-y: 0.1rem;
+    --bs-btn-padding-x: 0.45rem;
+    --bs-btn-font-size: 0.8rem;
+}
+
+.pj-job > .pj-body > .pj-add {
+    padding: 0.5rem 0.5rem 0.5rem 2.1rem;
+    border-top: 1px solid #edf0f2;
+}
+
+/* Where a dragged row will land */
+.sortable-ghost {
+    opacity: 0.35;
+}
+
+/* --- Preview --- */
+
+.pv-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+    padding: 0.4rem 0.6rem;
+}
+
+.pv-toolbar label {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0;
+}
+
+.pv-toolbar select {
+    width: auto;
+}
+
+.pv-zoom-label {
+    min-width: 3.2rem;
+    text-align: center;
+}
+
+.pv-box {
+    flex: 1;
+    min-height: 0;
+    background: #f8f9fa;
+    overflow: hidden;
+    position: relative;
+    cursor: grab;
+    touch-action: none;
+}
+
+.pv-box.panning {
+    cursor: grabbing;
+}
+
+.pv-box svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+
+/* Why the drawing is not up to date */
+.pv-note {
+    position: absolute;
+    left: 0.5rem;
+    bottom: 0.5rem;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #dee2e6;
+    border-radius: 0.35rem;
+    padding: 0.15rem 0.5rem;
+    font-size: 0.8rem;
+    color: #6c757d;
+    max-width: 90%;
+}
+
+/* Eye off, numbers off, or zoomed out too far for labels to be read */
+.pv-hidden,
+.pv-no-seq .pv-seq,
+.pv-far .pv-seq,
+.pv-far .pv-coord {
+    display: none;
+}
+
+/* Something is pointed at: the rest is dimmed and it is drawn heavier */
+.pv-focus .pv-op:not(.pv-lit) {
+    opacity: 0.15;
+}
+
+.part-preview .pv-hot {
+    stroke-width: 4;
+    fill-opacity: 0.9;
+}
+
+.part-preview .pv-hot .pv-feature {
+    stroke-width: 4;
+}
+
+.part-preview .pv-dot.pv-hot {
+    stroke-width: 13;
+}
+
+.part-preview [data-point],
+.part-preview .pv-feature {
+    cursor: pointer;
+}
+
+/* A circle or hexagon can be picked anywhere inside it */
+.part-preview .pv-point .pv-feature {
+    pointer-events: all;
+}
+
+.pv-validation {
+    max-height: 28%;
+    overflow: auto;
+    font-size: 0.85rem;
+    padding: 0.4rem 0.6rem;
+    border-top: 1px solid #dee2e6;
+}
+
+.pv-issue-link {
+    cursor: pointer;
+}
+
+.pv-issue-link:hover {
+    text-decoration: underline;
+}
+
+/* The Onshape button's menu on the part screen: wide enough for who linked it and when */
+.onshape-menu {
+    width: 17rem;
+}
+
+/* The upload window's document picker, in GPRO's colours */
+#onshapeModal .list-group {
+    --bs-list-group-active-bg: var(--bs-primary);
+    --bs-list-group-active-border-color: var(--bs-primary);
+}
+
+#onshapeModal .btn-link {
+    color: var(--bs-primary);
+}
+
+/* The two tools' logos, marking a part that is in the other one */
+.onshape-logo {
+    height: 1.15em;
+    width: auto;
+    vertical-align: -0.2em;
+}
+
+.btn .onshape-logo path,
+.source-tabs .active .onshape-logo path {
+    fill: currentColor;
+}
+
+.gpro-mark {
+    display: inline-block;
+    padding: 0.15em 0.45em 0.1em;
+    border-radius: 0.25rem;
+    background: var(--bs-primary);
+    color: #fff;
+    font-size: 0.7rem;
+    line-height: 1.2;
+    vertical-align: 0.1em;
+}
+
+/* Guides: Markdown shown as a page */
+.guide-list { --bs-nav-link-color: var(--bs-primary); --bs-nav-link-hover-color: var(--bs-primary); --bs-nav-link-padding-y: .25rem; }
+.guide-start { padding: 1.5rem; border-radius: .5rem; background: rgba(var(--bs-primary-rgb), .06); }
+.guide-steps { max-width: 48rem; padding-left: 1.25rem; }
+.guide-steps li { margin-bottom: .5rem; }
+.guide-card { display: block; height: 100%; padding: 1rem; border: 1px solid var(--bs-border-color); border-radius: .5rem; color: inherit; text-decoration: none; }
+.guide-card:hover, .guide-card:focus-visible { border-color: var(--bs-primary); }
+.guide-card-title { font-size: 1.1rem; font-weight: 700; color: var(--bs-primary); }
+.guide { max-width: 48rem; }
+.guide h2 { font-size: 1.5rem; margin-top: 2rem; }
+.guide li { margin-bottom: .35rem; }
+
+/* Onshape Usage: the number left, the year's meter and the calls of each day */
+.usage-number { font-size: 3rem; font-weight: 700; line-height: 1.1; }
+.usage-input { width: 6rem; }
+.usage-latest { max-height: 24rem; overflow-y: auto; }
+.usage-meter { height: 12px; border-radius: 6px; background: var(--bs-secondary-bg); overflow: hidden; }
+.usage-meter > div { height: 100%; border-radius: 6px; background: var(--bs-success); }
+.usage-meter > .low { background: var(--bs-danger); }
+.usage-chart { display: flex; gap: 2px; height: 140px; padding-top: 1.25rem; border-bottom: 1px solid var(--bs-border-color); }
+.usage-day { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.usage-day > div { width: 100%; max-width: 24px; flex: none; border-radius: 4px 4px 0 0; background: var(--bs-success); }
+.usage-day > span { white-space: nowrap; font-size: .75rem; line-height: 1.25rem; margin-top: -1.25rem; }
+.usage-day:hover > div, .usage-day:focus > div { filter: brightness(.8); }
+
+/* 3D printers: the item in the menu (quiet: a dot and a few words) and the 3D Printers page */
+.printer-ok { --printer-tone: #3f9e6b; }
+.printer-busy { --printer-tone: #2f6fb5; }
+.printer-help { --printer-tone: #d99a1c; }
+.printer-off { --printer-tone: #9d97aa; }
+.printer-nav.printer-ok { --printer-tone: #6fd39a; }
+.printer-nav.printer-busy { --printer-tone: #8cc0ff; }
+.printer-nav.printer-help { --printer-tone: #f2c261; }
+
+.printer-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.875rem;
+    white-space: nowrap;
+}
+
+.navbar-dark .printer-nav.printer-busy,
+.navbar-dark .printer-nav.printer-help {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.printer-dot {
+    display: inline-block;
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    background: var(--printer-tone);
+}
+
+.printer-picture {
+    width: 7.5rem;
+    height: 7.5rem;
+    object-fit: contain;
+}
+
+/* Between the printers and the name, a hair of a line (wide screens only) */
+@media (min-width: 992px) {
+    .printer-nav {
+        margin-right: 0.5rem;
+        padding-right: 1rem !important;
+        border-right: 1px solid rgba(255, 255, 255, 0.15);
+    }
+}
+
+.printer-fix {
+    margin-bottom: 1.5rem;
+    padding: 1.1rem 1.4rem;
+    border-radius: 0.5rem;
+    background: #f1eef5;
+}
+
+.modal .printer-fix {
+    margin-bottom: 0;
+}
+
+/* The steps of a 3D print, ticked off (templates/print/_steps.html) */
+.print-steps {
+    display: inline-block;
+    margin: 0.25rem 0;
+    padding: 0;
+    list-style: none;
+    text-align: left;
+    color: #9d97aa;
+}
+
+.print-steps li::before {
+    content: '\25CB';
+    display: inline-block;
+    width: 1.5em;
+}
+
+.print-steps li.done {
+    color: inherit;
+}
+
+.print-steps li.done::before {
+    content: '\2713';
+    color: #3f9e6b;
+    font-weight: 700;
+}
+
+.print-steps li.now {
+    color: var(--bs-body-color);
+    font-weight: 700;
+}
+
+.print-steps li.now::before {
+    content: '\25CF';
+    color: #2f6fb5;
+}
+
+/* A printer that needs help: a triangle in the menu in place of the dot, and a box on its card */
+.printer-nav .bi-exclamation-triangle-fill,
+.printer-nav.printer-help .printer-dot {
+    display: none;
+}
+
+.printer-nav.printer-help .bi-exclamation-triangle-fill {
+    display: inline;
+    color: var(--printer-tone);
+}
+
+.print-problem {
+    margin-top: 0.75rem;
+    padding: 0.75rem 1rem;
+    border-left: 4px solid #d99a1c;
+    border-radius: 0.375rem;
+    background: #fdf5e3;
+    text-align: left;
+}
+
+.print-problem .bi {
+    color: #b87d0a;
+}
+
+.print-problem.urgent {
+    border-left-color: #b3261e;
+    background: #fbe9e7;
+}
+
+.print-problem.urgent .bi {
+    color: #b3261e;
+}
+
+</style>
+<style>
+/* New for the project page */
+.about { max-width: 46rem; white-space: pre-line; }
+.link-list { display: flex; flex-wrap: wrap; gap: .5rem; }
+.link-list a { display: block; padding: .5rem .9rem; border: 1px solid #ddd6e6; border-radius: .5rem; background: #fff; text-decoration: none; }
+.link-list a:hover { border-color: var(--bs-primary); }
+.link-list small { display: block; color: #6c757d; }
+.filters { display: flex; flex-wrap: wrap; gap: .4rem; }
+.line-table { table-layout: fixed; }
+.line-table td { padding: .5rem 1rem; }
+.line-table .l-name { width: 42%; }
+.line-table .l-count { width: 14%; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.line-table .l-left { width: 26%; }
+.line-table .l-do { width: 18%; text-align: right; }
+.line-table .l-name .btn-link { color: var(--bs-primary); text-decoration: none; padding: 0; max-width: calc(100% - 1.6rem); vertical-align: top; font-weight: 600; text-align: left; }
+.line-table .bi-check-circle-fill, .ready { color: #2c7a4f; }
+.l-off { opacity: .6; }
+.waiting { padding: .5rem 1rem; font-size: .875rem; color: #6c757d; border-bottom: 1px solid #eee; }
+.num { width: 5.5rem; flex: none; }
+.ask-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .4rem 0; }
+@media (max-width: 767.98px) {
+  .line-table, .line-table tbody { display: block; }
+  .line-table tr { display: grid; grid-template-columns: 1fr auto; padding: .6rem 1rem; border-bottom: 1px solid #e5e5e5; }
+  .line-table td { border: 0; padding: .1rem 0; width: auto !important; }
+}
+</style>
+</head>
+<body>
+<nav class="navbar navbar-expand navbar-dark bg-primary"><div class="container">
+  <span class="navbar-brand brand-logo">GPRO</span>
+  <ul class="navbar-nav me-auto">
+    <li class="nav-item"><span class="nav-link"><i class="bi bi-puzzle"></i> Parts</span></li>
+    <li class="nav-item d-none d-sm-block"><span class="nav-link"><i class="bi bi-book"></i> Guides</span></li>
+  </ul>
+  <span class="nav-link text-white-50"><i class="bi bi-person-circle"></i> Sam</span></div></nav>
+<div class="bg-warning-subtle border-bottom small py-2"><div class="container d-flex flex-wrap align-items-center gap-2">
+  <span>Mockup. You are Sam. Counts, people and orders are made up, and nothing is saved.</span>
+  <span id="switch" class="d-flex flex-wrap gap-2"></span></div></div>
+<main class="container py-4" id="page"></main>
+<div class="modal" id="dialog" tabindex="-1" aria-labelledby="dialog-title"><div class="modal-dialog modal-dialog-scrollable"><form class="modal-content" id="dialog-form" novalidate></form></div></div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+const ME = 'Sam';
+const sheet = '1/8" Aluminum', tube2 = '2x1 Aluminum Tube', tube1 = '1x1 Aluminum Tube';
+let nextId = 1;
+// A line: what, folder, name, need, have, and anything else
+const line = (kind, folder, name, need, have = 0, more = {}) =>
+  ({ id: nextId++, kind, folder, name, need, have, unit: '', note: '', url: '', checked: true, old: 0, askedBy: 'Ana', store: '',
+     log: have ? [['Ana', `put ${have} in the bin`, 'Jan 8']] : [], ...more });
+const cut = (...a) => line('cut', ...a), print = (...a) => line('print', ...a), buy = (...a) => line('buy', ...a);
+const order = (store, number, by, when, items) => ({ id: nextId++, store, number, by, when, items });
+
+const robot = {
+  name: '2027 Robot', counting: true,
+  about: 'Our robot for the 2027 season. The shooter is a prototype: expect parts to change.',
+  links: [{ name: 'Shooter design notes', url: 'https://docs.google.com/', note: 'Google Doc' },
+          { name: 'Belt length calculator', url: 'https://www.google.com/search?q=belt+length+calculator', note: 'For a new pulley spacing' }],
+  lines: [
+    cut('Shooter', 'Shooter Side Plate', 2, 0, { material: sheet }),
+    cut('Shooter', 'Shooter Cross Tube', 2, 2, { material: tube1, old: 2 }),
+    print('Shooter', 'Roller Hub', 4, 0),
+    buy('Shooter', 'Timing belt, long', 2, 2),
+    buy('Shooter', 'Timing belt, short', 1, 0, { checked: false, url: 'https://wcproducts.com/', note: '15 mm wide. Has to be this length' }),
+    buy('Shooter', 'Gear, 24 tooth', 4, 1, { url: 'https://www.andymark.com/', note: '1/2 in hex bore' }),
+    buy('Shooter', 'Gear, 60 tooth', 2, 0, { checked: false }),
+    cut('Intake', 'Intake Arm', 2, 1, { material: sheet }),
+    print('Intake', 'Intake Spacer', 6, 6),
+    buy('Intake', 'Gear, 24 tooth', 2, 0, { url: 'https://www.andymark.com/', note: '1/2 in hex bore', askedBy: 'Lee' }),
+    buy('Intake', 'Hex shaft, 1/2 in', 3, 0, { unit: 'ft', url: 'https://wcproducts.com/' }),
+    buy('Intake', 'Hex bearing, 1/2 in', 8, 0, { url: 'https://www.andymark.com/', note: 'Flanged' }),
+    buy('Intake', 'Shaft collar, 1/2 in', 4, 0),
+    buy('Intake', 'Bolt, 1/4-20 x 1 in', 8, 0, { store: 'Hardware store', note: 'Any kind is fine' }),
+  ], orders: [], printDone: true,
+};
+const H = 'Hardware and supplies';
+const svp = {
+  name: 'Sensor Validation Platform', counting: true,
+  about: 'A robot that always knows where it is and what is around it. We build it now to test cameras and distance sensors before they go on the real robot.',
+  links: [{ name: 'SVP build guide', url: 'https://docs.google.com/', note: 'Start here' },
+          { name: 'Whisker P build guide', url: 'https://docs.google.com/', note: 'The distance sensors' }],
+  lines: [
+    cut('Chassis', 'Frame Rail - Long', 2, 2, { material: tube2 }), cut('Chassis', 'Frame Rail - Short', 2, 1, { material: tube2 }),
+    cut('Chassis', '2027 Chassis Base Plate Left', 1, 0, { material: sheet }), cut('Chassis', '2027 Chassis Base Plate Right', 1, 0, { material: sheet }),
+    buy('Chassis', 'Swerve module kit, right-hand (KIT-0085)', 2, 0, { note: 'Assembly 1' }),
+    buy('Chassis', 'Swerve module kit, left-hand (KIT-0086)', 2, 0, { note: 'Assembly 1' }),
+    buy('Chassis', 'Kraken X60 motor', 4, 0, { note: 'Assembly 1, driving', checked: false }),
+    buy('Chassis', 'Kraken X44 motor', 4, 0, { note: 'Assembly 1, steering', checked: false }),
+    cut('Cameras', 'Webcam Bar 12in', 1, 1, { material: tube1 }), cut('Cameras', 'Webcam Bar 18in', 2, 2, { material: tube1 }), cut('Cameras', 'Webcam Bar 24in', 1, 1, { material: tube1 }),
+    print('Cameras', 'Camera Mount, Level - Mount', 2, 2), print('Cameras', 'Camera Mount, Tilted - Mount', 2, 2),
+    print('Cameras', 'Camera Mount, Level - Cap', 2, 2), print('Cameras', 'Camera Mount, Tilted - Cap', 2, 2),
+    buy('Cameras', 'OV9281 camera, with USB cable (am-5749)', 4, 4, { note: 'Assembly 2' }),
+    print('Raceways and cables', 'R01 Right raceway and radio holder', 1, 1), print('Raceways and cables', 'R02 Middle raceway and Pigeon holder', 1), print('Raceways and cables', 'Radio strap', 2, 1),
+    buy('Raceways and cables', '22 AWG CAN pair, yellow and green', 25, 0, { url: 'https://www.andymark.com/', unit: 'ft', note: 'Assembly 6' }),
+    buy('Raceways and cables', '12 AWG red wire', 25, 0, { url: 'https://www.andymark.com/', unit: 'ft', note: 'Assembly 10' }),
+    buy('Whisker L', 'Raspberry Pi 5, 4 GB', 2, 0, { note: 'Assembly W2' }),
+    buy('Whisker L', 'SwitchBlox Ethernet switch (BB-SWB-E-1)', 1, 0, { note: 'Assembly W1' }),
+    buy('Whisker L', 'Fan, 40 x 40 x 10 mm, 12 V', 1, 0, { note: 'Assembly W2' }),
+    buy('Whisker L', 'Inline mini fuse holder, 18 AWG', 3, 0, { note: 'Assembly W1' }),
+    buy('Whisker L', '5 A ATM mini fuse', 2, 0, { note: 'Whisker P. 1, plus 1 spare' }),
+    buy(H, '5 A ATM mini fuse', 6, 0, { url: 'https://www.digikey.com/', note: 'Assembly 11. 5, plus 1 spare' }),
+    buy(H, '#10-32 x 1/2 button head', 88, 0, { note: 'Assemblies 1, 3, 4, 5, 10 and Whisker P', checked: false }),
+    buy(H, '#10-32 nylon lock nut', 55, 0, { note: 'Assemblies 1, 2, 3, 5 and Whisker P', checked: false }),
+    buy(H, 'Small zip ties', 1, 0, { unit: 'pack', checked: false }),
+    buy(H, 'Threadlocker', 1, 1, { unit: 'bottle', note: 'Assembly 1' }),
+  ], orders: [],
+};
+const named = (project, name) => project.lines.find(item => item.name.startsWith(name));
+svp.orders.push(
+  order('Newark', 'N-1001', 'Lee', 'Jan 2', [{ line: named(svp, 'Raspberry').id, qty: 2, here: 0 }]),
+  order('BotBlox', 'B-1002', 'Lee', 'Jan 2', [{ line: named(svp, 'SwitchBlox').id, qty: 1, here: 0 }]),
+  order('DigiKey', 'D-1003', 'Lee', 'Jan 3', ['Fan', 'Inline', '5 A'].map(name => ({ line: named(svp, name).id, qty: named(svp, name).need, here: 0 }))));
+// A cart: an order someone has started, for the lines that were on that store's list then
+robot.carts = [{ id: nextId++, store: 'WCP', by: 'Ana', since: 'yesterday', items: [named(robot, 'Hex shaft').id] }];
+svp.carts = [];
+const projects = [robot, svp];
+let project = robot, filter = 'all';
+
+// ---- The arithmetic ----
+const esc = text => String(text).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const find = id => project.lines.find(item => item.id === +id);
+const amount = (n, item) => item.unit === 'ft' ? `${n} ft` : item.unit ? `${n} ${item.unit}${n === 1 ? '' : 's'}` : `${n}`;
+const coming = item => project.orders.flatMap(o => o.items).filter(i => i.line === item.id).reduce((sum, i) => sum + i.qty - i.here, 0);
+const left = item => Math.max(0, item.need - item.have - coming(item));
+const cartOf = item => project.carts.find(cart => cart.items.includes(item.id));
+const done = item => item.have >= item.need;
+const toCheck = item => item.kind === 'buy' && !item.checked && !done(item);
+const FILTERS = {
+  all: ['Everything', () => true],
+  check: ['Check the lab', toCheck],
+  make: ['To make', item => item.kind !== 'buy' && !done(item)],
+  buy: ['To buy', item => item.kind === 'buy' && item.checked && left(item) > 0],
+  order: ['On order', item => coming(item) > 0],
+};
+const site = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
+// The sample items' stores, as people named them
+const SAMPLE = { 'andymark.com': 'AndyMark', 'wcproducts.com': 'WCP', 'digikey.com': 'DigiKey' };
+projects.forEach(p => p.lines.forEach(item => { item.store ||= SAMPLE[site(item.url)] || ''; }));
+const everything = () => projects.flatMap(p => p.lines);
+const storeNames = () => [...new Set([...everything().map(item => item.store), ...projects.flatMap(p => p.orders.map(o => o.store))].filter(Boolean))].sort();
+// A link's store: what people called it last time, or else its address
+const storeOf = url => everything().find(item => item.store && site(item.url) && site(item.url) === site(url))?.store || site(url);
+// "andy mark" is AndyMark, if that is already here
+const plain = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
+const sameStore = name => storeNames().find(known => plain(known) === plain(name)) || name;
+const product = item => item.kind !== 'buy' ? '' : item.url
+  ? `<a href="${esc(item.url)}" target="_blank" rel="noopener">${esc(site(item.url))} <i class="bi bi-box-arrow-up-right"></i></a>`
+  : done(item) ? '' : `<button type="button" class="btn btn-link btn-sm p-0 text-danger fw-normal" data-act="line" data-id="${item.id}">No product link</button>`;
+const ICON = { cut: ['bi-wrench-adjustable', 'Cut on the CNC'], print: ['bi-printer', '3D printed'], buy: ['bi-cart3', 'Bought'] };
+
+function status(item) {
+  const on = coming(item), parts = [];
+  if (!item.need) parts.push('Not needed' + (on ? `. ${amount(on, item)} on order: return or keep` : ''));
+  else if (done(item)) return '<i class="bi bi-check-circle-fill"></i> Done';
+  else if (toCheck(item)) parts.push('<strong>Check the lab</strong>');
+  else {
+    const n = left(item);
+    if (n) parts.push(item.kind === 'buy' ? (cartOf(item) ? `${cartOf(item).by === ME ? 'You are' : esc(cartOf(item).by) + ' is'} ordering ${amount(n, item)} <span class="text-muted small">since ${cartOf(item).since}</span>` : `<strong>Buy ${amount(n, item)}</strong>`)
+      : `<strong>${item.kind === 'print' ? 'Print' : 'Make'} ${n}</strong>`);
+    if (on) parts.push(`${amount(on, item)} on order`);
+  }
+  return parts.join('<br>');
+}
+function action(item) {
+  const button = (act, text, style = 'outline-primary') => `<button type="button" class="btn btn-sm btn-${style}" data-act="${act}" data-id="${item.id}">${text}</button>`;
+  if (done(item)) return '';
+  if (toCheck(item)) return button('bin', 'I checked');
+  if (item.kind !== 'buy') return button('bin', 'Put in the bin');
+  return coming(item) ? button('arrive', "It's here") : '';
+}
+
+// ---- The page ----
+function row(item) {
+  const [icon, title] = ICON[item.kind];
+  const under = [...[item.material, item.note].filter(Boolean).map(esc), product(item)].filter(Boolean).join(' · ');
+  return `<tr class="${item.need ? '' : 'l-off'}"><td class="l-name"><i class="bi ${icon} part-kind" title="${title}"></i><button type="button" class="btn btn-link btn-sm" data-act="line" data-id="${item.id}">${esc(item.name)}</button>
+    ${item.old ? `<span class="badge text-bg-warning ms-1">${item.old} from before the last change</span>` : ''}${under ? `<div class="small text-muted ps-4">${under}</div>` : ''}</td>
+    <td class="l-count" title="In the bin, of how many needed"><strong>${item.have}</strong> of ${amount(item.need, item)}</td>
+    <td class="l-left">${status(item)}</td><td class="l-do">${action(item)}</td></tr>`;
+}
+const table = rows => `<div><table class="table table-hover align-middle line-table mb-0"><tbody>${rows}</tbody></table></div>`;
+const folders = () => [...new Set(project.lines.map(item => item.folder))];
+
+function folderCard(folder) {
+  const all = project.lines.filter(item => item.folder === folder), shown = all.filter(FILTERS[filter][1]);
+  if (!shown.length) return '';
+  const missing = all.filter(item => !done(item));
+  const names = missing.slice(0, 3).map(item => `${esc(item.name)} (${amount(item.need - item.have, item)})`).join('; ');
+  return `<div class="card mb-3 gpro-card"><div class="card-header folder-header"><span class="h5 mb-0"><i class="bi bi-folder"></i> ${esc(folder)}</span>
+    ${project.counting ? `<button type="button" class="btn btn-sm btn-outline-primary" data-act="count" data-folder="${esc(folder)}">Count this bin</button>` : `<span class="text-muted small">${all.length} parts</span>`}</div>
+    ${project.counting && filter === 'all' ? `<div class="waiting">${missing.length ? `Waiting on ${names}${missing.length > 3 ? `; and ${missing.length - 3} more` : ''}` : '<strong class="ready"><i class="bi bi-check-circle-fill"></i> Ready to build</strong>'}</div>` : ''}
+    ${project.counting ? table(shown.map(row).join('')) : table(shown.map(item => `<tr><td><i class="bi ${ICON[item.kind][0]} part-kind"></i>${esc(item.name)}</td></tr>`).join(''))}</div>`;
+}
+// The same item in several folders is one row, if it is the same product
+function grouped(items) {
+  const groups = {};
+  items.forEach(item => (groups[[item.name.toLowerCase(), item.unit, item.store, item.url].join('|')] ||= []).push(item));
+  return Object.values(groups);
+}
+function buyRow(items, mine) {
+  const total = items.reduce((sum, item) => sum + left(item), 0), notes = [...new Set(items.map(item => item.note).filter(Boolean))].map(esc);
+  return `<tr><td class="l-name"><button type="button" class="btn btn-link btn-sm" data-act="line" data-id="${items[0].id}">${esc(items[0].name)}</button>
+    <div class="small text-muted">${items.map(item => `${amount(left(item), item)} for ${esc(item.folder)}, asked for by ${esc(item.askedBy)}`).join('; ')}</div>${notes.length ? `<div class="small">${notes.join(' · ')}</div>` : ''}</td>
+    <td class="l-count"><strong>${amount(total, items[0])}</strong></td>
+    <td class="l-left">${items[0].url ? `<a href="${esc(items[0].url)}" target="_blank" rel="noopener">Open product page <i class="bi bi-box-arrow-up-right small"></i></a>` : product(items[0])}</td>
+    <td class="l-do">${mine ? `<button type="button" class="btn btn-sm btn-outline-primary" data-act="drop" data-id="${items.map(item => item.id).join(',')}" aria-label="Take ${esc(items[0].name)} off this order" title="Take it off this order"><i class="bi bi-x-lg"></i></button>` : ''}</td></tr>`;
+}
+const buyCard = (title, buttons, items, mine) => `<div class="card mb-3 gpro-card"><div class="card-header folder-header flex-wrap gap-2"><span>${title}</span><span class="d-flex flex-wrap gap-2">${buttons}</span></div>${table(grouped(items).map(group => buyRow(group, mine)).join(''))}</div>`;
+function buyList() {
+  const all = project.lines.filter(FILTERS.buy[1]), free = all.filter(item => !cartOf(item));
+  if (!all.length) return '<div class="empty-state"><h4>Nothing to buy</h4><p>Items still marked Check the lab come here once someone has looked.</p></div>';
+  const button = (act, id, text, style) => `<button type="button" class="btn btn-sm btn-${style}" data-act="${act}" data-id="${esc(id)}">${text}</button>`;
+  const carts = project.carts.map(cart => {
+    const items = all.filter(item => cart.items.includes(item.id)), mine = cart.by === ME;
+    if (!items.length) return '';
+    return buyCard(`<strong>${esc(cart.store || 'Store to be chosen')}</strong> · ${mine ? 'Your order' : `${esc(cart.by)} is ordering`} <span class="text-muted small">since ${cart.since}</span>`,
+      mine ? button('cancel', cart.id, 'Cancel', 'outline-primary') + button('placed', cart.id, 'I placed it', 'primary') : button('over', cart.id, 'Take over', 'outline-primary'), items, mine);
+  });
+  const stores = [...new Set(free.map(item => item.store))].sort((a, b) => !a - !b || a.localeCompare(b));
+  return carts.join('') + stores.map(store => {
+    const items = free.filter(item => item.store === store), own = project.carts.some(cart => cart.by === ME && cart.store === store);
+    return buyCard(`<strong>${esc(store || 'No store yet')}</strong> · <span class="text-danger">Nobody is ordering ${items.length === 1 ? 'this' : 'these'}</span>`,
+      button('start', store, own ? 'Add to my order' : 'Start this order', own ? 'outline-primary' : 'primary'), items);
+  }).join('');
+}
+function orderList() {
+  const open = project.orders.filter(o => o.items.some(i => i.qty > i.here));
+  return open.map(o => `<div class="card mb-3 gpro-card"><div class="card-header folder-header"><span><strong>${esc(o.store)}</strong> ${esc(o.number)} <span class="text-muted small">${esc(o.by)}, ${o.when}</span></span>
+    <button type="button" class="btn btn-sm btn-primary" data-act="box" data-id="${o.id}">A box came</button></div>${table(o.items.map(i => { const item = find(i.line); return `<tr><td class="l-name">${esc(item.name)}<div class="small text-muted">${esc(item.folder)}</div></td><td class="l-count">${i.here} of ${amount(i.qty, item)} here</td></tr>`; }).join(''))}</div>`).join('')
+    || '<div class="empty-state"><h4>Nothing on order</h4></div>';
+}
+function draw() {
+  document.getElementById('switch').innerHTML = projects.map((p, i) => `<button type="button" class="btn btn-sm ${p === project ? 'btn-primary' : 'btn-outline-primary'}" data-act="project" data-id="${i}">${esc(p.name)}</button>`).join('');
+  document.getElementById('page').innerHTML = `
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <nav aria-label="Folders"><ol class="breadcrumb mb-0"><li class="breadcrumb-item">2027</li><li class="breadcrumb-item active">${esc(project.name)}</li></ol></nav>
+    <div class="d-flex gap-2">${project.counting ? '<button type="button" class="btn btn-sm btn-primary" data-act="add"><i class="bi bi-plus-lg"></i> Something to Buy</button>' : ''}
+      <div class="dropdown"><button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="dropdown" aria-label="Project actions"><i class="bi bi-three-dots"></i></button>
+      <ul class="dropdown-menu dropdown-menu-end"><li><button type="button" class="dropdown-item" data-act="about">Edit Description and Links</button></li><li><button type="button" class="dropdown-item" data-act="counting">${project.counting ? 'Stop' : 'Start'} Counting Parts</button></li></ul></div></div></div>
+  <p class="about">${esc(project.about)}</p>
+  <div class="link-list mb-4">${project.links.map(link => `<a href="${esc(link.url)}" target="_blank" rel="noopener">${esc(link.name)} <i class="bi bi-box-arrow-up-right small"></i>${link.note ? `<small>${esc(link.note)}</small>` : ''}</a>`).join('')}</div>
+  ${project.printDone && project.counting ? `<div class="printer-fix d-flex flex-wrap justify-content-between align-items-center gap-2"><span><strong>Your print of Roller Hub is done: 4 printed.</strong> How many are good?</span><button type="button" class="btn btn-sm btn-primary" data-act="good">Answer</button></div>` : ''}
+  ${project.counting ? `<div class="filters mb-3">${Object.entries(FILTERS).map(([key, [name, test]]) => `<button type="button" class="btn btn-sm ${key === filter ? 'btn-primary' : 'btn-outline-primary'}" aria-pressed="${key === filter}" data-act="filter" data-id="${key}">${name} ${project.lines.filter(test).length}</button>`).join('')}</div>` : ''}
+  ${!project.counting || !['buy', 'order'].includes(filter) ? folders().map(folderCard).join('') || '<div class="empty-state"><h4>Nothing left here</h4></div>' : filter === 'buy' ? buyList() : orderList()}`;
+}
+
+// ---- Windows ----
+const dialog = new bootstrap.Modal('#dialog'), form = document.getElementById('dialog-form');
+let save = null;
+function ask(title, body, button, onSave) {
+  form.innerHTML = `<div class="modal-header"><h5 class="modal-title" id="dialog-title">${esc(title)}</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body">${body}<div class="text-danger small mt-2" id="problem" role="alert"></div></div><div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">${esc(button)}</button></div>`;
+  save = onSave;
+  dialog.show();
+}
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  const problem = save(new FormData(form));
+  if (problem) { document.getElementById('problem').textContent = problem; return; }
+  dialog.hide(); draw();
+});
+const input = (name, label, value = '', help = '', type = 'text') => `<div class="mb-3"><label class="form-label" for="f-${name}">${label}</label><input class="form-control" type="${type}" ${type === 'number' ? 'min="0"' : ''} id="f-${name}" name="${name}" value="${esc(value)}">${help ? `<div class="form-text">${help}</div>` : ''}</div>`;
+const numberRow = (name, label, value, under = '') => `<div class="ask-row"><label for="f-${name}">${label}${under ? `<span class="d-block small text-muted">${under}</span>` : ''}</label><input class="form-control num" type="number" min="0" id="f-${name}" name="${name}" value="${value}"></div>`;
+const count = (data, name) => Math.max(0, Math.floor(+data.get(name) || 0));
+const note = (item, text) => item.log.unshift([ME, text, 'just now']);
+function putIn(item, n) { if (n) { item.have += n; note(item, `put ${amount(n, item)} in the bin`); } }
+
+function placed(cart) {
+  const items = cart.items.map(find).filter(left);
+  ask('I Placed This Order', input('store', 'Store', cart.store) + input('number', 'Order number') + '<div class="form-label mb-0">How many of each did you order?</div>'
+    + items.map(item => numberRow('q' + item.id, esc(item.name), left(item), `for ${esc(item.folder)}`)).join('') + '<div class="form-text">Anything you didn’t order goes back to To buy.</div>', 'Save', data => {
+    const ordered = items.map(item => ({ line: item.id, qty: count(data, 'q' + item.id), here: 0 })).filter(i => i.qty), store = sameStore(data.get('store').trim());
+    if (!store) return 'Which store?';
+    if (!ordered.length) return 'Say how many of at least one.';
+    project.orders.push(order(store, data.get('number').trim(), ME, 'today', ordered));
+    project.carts = project.carts.filter(other => other !== cart);
+    ordered.forEach(i => { const item = find(i.line); note(item, `ordered ${amount(i.qty, item)} from ${store}`); });
+  });
+}
+const cartById = id => project.carts.find(cart => cart.id === +id);
+function drop(cart, ids) {
+  ids.forEach(id => note(find(id), 'took this off the order'));
+  cart.items = cart.items.filter(id => !ids.includes(id));
+  project.carts = project.carts.filter(other => other.items.length);
+}
+function arrive(pairs, title) {
+  ask(title, '<p>How many went in each bin? Anything that didn’t come stays on order.</p>' + pairs.map(([i, item], n) => numberRow('a' + n, esc(item.name), i.qty - i.here, `${esc(item.folder)} bin`)).join(''), 'Put in the Bin', data => {
+    if (pairs.some(([i], n) => count(data, 'a' + n) > i.qty - i.here)) return 'That is more than is on order.';
+    pairs.forEach(([i, item], n) => { const came = count(data, 'a' + n); i.here += came; putIn(item, came); });
+  });
+}
+const waiting = o => o.items.filter(i => i.qty > i.here).map(i => [i, find(i.line)]);
+
+const WEB = /^https?:\/\//i;
+const buyFields = item => input('name', 'What is it?', item.name, 'With its part number, if it has one.')
+  + input('url', 'Link to the product page', item.url, 'The exact one, with the size or option picked. Someone else will probably order it.')
+  + input('store', 'Store', item.store, 'Filled in from the link. Change it if you buy it somewhere else, or type one if there is no link.').replace('<input ', '<input list="stores" autocomplete="off" ')
+  + `<datalist id="stores">${storeNames().map(name => `<option value="${esc(name)}">`).join('')}</datalist>`
+  + input('note', 'What to know before ordering', item.note, 'Size, length, color, where it is used, and whether something similar is fine.');
+const chosenStore = data => sameStore(data.get('store').trim() || storeOf(data.get('url').trim()));
+const buyProblem = data => !data.get('name').trim() ? 'What is it?' : data.get('url').trim() && !WEB.test(data.get('url').trim()) ? 'The link has to start with https://' : '';
+
+const acts = {
+  project: id => { project = projects[id]; filter = 'all'; draw(); },
+  filter: id => { filter = id; draw(); },
+  counting: () => { project.counting = !project.counting; filter = 'all'; draw(); },
+  start: store => {
+    const items = project.lines.filter(FILTERS.buy[1]).filter(item => !cartOf(item) && item.store === store);
+    let cart = project.carts.find(other => other.by === ME && other.store === store);
+    if (!cart) project.carts.unshift(cart = { id: nextId++, store, by: ME, since: 'today', items: [] });
+    items.forEach(item => { cart.items.push(item.id); note(item, 'is ordering this'); });
+    draw();
+  },
+  drop: ids => { ids = ids.split(',').map(Number); drop(cartOf(find(ids[0])), ids); draw(); },
+  cancel: id => { const cart = cartById(id); drop(cart, [...cart.items]); draw(); },
+  over: id => { const cart = cartById(id); cart.items.forEach(item => note(find(item), `took this order over from ${cart.by}`)); cart.by = ME; cart.since = 'today'; draw(); },
+  placed: id => placed(cartById(id)),
+  arrive: id => arrive(project.orders.flatMap(waiting).filter(([, item]) => item.id === +id), "It's Here"),
+  box: id => arrive(waiting(project.orders.find(o => o.id === +id)), 'A Box Came'),
+  bin: id => {
+    const item = find(id), check = toCheck(item);
+    ask(item.name, (check ? `<p>We need ${amount(item.need - item.have, item)} more. Look in the lab, and put what you find in the <strong>${esc(item.folder)}</strong> bin.</p>` : '')
+      + numberRow('n', `How many did you put in the ${esc(item.folder)} bin?`, check ? 0 : 1, check ? '0 if there are none' : ''), 'Save', data => {
+      if (check && !count(data, 'n')) note(item, 'checked the lab: none');
+      item.checked = true; putIn(item, count(data, 'n'));
+    });
+  },
+  good: () => ask('Roller Hub', '<p>Put the good ones in the <strong>Shooter</strong> bin.</p>' + numberRow('n', 'How many are good?', 4, '4 were printed'), 'Save', data => {
+    if (count(data, 'n') > 4) return 'Only 4 were printed.';
+    putIn(named(project, 'Roller'), count(data, 'n')); project.printDone = false;
+  }),
+  count: (_, button) => {
+    const items = project.lines.filter(item => item.folder === button.dataset.folder);
+    ask(`Count the ${button.dataset.folder} Bin`, '<p>Change any number that isn’t what is in the bin.</p>' + items.map(item => numberRow('c' + item.id, esc(item.name), item.have, `${amount(item.need, item)} needed`)).join(''), 'Save', data => items.forEach(item => {
+      const n = count(data, 'c' + item.id);
+      if (n !== item.have) { note(item, `counted ${amount(n, item)}, was ${item.have}`); item.have = n; }
+    }));
+  },
+  line: id => {
+    const item = find(id), orders = project.orders.filter(o => o.items.some(i => i.line === item.id));
+    ask(item.name, `<p class="text-muted">${ICON[item.kind][1]}${item.kind === 'buy' ? `. Asked for by ${esc(item.askedBy)}` : '. In GPRO, this opens the part’s own page'}</p>` + (item.kind === 'buy' ? buyFields(item) : '') + numberRow('need', `How many do we need?${item.unit ? ` (${esc(item.unit)})` : ''}`, item.need, '0 if it isn’t needed any more')
+      + (orders.length ? `<h6 class="mt-3">Orders</h6>${orders.map(o => `<div class="small">${esc(o.store)} ${esc(o.number)}, ${esc(o.by)}, ${o.when}</div>`).join('')}` : '')
+      + `<h6 class="mt-3">History</h6>${item.log.map(([who, what, when]) => `<div class="small">${esc(who)} ${esc(what)} <span class="text-muted">${when}</span></div>`).join('') || '<div class="small text-muted">Nothing yet</div>'}`, 'Save', data => {
+      if (item.kind === 'buy') {
+        const problem = buyProblem(data);
+        if (problem) return problem;
+        for (const [key, what] of [['name', 'name'], ['url', 'product link'], ['store', 'store'], ['note', 'note']]) {
+          const value = key === 'store' ? chosenStore(data) : data.get(key).trim();
+          if (value !== item[key]) { item[key] = value; note(item, `changed the ${what}`); }
+        }
+      }
+      const need = count(data, 'need');
+      if (need !== item.need) { note(item, `changed need from ${item.need} to ${need}`); item.need = need; }
+    });
+  },
+  add: () => ask('Something to Buy', buyFields({ name: '', url: '', store: '', note: '' }) + input('need', 'How many do we need?', 1, '', 'number') + input('unit', 'Unit', '', 'Such as ft, pack or roll. Leave empty for single things.')
+    + `<div class="mb-3"><label class="form-label" for="f-folder">Folder</label><select class="form-select" id="f-folder" name="folder">${folders().map(f => `<option>${esc(f)}</option>`).join('')}</select></div>`
+    + '<div class="form-check"><input class="form-check-input" type="checkbox" id="f-check" name="check" checked><label class="form-check-label" for="f-check">We may have it: check the lab first</label></div>', 'Add', data => {
+    const problem = buyProblem(data);
+    if (problem) return problem;
+    project.lines.push(buy(data.get('folder'), data.get('name').trim(), count(data, 'need') || 1, 0, { unit: data.get('unit').trim(), note: data.get('note').trim(), url: data.get('url').trim(), store: chosenStore(data), askedBy: ME, checked: !data.get('check'), log: [[ME, 'added this', 'just now']] }));
+  }),
+  about: () => ask('Description and Links', `<div class="mb-3"><label class="form-label" for="f-about">Description</label><textarea class="form-control" rows="3" id="f-about" name="about">${esc(project.about)}</textarea></div>
+    <div class="form-label">Links</div>${[...project.links, { name: '', url: '', note: '' }].map(link => `<div class="border rounded p-2 mb-2"><input class="form-control form-control-sm mb-1" name="l-name" placeholder="Name" aria-label="Link name" value="${esc(link.name)}"><input class="form-control form-control-sm mb-1" name="l-url" placeholder="https://..." aria-label="Link address" value="${esc(link.url)}"><input class="form-control form-control-sm" name="l-note" placeholder="Note, if it needs one" aria-label="Link note" value="${esc(link.note)}"></div>`).join('')}
+    <div class="form-text">Google Drive documents must be shared with the students. Empty a link to remove it.</div>`, 'Save', data => {
+    const urls = data.getAll('l-url'), notes = data.getAll('l-note');
+    const links = data.getAll('l-name').map((name, i) => ({ name: name.trim() || urls[i].trim(), url: urls[i].trim(), note: notes[i].trim() })).filter(link => link.name);
+    if (links.some(link => !WEB.test(link.url))) return 'Each link needs an address that starts with https://';
+    project.about = data.get('about'); project.links = links;
+  }),
+};
+// Typing a link fills in the store, until someone types a store themselves
+let filled = '';
+form.addEventListener('input', event => {
+  const box = form.elements.store;
+  if (event.target.name !== 'url' || !box) return;
+  if (!box.value || box.value === filled || box.value === storeOf(event.target.defaultValue)) box.value = filled = WEB.test(event.target.value) ? storeOf(event.target.value) : '';
+});
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-act]');
+  if (button) acts[button.dataset.act](button.dataset.id, button);
+});
+draw();
+</script>
+</body>
+</html>

@@ -42,6 +42,15 @@ MCP_ALLOWED_OPS = frozenset({
     'update_project',
     'move_parts',
 
+    # The project page, since 2027-01-01: its description and links, and the build list. AI may write
+    # the list, and write down an order a person placed. All of it is kept in the history
+    'get_project',
+    'get_build_list',
+    'set_need',
+    'add_bought_items',
+    'update_bought_item',
+    'record_order',
+
     # Parts and jobs: read, review, create and edit
     'list_parts',
     'get_part',
@@ -98,6 +107,10 @@ MCP_ALLOWED_OPS = frozenset({
     'list_print_runs',
 
     # Deliberately not listed:
+    #   put_in_bin, count_bin, receive_order,
+    #   count_good_prints, keep_older_parts a person has to look in the bin
+    #   start_order, take_over_order, ...   says a person is about to buy something
+    #   delete_bought_item                  destructive; set_need to 0 does for a line not needed
     #   send_print, cancel_print            a person has to look at the bed
     #   list_printers, update_printer, ...  a printer's access code is its only protection
     #   start_print_helper_setup            sets up computers that are given those codes
