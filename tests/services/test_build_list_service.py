@@ -462,3 +462,32 @@ def test_claude_is_shown_the_list_as_tables(buy, whole, sample_part):
     assert f'cut|{sample_part.id}|Test Part|Drivetrain|1|0|0|1' in shown
     assert f'buy|{gear}|Gear|Shooter|4|0|3|1|AndyMark|{GEAR}|1/2 in hex bore|Sam' in shown
     assert '|AndyMark|77|Sam|' in shown and shown.endswith('3 Gear')
+
+
+class TestCheckingTheLab:
+
+    def test_many_at_once_and_none_is_an_answer(self, buy, look):
+        gear, belt = buy('Gear', need=4, check_lab=True), buy('Belt', check_lab=True)
+        done = run_op('record_lab_check', {'items': [{'item_id': gear, 'count': 3}, {'item_id': belt, 'count': 0}]}, SAM)
+        assert done.already == []
+        assert numbers(look(gear)) == (4, 3, 0, 1) and numbers(look(belt)) == (1, 0, 0, 1)
+        assert not look(gear).check_lab and not look(belt).check_lab
+        history = run_op('get_build_line_history', {'kind': 'buy', 'id': gear}, SAM).changes
+        assert history[0].what == 'found 3 in the lab, now in the bin'
+
+    def test_two_people_at_the_shelf_do_not_count_the_same_ones_twice(self, buy, look):
+        gear, belt = buy('Gear', need=4, check_lab=True), buy('Belt', check_lab=True)
+        run_op('record_lab_check', {'items': [{'item_id': gear, 'count': 3}]}, ANA)
+        done = run_op('record_lab_check', {'items': [{'item_id': gear, 'count': 3}, {'item_id': belt, 'count': 1}]}, SAM)
+        assert done.already == ['Gear'] and look(gear).have == 3 and look(belt).have == 1
+
+    def test_all_or_none(self, buy, look):
+        gear = buy(check_lab=True)
+        with pytest.raises(OpNotFound):
+            run_op('record_lab_check', {'items': [{'item_id': gear, 'count': 1}, {'item_id': 'gone', 'count': 1}]}, SAM)
+        db.session.rollback()
+        assert look(gear).check_lab and look(gear).have == 0
+
+    def test_claude_cannot_say_what_is_in_the_lab(self, app):
+        with pytest.raises(OpDenied):
+            run_op('record_lab_check', {}, CLAUDE)

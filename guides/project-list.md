@@ -29,13 +29,15 @@ things, such as tube or tape, count once they are set aside for the project.
 
 - **Need something?** Press **Something to Buy**. Give the link to the exact product, and what to know before
   ordering: whoever buys it is probably not you.
-- **Check the lab:** look, put what you find in the bin, and press **I checked**. Found none? Enter 0.
+- **Check the lab:** press it for a checklist, and take your phone to the shelves. Put what you find in the bins and say how
+  many. Found none? Just tick it. Then press **Save**. Rather have paper? Press **Print List**.
 - **Order:** open **To buy** and press **Start this order** on a store's list, so nobody else buys those too. Anyone can.
   Order them on the store's site. **After it is paid for,** press **I placed it** and give the order number.
 - **A box came?** Open **On order** and press **A box came**. Count what is really in it, and say how many went in
   each bin. The rest stays on order.
 - **Made something?** Press **Put in the bin**. After a 3D print sent from GPRO, its page asks how many are good.
-- **Something broke or got lost?** Press **Count this bin** and put in what is left. Do this before a build too.
+- **Something broke or got lost?** Press **Count This Bin**, at the end of its folder, and put in what is
+  left. Do this before a build too.
 
 - **A drawing or a plan, as a PDF?** Press **Add a Document**. If it changed, use **Add a Newer Version** in its **⋯** menu,
   so nobody builds from the old one. Parents can open these too, so nothing private.

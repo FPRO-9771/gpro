@@ -1,0 +1,64 @@
+{# A project's list on paper (web/routes/projects.py): a box to tick, how many, how it stands, and room to
+   write a count. The menu and the buttons aren't printed (styles.css). #}
+{% extends "base.html" %}
+
+{% block title %}{{ project.name }}: parts list{% endblock %}
+
+{% macro amount(number, line) %}{{ number }}{{ ' ' ~ line.unit if line.unit }}{% endmacro %}
+
+{# As build-list.js says it on the page #}
+{% macro status(line) %}
+{%- if not line.need %}Not needed{% if line.on_order %}, {{ amount(line.on_order, line) }} on order{% endif %}
+{%- elif line.done %}In the bin
+{%- elif line.check_lab %}Check the lab
+{%- else %}
+{%- if line.to_get and line.ordering_by %}{{ line.ordering_by }} is ordering {{ amount(line.to_get, line) }}
+{%- elif line.to_get %}{{ {'cut': 'Make', 'print': 'Print', 'buy': 'Buy'}[line.kind] }} {{ amount(line.to_get, line) }}{% endif %}
+{%- if line.to_get and line.on_order %}, {% endif %}{% if line.on_order %}{{ amount(line.on_order, line) }} on order{% endif %}
+{%- endif %}
+{%- endmacro %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-4 no-print">
+    <a href="{{ url_for('projects.view', project_id=project.id) }}" class="btn btn-outline-primary"><i class="bi bi-chevron-left"></i> Back</a>
+    <form method="GET">
+        <select class="form-select" name="show" aria-label="What to print" data-auto-submit>
+            {% for key, sheet in sheets.items() %}<option value="{{ key }}" {% if key == show %}selected{% endif %}>{{ sheet[0] }}</option>{% endfor %}
+        </select>
+    </form>
+    <button type="button" class="btn btn-primary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
+</div>
+
+<div class="paper">
+    <h1 class="h4 mb-1">{{ project.name }}: parts list</h1>
+    <p class="small mb-2"><span data-today></span>{{ count }} line{{ 's' if count != 1 }}{% if show != 'all' %}: {{ sheets[show][0] | lower }}{% endif %}. In the whole project: {% for name, number in totals.items() %}{{ number }} {{ name }}{{ ', ' if not loop.last }}{% endfor %}. GPRO has the latest.</p>
+    <table>
+        <thead><tr><th><span class="visually-hidden">Done</span></th><th>Item</th><th class="paper-number">Need</th><th class="paper-number">Have</th><th class="paper-status">Status</th><th class="paper-write">Count</th></tr></thead>
+        <tbody>
+        {% for name, lines in folders %}
+            <tr class="paper-folder"><th colspan="6">{{ name }}</th></tr>
+            {% for line in lines %}
+            <tr>
+                <td class="paper-box"><span></span></td>
+                <td>{{ line.name }}{% with about = [{'cut': 'Cut', 'print': '3D print'}.get(line.kind), materials.get(line.id), line.note] | select | join(', ') %}{% if about %} <small>{{ about }}</small>{% endif %}{% endwith %}</td>
+                <td class="paper-number">{{ amount(line.need, line) }}</td>
+                <td class="paper-number">{{ line.have }}</td>
+                <td class="paper-status">{{ status(line) }}{% if orders.get(line.id) %} <small>{{ orders[line.id] | join(', ') }}</small>{% endif %}</td>
+                <td class="paper-write"></td>
+            </tr>
+            {% endfor %}
+        {% else %}
+            <tr><td colspan="6">Nothing to show.</td></tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/parts.js') }}"></script>
+<script>
+    // The day where it is printed: the server's may be a day ahead
+    document.querySelector('[data-today]').textContent = `${new Date().toLocaleDateString(undefined, { dateStyle: 'long' })}. `;
+</script>
+{% endblock %}

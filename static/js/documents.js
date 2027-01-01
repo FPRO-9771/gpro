@@ -50,6 +50,9 @@ const Documents = (() => {
         list.innerHTML = `${rows}<p class="small text-muted px-3 py-2 mb-0">${removed ? '' : 'Everyone who can sign in to fpro.team can open and change these, parents too. '}
             <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-document-act="removed">${removed ? 'Back to the documents' : 'Removed documents'}</button></p>`;
         add.hidden = removed;
+        // On the button that unfolds the box on a phone
+        const count = document.querySelector('[data-document-count]');
+        if (count && !removed) count.textContent = documents.length;
     }
 
     /** Say why there is no list, with a way on. */

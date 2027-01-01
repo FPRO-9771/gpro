@@ -80,8 +80,10 @@ has. Something big or shared, such as tube or a roll of tape, counts once it is 
 
 - **Something to Buy** adds an item: the link to the exact product page, its store, and what to know before ordering.
   Whoever orders it is often not who asked. The link fills in the store. Name a store once and GPRO remembers it.
-- **Check the lab** comes first, unless you say we don't have it. Look, put what you find in the bin, and press
-  **I checked**. 0 is an answer.
+- **Folders fold.** Your choice is remembered on that computer or phone. Each says how many of its lines are done.
+- **Check the lab** comes first, unless you say we don't have it. It is a checklist to walk round the lab with: put what
+  you find in the bins, say how many, tick it if there are none, and save them together. If someone else checked one a
+  moment before, theirs stands and GPRO says so.
 - **To buy** is a list for each store. Anyone can order from any of them:
   1. **Start this order** puts what is on that list now in your name, so nobody else buys it too.
   2. Open each product page and fill the store's own cart. **×** takes something off, and **Cancel** everything.
@@ -91,9 +93,13 @@ has. Something big or shared, such as tube or a roll of tape, counts once it is 
   coming** is for what was canceled or sold out: it goes back to To buy. **Edit** puts a wrong order number right.
   The steps for students, and for their Claude, are in `guides/project-list.md`: change both together.
 - **3D prints** sent from GPRO ask how many are good when they are done. Everything else that is made, **Put in the bin**.
-- **Count this bin** corrects a folder's numbers. Do it before a build: people take things and forget to say.
+- **Count This Bin**, at the end of a folder, is the same kind of list, and corrects its numbers. Do it before a build: people take things and forget to say.
 - **From before the last change**: the part was changed after those were made. If they are still fine, press the numbers and
   say so. If not, take them out and count the bin.
+- **Print List** is everything on paper: a box to tick, how many, how each stands, and room to write a count. It can also
+  be only what isn't in a bin, to check in the lab, or to make.
+- **On a phone** press a line for all about it and what to do next. Links and documents are behind buttons at the top, and
+  **New Part** is in the ... menu.
 - A folder says **Ready to build** when everything in it is in the bin.
 - Not needed any more: set how many are needed to 0. Its orders stay in view, to return.
 

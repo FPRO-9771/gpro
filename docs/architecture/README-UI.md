@@ -207,7 +207,18 @@ the list once the page is there and sends files straight to fpro.team). Once its
 `static/js/build-list.js` instead, from `get_build_list` (embedded as `BUILD_LIST_DATA`, with what a part's row has
 besides: its page, material, Onshape address). The script does no arithmetic. Every button runs an op and gets the list
 again, as does coming back to the tab. Buttons say what they do in `data-act`, looked up in `ACTS`. All windows are the one
-`#buildDialog`, filled by `ask()`. The filter is in the address (`#buy`), so a link can open on it. Rows keep `.pick` boxes,
+`#buildDialog`, filled by `ask()`. `look()` is the window about one line, with
+the next thing to do about it. The filter is in the address (`#buy`), so a link can open on it. Folders fold without the
+list being drawn again, as that would lose what is ticked; which are open is in `localStorage`.
+
+**Check the lab** and **Count This Bin** are checklists (`tickRow`). What is filled in is in `drafts` until Save, which is one
+op for all of it, and the list isn't refreshed meanwhile.
+
+**On a phone** (under 768 px) the same rows are two lines, by CSS, and the script makes the whole row one button that opens
+`look()`. `parts_base.html` hides the heading, search and tabs there inside a project.
+
+**On paper** it is `/projects/<id>/sheet` (`project_sheet.html`), made on the server. It says how a line stands in the same
+words as `status()` in the script: change both. Rows keep `.pick` boxes,
 so **Select** works the same; `parts.js` looks for them each time, as they are drawn again.
 
 **In Onshape (`onshape/library.html`, `/onshape/?folder=`).** One folder of GPRO's saved copy:

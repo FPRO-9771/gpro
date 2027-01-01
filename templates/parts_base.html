@@ -4,7 +4,8 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-3">
+{# On a phone a project's page starts with the project: what is hidden here is in its menu, or a page up #}
+<div class="{{ 'd-none d-md-flex' if project else 'd-flex' }} justify-content-between align-items-center mb-3">
     <h1><i class="bi bi-puzzle"></i> Parts</h1>
     {% if season %}
     {# With no project there is nowhere to put a part, so that comes first #}
@@ -17,7 +18,7 @@
     {% endif %}
 </div>
 
-<form action="{{ url_for('main.search') }}" class="mb-3" role="search">
+<form action="{{ url_for('main.search') }}" class="mb-3{{ ' d-none d-md-block' if project }}" role="search">
     <input type="search" id="part-search" name="q" class="form-control" value="{{ query or '' }}" maxlength="200" autocomplete="off"
            aria-label="Search parts" placeholder="Search parts in GPRO and Onshape...">
 </form>
@@ -26,7 +27,7 @@
 <div id="search-results" {% if tab %}hidden{% endif %}>{% block results %}{% endblock %}</div>
 {% if tab %}
 <div id="parts-page">
-    <ul class="nav source-tabs source-{{ tab }} mb-3">
+    <ul class="nav source-tabs source-{{ tab }} mb-3{{ ' d-none d-md-flex' if project }}">
         <li class="nav-item">
             <a class="nav-link {% if tab == 'gpro' %}active{% endif %}" {% if tab == 'gpro' %}aria-current="page"{% endif %} href="{{ url_for('main.index') }}">
                 <span class="gpro-mark brand-logo" aria-hidden="true">GPRO</span> In GPRO <small>{{ parts | length + prints | length }}</small>
