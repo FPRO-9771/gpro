@@ -19,22 +19,23 @@ SERVER_INFO = {'name': 'gpro', 'title': 'GPRO', 'version': '1.0.0'}
 # What Claude is told when it connects. Some apps cut this at 2,048 characters, so
 # it stays under that (tests/mcp) with what matters most first.
 INSTRUCTIONS = """\
-GPRO holds the parts FPRO Robotics cuts on its CNC router. A part is one piece of stock, sheet or tube. Its jobs run in order, each with one tool: drill jobs drill holes, cut jobs mill circles, hexagons and paths.
+GPRO holds the parts FPRO Robotics cuts on its CNC router. A part is one piece of stock, sheet or tube. Its jobs run in order, each with one tool: drill jobs drill, cut jobs mill circles, hexagons and paths.
 
-Before making or changing a part, read_guide making-parts. It links the shop standards and other guides. Open only those you need.
+Before making or changing a part, read_guide making-parts. It links the other guides: open only those you need.
+For what a project needs, buying, orders and receipts, read_guide project-list.
 
 Rules
-- Check your work every time with validate_part and preview_part, and fix what they show.
+- Always check your work with validate_part and preview_part, and fix what they show.
 - Never guess a cutting parameter. A real machine runs at them: use values the user gave or confirmed.
 - Every part shares the materials, tools and cutting parameters. Change only what was asked, and report old and new values.
 - Sending operations replaces all of a job's operations. Read the job first and send back what stays, with its ids.
 - To change a part, edit it. Never copy it.
 - Delete only your own mistakes or what the user asks you to, and say so.
-- Onshape calls are few and shared. Ask the user before using any: say what changes and the calls used. A yes covers only what you said. Never undo someone's changes there unless the user, told of them, says to.
+- Onshape calls are few and shared. Ask the user before using any: say what changes and the calls used. A yes covers only that. Never undo someone's changes there unless the user, told of them, says to.
 - To 3D print someone's STL or STEP file: start_model_upload.
-- You can't change shop settings or make G-code. A person does that, and runs the machine.
+- You can't change shop settings or make G-code. A person does.
 
-Making a part: pick from list_projects, list_categories, list_materials and list_tools (no tool of that size: say so and offer the closest), then create_part, create_job for each tool, and update_job.
+Making a part: pick from list_projects, list_categories, list_materials and list_tools (no tool of that size: offer the closest), then create_part, create_job for each tool, and update_job.
 
 Geometry
 - All lengths are inches. X0 Y0 is a corner of the stock, which lies in +X and +Y.

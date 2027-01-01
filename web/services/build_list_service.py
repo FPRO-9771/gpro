@@ -497,6 +497,26 @@ class BuildListService:
             BuildListService._note(BUY, line.item, by, f'ordered {_amount(line.quantity, line.item)} from {order.store}')
 
     @staticmethod
+    def correct(order_id: int, data: Dict, by: Optional[str]) -> StoreOrder:
+        """Put right the store or number of an order that is placed: what is in ``data``."""
+        order = BuildListService._require_order(order_id)
+        if not order.placed_at:
+            raise InvalidError('That order is not placed yet.')
+        was = f'{order.store} {order.number}'.strip()
+        if 'store' in data:
+            order.store = BuildListService._store(data['store'])
+            if not order.store:
+                raise InvalidError('Say which store it is from.')
+        if 'number' in data:
+            order.number = data['number'].strip()
+        now = f'{order.store} {order.number}'.strip()
+        if now != was:
+            for line in order.lines:
+                BuildListService._note(BUY, line.item, by, f'corrected the order {was}: it is {now}')
+        db.session.commit()
+        return order
+
+    @staticmethod
     def receive(order_id: int, came: List[Dict], by: Optional[str]) -> None:
         """Put what came of an order ('count' of each 'item_id') in the bins. The rest stays on order."""
         lines = BuildListService._placed_lines(order_id, [each['item_id'] for each in came])

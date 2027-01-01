@@ -291,7 +291,7 @@ def _build_list(output: BuildList, read: bool, arguments: Dict) -> str:
                  for line in output.lines)]
     if output.orders:
         lines += ['## On order', *_table({
-            'store': order.store, 'number': order.number, 'by': order.by, 'placed': order.placed_at.date().isoformat(),
+            'order_id': order.id, 'store': order.store, 'number': order.number, 'by': order.by, 'placed': order.placed_at.date().isoformat(),
             'still_to_come': '; '.join(f'{line.quantity - line.came} {names[line.item_id]}' for line in order.lines)}
             for order in output.orders)]
     return _text(lines)

@@ -32,7 +32,11 @@ much comes at once. **(?)** marks a line a mentor still has to confirm.
 | **Experimental assemblies** | Numbered apart (S1, S2), so the main build never waits |
 | **What the team decides** | Things left open on purpose |
 | **Readiness Review** | The build, power off, first power-on, first drive |
-| **Appendix** | Every part, screw and tool counted once, and where it is used |
+| **Appendix** | The tools, and a link to the project's page in GPRO |
+
+**The full parts list is in GPRO,** not in the guide: [What a project needs](project-list.md). Two lists soon disagree, and
+then something is missed or bought twice. Put the assembly in each item's note there, and link the guide on the project's page. Each assembly still has its own short
+list, for picking things up. If a count changes, change both.
 
 ## Every assembly has five parts
 
@@ -78,7 +82,7 @@ Until sign-off it is 0.1, with "PRELIMINARY - NOT FOR BUILD" on every page. With
 
 ## Before you call it done
 
-- Counts in the steps add up to the parts lists, and those to the appendix.
+- Counts in the steps add up to the parts lists, and those to the project's list in GPRO.
 - Every GPRO link opens the part it names. Every picture matches its step.
 - No "[Image]" is left. Each "[To verify]" says who can settle it.
 - Someone who didn't write it has read it all, next to the design.

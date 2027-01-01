@@ -114,10 +114,9 @@ can't see the bin.
 ## Tasks
 
 - [ ] Add the two SVP build guides as links, and check that a student can open them
-- [ ] Load the SVP's Appendix, with what is already ordered, and compare it line by line with the guide
 - [ ] Replace the Appendix's buying tables with a link to GPRO
 - [ ] Label the bins
-- [ ] A guide for students on bins, in `guides/`, once the team has used them
+- [ ] Have a mentor agree `guides/project-list.md`, once the team has used bins
 
 ## Open questions
 

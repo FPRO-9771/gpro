@@ -173,7 +173,7 @@ const BuildList = (() => {
     function onOrder() {
         return list.orders.map(order => card(
             `<strong>${esc(order.store)}</strong> ${esc(order.number)} <span class="text-muted small">${esc(order.by || '')}, ${day(order.placed_at)}</span>`,
-            button('box', order.id, 'A box came', 'primary'),
+            button('fix', order.id, 'Edit') + button('box', order.id, 'A box came', 'primary'),
             table(order.lines.map(each => {
                 const line = find(each.item_id);
                 return `<tr><td class="line-name"><button type="button" class="btn btn-link btn-sm" data-act="line" data-id="${esc(line.id)}">${esc(line.name)}</button><div class="small text-muted">${esc(line.category.name)}</div></td>
@@ -271,6 +271,10 @@ const BuildList = (() => {
 
     const storeInput = value => input('store', 'Store', value, 'Filled in from the link. Change it if you buy it somewhere else, or type one if there is no link.', 'maxlength="100" list="build-stores"')
         + options('build-stores', data.stores.map(store => store.name));
+
+    const orderFields = order => input('store', 'Store', order.store, '', 'maxlength="100" required list="build-stores"')
+        + options('build-stores', data.stores.map(store => store.name))
+        + input('number', 'Order number', order.number, '', 'maxlength="100"');
 
     /** The fields of something to buy. */
     function itemFields(line) {
@@ -387,9 +391,7 @@ const BuildList = (() => {
         placed(id) {
             const cart = list.carts.find(each => each.id === Number(id));
             const lines = cart.lines.map(each => find(each.item_id));
-            ask('I Placed This Order', input('store', 'Store', cart.store, '', 'maxlength="100" required list="build-stores"')
-                + options('build-stores', data.stores.map(store => store.name))
-                + input('number', 'Order number', '', '', 'maxlength="100"')
+            ask('I Placed This Order', orderFields(cart)
                 + `<div class="form-label mb-0">How many of each did you order?</div>${lines.map(line => numberRow(line.id, line.name, line.to_get, `for ${esc(line.category.name)}`)).join('')}
                 <div class="form-text">Anything you didn’t order goes back to To buy.</div>`, 'Save', values => {
                 const ordered = lines.map(line => ({ item_id: line.id, quantity: Number(values.get(line.id)) })).filter(each => each.quantity);
@@ -400,6 +402,11 @@ const BuildList = (() => {
         box(id) {
             const order = list.orders.find(each => each.id === Number(id));
             receive('A Box Came', order, order.lines);
+        },
+        fix(id) {
+            const order = list.orders.find(each => each.id === Number(id));
+            ask('Edit This Order', orderFields(order), 'Save',
+                values => ['correct_order', { order_id: order.id, store: values.get('store').trim(), number: values.get('number').trim() }]);
         },
         arrive(id) {
             // The oldest order it is on: that one should come first

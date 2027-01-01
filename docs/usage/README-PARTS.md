@@ -78,7 +78,8 @@ has. Something big or shared, such as tube or a roll of tape, counts once it is 
   3. **I placed it**: the order number, and how many of each. What you didn't order goes back to To buy.
 - **Take over** makes someone else's order yours, if they are away.
 - **On order**: when **A box came**, say how many of each went in its bin. What didn't come stays on order. **Not
-  coming** is for what was canceled or sold out: it goes back to To buy.
+  coming** is for what was canceled or sold out: it goes back to To buy. **Edit** puts a wrong order number right.
+  The steps for students, and for their Claude, are in `guides/project-list.md`: change both together.
 - **3D prints** sent from GPRO ask how many are good when they are done. Everything else that is made, **Put in the bin**.
 - **Count this bin** corrects a folder's numbers. Do it before a build: people take things and forget to say.
 - **From before the last change**: the part was changed after those were made. If they are still fine, press the numbers and

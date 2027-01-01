@@ -314,6 +314,19 @@ class TestOrders:
         assert [change.what for change in history.changes] == [
             'ordered 1 from AndyMark', 'started ordering this', 'added this']
 
+    def test_a_number_that_comes_later_is_put_right(self, buy, look, whole):
+        gear = buy(need=4)
+        order = start(gear)
+        with pytest.raises(OpInvalid, match='not placed yet'):
+            run_op('correct_order', {'order_id': order, 'number': '1'}, CLAUDE)
+        place(order, {gear: 4}, number='to come')
+        fixed = run_op('correct_order', {'order_id': order, 'number': 'AM-9'}, CLAUDE)
+        assert (fixed.store, fixed.number) == ('AndyMark', 'AM-9')
+        assert numbers(look(gear)) == (4, 0, 4, 0) and len(whole().orders) == 1     # Not a second order
+        history = run_op('get_build_line_history', {'kind': 'buy', 'id': gear}, SAM).changes
+        assert (history[0].what, history[0].by) == (
+            'corrected the order AndyMark to come: it is AndyMark AM-9', 'Claude for Sam')
+
     def test_only_a_mistake_can_be_deleted(self, buy):
         gear, belt = buy('Gear'), buy('Belt')
         start(belt)
@@ -448,4 +461,4 @@ def test_claude_is_shown_the_list_as_tables(buy, whole, sample_part):
     shown = render('get_build_list', whole(), {})
     assert f'cut|{sample_part.id}|Test Part|Drivetrain|1|0|0|1' in shown
     assert f'buy|{gear}|Gear|Shooter|4|0|3|1|AndyMark|{GEAR}|1/2 in hex bore|Sam' in shown
-    assert 'AndyMark|77|Sam|' in shown and shown.endswith('3 Gear')
+    assert '|AndyMark|77|Sam|' in shown and shown.endswith('3 Gear')
