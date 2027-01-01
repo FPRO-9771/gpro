@@ -184,6 +184,7 @@ computer, is in that repo's `docs/documents-for-gpro.md`.
   session. For Claude it comes with the access token, as `OpContext.ticket`. Never log or return either.
 - **Files don't go through GPRO.** `start_document_upload` gets an address at fpro.team, and the browser or Claude sends
   the file there.
+- **The files 3D prints were made from** are there too, in a folder of their own (`README-PRINTING.md`, "From a file").
 - **The page never waits for fpro.team.** The list is asked for after it loads. With no answer, the box says so and the
   rest works. Renaming a project goes ahead too.
 - **Anyone who can sign in to fpro.team can open, change and remove them,** whoever may use GPRO. Every version is kept.

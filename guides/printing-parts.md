@@ -36,8 +36,9 @@ For a STEP or STL file, such as a bought part's. It doesn't need Onshape.
 
 **Claude:** ask how many, and check the size with the person. Look in `list_printed_parts` first: it may be here already.
 
-**Does it go in a robot's assembly too?** Then import it in Onshape instead, which uses no calls by hand: open the
-team's folder for the year, then **Bought Parts**, **Create**, **Import files**. Use **Add by Link** in GPRO to print it.
+**Does it go in a robot's assembly too?** Import the file in Onshape as well. By hand it uses no calls: open the team's
+folder for the year, then **Bought Parts**, **Create**, **Import files**. **Original File**, on the part's page in GPRO,
+downloads it if you no longer have it. If its shape will change in Onshape, print it from there instead, with **Add by Link**.
 
 ## Print it
 
