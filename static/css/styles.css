@@ -1351,17 +1351,128 @@ a:hover {
 
 .number-row .form-control { flex: none; width: 6.5rem; }
 
+/* The filters, and a folder that folds */
+.bin-filters { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
+.bin-card { margin-bottom: 0.75rem; }
+.bin-card .folder-header .bi-chevron-right { display: inline-block; transition: transform 0.15s; }
+.bin-card .folder-header[aria-expanded="true"] .bi-chevron-right { transform: rotate(90deg); }
+.bin-state { display: flex; align-items: center; gap: 0.6rem; flex: none; }
+.bin-ready { color: #2c7a4f; }
+.bin-meter { width: 3.5rem; height: 0.25rem; border-radius: 0.2rem; background: #ddd6e6; overflow: hidden; }
+.bin-meter span { display: block; height: 100%; background: #2c7a4f; }
+
+/* A checklist: what was found in the lab, or counted in a bin */
+.tick-row {
+    display: grid;
+    grid-template-columns: 2rem minmax(0, 1fr) auto;
+    gap: 0.15rem 0.5rem;
+    align-items: start;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid #e5e5e5;
+}
+
+.tick-row.ticked { background: #eef7f1; }
+.tick-row .form-check-input { width: 1.5rem; height: 1.5rem; margin: 0; border-color: #8a8396; }
+.tick-row .form-check-input:checked { border-color: #2c7a4f; background-color: #2c7a4f; }
+.tick-row label { font-weight: 600; overflow-wrap: anywhere; }
+.tick-note { grid-column: 2 / 4; }
+.tick-count { grid-column: 2 / 4; display: flex; align-items: center; gap: 0.4rem; }
+.tick-count .btn-link { margin-right: auto; color: var(--bs-primary); }
+.tick-count .btn-outline-primary { width: 2.75rem; height: 2.75rem; padding: 0; font-size: 1.25rem; }
+.tick-count .form-control { width: 4.5rem; height: 2.75rem; text-align: center; }
+
+@media (min-width: 768px) {
+    .tick-note { grid-column: 2; }
+    .tick-count { grid-column: 3; grid-row: 2; justify-content: flex-end; }
+    .tick-count .btn-link { margin-right: 0.75rem; }
+    .tick-count .btn-outline-primary, .tick-count .form-control { height: 2.25rem; }
+    .tick-row > .text-nowrap { text-align: right; }
+}
+
+/* A phone: a row is two lines, and one button (static/js/build-list.js) */
 @media (max-width: 767.98px) {
+    .about-fold { border-color: #ddd6e6; background: #f1eef5; }
+    .about-fold[aria-expanded="true"] { background: var(--bs-primary); color: #fff; }
+
+    /* To the edges of the screen, in one row that scrolls and stays in sight */
+    .bin-filters {
+        position: sticky;
+        top: 0;
+        z-index: 4;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        margin: 0 calc(-0.5 * var(--bs-gutter-x, 1.5rem)) 0.5rem;
+        padding: 0.5rem calc(0.5 * var(--bs-gutter-x, 1.5rem));
+        background: var(--bs-body-bg);
+        scrollbar-width: none;
+    }
+
+    .bin-filters .btn { flex: none; min-height: 2.5rem; }
+
+    .bin-card { margin-bottom: 0.4rem; }
+    .bin-card .folder-header { padding: 0.7rem 0.9rem; }
+    .bin-card .folder-header .h5 { font-size: 1.05rem; }
+
     .line-table, .line-table tbody { display: block; }
 
     .line-table tr {
         display: grid;
-        grid-template-columns: 1fr auto;
-        padding: 0.6rem 1rem;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0 0.5rem;
+        padding: 0.55rem 0.9rem;
         border-bottom: 1px solid #e5e5e5;
     }
 
     .line-table td { width: auto !important; padding: 0.1rem 0; border: 0; }
+
+    .line-table tr[data-line] { cursor: pointer; }
+    .line-table tr[data-line] .line-name a,
+    .line-table tr[data-line] .line-name .btn-link { color: inherit; text-decoration: none; }
+    .line-table tr[data-line] .line-under,
+    .line-table tr[data-line] .line-do { display: none; }
+
+    .line-table tr[data-line] .line-left {
+        grid-column: 1 / 3;
+        padding-left: 1.75rem;
+        overflow: hidden;
+        text-align: left;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 0.875rem;
+    }
+}
+
+/* A project's list on paper (templates/project_sheet.html) */
+.paper { max-width: 56rem; }
+.paper table { width: 100%; font-size: 0.875rem; line-height: 1.3; }
+.paper th, .paper td { padding: 0.35rem 0.4rem; border-bottom: 1px solid #bbb; vertical-align: top; overflow-wrap: anywhere; }
+.paper thead th { border-bottom: 2px solid #000; }
+.paper small { color: #444; }
+.paper .paper-folder th { background: #eee; font-size: 1rem; }
+.paper .paper-number { text-align: right; white-space: nowrap; }
+.paper .paper-status { width: 30%; }
+.paper .paper-write { width: 4.5rem; }
+.paper .paper-box { width: 1.5rem; }
+.paper .paper-box span { display: block; width: 0.85rem; height: 0.85rem; margin-top: 0.1rem; border: 1.5px solid #000; }
+
+@media screen and (max-width: 767.98px) {
+    .paper .paper-write { display: none; }
+    .paper .paper-status { width: 5.5rem; }
+    .paper small { display: block; }
+}
+
+@media print {
+    @page { margin: 12mm; }
+    .navbar, .footer, .no-print, .notify-container { display: none !important; }
+    main.container { max-width: none; padding: 0 !important; }
+    .paper { max-width: none; }
+    .paper table { font-size: 8.5pt; line-height: 1.15; }
+    .paper th, .paper td { padding: 2.5px 5px; }
+    .paper small { font-size: 7.5pt; }
+    .paper thead { display: table-header-group; }
+    .paper tr { break-inside: avoid; }
+    .paper .paper-folder { break-after: avoid; }
+    .paper .paper-folder th { font-size: 10pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
 .document-name { min-width: 0; overflow-wrap: anywhere; }

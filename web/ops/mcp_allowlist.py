@@ -121,7 +121,9 @@ MCP_ALLOWED_OPS = frozenset({
     'list_print_runs',
 
     # Deliberately not listed:
-    #   put_in_bin, count_bin, receive_order,
+    #   put_in_bin, record_lab_check,
+    #   count_bin,
+    #   receive_order,
     #   count_good_prints, keep_older_parts a person has to look in the bin
     #   start_order, take_over_order, ...   says a person is about to buy something
     #   delete_bought_item                  destructive; set_need to 0 does for a line not needed

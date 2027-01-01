@@ -1,8 +1,11 @@
-"""Projects on the parts page: opening one, its form posts, and moving parts between them. All data
+"""Projects on the parts page: opening one, its list to print, its form posts, and moving parts between them. All data
 access goes through ops."""
+from itertools import groupby
+
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from web.auth import current_user, login_required
+from web.ops import OpNotFound
 from web.ops.web_adapter import flash_op, form_data, run_web_op
 from web.routes.parts_page import by_category, onshape_urls, page_frame
 
@@ -51,6 +54,42 @@ def _build_list(frame, parts, prints, urls):
         'list': run_web_op('get_build_list', {'project_id': project_id}).model_dump(mode='json'),
         'stores': run_web_op('list_stores').model_dump()['stores'],
         'categories': [category.name for category in frame['all_categories']]}
+
+
+# What can be printed of a project's list, and which lines each is
+SHEETS = {
+    'all': ('Everything', lambda line: True),
+    'left': ("Only what isn't in a bin", lambda line: not line.done),
+    'check': ('Only Check the lab', lambda line: line.check_lab),
+    'make': ('Only what to make', lambda line: line.kind != 'buy' and not line.done),
+}
+
+
+@projects_bp.route('/<int:project_id>/sheet')
+@login_required
+def sheet(project_id):
+    """Everything a project needs, on paper: how many, and how each stands. ``show`` is one of SHEETS."""
+    try:
+        found = run_web_op('get_build_list', {'project_id': project_id})
+    except OpNotFound:
+        abort(404)
+    show = request.args.get('show') if request.args.get('show') in SHEETS else 'all'
+    lines = [line for line in found.lines if SHEETS[show][1](line)]
+    orders = {}
+    for order in found.orders:
+        for line in order.lines:
+            orders.setdefault(line.item_id, []).append(f'{order.store} {order.number}'.strip())
+    materials = {material.id: material.display_name for material in run_web_op('list_materials').materials}
+    parts = run_web_op('list_parts', {'project_id': project_id}).parts
+    return render_template(
+        'project_sheet.html', project=found.project, show=show, sheets=SHEETS, count=len(lines),
+        folders=[(name, list(group)) for name, group in groupby(lines, key=lambda line: line.category.name)],
+        orders=orders, materials={part.id: materials.get(part.material_id) for part in parts},
+        totals={'in the bins': sum(line.done for line in found.lines),
+                'to check in the lab': sum(line.check_lab for line in found.lines),
+                'to make': sum(SHEETS['make'][1](line) for line in found.lines),
+                'to buy': sum(line.kind == 'buy' and not line.check_lab and line.to_get > 0 for line in found.lines),
+                'on order': sum(line.on_order > 0 for line in found.lines)})
 
 
 @projects_bp.route('/create', methods=['POST'])

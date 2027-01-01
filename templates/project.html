@@ -14,12 +14,14 @@
     <nav aria-label="Folders">
         <ol class="breadcrumb mb-0">
             <li class="breadcrumb-item"><a href="{{ url_for('main.index', season=season.id) }}">{{ season.name }}</a></li>
-            <li class="breadcrumb-item active" aria-current="page">{{ project.name }}</li>
+            <li class="breadcrumb-item active d-none d-md-block" aria-current="page">{{ project.name }}</li>
         </ol>
+        <h1 class="h3 d-md-none mt-1 mb-0">{{ project.name }}</h1>
     </nav>
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
         {% if build_list %}
         <button type="button" class="btn btn-sm btn-primary" data-act="add"><i class="bi bi-plus-lg"></i> Something to Buy</button>
+        <a href="{{ url_for('projects.sheet', project_id=project.id) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-printer"></i> Print List</a>
         {% else %}
         <form action="{{ url_for('projects.counting', project_id=project.id) }}" method="POST">
             <input type="hidden" name="counting" value="yes">
@@ -32,6 +34,9 @@
         <div class="dropdown">
             <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="dropdown" aria-label="Project actions"><i class="bi bi-three-dots"></i></button>
             <ul class="dropdown-menu dropdown-menu-end">
+                <li class="d-md-none"><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#partFormModal"><i class="bi bi-plus-lg"></i> New Part</button></li>
+                <li class="d-md-none"><a class="dropdown-item" href="{{ url_for('prints.new', project_id=project.id) }}"><i class="bi bi-printer"></i> 3D Print a File</a></li>
+                <li class="d-md-none"><hr class="dropdown-divider"></li>
                 <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#aboutModal"><i class="bi bi-card-text"></i> Edit Description and Links</button></li>
                 <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#projectModal"><i class="bi bi-pencil"></i> Rename Project</button></li>
                 <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#projectSeasonModal"><i class="bi bi-calendar3"></i> Move to Another Season</button></li>
@@ -66,19 +71,25 @@
     </div>
 </div>
 
-{% if about.description %}<p class="project-about">{{ about.description }}</p>{% endif %}
+{# On a phone each of these is folded behind a button #}
+<div class="d-flex flex-wrap gap-2 mb-3 d-md-none">
+    {% if about.description %}<button type="button" class="btn btn-sm about-fold" data-bs-toggle="collapse" data-bs-target="#projectDescription" aria-expanded="false" aria-controls="projectDescription">About</button>{% endif %}
+    {% if about.links %}<button type="button" class="btn btn-sm about-fold" data-bs-toggle="collapse" data-bs-target="#projectLinks" aria-expanded="false" aria-controls="projectLinks">Links {{ about.links | length }}</button>{% endif %}
+    <button type="button" class="btn btn-sm about-fold" data-bs-toggle="collapse" data-bs-target="#projectDocuments" aria-expanded="false" aria-controls="projectDocuments">Documents <span data-document-count></span></button>
+</div>
+{% if about.description %}<div class="collapse d-md-block" id="projectDescription"><p class="project-about">{{ about.description }}</p></div>{% endif %}
 {% if about.links %}
-<div class="link-list mb-4">
+<div class="collapse d-md-block" id="projectLinks"><div class="link-list mb-4">
     {% for link in about.links %}
     <a href="{{ link.url }}" target="_blank" rel="noopener">{{ link.name }} <i class="bi bi-box-arrow-up-right small"></i>{% if link.note %}<small>{{ link.note }}</small>{% endif %}</a>
     {% endfor %}
-</div>
+</div></div>
 {% endif %}
 {% if not about.description and not about.links %}
 <p><button type="button" class="btn btn-link btn-sm p-0 text-muted" data-bs-toggle="modal" data-bs-target="#aboutModal">Add a description, or a link to a build guide</button></p>
 {% endif %}
 
-{% include 'partials/documents.html' %}
+<div class="collapse d-md-block" id="projectDocuments">{% include 'partials/documents.html' %}</div>
 
 {% if build_list %}
 <div id="build-list"></div>
