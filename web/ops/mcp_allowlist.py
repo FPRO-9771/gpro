@@ -92,6 +92,10 @@ MCP_ALLOWED_OPS = frozenset({
     'add_printed_parts',
     'check_printed_parts',
 
+    # Uploading an STL or STEP file to print, since 2027-01-01. It gives a short-lived address for one
+    # part's file (web/services/model_upload.py), as a file can't be sent in a tool call
+    'start_model_upload',
+
     # 3D printers, since 2026-12-30: only to look, so that Claude can help when one is in trouble
     # (guides/fixing-printers.md). Neither gives a printer's access code
     'list_printer_status',
@@ -106,6 +110,8 @@ MCP_ALLOWED_OPS = frozenset({
     #   load_onshape_pictures               spend Onshape calls to look around
     #   add_printed_part,
     #   refresh_printed_part                add_printed_parts does both, and finds renumbered parts
+    #   add_printed_file,
+    #   replace_printed_file                what the address from start_model_upload runs
     #   generate_gcode, download_gcode,
     #   download_part                       undecided, see plans/mcp-access.md
     #   create_season, set_current_season,

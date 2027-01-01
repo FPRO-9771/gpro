@@ -1,0 +1,4 @@
+# What slicer/step.py needs, for the image's Python 3.13. Checked by hash when the image is built.
+# cascadio is OpenCASCADE, which reads STEP files. It needs numpy to start.
+cascadio==0.1.1 --hash=sha256:9f17efee8ac97483984eedee315d3637f5f28375af524005bd62035d8d2546c6
+numpy==2.4.1 --hash=sha256:d3e3087f53e2b4428766b54932644d148613c5a595150533ae7f00dab2f319a8

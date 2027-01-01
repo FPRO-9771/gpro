@@ -24,8 +24,8 @@
             <ul class="dropdown-menu dropdown-menu-end">
                 <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#projectModal"><i class="bi bi-pencil"></i> Rename Project</button></li>
                 <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#projectSeasonModal"><i class="bi bi-calendar3"></i> Move to Another Season</button></li>
-                {% if project_prints %}
-                {% set calls = project_prints | map(attribute='document_id') | unique | list | length %}
+                {% set calls = project_prints | map(attribute='document_id') | select | unique | list | length %}
+                {% if calls %}
                 <li>
                     <form action="{{ url_for('prints.check') }}" method="POST">
                         <input type="hidden" name="project_id" value="{{ project.id }}">

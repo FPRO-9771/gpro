@@ -7,10 +7,10 @@ order: 7
 status: draft
 ---
 
-A printed part is **drawn in Onshape** and **printed from GPRO**. GPRO makes the print file, so nobody
+A part we design is **drawn in Onshape**. Everything is **printed from GPRO**, files other people send too. GPRO makes the print file, so nobody
 needs to know the printer's settings. This is new: have a mentor with you for your first print.
 
-**Claude can help with the design, get parts from Onshape and update them** (`add_printed_parts`), **and see how the
+**Claude can help with the design, upload a file someone sent** (`start_model_upload`), **get parts from Onshape and update them** (`add_printed_parts`), **and see how the
 printers are doing** (`list_printer_status`), but it can't print. It asks you before it uses any Onshape calls. A person does the steps in GPRO. If a printer is in trouble,
 see [Setting up and fixing the 3D printers](fixing-printers.md). Don't
 make a printed part with `create_part`: that is for stock the CNC router cuts.
@@ -27,12 +27,17 @@ make a printed part with `create_part`: that is for stock the CNC router cuts.
 
 ## A file from someone else
 
-For a STEP file, such as a bought part's. Importing it by hand uses no Onshape calls.
+For a STEP or STL file, such as a bought part's. It doesn't need Onshape.
 
-1. In Onshape, open the team's folder for the year, then **Bought Parts**. Choose **Create**, then **Import files**.
-   If it was drawn with Y up, as in SolidWorks, tick **Orient imported models with Y Axis Up**.
-2. Name the document and the part alike, such as the maker's part number.
-3. In GPRO, press **Add by Link**, then print it as below. File it in the **Bought Parts** project.
+1. On GPRO's Parts page, press **3D Print a File** and choose the file. Got both kinds? Use the STEP file.
+2. **Check the size.** An STL doesn't say if it is in millimeters or inches: pick the one that is right.
+3. Name it after the maker's part number, and file it in the **Bought Parts** project. Press **Upload to GPRO**.
+4. Print it as below, from step 3. It stays in GPRO, so next time just open it.
+
+**Claude:** ask how many, and check the size with the person. Look in `list_printed_parts` first: it may be here already.
+
+**Does it go in a robot's assembly too?** Then import it in Onshape instead, which uses no calls by hand: open the
+team's folder for the year, then **Bought Parts**, **Create**, **Import files**. Use **Add by Link** in GPRO to print it.
 
 ## Print it
 

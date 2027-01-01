@@ -1,6 +1,7 @@
-"""The slicer's one address: POST /slice. See docs/architecture/README-PRINTING.md.
+"""The slicer's two addresses: POST /slice, and POST /convert for a STEP file. See
+docs/architecture/README-PRINTING.md.
 
-Only Python's own library, so the image needs nothing installed. It has no sign-in: on
+Only Python's own library, but for reading STEP files (slicer/requirements.txt). It has no sign-in: on
 Cloud Run only GPRO's service account may call it.
 """
 import base64
@@ -11,13 +12,14 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from slicer.slicing import SliceError, slice_model
+from slicer.step import convert
 
 MOST_BYTES = 31 * 1024 * 1024      # Cloud Run takes no more than 32 MiB
 _one_at_a_time = threading.Lock()
 
 
 def answer(body: bytes) -> tuple:
-    """The status and JSON for a request's body."""
+    """The status and JSON for the body of a request to slice."""
     try:
         asked = json.loads(body)
         model = base64.b64decode(asked['model'], validate=True)
@@ -33,18 +35,34 @@ def answer(body: bytes) -> tuple:
     return 200, {**made, 'file': base64.b64encode(made['file']).decode()}
 
 
+def answer_convert(body: bytes) -> tuple:
+    """The status and JSON for the body of a request to convert a STEP file."""
+    try:
+        step = base64.b64decode(json.loads(body)['model'], validate=True)
+    except (ValueError, KeyError, TypeError, binascii.Error):
+        return 400, {'error': 'That is not a request to convert something.'}
+    try:
+        with _one_at_a_time:
+            return 200, {'file': base64.b64encode(convert(step)).decode()}
+    except SliceError as error:
+        return 422, {'error': str(error)}
+
+
+ANSWERS = {'/slice': answer, '/convert': answer_convert}
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         self._send(200, {'ok': True})
 
     def do_POST(self):
         length = int(self.headers.get('Content-Length') or 0)
-        if self.path != '/slice':
+        if self.path not in ANSWERS:
             return self._send(404, {'error': 'Not found'})
         if not 0 < length <= MOST_BYTES:
             return self._send(413, {'error': 'That model is too big.'})
         try:
-            status, data = answer(self.rfile.read(length))
+            status, data = ANSWERS[self.path](self.rfile.read(length))
         except Exception as error:      # one bad model must not stop the service
             print('Slicing failed:', repr(error), flush=True)
             status, data = 500, {'error': 'The slicer failed.'}

@@ -47,3 +47,14 @@ def test_a_reason_is_passed_on_and_a_breakdown_is_not(network, monkeypatch):
         with pytest.raises(ConflictError, match='did not answer'):
             SlicerClient.slice(b'm', 'standard', 'pla', 1, True)
     assert calls[0][1]['headers'] == {}
+
+
+def test_a_step_file_is_converted(network, monkeypatch):
+    monkeypatch.setenv('SLICER_URL', 'http://localhost:8099')
+    calls, answers = network
+    answers += [(200, {'file': base64.b64encode(b'stl').decode()}), (422, {'error': 'It is empty.'})]
+    assert SlicerClient.convert(b'step') == b'stl'
+    assert calls[0][0] == 'http://localhost:8099/convert'
+    assert calls[0][1]['json'] == {'model': base64.b64encode(b'step').decode()}
+    with pytest.raises(InvalidError, match='empty'):
+        SlicerClient.convert(b'step')

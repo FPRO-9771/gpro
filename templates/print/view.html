@@ -15,8 +15,8 @@
 <div class="d-flex justify-content-between align-items-center mt-2 mb-3">
     <h1 class="mb-0"><i class="bi bi-printer"></i> {{ part.name }}</h1>
     <div class="d-flex gap-2">
-        {% with url = part.url, label = 'Open in Onshape' %}{% include 'partials/onshape_link.html' %}{% endwith %}
-        <form action="{{ url_for('prints.delete', id=part.id) }}" method="POST" data-confirm="Remove &quot;{{ part.name }}&quot; from GPRO? It stays in Onshape." data-confirm-text="Remove">
+        {% if part.url %}{% with url = part.url, label = 'Open in Onshape' %}{% include 'partials/onshape_link.html' %}{% endwith %}{% endif %}
+        <form action="{{ url_for('prints.delete', id=part.id) }}" method="POST" data-confirm="Remove &quot;{{ part.name }}&quot; from GPRO? {{ 'It stays in Onshape.' if part.url else 'To print it again someone has to upload its file.' }}" data-confirm-text="Remove">
             <button class="btn btn-sm btn-outline-danger" aria-label="Remove"><i class="bi bi-trash"></i></button>
         </form>
     </div>
@@ -29,15 +29,27 @@
             <dt class="col-4">Category</dt><dd class="col-8">{{ part.category.name }}</dd>
             <dt class="col-4">Size</dt><dd class="col-8">{% for side in part.size %}{{ '%.2f' | format(side) }}"{% if not loop.last %} &times; {% endif %}{% endfor %}</dd>
             {% if part.added_by %}<dt class="col-4">Added by</dt><dd class="col-8">{{ part.added_by }}</dd>{% endif %}
-            <dt class="col-4">From Onshape</dt><dd class="col-8">{{ part.model_from.strftime('%b %d, %Y') }}
+            {% if part.file_name %}<dt class="col-4">From a file</dt><dd class="col-8 text-break">{{ part.file_name }}, {{ part.model_from.strftime('%b %d, %Y') }}</dd>
+            {% else %}<dt class="col-4">From Onshape</dt><dd class="col-8">{{ part.model_from.strftime('%b %d, %Y') }}
                 {% if part.shape == 'changed' %}<span class="badge text-bg-warning">May be out of date</span>
                 <div class="text-muted">Its tab has been edited in Onshape since. Get the latest before you print.</div>
-                {% elif part.shape == 'current' %}<div class="text-muted">Not changed when GPRO last looked, {{ part.checked_at.strftime('%b %d, %Y') }}</div>{% endif %}</dd>
+                {% elif part.shape == 'current' %}<div class="text-muted">Not changed when GPRO last looked, {{ part.checked_at.strftime('%b %d, %Y') }}</div>{% endif %}</dd>{% endif %}
         </dl>
+        {% if part.file_name %}
+        <details>
+            <summary>Replace the file</summary>
+            <form class="mt-3" action="{{ url_for('prints.replace_file', id=part.id) }}" method="POST" enctype="multipart/form-data">
+                {% include 'print/_file_fields.html' %}
+                <button class="btn btn-sm btn-primary"><i class="bi bi-upload"></i> Replace</button>
+                <div class="form-text">For a corrected file. The part keeps its name, project and prints.</div>
+            </form>
+        </details>
+        {% else %}
         <form action="{{ url_for('prints.refresh', id=part.id) }}" method="POST">
             <button class="btn btn-sm btn-outline-onshape"><i class="bi bi-arrow-repeat"></i> Get the latest</button>
             <div class="form-text">If the part has changed in Onshape. Uses about 2 Onshape calls.</div>
         </form>
+        {% endif %}
     </div>
     <div class="col-md-7">
         {% if part.too_big %}
@@ -61,7 +73,7 @@
                 <div class="form-check mt-3">
                     <input class="form-check-input" type="checkbox" id="orient" name="orient" checked>
                     <label class="form-check-label" for="orient">Turn it the best way up for printing</label>
-                    <div class="form-text">Untick it to print the part the way up it is drawn in Onshape.</div>
+                    <div class="form-text">Untick it to print the part the way up it is drawn.</div>
                 </div>
                 <button class="btn btn-primary mt-3"><i class="bi bi-gear"></i> Get it ready</button>
                 <div id="print-ready" class="mt-3" aria-live="polite" hidden>
@@ -82,4 +94,5 @@
 {% if not has_printers() %}<script src="{{ url_for('static', filename='js/print-show.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='js/print-send.js') }}"></script>
 <script src="{{ url_for('static', filename='js/print.js') }}"></script>
+{% if part.file_name %}<script src="{{ url_for('static', filename='js/print-file.js') }}"></script>{% endif %}
 {% endblock %}

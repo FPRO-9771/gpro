@@ -1,18 +1,21 @@
 # 3D Printing Architecture
 
-From a part in Onshape to a print on the team's Bambu Lab A1. Why it works this way, and what is
+From a part in Onshape, or a file someone sent, to a print on the team's Bambu Lab A1. Why it works this way, and what is
 left to do: `plans/3d-printing/README.md`.
 
 ```
 Onshape ──STL, mm──► PrintService ──► SlicerClient ──HTTP──► slicer/ (OrcaSlicer) ──► .gcode.3mf
-                     (web/services)                          its own Cloud Run service
+   or a file ───►    (web/services)                          its own Cloud Run service
 ```
 
 | Where | What |
 |-------|------|
 | `slicer/presets.json` | The printer, filaments and strengths. The only list of them: GPRO reads it too |
 | `slicer/slicing.py` | Runs OrcaSlicer with no screen, and checks what it made |
-| `slicer/server.py` | `POST /slice`. Python's own library only |
+| `slicer/step.py` | Turns a STEP file into an STL, with OpenCASCADE (`cascadio`) |
+| `slicer/server.py` | `POST /slice` and `POST /convert` |
+| `web/services/model_file.py` | Reads a file someone sent: STL here, STEP by the slicer |
+| `web/services/model_upload.py` | Short-lived addresses Claude sends a file to |
 | `web/services/print_service.py` | `PrintedPart`s, their models, their print files |
 | `web/services/slicer_client.py` | The one place that calls the slicer |
 | `web/services/print_picture.py` | Draws the picture of a print, and puts it in the print file |
@@ -123,8 +126,8 @@ key comes from the `enroll_print_helper` op.
 ## PrintedPart
 
 Not a `Part`: that is stock with jobs to cut. A printed part is a model, and where it is in Onshape.
-AI may look at them, and get or update their models with a person's yes to the Onshape calls (`README-MCP.md`, "3D
-printed parts"). It can't make a print file, print or remove one.
+AI may look at them, upload a file to print, and get or update models with a person's yes to the Onshape calls
+(`README-MCP.md`, "3D printed parts"). It can't make a print file, print or remove one.
 
 **Is it still the shape in Onshape?** `PrintService.shapes` says `current`, `changed` or `unknown`, for no calls.
 
@@ -149,6 +152,25 @@ guessed. A part already here that season is updated in place, so its project and
 the same name, or the same piece number (`R02`, `L3`). The rules are the `RULES` list in
 `web/services/part_matching.py`. If more than one part fits, it is taken as new. The 3D Print Several page
 shows what was found before anything is downloaded.
+
+## From a file
+
+**3D Print a File** (`/prints/new`) makes a `PrintedPart` from an STL or STEP file, with no Onshape calls. It has a
+`file_name`, and its Onshape columns are null: that is how the two kinds are told apart. Its `shape` is `uploaded`, and
+checking for changes passes over it. **Replace the file** is its **Get the latest**.
+
+- **What a file is goes by what is in it,** not its name. Anything but STL and STEP is refused.
+- **An STL doesn't say its units,** so the page shows the size in both and the person chooses (`print-file.js`).
+  Everything is kept as a binary STL in millimeters.
+- **STEP files are read by the slicer service,** in a program of its own with a time limit: a broken file can crash
+  OpenCASCADE, and GPRO is one process. A model over 20 MB is tried again rougher. All the solids in a file
+  become one model.
+- GPRO doesn't keep the STEP file itself, only the model made from it.
+
+**Claude** can't put a file in a tool call, so `start_model_upload` gives it an address to `curl` the file to
+(`/prints/upload/<token>`). The address is the permission: it is signed, lasts 15 minutes, and is for one part. The id
+of a new part is in it, so using it twice doesn't make two. It runs `add_printed_file` or `replace_printed_file`, which
+are not on the allow list themselves.
 
 ## Files
 

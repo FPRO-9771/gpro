@@ -115,6 +115,10 @@ date as of the last check. With a person's yes to the calls, `check_printed_part
 2. For each tab, `list_prints_of_onshape_tab` (free) says which print is which part. Send those `onshape_id`s, and no
    others, to `add_printed_parts`. Parts already in GPRO keep their names, places and pages.
 
+**A file someone sent** needs no Onshape: `start_model_upload` gives an address, and Claude sends the STL or STEP file
+to it with `curl` (`README-PRINTING.md`, "From a file"). That takes an app with a shell that can reach GPRO, such as
+Claude Code. For any other, the answer has a page to give the person, filled in but for the file.
+
 Making the print file, printing and removing a part are a person's.
 
 ### Sorting parts
