@@ -17,7 +17,7 @@ import base64
 import hashlib
 import hmac
 import time
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlsplit
 
 from flask import current_app
@@ -143,7 +143,8 @@ class OAuthService:
     @staticmethod
     def _tokens(person: dict, ticket: str, client_id: str) -> dict:
         return {
-            'access_token': _sign('access', {'person': person}),
+            # The pass is for asking fpro.team for the person's documents
+            'access_token': _sign('access', {'person': person, 'pass': ticket}),
             'token_type': 'Bearer',
             'expires_in': ACCESS_SECONDS,
             'refresh_token': _sign('refresh', {'person': person, 'pass': ticket, 'client_id': client_id}),
@@ -153,8 +154,15 @@ class OAuthService:
     @staticmethod
     def user_for_token(access_token: Optional[str]) -> Optional[User]:
         """The user a /mcp call is made as, or None. Good for an hour."""
+        return OAuthService.caller(access_token)[0]
+
+    @staticmethod
+    def caller(access_token: Optional[str]) -> Tuple[Optional[User], Optional[str]]:
+        """The user a /mcp call is made as, and their pass. Both are None if they may not. A token
+        from before it carried the pass has only a user, until it is renewed within the hour."""
         grant = _read('access', access_token, max_age=ACCESS_SECONDS)
-        return user_from(grant.get('person')) if grant else None
+        user = user_from(grant.get('person')) if grant else None
+        return (user, grant.get('pass')) if user else (None, None)
 
 
 def _same_redirect(uri: Optional[str], registered: List[str]) -> bool:

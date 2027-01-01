@@ -1363,3 +1363,6 @@ a:hover {
 
     .line-table td { width: auto !important; padding: 0.1rem 0; border: 0; }
 }
+
+.document-name { min-width: 0; overflow-wrap: anywhere; }
+#documents .btn-link { color: var(--bs-primary); }

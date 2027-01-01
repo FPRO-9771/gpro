@@ -35,6 +35,7 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     ├── extensions.py   # SQLAlchemy & Migrate instances
     ├── auth.py         # The current user, login_required, mentor_required
     ├── fpro_sign_in.py # Signing in at fpro.team: a copy, changed in fpro-website
+    ├── fpro_documents.py # Documents kept at fpro.team: a copy, changed in fpro-website
     ├── models.py       # SQLAlchemy models
     ├── ops/            # Every action, declared once (see README-OPS.md)
     │   ├── core.py     # op() / run_op() funnel
@@ -54,6 +55,7 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     │   ├── part_service.py
     │   ├── project_service.py   # Projects, and where an Onshape part belongs
     │   ├── build_list_service.py # What a project needs, has and has on order
+    │   ├── document_service.py  # A project's documents, which fpro.team keeps
     │   ├── web_links.py         # Addresses people type: only web pages
     │   ├── job_service.py
     │   ├── operation_service.py # Ids, ordering, conversion to the engine's input
@@ -171,6 +173,20 @@ To change what someone may do, change what they are on fpro.team. Nothing here o
   out here and at fpro.team, and asks who is there.
 - **Tests** are signed in as a mentor by the `client` fixture; `anon_client` is signed
   out. `fpro` stands in for fpro.team (`tests/conftest.py`).
+
+## Documents (`web/services/document_service.py`)
+
+A project's documents are kept by fpro.team, and GPRO stores nothing about them. `web/fpro_documents.py` is the
+`fpro-website` repo's file, copied: never change it here. How it all works, and how to try it with both sites on one
+computer, is in that repo's `docs/documents-for-gpro.md`.
+
+- **Each call shows two things:** GPRO's key (`FPRO_SITE_KEY`) and the person's pass. In the browser the pass is in the
+  session. For Claude it comes with the access token, as `OpContext.ticket`. Never log or return either.
+- **Files don't go through GPRO.** `start_document_upload` gets an address at fpro.team, and the browser or Claude sends
+  the file there.
+- **The page never waits for fpro.team.** The list is asked for after it loads. With no answer, the box says so and the
+  rest works. Renaming a project goes ahead too.
+- **Anyone who can sign in to fpro.team can open, change and remove them,** whoever may use GPRO. Every version is kept.
 
 ## Routes
 

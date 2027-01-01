@@ -24,7 +24,7 @@ Two funnels enforce the standards:
 
 This module has no Flask or MCP imports: transports are thin adapters on top.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import re
 from typing import Any, Callable, Dict, List, Optional, Type
@@ -32,7 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Type
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from web.ops.mcp_allowlist import MCP_ALLOWED_OPS
-from web.services.errors import ConflictError, InvalidError, NotFoundError, ServiceError
+from web.services.errors import ConflictError, DeniedError, InvalidError, NotFoundError, ServiceError
 
 # Who is calling. Set by the transport adapter, never by the caller.
 SOURCE_WEB = 'web'
@@ -86,6 +86,8 @@ class OpContext:
     person: Optional[str] = None   # the signed-in user's name, also when Claude acts for them
     user_id: Optional[str] = None  # the signed-in user's id on fpro.team, if there is one
     mentor: bool = False           # whether that user is a mentor
+    # Their pass from fpro.team, when Claude calls. In the browser it is in the session. Never show or log it
+    ticket: Optional[str] = field(default=None, repr=False)
 
 
 # --- Errors ---
@@ -135,6 +137,7 @@ _SERVICE_ERRORS = {
     NotFoundError: OpNotFound,
     InvalidError: OpInvalid,
     ConflictError: OpConflict,
+    DeniedError: OpDenied,
 }
 
 

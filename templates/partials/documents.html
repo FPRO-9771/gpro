@@ -1,0 +1,25 @@
+{# A project's documents, which fpro.team keeps. Filled in after the page by static/js/documents.js, as
+   fpro.team can take a moment to answer. Expects project. #}
+<section class="card gpro-card mb-4" id="documents" data-project="{{ project.id }}" aria-labelledby="documentsTitle">
+    <div class="card-header folder-header flex-wrap gap-2">
+        <span class="h5 mb-0" id="documentsTitle"><i class="bi bi-file-earmark-text"></i> Documents</span>
+        <button type="button" class="btn btn-sm btn-outline-primary" data-document-add hidden><i class="bi bi-upload"></i> Add a Document</button>
+    </div>
+    <div data-document-list aria-live="polite"><p class="text-muted small px-3 py-2 mb-0">Getting the documents...</p></div>
+    <input type="file" data-document-file aria-label="Choose a file" hidden>
+</section>
+<div class="modal fade" id="documentNameModal" tabindex="-1" aria-labelledby="documentNameTitle">
+    <div class="modal-dialog">
+        <form class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="documentNameTitle">Rename Document</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="documentName">Name</label>
+                <input type="text" class="form-control" id="documentName" name="name" required maxlength="120" autocomplete="off">
+            </div>
+            {% with confirm_text = 'Rename' %}{% include 'partials/modal_footer.html' %}{% endwith %}
+        </form>
+    </div>
+</div>

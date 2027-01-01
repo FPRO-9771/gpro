@@ -15,7 +15,7 @@ from web.models import (
     Category, GeneralSettings, Job, MachineSettings, Material, Part, Project, Season, Tool
 )
 from tests import factories as f
-from web import fpro_sign_in
+from web import fpro_documents, fpro_sign_in
 from web.auth import User, user_from
 
 
@@ -27,6 +27,7 @@ class TestConfig:
     SQLALCHEMY_TRACK_MODIFICATIONS = False
     WTF_CSRF_ENABLED = False
     FPRO_URL = 'https://fpro.team'
+    FPRO_SITE_KEY = 'gpro-key'
 
 
 @pytest.fixture(autouse=True)
@@ -71,6 +72,35 @@ class FakeFpro:
 def fpro(monkeypatch):
     fake = FakeFpro()
     monkeypatch.setattr(fpro_sign_in, 'urlopen', fake.urlopen)
+    return fake
+
+
+class FakeDocuments:
+    """fpro.team's documents, as far as GPRO can tell. ``asked`` is every request: its path, its form
+    and the pass it came with. ``answer`` is what comes back, or an error to raise."""
+
+    def __init__(self):
+        self.asked = []
+        self.answer = {'documents': [], 'large': 10, 'largest': 30}
+
+    def urlopen(self, question, timeout):
+        assert question.get_header('Authorization') == 'Bearer gpro-key'
+        address = urlsplit(question.full_url)
+        said = parse_qs(question.data.decode() if question.data else address.query)
+        self.asked.append((address.path.removeprefix('/api/documents'), {k: v[0] for k, v in said.items()},
+                           question.get_header('X-fpro-pass')))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return io.BytesIO(json.dumps(self.answer).encode())
+
+    def refuse(self, status, words):
+        self.answer = HTTPError('https://fpro.team', status, 'no', {}, io.BytesIO(json.dumps({'error': words}).encode()))
+
+
+@pytest.fixture(autouse=True)
+def fpro_docs(monkeypatch):
+    fake = FakeDocuments()
+    monkeypatch.setattr(fpro_documents, 'urlopen', fake.urlopen)
     return fake
 
 

@@ -56,7 +56,17 @@ marks a part to cut on the CNC, and a printer one to 3D print.
 ### A Project's Page
 
 **Edit Description and Links**, in the ... menu, puts a few sentences and links at the top: build guides, calculators,
-instructions. Share Google Drive documents with the students, or the link only leads to "Request access".
+stores. Share Google Drive documents with the students, or the link only leads to "Request access".
+
+**Documents** holds the project's finished files: PDFs of drawings, plans, instructions, CAD. fpro.team keeps them, and they
+are at https://fpro.team/documents too.
+
+- **Add a Document**, up to 30 MB. GPRO asks first about one over 10 MB, as it is slow to open on a phone.
+- **Changed a drawing?** Use **Add a Newer Version**, in the document's ... menu, instead of adding another. Its link then
+  opens the new one, and the older ones are kept: open **older** under its name to see one or go back to it.
+- **Remove** takes one off the page. **Removed documents** puts it back.
+- **Nothing private.** Everyone who can sign in to fpro.team can open, change and remove them, parents too.
+- Something people are still writing stays in Google Drive, as a link.
 
 ### The Build List
 

@@ -22,6 +22,7 @@ web/ops/
 ├── build_list.py    # what a project needs, has and has on order; things to buy, bins, carts and orders
 ├── parts.py         # seasons, projects, categories; list/get/create/update/move/duplicate/delete part
 ├── jobs.py          # get/create/update/move/reorder/delete job, save_part_jobs
+├── documents.py     # a project's documents, which fpro.team keeps
 ├── gcode.py         # preview, validate, cutting params, generate, download (job and part)
 ├── library.py       # materials, tools and the cutting parameter table
 ├── settings.py      # machine and general settings
@@ -79,7 +80,7 @@ exposed because the app won't start.
 | Error | Code | HTTP | Meaning |
 |-------|------|------|---------|
 | `OpInvalid` | `invalid_input` | 400 | Bad input, a broken rule (service `InvalidError`), or the record isn't in a state the op needs |
-| `OpDenied` | `denied` | 403 | This caller may not run this op: not on the MCP allow list, or mentors only |
+| `OpDenied` | `denied` | 403 | This caller may not run this op: not on the MCP allow list, or mentors only; or has to sign in again (service `DeniedError`) |
 | `OpNotFound` | `not_found` | 404 | Unknown op, or a record it refers to doesn't exist (service `NotFoundError`) |
 | `OpConflict` | `conflict` | 409 | Blocked by other data, e.g. material in use (service `ConflictError`) |
 | `OpError` | `failed` | 400 | The G-code engine refused; message is the engine's |
@@ -204,6 +205,18 @@ What a project needs to make and to buy (`README-DATA.md`, "The build list"). A 
 | `start_order`, `take_off_order`, `take_over_order`, `place_order`, `stop_waiting_for_items` | write | deny | They say a person is about to buy something, or stopped waiting. Only its owner can place an order or take things off it |
 | `delete_bought_item` | destructive | deny | Only one that was never ordered |
 | `get_build_line_history`, `list_stores`, `search_bought_items` | read | deny | For the pages |
+
+## Documents
+
+`README-SERVER.md`, "Documents", says how they work.
+
+| Op | Kind | MCP | What |
+|----|------|-----|------|
+| `list_documents` | read | allow | A project's, or its removed ones |
+| `start_document_upload` | write | allow | An address at fpro.team to send one file to: a new document, or a newer version |
+| `rename_document` | write | allow | |
+| `use_document_version`, `put_back_document` | write | deny | A person looks at it first |
+| `remove_document` | destructive | deny | It can be put back |
 
 ## Cutting parameters: one schema, two ops
 

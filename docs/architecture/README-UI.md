@@ -58,6 +58,7 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
         ├── notify.js           # Notifications (toasts), used by every page
         ├── api.js              # API utilities
         ├── build-list.js       # A project's page: its build list
+        ├── documents.js        # A project's page: its documents
         ├── parts.js            # Parts page search and part form behaviours
         ├── onshape.js          # Parts page: buttons that copy from Onshape, opening a document
         ├── part-editor.js      # Part screen: state, saving, job actions
@@ -201,7 +202,8 @@ shows a tick box on each row and a bar with **Move**; the boxes belong to the mo
 has renaming, another season, checking prints for changes, and deleting an empty project. On a phone, rows
 show only names (`.folder-table`).
 
-Above the folders are its description and links. Once its parts are counted, the folders are drawn by
+Above the folders are its description, its links and its documents (`partials/documents.html`, `documents.js`, which gets
+the list once the page is there and sends files straight to fpro.team). Once its parts are counted, the folders are drawn by
 `static/js/build-list.js` instead, from `get_build_list` (embedded as `BUILD_LIST_DATA`, with what a part's row has
 besides: its page, material, Onshape address). The script does no arithmetic. Every button runs an op and gets the list
 again, as does coming back to the tab. Buttons say what they do in `data-act`, looked up in `ACTS`. All windows are the one

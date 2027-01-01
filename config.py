@@ -29,6 +29,10 @@ class Config:
     # computer this can be the live site, or a copy of it at http://localhost:<port>
     FPRO_URL = os.environ.get('FPRO_URL', 'https://fpro.team')
 
+    # Shows fpro.team that it is GPRO asking for its documents (web/fpro_documents.py). "local-only" is
+    # what a copy of fpro.team on your own computer takes
+    FPRO_SITE_KEY = os.environ.get('FPRO_SITE_KEY', 'local-only')
+
     # Session security
     SESSION_COOKIE_SECURE = os.environ.get('FLASK_ENV') == 'production'
     SESSION_COOKIE_HTTPONLY = True
