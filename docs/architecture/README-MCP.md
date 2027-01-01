@@ -132,7 +132,8 @@ Claude can write a project's description and links, and its build list: what is 
 person has placed, from a pasted confirmation say. It can't say what is in a bin, which it can't see, or start an order,
 which tells everyone a person is buying something. What it does is in each line's history as "Claude for Sam".
 
-It can list a project's documents and get an address to send a file to, like `start_model_upload`. It can't read one:
+It can list a project's documents, rename, remove and put them back, and get an address to send a file to, like
+`start_model_upload`. It can't go back to an older version. It can't read one:
 their addresses open for a signed-in person. The access token carries the person's fpro.team pass for this.
 
 ### Not built yet

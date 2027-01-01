@@ -215,8 +215,9 @@ What a project needs to make and to buy (`README-DATA.md`, "The build list"). A 
 | `list_documents` | read | allow | A project's, or its removed ones |
 | `start_document_upload` | write | allow | An address at fpro.team to send one file to: a new document, or a newer version |
 | `rename_document` | write | allow | |
-| `use_document_version`, `put_back_document` | write | deny | A person looks at it first |
-| `remove_document` | destructive | deny | It can be put back |
+| `remove_document` | destructive | **allow** | It can be put back |
+| `put_back_document` | write | allow | |
+| `use_document_version` | write | deny | A person looks at both versions first |
 
 ## Cutting parameters: one schema, two ops
 
@@ -313,7 +314,7 @@ def test_archive_part_not_found(self, app):
 
 - `tests/ops/test_core.py`: the registration standards, the funnel, and policy (MCP tool
   list equals the allow list, every allow-list name is a real op, new ops default to
-  deny, the only destructive ops allowed over MCP are deleting a part or a job, and no mentors-only op is).
+  deny, the only destructive ops allowed over MCP are deleting a part or a job and removing a document, and no mentors-only op is).
 - `tests/ops/test_ops.py`: each op's behaviour. The build list's are in `tests/services/test_build_list_service.py`.
 - `tests/factories.py`: builders for operations (`f.drill(f.single(1, 1))`); the
   `sample_part`, `sample_job`, `add_part` and `add_job` fixtures are in `tests/conftest.py`.

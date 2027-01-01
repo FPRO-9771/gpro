@@ -123,10 +123,19 @@ class TestClaude:
             run_op('list_documents', {'project_id': project.id}, OpContext(source=SOURCE_MCP, actor='Claude for Sam'))
         assert fpro_docs.asked == []
 
-    @pytest.mark.parametrize('name', ['remove_document', 'put_back_document', 'use_document_version'])
-    def test_leaves_removing_and_going_back_to_a_person(self, app, name):
+    def test_leaves_going_back_to_an_older_version_to_a_person(self, app):
         with pytest.raises(OpDenied):
-            run_op(name, {}, CLAUDE)
+            run_op('use_document_version', {}, CLAUDE)
+
+    def test_can_remove_one_and_put_it_back_and_sees_which(self, app, fpro_docs):
+        fpro_docs.answer = {**PLATE, 'removed_by': 'Sam R.'}
+        said = render('remove_document', run_op('remove_document', {'document_id': '7f3a'}, CLAUDE), {})
+        assert 'name: Side plate' in said and 'removed_by: Sam R.' in said
+        fpro_docs.answer = PLATE
+        said = render('put_back_document', run_op('put_back_document', {'document_id': '7f3a'}, CLAUDE), {})
+        assert 'removed_by' not in said
+        assert [(path, ticket) for path, _, ticket in fpro_docs.asked] == [
+            ('/7f3a/remove', 'sams-pass'), ('/7f3a/put-back', 'sams-pass')]
 
     def test_is_told_how_to_send_a_file_and_what_if_it_cannot(self, app, project, fpro_docs):
         fpro_docs.answer = {'url': 'https://fpro.team/up', 'document': '7f3a', 'minutes': 15}

@@ -1,7 +1,6 @@
 """Document ops: the files on a project's page. fpro.team keeps them (web/services/document_service.py).
 
-AI may list and rename them, and get an address to send a file to. Removing one, and going back to an
-older version, is left to a person, who can look at it.
+AI may do all of it but go back to an older version: that is left to a person, who can look at both.
 """
 from datetime import datetime
 from typing import List, Optional
@@ -130,7 +129,7 @@ def use_document_version(params: UseVersionInput, ctx: OpContext):
 
 @op(
     name='remove_document',
-    description='Remove a document from its project. It can be put back.',
+    description='Remove a document from its project. Only when asked. put_back_document undoes it.',
     kind=OpKind.DESTRUCTIVE,
     input=DocumentRef,
     output=Document,
@@ -141,7 +140,7 @@ def remove_document(params: DocumentRef, ctx: OpContext):
 
 @op(
     name='put_back_document',
-    description='Put back a document that was removed.',
+    description='Put back a document that was removed. list_documents with removed lists them.',
     kind=OpKind.WRITE,
     input=DocumentRef,
     output=Document,
