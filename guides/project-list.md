@@ -64,6 +64,10 @@ Look with `list_documents` first. If it is there already, this is a newer versio
 Then use `start_document_upload` and send the file as it says. If you can't send files, give the person the project's page.
 You can't read a document from the list. Ask the person to add the file to this chat.
 
+**Remove one only when asked,** with `remove_document`, and say which. If two have alike names, ask first. An old drawing
+that has changed isn't removed: send the newer version. `put_back_document` undoes it. Only a person can go back to an
+older version, on the page.
+
 ### A receipt
 
 1. **Match each line to the list,** by part number first, then name.

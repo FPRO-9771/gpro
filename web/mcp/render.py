@@ -313,7 +313,7 @@ def _document_row(document: Document) -> Dict:
     newest = document.versions[-1]
     return {'id': document.id, 'name': document.name, 'kind': newest.kind, 'version': newest.number,
             'size_mb': f'{newest.size / 1024 / 1024:.1f}', 'by': newest.by, 'at': newest.at.date().isoformat(),
-            'url': document.url}
+            'removed_by': document.removed_by, 'url': document.url}
 
 
 def _documents(output: DocumentList, read: bool, arguments: Dict) -> str:
