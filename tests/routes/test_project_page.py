@@ -92,3 +92,46 @@ def test_a_finished_print_is_asked_about_on_its_page(client, project, printed): 
     assert 'How many are good?' not in client.get(f'/prints/{printed.id}').get_data(as_text=True)
     line, = embedded(page(client, project))['list']['lines']
     assert (line['have'], line['to_get']) == (3, 0)
+
+
+class TestSheet:
+    """The list on paper."""
+
+    def sheet(self, client, project, show=''):
+        html = client.get(f'/projects/{project.id}/sheet{show}').get_data(as_text=True)
+        return ' '.join(re.sub('<[^>]+>', ' ', html.split('class="paper"')[1].split('</table>')[0]).split())
+
+    def test_each_line_says_how_it_stands(self, client, project, sample_part, printed):  # noqa: F811
+        gear, belt, shaft, nut = run_op('add_bought_items', {'project_id': project.id, 'items': [
+            {'name': 'Gear', 'category': 'Shooter', 'need': 4, 'check_lab': False, 'note': 'Hex <bore>'},
+            {'name': 'Belt', 'category': 'Shooter'},
+            {'name': 'Shaft', 'category': 'Shooter', 'need': 3, 'unit': 'ft', 'check_lab': False},
+            {'name': 'Nut', 'category': 'Shooter', 'check_lab': False}]}, SAM).items
+        run_op('record_order', {'store': 'AndyMark', 'number': '77', 'lines': [{'item_id': gear.id, 'quantity': 3}]}, SAM)
+        run_op('start_order', {'item_ids': [shaft.id]}, SAM)
+        run_op('put_in_bin', {'kind': 'buy', 'id': nut.id, 'count': 1}, SAM)
+        said = self.sheet(client, project)
+        for words in ('Gear Hex &lt;bore&gt; 4 0 Buy 1, 3 on order AndyMark 77', 'Belt 1 0 Check the lab',
+                      'Shaft 3 ft 0 Sam is ordering 3 ft', 'Nut 1 1 In the bin',
+                      'Test Part Cut, Test Aluminum 1/8&#34; 1 0 Make 1', 'Hub 3D print 1 0 Print 1'):
+            assert words in said, words
+        assert '1 in the bins, 1 to check in the lab, 2 to make, 2 to buy, 1 on order' in said
+
+    def test_a_part_of_it(self, client, project, sample_part):
+        run_op('add_bought_items', {'project_id': project.id, 'items': [{'name': 'Belt', 'category': 'Shooter'}]}, SAM)
+        assert 'Belt' in self.sheet(client, project, '?show=check')
+        assert 'Test Part' not in self.sheet(client, project, '?show=check')
+        assert 'Belt' not in self.sheet(client, project, '?show=make')
+        assert 'Belt' in self.sheet(client, project, '?show=nonsense')
+
+    def test_not_for_strangers_or_projects_that_are_not_there(self, client, anon_client, project):
+        assert client.get('/projects/999/sheet').status_code == 404
+        assert anon_client.get(f'/projects/{project.id}/sheet').status_code == 302
+
+
+def test_on_a_phone_the_menu_has_what_is_hidden_from_the_top(client, project):
+    html = page(client, project)
+    menu = html.split('dropdown-menu dropdown-menu-end">')[-1]
+    assert 'data-bs-target="#partFormModal"' in menu and f'/prints/new?project_id={project.id}' in menu
+    # Only there: the page with every project keeps its search on a phone
+    assert 'class="mb-3" role="search"' in client.get('/').get_data(as_text=True)

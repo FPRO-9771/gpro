@@ -182,6 +182,28 @@ class BuildListService:
         db.session.commit()
 
     @staticmethod
+    def check_lab(found: List[Dict], by: Optional[str]) -> List[str]:
+        """
+        Say what was found in the lab: 'count' of each 'item_id', now in its bin. 0 is none.
+
+        Returns:
+            The names of those someone else had checked a moment before. They are left as they are,
+            as both may have counted the same ones
+        """
+        already = []
+        for each in found:
+            item = BuildListService.require(BUY, each['item_id'])
+            if item.lab_checked:
+                already.append(item.name)
+                continue
+            item.lab_checked = True
+            count = each['count']
+            BuildListService._note(BUY, item, by, f'found {_amount(count, item)} in the lab, now in the bin' if count
+                                   else 'checked the lab: none', count)
+        db.session.commit()
+        return already
+
+    @staticmethod
     def count_bin(counts: List[Dict], by: Optional[str]) -> None:
         """Set what each line (kind, id) has to what was counted (have). All of them, or none."""
         for counted in counts:

@@ -3,6 +3,9 @@
  *
  * Drawn from the output of the get_build_list op, which does all the arithmetic. Everything someone
  * does here is an op, and then the list is got again, so it also shows what others have done.
+ *
+ * A computer has room for a button on every row. On a phone a row is two lines (styles.css), and
+ * pressing it opens a window with the same.
  */
 const BuildList = (() => {
     const ICONS = {
@@ -22,6 +25,11 @@ const BuildList = (() => {
     let page, dialog, form, list, data;
     let filter = 'all';
     let save = null;        // What the open window's button does
+    let open = null;        // The names of the folders that aren't folded
+    let counting = null;    // The folder whose bin is being counted
+    const drafts = new Map();   // What is filled in on a checklist, by line id: { count, on }
+    const PHONE = window.matchMedia('(max-width: 767.98px)');
+    const MANY = 40;        // With more lines than this, a project starts with its folders folded
 
     // --- Words ---
 
@@ -57,12 +65,15 @@ const BuildList = (() => {
         return line.done ? '' : `<button type="button" class="btn btn-link btn-sm p-0 text-danger" data-act="line" data-id="${esc(line.id)}">No product link</button>`;
     }
 
+    /** Under each other, or on a phone beside each other. */
+    const together = words => words.filter(Boolean).join('<span class="d-md-none">, </span><br class="d-none d-md-inline">');
+
     /** What is left to do about a line. */
     function status(line) {
         const waiting = line.on_order ? `${amount(line.on_order, line)} on order` : '';
         if (!line.need) return `Not needed${waiting ? `. ${waiting}: return or keep` : ''}`;
         if (line.done) return '<i class="bi bi-check-circle-fill"></i> Done';
-        if (line.check_lab) return ['<strong>Check the lab</strong>', waiting].filter(Boolean).join('<br>');
+        if (line.check_lab) return together(['<strong>Check the lab</strong>', waiting]);
         const words = [];
         if (line.to_get && line.kind === 'buy') {
             const cart = cartOf(line);
@@ -72,7 +83,7 @@ const BuildList = (() => {
         } else if (line.to_get) {
             words.push(`<strong>${line.kind === 'print' ? 'Print' : 'Make'} ${line.to_get}</strong>`);
         }
-        return [...words, waiting].filter(Boolean).join('<br>');
+        return together([...words, waiting]);
     }
 
     // --- The page ---
@@ -87,20 +98,60 @@ const BuildList = (() => {
             part.warning && `<span class="badge text-bg-warning ms-1" title="${esc(part.warning[1])}">${esc(part.warning[0])}</span>`,
             line.from_before && `<span class="badge text-bg-warning ms-1" title="The part has been changed since. Press the numbers to say whether they are still fine">${line.from_before} from before the last change</span>`,
         ].filter(Boolean).join('');
-        const under = [...[part.material, line.note].filter(Boolean).map(esc), product(line)].filter(Boolean).join(' · ');
+        const note = [part.material, line.note].filter(Boolean).map(esc).join(' · ');
+        const under = [note, line.url && product(line)].filter(Boolean).join(' · ');
         let action = '';
-        if (line.check_lab) action = button('bin', line.id, 'I checked');
-        else if (!line.done && line.kind !== 'buy') action = button('bin', line.id, 'Put in the bin');
-        else if (line.on_order && !line.done) action = button('arrive', line.id, "It's here");
+        if (line.check_lab) action = button('look', line.id, 'I checked');
+        else if (!line.done && line.kind !== 'buy') action = button('look', line.id, 'Put in the bin');
+        else if (line.on_order && !line.done) action = button('look', line.id, "It's here");
         if (part.download) action += ` <a href="${esc(part.download)}" class="btn btn-sm btn-outline-success" title="Download G-code for every job" aria-label="Download G-code for ${esc(line.name)}" data-download><i class="bi bi-download"></i></a>`;
-        return `<tr class="${line.need ? '' : 'line-off'}">
+        return `<tr class="${line.need ? '' : 'line-off'}" data-line="${esc(line.id)}">
             <td class="line-name"><input type="checkbox" class="form-check-input pick" form="move-form" name="${field}" value="${esc(line.id)}" aria-label="Select ${esc(line.name)}" autocomplete="off">
                 <i class="bi ${icon} part-kind" title="${kind}"></i>${name}
                 ${part.onshape ? `<a href="${esc(part.onshape)}" class="ms-1" target="_blank" rel="noopener" title="Open in Onshape" aria-label="Open ${esc(line.name)} in Onshape">${data.onshapeLogo}</a>` : ''}${badges}
                 ${under ? `<div class="small text-muted line-under">${under}</div>` : ''}</td>
             <td class="line-count"><button type="button" class="btn btn-link btn-sm" data-act="line" data-id="${esc(line.id)}" title="In the bin, of how many needed" aria-label="${line.have} in the bin of ${esc(amount(line.need, line))} needed: change"><strong>${line.have}</strong> of ${esc(amount(line.need, line))}</button></td>
-            <td class="line-left">${status(line)}</td>
+            <td class="line-left">${status(line)}${note ? `<span class="d-md-none text-muted"> · ${note}</span>` : ''}</td>
             <td class="line-do">${action}</td></tr>`;
+    }
+
+    /** How many a checklist asks for: all of them in the bin, or in the lab what the bin is short of. */
+    const wanted = line => (counting ? line.need : Math.max(0, line.need - line.have));
+
+    /** A line on a checklist: how many were found in the lab, or counted in the bin. */
+    function tickRow(line) {
+        const { count, on } = drafts.get(line.id) || { count: counting ? line.have : 0, on: false };
+        const id = esc(line.id);
+        const name = esc(line.name);
+        const note = counting ? '' : [esc(line.note), line.url && product(line)].filter(Boolean).join(' · ');
+        return `<div class="tick-row ${on ? 'ticked' : ''}" data-tick-row="${id}">
+            <input type="checkbox" class="form-check-input" id="tick-${id}" data-tick="${id}" ${on ? 'checked' : ''} autocomplete="off">
+            <label for="tick-${id}">${name}</label><span class="text-muted text-nowrap">need ${esc(amount(wanted(line), line))}${wanted(line) < line.need ? ' more' : ''}</span>
+            <div class="tick-note small text-muted">${note}</div>
+            <div class="tick-count"><button type="button" class="btn btn-link btn-sm p-0" data-act="fill" data-id="${id}">${counting ? 'All' : 'Found all'} ${esc(amount(wanted(line), line))}</button>
+                <button type="button" class="btn btn-outline-primary" data-act="less" data-id="${id}" aria-label="One less: ${name}">−</button>
+                <input type="number" class="form-control" inputmode="numeric" min="0" max="100000" value="${count}" data-tick-count="${id}" aria-label="How many: ${name}" autocomplete="off">
+                <button type="button" class="btn btn-outline-primary" data-act="more" data-id="${id}" aria-label="One more: ${name}">+</button></div></div>`;
+    }
+
+    /** Fill in a line of a checklist. Giving a number ticks it. */
+    function draft(id, { count, on = true }) {
+        const row = page.querySelector(`[data-tick-row="${CSS.escape(id)}"]`);
+        const number = row.querySelector('[data-tick-count]');
+        const now = Math.max(0, Math.floor(Number(count ?? number.value) || 0));
+        drafts.set(id, { count: now, on });
+        row.classList.toggle('ticked', on);
+        row.querySelector('[data-tick]').checked = on;
+        if (document.activeElement !== number) number.value = now;      // Not while someone is typing in it
+        showTicked();
+    }
+
+    /** The bar with Save, once something is ticked. */
+    function showTicked() {
+        const ticked = [...drafts.values()].filter(each => each.on).length;
+        const bar = page.querySelector('[data-tick-bar]');
+        bar.hidden = !ticked;
+        bar.querySelector('button').textContent = `Save ${ticked} ${counting ? 'Counted' : 'Checked'}`;
     }
 
     const table = rows => `<table class="table table-hover align-middle line-table mb-0"><tbody>${rows}</tbody></table>`;
@@ -110,18 +161,33 @@ const BuildList = (() => {
 
     function folders() {
         const names = [...new Set(list.lines.map(line => line.category.name))];
-        return names.map(name => {
-            const all = list.lines.filter(line => line.category.name === name);
-            const shown = all.filter(FILTERS[filter][1]);
-            if (!shown.length) return '';
-            const missing = all.filter(line => !line.done);
-            const waiting = missing.slice(0, 3).map(line => `${esc(line.name)} (${esc(amount(line.need - line.have, line))})`);
-            if (missing.length > 3) waiting.push(`and ${missing.length - 3} more`);
-            const ready = missing.length ? `Waiting on ${waiting.join('; ')}`
-                : '<strong><i class="bi bi-check-circle-fill"></i> Ready to build</strong>';
-            return card(`<span class="h5 mb-0"><i class="bi bi-folder"></i> ${esc(name)}</span>`, button('count', name, 'Count this bin'),
-                (filter === 'all' ? `<div class="folder-ready">${ready}</div>` : '') + table(shown.map(row).join('')));
-        }).join('') || empty(list.lines.length ? 'Nothing left here' : 'Nothing in this project yet');
+        const shown = Object.fromEntries(names.map(name =>
+            [name, list.lines.filter(line => line.category.name === name && FILTERS[filter][1](line))]));
+        const some = names.filter(name => shown[name].length);
+        // Someone who asks for a list wants to see some of it
+        if (filter !== 'all' && some.length && !some.some(name => open.has(name))) open.add(some[0]);
+        const tip = filter === 'check' && some.length
+            ? '<p class="text-muted">Look for each one and say how many you found. Found none? Just tick it.</p>' : '';
+        return tip + (some.map(name => folder(name, shown[name])).join('')
+            || empty(list.lines.length ? 'Nothing left here' : 'Nothing in this project yet'));
+    }
+
+    function folder(name, lines) {
+        const all = list.lines.filter(line => line.category.name === name);
+        const missing = all.filter(line => !line.done);
+        const whole = filter === 'all';
+        const ready = missing.length
+            ? `<span class="bin-meter" aria-hidden="true"><span style="width: ${100 * (all.length - missing.length) / all.length}%"></span></span><span class="text-muted text-nowrap">${all.length - missing.length} of ${all.length}</span>`
+            : '<strong class="bin-ready"><i class="bi bi-check-circle-fill"></i> Ready to build</strong>';
+        const waiting = missing.slice(0, 3).map(line => `${esc(line.name)} (${esc(amount(line.need - line.have, line))})`);
+        if (missing.length > 3) waiting.push(`and ${missing.length - 3} more`);
+        const ticking = filter === 'check' || (whole && counting === name);
+        const body = ticking ? (whole ? all : lines).map(tickRow).join('') : table(lines.map(row).join(''));
+        const count = button('count', name, counting === name ? 'Stop Counting' : 'Count This Bin');
+        return `<div class="card gpro-card bin-card"><button type="button" class="card-header folder-header" data-act="fold" data-id="${esc(name)}" aria-expanded="${open.has(name)}">
+                <span class="h5 mb-0"><i class="bi bi-chevron-right"></i> ${esc(name)}</span><span class="bin-state">${whole ? ready : `<span class="text-muted">${lines.length}</span>`}</span></button>
+            <div ${open.has(name) ? '' : 'hidden'}>${whole && missing.length && !ticking ? `<div class="folder-ready d-none d-md-block">Waiting on ${waiting.join('; ')}</div>` : ''}${body}
+                ${whole ? `<div class="p-3">${count}</div>` : ''}</div></div>`;
     }
 
     /** The same item in several folders is one row, if it is the same product. */
@@ -183,12 +249,16 @@ const BuildList = (() => {
     }
 
     function draw() {
-        const filters = Object.entries(FILTERS).map(([key, [name, test]]) =>
-            button('filter', key, `${name} ${list.lines.filter(test).length}`, key === filter ? 'primary' : 'outline-primary', `aria-pressed="${key === filter}"`));
+        const filters = Object.entries(FILTERS)
+            .map(([key, [name, test]]) => [key, name, list.lines.filter(test).length])
+            .filter(([key, , count]) => count || key === 'all' || key === filter)
+            .map(([key, name, count]) => button('filter', key, `${name} ${count}`, key === filter ? 'primary' : 'outline-primary', `aria-pressed="${key === filter}"`));
         const prints = list.prints.map(run =>
             `<div class="printer-fix d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3"><span><strong>${mine(run.sent_by) ? 'Your' : `${esc(run.sent_by || 'Someone')}’s`} print of ${esc(run.part_name)} is done: ${run.copies} printed.</strong> How many are good?</span>${button('good', run.id, 'Answer', 'primary')}</div>`);
-        page.innerHTML = `${prints.join('')}<div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Show">${filters.join('')}</div>
-            ${filter === 'buy' ? toBuy() : filter === 'order' ? onOrder() : folders()}`;
+        page.innerHTML = `${prints.join('')}<div class="bin-filters" role="group" aria-label="Show">${filters.join('')}</div>
+            ${filter === 'buy' ? toBuy() : filter === 'order' ? onOrder() : folders()}
+            <div class="card shadow move-bar" data-tick-bar hidden><div class="card-body py-2"><button type="button" class="btn btn-primary w-100" data-act="saveTicked"></button></div></div>`;
+        showTicked();
         // There is nothing to tick where lines are by store or by order
         const select = document.querySelector('[data-pick-toggle]');
         if (select) select.hidden = ['buy', 'order'].includes(filter);
@@ -225,6 +295,7 @@ const BuildList = (() => {
 
     /**
      * Ask for something in the one window.
+     * @param {?string} confirmText - What its button says. None if there is nothing to save
      * @param {Function} onSave - Given the form's data, returns the op to run as [name, params], or null
      *     if there is nothing to do. Throws an Error to say what is wrong with what was typed.
      */
@@ -233,6 +304,7 @@ const BuildList = (() => {
         form.querySelector('.modal-body').innerHTML = `${body}<div class="text-danger small mt-2" role="alert"></div>`;
         const confirm = form.querySelector('[type=submit]');
         confirm.textContent = confirmText;
+        confirm.hidden = !confirmText;
         confirm.disabled = false;
         save = onSave;
         dialog.show();
@@ -333,36 +405,85 @@ const BuildList = (() => {
             lines: lines.map(each => ({ item_id: each.item_id, count: Number(values.get(each.item_id)) })) }]);
     }
 
+    /** All about a line, and the one thing there is to do about it next. */
+    function look(line) {
+        const part = data.parts[line.id] || {};
+        const orders = list.orders.filter(order => order.lines.some(each => each.item_id === line.id));
+        let next = null;    // [the question, the number to start from, the op for an answer]
+        if (line.check_lab) {
+            next = ['How many did you find, and put in the bin?', 0, count => ['record_lab_check', { items: [{ item_id: line.id, count }] }], '0 if there are none'];
+        } else if (!line.done && orders.length) {
+            const [order] = orders;     // The oldest it is on: that one should come first
+            const due = order.lines.find(each => each.item_id === line.id);
+            next = ['How many came, and are in the bin?', due.quantity - due.came,
+                count => ['receive_order', { order_id: order.id, lines: [{ item_id: line.id, count }] }], `${esc(order.store)} ${esc(order.number)}`];
+        } else if (!line.done && line.kind !== 'buy') {
+            next = ['How many did you put in the bin?', 1, count => ['put_in_bin', { ...ref(line), count }]];
+        }
+        const links = [
+            part.page && `<a href="${esc(part.page)}" class="btn btn-sm btn-outline-primary">Open the Part</a>`,
+            part.onshape && `<a href="${esc(part.onshape)}" class="btn btn-sm btn-outline-onshape" target="_blank" rel="noopener">Open in Onshape</a>`,
+            line.kind === 'buy' && line.to_get > 0 && !line.check_lab && button('filter', 'buy', 'Go to To Buy'),
+            button('line', line.id, 'Edit, or See Its History')].filter(Boolean).join('');
+        ask(line.name, `<p class="text-muted mb-2">${ICONS[line.kind][1]} · ${esc(line.category.name)} bin</p>
+            <p><strong>${line.have} of ${esc(amount(line.need, line))}</strong> in the bin. ${status(line)}</p>
+            ${[part.material, line.note].filter(Boolean).map(text => `<p>${esc(text)}</p>`).join('')}
+            ${orders.length ? `<p>Ordered: ${orders.map(order => `${esc(order.store)} ${esc(order.number)}`).join(', ')}</p>` : ''}
+            ${line.kind === 'buy' ? `<p>${[product(line, 'Product page'), esc(line.store)].filter(Boolean).join(' · ')}</p>` : ''}
+            ${next ? numberRow('count', next[0], next[1], next[3]) : ''}
+            <div class="d-flex flex-wrap gap-2 mt-3">${links}</div>`, next && 'Save', values => next[2](Number(values.get('count'))));
+    }
+
     // --- What each button does, given its data-id ---
 
     const ACTS = {
-        filter(key) {
+        async filter(key) {
+            if (key !== filter && !await leaveDrafts()) return;
+            dialog.hide();
             filter = key;
             history.replaceState(history.state, '', key === 'all' ? location.pathname + location.search : `#${key}`);
             draw();
         },
         line: id => changeLine(find(id)),
+        look: id => look(find(id)),
+        fold(name, pressed) {
+            if (!open.delete(name)) open.add(name);
+            pressed.setAttribute('aria-expanded', open.has(name));
+            pressed.nextElementSibling.hidden = !open.has(name);    // Not drawn again, which would untick what is ticked
+            remember();
+        },
+        less: id => draft(id, { count: Number(page.querySelector(`[data-tick-count="${CSS.escape(id)}"]`).value) - 1 }),
+        more: id => draft(id, { count: Number(page.querySelector(`[data-tick-count="${CSS.escape(id)}"]`).value) + 1 }),
+        fill: id => draft(id, { count: wanted(find(id)) }),
+        async saveTicked(_, pressed) {
+            const ticked = [...drafts].filter(([, each]) => each.on);
+            const op = counting
+                ? ['count_bin', { lines: ticked.map(([id, { count }]) => ({ ...ref(find(id)), have: count })) }]
+                : ['record_lab_check', { items: ticked.map(([id, { count }]) => ({ item_id: id, count })) }];
+            pressed.disabled = true;
+            try {
+                const { already = [] } = await API.op(...op);
+                drafts.clear();
+                counting = null;
+                if (already.length) Notify.warning(`Someone else had just checked these, so yours weren't added: ${already.join(', ')}`);
+                else Notify.success('Saved');
+            } catch (error) {
+                pressed.disabled = false;       // What was filled in is still there
+                Notify.error(error.message);
+                return;
+            }
+            await refresh().catch(error => Notify.error(error.message));
+        },
         add() {
             ask('Something to Buy', `${itemFields({ name: '', url: '', store: '', note: '', need: 1, unit: '', category: '' })}
                 <div class="form-check"><input class="form-check-input" type="checkbox" id="build-check" name="check_lab" checked>
                 <label class="form-check-label" for="build-check">We may have it: check the lab first</label></div>`, 'Add',
             values => ['add_bought_items', { project_id: data.projectId, items: [{ ...itemFrom(values), check_lab: values.has('check_lab') }] }]);
         },
-        bin(id) {
-            const line = find(id);
-            const where = `<strong>${esc(line.category.name)}</strong> bin`;
-            ask(line.name, (line.check_lab ? `<p>We need ${esc(amount(line.need - line.have, line))} more. Look in the lab, and put what you find in the ${where}.</p>` : `<p>They go in the ${where}.</p>`)
-                + numberRow('count', 'How many did you put in the bin?', line.check_lab ? 0 : 1, line.check_lab ? '0 if there are none' : ''), 'Save',
-            values => ['put_in_bin', { ...ref(line), count: Number(values.get('count')) }]);
-        },
-        count(category) {
-            const lines = list.lines.filter(line => line.category.name === category);
-            ask(`Count the ${category} Bin`, `<p>Change any number that isn’t what is in the bin.</p>${lines.map(line => numberRow(line.id, line.name, line.have, `${esc(amount(line.need, line))} needed`)).join('')}`, 'Save', values => {
-                // Only what was changed, so that what someone else added meanwhile isn't undone
-                const counted = lines.map(line => ({ ...ref(line), have: Number(values.get(line.id)) }))
-                    .filter((each, index) => each.have !== lines[index].have);
-                return counted.length ? ['count_bin', { lines: counted }] : null;
-            });
+        async count(name) {
+            if (!await leaveDrafts()) return;
+            counting = counting === name ? null : name;
+            draw();
         },
         good(id) {
             const print = list.prints.find(each => each.id === id);
@@ -408,11 +529,6 @@ const BuildList = (() => {
             ask('Edit This Order', orderFields(order), 'Save',
                 values => ['correct_order', { order_id: order.id, store: values.get('store').trim(), number: values.get('number').trim() }]);
         },
-        arrive(id) {
-            // The oldest order it is on: that one should come first
-            const order = list.orders.find(each => each.lines.some(line => line.item_id === id));
-            receive("It's Here", order, order.lines.filter(line => line.item_id === id));
-        },
         async lost(ids, pressed) {
             const [order, item] = ids.split(' ');
             const sure = await Notify.confirm(`Stop waiting for "${find(item).name}"? What hasn't come goes back to To buy.`, { confirmText: 'Not Coming' });
@@ -420,11 +536,31 @@ const BuildList = (() => {
         },
     };
 
+    /** Before a checklist goes: whether what is ticked on it may be lost. */
+    async function leaveDrafts() {
+        if ([...drafts.values()].some(each => each.on)
+            && !await Notify.confirm('What you have ticked isn’t saved. Leave it?', { confirmText: 'Leave It', danger: true })) return false;
+        drafts.clear();
+        counting = null;
+        return true;
+    }
+
+    /** Keep which folders are open, on this computer or phone. It is no loss if it can't. */
+    const FOLDERS = () => `gpro.folders.${data.projectId}`;
+    function remember() {
+        try { localStorage.setItem(FOLDERS(), JSON.stringify([...open])); } catch { /* no storage */ }
+    }
+    function remembered() {
+        try { return JSON.parse(localStorage.getItem(FOLDERS())); } catch { return null; }
+    }
+
     function init() {
         page = document.getElementById('build-list');
         if (!page) return;
         data = BUILD_LIST_DATA;
         list = data.list;
+        const names = list.lines.map(line => line.category.name);
+        open = new Set(remembered() || (PHONE.matches || names.length > MANY ? [] : names));
         const element = document.getElementById('buildDialog');
         dialog = new bootstrap.Modal(element);
         form = element.querySelector('form');
@@ -432,11 +568,30 @@ const BuildList = (() => {
         form.addEventListener('input', fillStore);
         document.addEventListener('click', event => {
             const pressed = event.target.closest('[data-act]');
-            if (pressed) ACTS[pressed.dataset.act](pressed.dataset.id, pressed);
+            if (pressed && !(PHONE.matches && pressed.closest('[data-line]'))) ACTS[pressed.dataset.act](pressed.dataset.id, pressed);
+        });
+        // On a phone the whole row is one button, or while parts are being picked, its tick box
+        page.addEventListener('click', event => {
+            const line = event.target.closest('[data-line]');
+            if (!line || !PHONE.matches || event.target.closest('.pick')) return;
+            event.preventDefault();
+            if (line.closest('.picking')) line.querySelector('.pick').click();
+            else look(find(line.dataset.line));
+        });
+        page.addEventListener('input', event => {
+            const { tickCount } = event.target.dataset;
+            if (tickCount) draft(tickCount, { count: event.target.value });
+        });
+        page.addEventListener('change', event => {
+            const { tick } = event.target.dataset;
+            if (tick) draft(tick, { on: event.target.checked });
+        });
+        window.addEventListener('beforeunload', event => {
+            if ([...drafts.values()].some(each => each.on)) event.preventDefault();
         });
         // Someone else may have done something while this tab was out of sight
         document.addEventListener('visibilitychange', () => {
-            const busy = document.querySelector('.modal.show') || document.querySelector('#project-parts.picking');
+            const busy = drafts.size || document.querySelector('.modal.show, #project-parts.picking');
             if (!document.hidden && !busy) refresh().catch(() => {});      // What is shown is still worth having
         });
         const wanted = location.hash.slice(1);

@@ -90,6 +90,11 @@ class OrderStarted(OpOutput):
     taken: List[str]
 
 
+class LabChecked(OpOutput):
+    """``already`` is the names of those someone else had just checked. They are left as they are."""
+    already: List[str]
+
+
 class BoughtItem(OpOutput):
     id: str
     name: str
@@ -140,6 +145,10 @@ class LineRef(OpInput):
     id: str = Field(description='From get_build_list, list_parts or list_printed_parts.')
 
 
+class ItemRef(OpInput):
+    item_id: str = Field(description=_ITEM_ID)
+
+
 class LineNeed(LineRef):
     need: int = Field(ge=0, le=MOST, description='How many the project needs. 0: not needed.')
 
@@ -150,6 +159,14 @@ class SetNeedInput(OpInput):
 
 class PutInBinInput(LineRef):
     count: int = Field(ge=0, le=MOST, description='How many were added. 0: looked in the lab, found none.')
+
+
+class FoundItem(ItemRef):
+    count: int = Field(ge=0, le=MOST, description='How many were found, and are in the bin. 0: none.')
+
+
+class CheckLabInput(OpInput):
+    items: List[FoundItem] = Field(min_length=1, max_length=500, description='What was looked for.')
 
 
 class LineCount(LineRef):
@@ -178,10 +195,6 @@ class NewItem(OpInput):
 
 class AddItemsInput(ProjectIdInput):
     items: List[NewItem] = Field(min_length=1, max_length=200, description='What to buy.')
-
-
-class ItemRef(OpInput):
-    item_id: str = Field(description=_ITEM_ID)
 
 
 class UpdateItemInput(ItemRef):
@@ -358,6 +371,17 @@ def delete_bought_item(params: ItemRef, ctx: OpContext):
 def put_in_bin(params: PutInBinInput, ctx: OpContext):
     BuildListService.put_in_bin(params.kind, params.id, params.count, ctx.actor)
     return SAVED
+
+
+@op(
+    name='record_lab_check',
+    description='Say what was found in the lab, of many items at once. They go in the bins.',
+    kind=OpKind.WRITE,
+    input=CheckLabInput,
+    output=LabChecked,
+)
+def record_lab_check(params: CheckLabInput, ctx: OpContext):
+    return {'already': BuildListService.check_lab([item.model_dump() for item in params.items], ctx.actor)}
 
 
 @op(
