@@ -83,6 +83,7 @@ class OpContext:
     """Per-call context handed to every handler."""
     source: str                    # SOURCE_WEB or SOURCE_MCP
     actor: Optional[str] = None    # attribution label, e.g. "Claude (laptop 3)"
+    person: Optional[str] = None   # the signed-in user's name, also when Claude acts for them
     user_id: Optional[str] = None  # the signed-in user's id on fpro.team, if there is one
     mentor: bool = False           # whether that user is a mentor
 

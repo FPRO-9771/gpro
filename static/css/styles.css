@@ -1295,3 +1295,71 @@ a:hover {
 .print-problem.urgent .bi {
     color: #b3261e;
 }
+
+/* A project's page: its description and links, and its build list (static/js/build-list.js) */
+.project-about { max-width: 46rem; white-space: pre-line; }
+
+.link-list { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+.link-list a {
+    padding: 0.5rem 0.9rem;
+    border: 1px solid #ddd6e6;
+    border-radius: 0.5rem;
+    background: #fff;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.link-list a:hover { border-color: var(--bs-primary); }
+.link-list small { display: block; color: #6c757d; }
+
+/* Fixed widths, so the columns line up from one folder to the next */
+.line-table { table-layout: fixed; }
+.line-table td { padding: 0.5rem 1rem; }
+.line-table .line-name { width: 44%; font-weight: 600; overflow-wrap: anywhere; }
+.line-table .line-name div { font-weight: 400; }
+.line-table .line-count { width: 14%; text-align: right; font-variant-numeric: tabular-nums; }
+.line-table .line-left { width: 24%; }
+.line-table .line-do { width: 18%; text-align: right; }
+.line-table .line-name > .btn-link { max-width: calc(100% - 1.6rem); vertical-align: top; }
+.line-table .line-under { padding-left: 1.75rem; }
+
+.line-table .btn-link:not(.text-danger) { color: var(--bs-primary); }
+.line-table .line-name > .btn-link { padding: 0; font-size: inherit; font-weight: 600; text-align: left; }
+.line-table .line-count .btn-link { padding: 0; font-size: inherit; color: inherit; text-decoration: none; }
+.line-table .line-count .btn-link:hover { text-decoration: underline; }
+
+.line-table .bi-check-circle-fill,
+.folder-ready strong { color: #2c7a4f; }
+
+.line-off { opacity: 0.6; }
+
+.folder-ready {
+    padding: 0.5rem 1rem;
+    border-bottom: 1px solid #eee;
+    color: #6c757d;
+    font-size: 0.875rem;
+}
+
+.number-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.4rem 0;
+}
+
+.number-row .form-control { flex: none; width: 6.5rem; }
+
+@media (max-width: 767.98px) {
+    .line-table, .line-table tbody { display: block; }
+
+    .line-table tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        padding: 0.6rem 1rem;
+        border-bottom: 1px solid #e5e5e5;
+    }
+
+    .line-table td { width: auto !important; padding: 0.1rem 0; border: 0; }
+}

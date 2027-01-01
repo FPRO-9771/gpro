@@ -57,6 +57,7 @@ GPRO uses a server-rendered frontend with Jinja2 templates and vanilla JavaScrip
     └── js/
         ├── notify.js           # Notifications (toasts), used by every page
         ├── api.js              # API utilities
+        ├── build-list.js       # A project's page: its build list
         ├── parts.js            # Parts page search and part form behaviours
         ├── onshape.js          # Parts page: buttons that copy from Onshape, opening a document
         ├── part-editor.js      # Part screen: state, saving, job actions
@@ -199,6 +200,13 @@ the current season. Empty states: no seasons at all, and no projects in the seas
 shows a tick box on each row and a bar with **Move**; the boxes belong to the move window's form. The menu
 has renaming, another season, checking prints for changes, and deleting an empty project. On a phone, rows
 show only names (`.folder-table`).
+
+Above the folders are its description and links. Once its parts are counted, the folders are drawn by
+`static/js/build-list.js` instead, from `get_build_list` (embedded as `BUILD_LIST_DATA`, with what a part's row has
+besides: its page, material, Onshape address). The script does no arithmetic. Every button runs an op and gets the list
+again, as does coming back to the tab. Buttons say what they do in `data-act`, looked up in `ACTS`. All windows are the one
+`#buildDialog`, filled by `ask()`. The filter is in the address (`#buy`), so a link can open on it. Rows keep `.pick` boxes,
+so **Select** works the same; `parts.js` looks for them each time, as they are drawn again.
 
 **In Onshape (`onshape/library.html`, `/onshape/?folder=`).** One folder of GPRO's saved copy:
 

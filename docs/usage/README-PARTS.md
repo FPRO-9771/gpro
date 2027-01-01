@@ -44,7 +44,7 @@ marks a part to cut on the CNC, and a printer one to 3D print.
   document: then GPRO offers that project for parts you import from there.
 - **Select**, in a project: tick parts, then **Move** them to another project or category.
 - **The ... menu**, in a project: rename it, move it and all its parts to another season, check its
-  prints for changes in Onshape, or delete it once it is empty.
+  prints for changes in Onshape, edit its description and links, or delete it once it is empty.
 - **Open**: goes to the part's page.
 - **Download**: the G-code for every job of the part, as one ZIP.
 - **New Part**: name, project, category, material. For the category, pick one from the list or
@@ -52,6 +52,39 @@ marks a part to cut on the CNC, and a printer one to 3D print.
 - The **Onshape logo** by a part's name opens it in Onshape. **Out of date** beside it: the part has been
   changed in GPRO since it was sent.
 - **Deleted parts**, at the bottom: parts anyone deleted, Claude included, each with a button to restore it.
+
+### A Project's Page
+
+**Edit Description and Links**, in the ... menu, puts a few sentences and links at the top: build guides, calculators,
+instructions. Share Google Drive documents with the students, or the link only leads to "Request access".
+
+### The Build List
+
+**Start Counting Parts** makes a project's page the list of everything it needs, in the same folders: parts to cut, to 3D
+print and to buy. Each line says how many are **in the bin**, of how many are needed. Press the numbers to change how
+many are needed, and to see who did what.
+
+**The one rule: it counts when it is in the bin.** Not when it is made, delivered or seen on a shelf. Each folder has
+a bin with its name on it. That way two mechanisms can't count on the same gear, and GPRO needs no list of what the lab
+has. Something big or shared, such as tube or a roll of tape, counts once it is set aside for the project.
+
+- **Something to Buy** adds an item: the link to the exact product page, its store, and what to know before ordering.
+  Whoever orders it is often not who asked. The link fills in the store. Name a store once and GPRO remembers it.
+- **Check the lab** comes first, unless you say we don't have it. Look, put what you find in the bin, and press
+  **I checked**. 0 is an answer.
+- **To buy** is a list for each store. Anyone can order from any of them:
+  1. **Start this order** puts what is on that list now in your name, so nobody else buys it too.
+  2. Open each product page and fill the store's own cart. **×** takes something off, and **Cancel** everything.
+  3. **I placed it**: the order number, and how many of each. What you didn't order goes back to To buy.
+- **Take over** makes someone else's order yours, if they are away.
+- **On order**: when **A box came**, say how many of each went in its bin. What didn't come stays on order. **Not
+  coming** is for what was canceled or sold out: it goes back to To buy.
+- **3D prints** sent from GPRO ask how many are good when they are done. Everything else that is made, **Put in the bin**.
+- **Count this bin** corrects a folder's numbers. Do it before a build: people take things and forget to say.
+- **From before the last change**: the part was changed after those were made. If they are still fine, press the numbers and
+  say so. If not, take them out and count the bin.
+- A folder says **Ready to build** when everything in it is in the bin.
+- Not needed any more: set how many are needed to 0. Its orders stay in view, to return.
 
 ### In Onshape
 

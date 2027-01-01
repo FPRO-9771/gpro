@@ -32,7 +32,7 @@
                 {% for item in season_projects %}
                 <tr>
                     <td class="part-name"><i class="bi bi-folder-fill"></i><a href="{{ url_for('projects.view', project_id=item.id) }}" class="stretched-link">{{ item.name }}</a></td>
-                    <td class="part-material text-muted">{{ [item.cut_count ~ ' to cut' if item.cut_count, item.print_count ~ ' to print' if item.print_count] | select | join(', ') or 'Empty' }}</td>
+                    <td class="part-material text-muted">{{ [item.cut_count ~ ' to cut' if item.cut_count, item.print_count ~ ' to print' if item.print_count, item.buy_count ~ ' to buy' if item.buy_count] | select | join(', ') or 'Empty' }}</td>
                     <td class="part-modified text-muted text-nowrap">{{ item.modified_at.strftime('%b %d, %Y') if item.modified_at }}</td>
                 </tr>
                 {% endfor %}

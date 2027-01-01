@@ -22,6 +22,14 @@
     </div>
 </div>
 
+{% for run in to_count %}
+<form class="printer-fix d-flex flex-wrap align-items-center gap-2 mb-3" action="{{ url_for('prints.good', id=part.id) }}" method="POST">
+    <label class="me-auto" for="good-{{ run.id }}"><strong>{{ run.sent_by or 'Someone' }}'s print on {{ run.printer_name }} is done: {{ run.copies }} printed.</strong> How many are good?</label>
+    <input type="hidden" name="print_id" value="{{ run.id }}">
+    <input type="number" class="form-control w-auto" id="good-{{ run.id }}" name="good" min="0" max="{{ run.copies }}" value="{{ run.copies }}" required>
+    <button class="btn btn-primary">Save</button>
+</form>
+{% endfor %}
 <div class="row g-4">
     <div class="col-md-5">
         <dl class="row small">

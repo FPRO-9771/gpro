@@ -19,6 +19,7 @@ web/ops/
 ├── mcp_allowlist.py # The one place that says what AI may do
 ├── web_adapter.py   # How Flask routes call ops (run_web_op, flash_op, form_data)
 ├── operations.py    # The shape of a job's operations (models only, no ops)
+├── build_list.py    # what a project needs, has and has on order; things to buy, bins, carts and orders
 ├── parts.py         # seasons, projects, categories; list/get/create/update/move/duplicate/delete part
 ├── jobs.py          # get/create/update/move/reorder/delete job, save_part_jobs
 ├── gcode.py         # preview, validate, cutting params, generate, download (job and part)
@@ -137,9 +138,10 @@ done by the op's input model, not by the route.
 | Op | Kind | MCP | What |
 |----|------|-----|------|
 | `list_seasons`, `list_projects`, `list_categories` | read | allow | Lookups for filing parts. `list_seasons` also gives `current_season_id`; `list_projects` what is in each, for every season unless `season_id` is sent |
-| `create_project`, `update_project` | write | allow | `update_project` renames it, or moves it to another season with its parts |
+| `create_project`, `update_project` | write | allow | `update_project` renames it, moves it to another season with its parts, and sets its description, links (all of them at once) and whether its parts are counted |
+| `get_project` | read | allow | Its description and links |
 | `delete_project` | destructive | deny | Only when it is empty |
-| `move_parts` | write | allow | Parts to cut and to 3D print, any number, to another project or category: all or none. They keep their dates |
+| `move_parts` | write | allow | Parts to cut and to 3D print, and things to buy, any number, to another project or category: all or none. They keep their dates |
 | `suggest_onshape_place` | read | deny | The project and category an Onshape part most likely belongs in. Fills in the import forms |
 | `create_season`, `set_current_season`, `rename_category` | write | deny | Shop-wide |
 | `list_parts` | read | allow | The parts of one project, or of one season (the current one by default), by category then name, without jobs |
@@ -185,6 +187,22 @@ done by the op's input model, not by the route.
 - **Output folder names.** One job's files go in `<part>_<job>`; in a part download
   each folder is `<n>_<part>_<job>`. The name is also in every M98 path
   (`GCodeService.output_name`).
+
+## The build list
+
+What a project needs to make and to buy (`README-DATA.md`, "The build list"). A line is found by its `kind`
+('cut', 'print', 'buy') and id.
+
+| Op | Kind | MCP | What |
+|----|------|-----|------|
+| `get_build_list` | read | allow | Every line with need, have, on order and to get; carts, open orders, and prints nobody has counted |
+| `set_need` | write | allow | How many are needed, of any lines |
+| `add_bought_items`, `update_bought_item` | write | allow | Adding starts the project counting. With no `store`, the link says which |
+| `record_order` | write | allow | An order a person placed without starting it in GPRO. Refused if someone else has one of its items in a cart |
+| `put_in_bin`, `count_bin`, `receive_order`, `count_good_prints`, `keep_older_parts` | write | deny | Someone has to look in the bin |
+| `start_order`, `take_off_order`, `take_over_order`, `place_order`, `stop_waiting_for_items` | write | deny | They say a person is about to buy something, or stopped waiting. Only its owner can place an order or take things off it |
+| `delete_bought_item` | destructive | deny | Only one that was never ordered |
+| `get_build_line_history`, `list_stores`, `search_bought_items` | read | deny | For the pages |
 
 ## Cutting parameters: one schema, two ops
 
@@ -282,7 +300,7 @@ def test_archive_part_not_found(self, app):
 - `tests/ops/test_core.py`: the registration standards, the funnel, and policy (MCP tool
   list equals the allow list, every allow-list name is a real op, new ops default to
   deny, the only destructive ops allowed over MCP are deleting a part or a job, and no mentors-only op is).
-- `tests/ops/test_ops.py`: each op's behaviour.
+- `tests/ops/test_ops.py`: each op's behaviour. The build list's are in `tests/services/test_build_list_service.py`.
 - `tests/factories.py`: builders for operations (`f.drill(f.single(1, 1))`); the
   `sample_part`, `sample_job`, `add_part` and `add_job` fixtures are in `tests/conftest.py`.
 - `tests/routes/test_api.py`: the HTTP adapter (envelopes, status codes, GET rules,

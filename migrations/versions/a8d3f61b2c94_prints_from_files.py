@@ -1,7 +1,7 @@
 """Printed parts that came from a file, not Onshape
 
 Revision ID: a8d3f61b2c94
-Revises: c4e8b27d9a51
+Revises: e5a1c7d48b30
 Create Date: 2027-01-01 00:00:00.000000
 
 Going back removes the parts that came from files: before this, every one had to be in Onshape.
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = 'a8d3f61b2c94'
-down_revision = 'c4e8b27d9a51'
+down_revision = 'e5a1c7d48b30'
 branch_labels = None
 depends_on = None
 
@@ -28,6 +28,8 @@ def upgrade():
 
 def downgrade():
     op.execute('UPDATE print_run SET printed_part_id = NULL WHERE printed_part_id IN '
+               '(SELECT id FROM printed_part WHERE document_id IS NULL)')
+    op.execute('DELETE FROM build_change WHERE printed_part_id IN '
                '(SELECT id FROM printed_part WHERE document_id IS NULL)')
     op.execute('DELETE FROM printed_part WHERE document_id IS NULL')
     with op.batch_alter_table('printed_part') as batch:

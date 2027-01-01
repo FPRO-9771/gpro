@@ -1,5 +1,7 @@
-{# The parts page's In GPRO tab, inside a project: a folder for each category. Expects page_frame(),
-   folders (web/routes/parts_page.py), project_prints and onshape_urls. #}
+{# The parts page's In GPRO tab, inside a project: what it is, its links, and a folder for each
+   category. Once its parts are counted, the folders are its build list (static/js/build-list.js).
+   Expects page_frame(), about (get_project), folders (web/routes/parts_page.py), project_prints,
+   onshape_urls, and build_list: the script's data, or none. #}
 {% extends "parts_base.html" %}
 {% set tab = 'gpro' %}
 {% import 'partials/part_rows.html' as rows with context %}
@@ -16,14 +18,30 @@
         </ol>
     </nav>
     <div class="d-flex gap-2">
-        {% if folders %}
+        {% if build_list %}
+        <button type="button" class="btn btn-sm btn-primary" data-act="add"><i class="bi bi-plus-lg"></i> Something to Buy</button>
+        {% else %}
+        <form action="{{ url_for('projects.counting', project_id=project.id) }}" method="POST">
+            <input type="hidden" name="counting" value="yes">
+            <button class="btn btn-sm btn-outline-primary" title="Keep track of what is left to make and to buy"><i class="bi bi-list-check"></i> Start Counting Parts</button>
+        </form>
+        {% endif %}
+        {% if folders or build_list %}
         <button type="button" class="btn btn-sm btn-outline-primary" data-pick-toggle>Select</button>
         {% endif %}
         <div class="dropdown">
             <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="dropdown" aria-label="Project actions"><i class="bi bi-three-dots"></i></button>
             <ul class="dropdown-menu dropdown-menu-end">
+                <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#aboutModal"><i class="bi bi-card-text"></i> Edit Description and Links</button></li>
                 <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#projectModal"><i class="bi bi-pencil"></i> Rename Project</button></li>
                 <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#projectSeasonModal"><i class="bi bi-calendar3"></i> Move to Another Season</button></li>
+                {% if build_list %}
+                <li>
+                    <form action="{{ url_for('projects.counting', project_id=project.id) }}" method="POST" data-confirm="Stop counting parts in {{ project.name }}? What is counted, and what there is to buy, is kept for when you start again." data-confirm-text="Stop" data-confirm-danger="false">
+                        <button class="dropdown-item"><i class="bi bi-list-check"></i> Stop Counting Parts</button>
+                    </form>
+                </li>
+                {% endif %}
                 {% set calls = project_prints | map(attribute='document_id') | select | unique | list | length %}
                 {% if calls %}
                 <li>
@@ -34,7 +52,7 @@
                 </li>
                 {% endif %}
                 <li>
-                    {% if folders %}
+                    {% if folders or project.buy_count %}
                     <button type="button" class="dropdown-item" disabled><i class="bi bi-trash"></i> Delete (only when empty)</button>
                     {% else %}
                     <form action="{{ url_for('projects.delete', project_id=project.id) }}" method="POST">
@@ -48,6 +66,24 @@
     </div>
 </div>
 
+{% if about.description %}<p class="project-about">{{ about.description }}</p>{% endif %}
+{% if about.links %}
+<div class="link-list mb-4">
+    {% for link in about.links %}
+    <a href="{{ link.url }}" target="_blank" rel="noopener">{{ link.name }} <i class="bi bi-box-arrow-up-right small"></i>{% if link.note %}<small>{{ link.note }}</small>{% endif %}</a>
+    {% endfor %}
+</div>
+{% endif %}
+{% if not about.description and not about.links %}
+<p><button type="button" class="btn btn-link btn-sm p-0 text-muted" data-bs-toggle="modal" data-bs-target="#aboutModal">Add a description, or a link to a build guide</button></p>
+{% endif %}
+
+{% if build_list %}
+<div id="build-list"></div>
+{% else %}
+{% if project.buy_count %}
+<p class="text-muted">This project also has {{ project.buy_count }} thing{{ 's' if project.buy_count != 1 }} to buy. Start counting parts to see {{ 'them' if project.buy_count != 1 else 'it' }}.</p>
+{% endif %}
 {% for category, parts in folders %}
 <div class="card mb-3 gpro-card">
     <button type="button" class="card-header folder-header" data-bs-toggle="collapse" data-bs-target="#folder-{{ loop.index }}" aria-expanded="true" aria-controls="folder-{{ loop.index }}">
@@ -66,6 +102,7 @@
     </button>
 </div>
 {% endfor %}
+{% endif %}
 
 <div class="card shadow move-bar" data-pick-bar hidden>
     <div class="card-body py-2 d-flex justify-content-between align-items-center">
@@ -104,6 +141,47 @@
         </form>
     </div>
 </div>
+<div class="modal fade" id="aboutModal" tabindex="-1" aria-labelledby="aboutTitle">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <form class="modal-content" action="{{ url_for('projects.about', project_id=project.id) }}" method="POST">
+            <div class="modal-header">
+                <h5 class="modal-title" id="aboutTitle">Description and Links</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label" for="projectAbout">Description</label>
+                <textarea class="form-control mb-3" id="projectAbout" name="description" rows="3" maxlength="5000">{{ about.description }}</textarea>
+                <div class="form-label">Links</div>
+                {% for link in about.links + [none] %}
+                <div class="border rounded p-2 mb-2" {% if not link %}data-link-row{% endif %}>
+                    <input type="text" class="form-control form-control-sm mb-1" name="link_name" maxlength="100" placeholder="Name, e.g., Build guide" aria-label="Name of the link" value="{{ link.name if link }}">
+                    <input type="url" class="form-control form-control-sm mb-1" name="link_url" maxlength="2000" pattern="https?://.+" title="A web address, starting with https://" placeholder="https://..." aria-label="Address of the link" value="{{ link.url if link }}">
+                    <input type="text" class="form-control form-control-sm" name="link_note" maxlength="200" placeholder="Note, if it needs one" aria-label="Note about the link" value="{{ link.note if link }}">
+                </div>
+                {% endfor %}
+                <button type="button" class="btn btn-sm btn-outline-primary" data-add-link><i class="bi bi-plus-lg"></i> Another Link</button>
+                <div class="form-text">Share Google Drive documents with the students, or they can't open them. To remove a link, clear its address.</div>
+            </div>
+            {% with confirm_text = 'Save' %}{% include 'partials/modal_footer.html' %}{% endwith %}
+        </form>
+    </div>
+</div>
+{% if build_list %}
+{# The build list's one window, filled in by static/js/build-list.js. It doesn't fade: a window can't be
+   closed while it is still fading in #}
+<div class="modal" id="buildDialog" tabindex="-1" aria-labelledby="buildDialogTitle">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <form class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="buildDialogTitle"></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body"></div>
+            {% with confirm_text = 'Save' %}{% include 'partials/modal_footer.html' %}{% endwith %}
+        </form>
+    </div>
+</div>
+{% endif %}
 <div class="modal fade" id="projectSeasonModal" tabindex="-1" aria-labelledby="projectSeasonTitle">
     <div class="modal-dialog">
         <form class="modal-content" action="{{ url_for('projects.update', project_id=project.id) }}" method="POST">
@@ -122,4 +200,16 @@
         </form>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+{{ super() }}
+{% if build_list %}
+{% set logo %}{% include 'partials/onshape_logo.html' %}{% endset %}
+<script>
+    const BUILD_LIST_DATA = {{ build_list | tojson }};
+    BUILD_LIST_DATA.onshapeLogo = {{ logo | trim | tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/build-list.js') }}"></script>
+{% endif %}
 {% endblock %}

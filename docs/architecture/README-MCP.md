@@ -126,6 +126,12 @@ Making the print file, printing and removing a part are a person's.
 Claude can make and rename projects and move parts of both kinds between them (`create_project`, `update_project`,
 `move_parts`). It can't delete a project. How to name them is in the tools and in `guides/standards.md`.
 
+### A project's page
+
+Claude can write a project's description and links, and its build list: what is needed, what to buy, and orders a
+person has placed, from a pasted confirmation say. It can't say what is in a bin, which it can't see, or start an order,
+which tells everyone a person is buying something. What it does is in each line's history as "Claude for Sam".
+
 ### Not built yet
 
 - **A picture of the part.** Claude gets the drawing as SVG text (`preview_part`).

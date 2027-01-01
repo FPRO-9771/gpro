@@ -129,8 +129,25 @@ class Project(db.Model):
     name = db.Column(db.String(100), nullable=False)
     season = db.relationship('Season')
 
+    description = db.Column(db.Text, nullable=False, default='', server_default='')
+    # Since when its parts are counted (web/services/build_list_service.py). Null if they aren't
+    counting_since = db.Column(db.DateTime, nullable=True)
+    links = db.relationship('ProjectLink', order_by='ProjectLink.position', cascade='all, delete-orphan')
+
 
 db.Index('ix_project_season_name', Project.season_id, db.func.lower(Project.name), unique=True)
+
+
+class ProjectLink(db.Model):
+    """A page or document a project's page links to, e.g. its build guide."""
+    __tablename__ = 'project_link'
+
+    id = db.Column(db.Integer, primary_key=True)
+    project_id = db.Column(db.Integer, db.ForeignKey('project.id', ondelete='CASCADE'), nullable=False, index=True)
+    position = db.Column(db.Integer, nullable=False, default=0)
+    name = db.Column(db.String(100), nullable=False)
+    url = db.Column(db.String(2000), nullable=False)
+    note = db.Column(db.String(200), nullable=False, default='')
 
 
 class Category(db.Model):
@@ -181,6 +198,9 @@ class Part(db.Model):
     # Tubes only: the machine axis the tube lies along, 'x' or 'y'. Operations
     # always have X along the tube; the G-code is turned (src/utils/placement.py).
     tube_axis = db.Column(db.String(1), nullable=False, default=TUBE_AXIS_Y)
+
+    # How many the project needs. Not part of the design: changing it is not a new version
+    need = db.Column(db.Integer, nullable=False, default=1, server_default='1')
 
     jobs = db.relationship(
         'Job', back_populates='part', order_by='Job.position',
@@ -357,6 +377,8 @@ class PrintedPart(db.Model):
     # The tab's change id, as GPRO last knew it before getting the model. Null if it didn't
     tab_version = db.Column(db.String(40), nullable=True)
 
+    need = db.Column(db.Integer, nullable=False, default=1, server_default='1')     # As on Part
+
     added_by = db.Column(db.String(100), nullable=True)     # A name: it outlives the user
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(UTC))
 
@@ -433,10 +455,103 @@ class PrintRun(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
     changed_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
 
+    # How many came out well, once someone has said (web/services/build_list_service.py)
+    good = db.Column(db.Integer, nullable=True)
+
+    @property
+    def ask_good(self) -> bool:
+        """Whether someone still has to say how many of it came out well."""
+        since = self.printed_part and self.printed_part.project.counting_since
+        return bool(since and self.state == 'done' and self.good is None and self.changed_at >= since)
+
     @property
     def onshape_url(self) -> Optional[str]:
         """The part's tab in Onshape, while the part is still in GPRO."""
         return self.printed_part.url if self.printed_part else None
+
+
+class BoughtItem(db.Model):
+    """Something a project needs that is bought, not made. Filed like a part.
+
+    How many there are, and are on order, is worked out: see BuildChange and StoreOrder.
+    """
+    __tablename__ = 'bought_item'
+
+    id = db.Column(db.String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    name = db.Column(db.String(200), nullable=False)
+    project_id = db.Column(db.Integer, db.ForeignKey('project.id'), nullable=False, index=True)
+    category_id = db.Column(db.Integer, db.ForeignKey('category.id'), nullable=False, index=True)
+    project = db.relationship('Project')
+    category = db.relationship('Category')
+
+    need = db.Column(db.Integer, nullable=False, default=1)
+    unit = db.Column(db.String(20), nullable=False, default='')     # 'ft', 'pack', or '' for single things
+    url = db.Column(db.String(2000), nullable=False, default='')    # Its product page
+    store = db.Column(db.String(100), nullable=False, default='')   # Where it is bought, as people call it
+    note = db.Column(db.String(500), nullable=False, default='')    # What to know before ordering
+
+    asked_by = db.Column(db.String(150), nullable=True)     # A name, "Claude for Sam" if it was Claude
+    lab_checked = db.Column(db.Boolean, nullable=False, default=False)  # Someone looked if we have it
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
+
+    @property
+    def season(self) -> Season:
+        return self.project.season
+
+
+class StoreOrder(db.Model):
+    """An order from a store. Until it is placed it is a cart: what someone has said they will order."""
+    __tablename__ = 'store_order'
+
+    id = db.Column(db.Integer, primary_key=True)
+    store = db.Column(db.String(100), nullable=False, default='')
+    by = db.Column(db.String(150), nullable=True)           # A name: it outlives the user
+    started_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
+    placed_at = db.Column(db.DateTime, nullable=True)       # Null while it is a cart
+    number = db.Column(db.String(100), nullable=False, default='')
+    lines = db.relationship('OrderLine', back_populates='order', order_by='OrderLine.id',
+                            cascade='all, delete-orphan')
+
+
+class OrderLine(db.Model):
+    """One bought item on an order. An item is in one cart at most."""
+    __tablename__ = 'order_line'
+
+    id = db.Column(db.Integer, primary_key=True)
+    order_id = db.Column(db.Integer, db.ForeignKey('store_order.id', ondelete='CASCADE'),
+                         nullable=False, index=True)
+    item_id = db.Column(db.String(36), db.ForeignKey('bought_item.id', ondelete='CASCADE'),
+                        nullable=False, index=True)
+    quantity = db.Column(db.Integer, nullable=True)         # Null while it is in a cart
+    order = db.relationship('StoreOrder', back_populates='lines')
+    item = db.relationship('BoughtItem')
+
+
+class BuildChange(db.Model):
+    """Something someone did to a line of a project's build list: a part, a print or a bought item.
+
+    How many are in the bin is the sum of ``change``, and is kept nowhere else.
+    """
+    __tablename__ = 'build_change'
+
+    id = db.Column(db.Integer, primary_key=True)
+    # One of these three
+    part_id = db.Column(db.String(36), db.ForeignKey('part.id', ondelete='CASCADE'), nullable=True, index=True)
+    printed_part_id = db.Column(db.String(36), db.ForeignKey('printed_part.id', ondelete='CASCADE'),
+                                nullable=True, index=True)
+    item_id = db.Column(db.String(36), db.ForeignKey('bought_item.id', ondelete='CASCADE'),
+                        nullable=True, index=True)
+
+    what = db.Column(db.String(300), nullable=False)        # As it reads after the name: 'put 2 in the bin'
+    change = db.Column(db.Integer, nullable=False, default=0)   # To how many are in the bin
+    by = db.Column(db.String(150), nullable=True)
+    at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
+
+    # The Part.version or PrintedPart.model they were made from
+    made_from = db.Column(db.String(64), nullable=True)
+    # The order they came from
+    order_line_id = db.Column(db.Integer, db.ForeignKey('order_line.id', ondelete='SET NULL'),
+                              nullable=True, index=True)
 
 
 class DeletedPart(db.Model):
@@ -448,4 +563,4 @@ class DeletedPart(db.Model):
     name = db.Column(db.String(200), nullable=False)
     deleted_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(UTC))
     deleted_by = db.Column(db.String(150), nullable=True)   # A name, "Claude for Sam" if it was Claude
-    data = db.Column(db.JSON, nullable=False)   # The part, its jobs and its Onshape link: their columns
+    data = db.Column(db.JSON, nullable=False)   # The part, its jobs, Onshape link and bin: their columns

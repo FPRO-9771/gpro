@@ -22,6 +22,7 @@ from slicer import slicing
 from web.extensions import db
 from web.models import Category, PrintedPart, PrintRun, Project
 from web.services import print_picture
+from web.services.build_list_service import PRINT, BuildListService
 from web.services.errors import ConflictError, InvalidError, NotFoundError, ServiceError
 from web.services.model_file import read_model
 from web.services.onshape_client import OnshapeClient
@@ -323,6 +324,7 @@ class PrintService:
         """Forget a part to print. Its files stay: another may share them."""
         part = PrintService.require(id)
         PrintRun.query.filter_by(printed_part_id=id).update({'printed_part_id': None})
+        BuildListService.forget(PRINT, id)
         db.session.delete(part)
         db.session.commit()
 

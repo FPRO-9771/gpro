@@ -1,12 +1,15 @@
 """Part management service."""
 from datetime import datetime, UTC
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 from sqlalchemy.orm.attributes import flag_modified
 
 from src.constants import MATERIAL_FORM_TUBE, TUBE_AXIS_Y
 from web.extensions import db
-from web.models import Category, DeletedPart, Job, Material, OnshapeLink, Part, PrintedPart, Project
+from web.models import (
+    BoughtItem, BuildChange, Category, DeletedPart, Job, Material, OnshapeLink, Part, PrintedPart, Project
+)
+from web.services.build_list_service import CUT, BuildListService
 from web.services.errors import NotFoundError
 from web.services.operation_service import OperationService
 from web.services.project_service import ProjectService
@@ -104,15 +107,19 @@ class PartService:
         db.session.flush()
         db.session.refresh(part)  # The material, if it changed
         PartService.settle_sides(part)
+        version = part.version
         PartService.touch(part)
+        if not set(data) - {'name', 'project_id', 'category'}:
+            BuildListService.refiled(part, version)
         db.session.commit()
         return part
 
     @staticmethod
     def move(part_ids: List[str], printed_part_ids: List[str], project_id: Optional[int] = None,
-             category: Optional[str] = None) -> int:
+             category: Optional[str] = None, bought_item_ids: Iterable[str] = ()) -> int:
         """
-        File parts, to cut and to 3D print, somewhere else: all of them, or none if one is missing.
+        File parts, to cut and to 3D print, and things to buy somewhere else: all of them, or none if
+        one is missing.
 
         Args:
             project_id: Project to move them to. Each stays in its own if None
@@ -126,17 +133,27 @@ class PartService:
         prints = [db.session.get(PrintedPart, id) for id in dict.fromkeys(printed_part_ids)]
         if None in prints:
             raise NotFoundError('Printed part')
+        bought = [db.session.get(BoughtItem, id) for id in dict.fromkeys(bought_item_ids)]
+        if None in bought:
+            raise NotFoundError('Item to buy')
         named = SettingsService.get_or_create_category(category) if category else None
-        for part in parts:
-            part.version += 1
-            flag_modified(part, 'modified_at')      # Keeps its date: the part itself is the same
-        for part in parts + prints:
+        if project:     # An order that isn't placed is for one project
+            BuildListService.leave_carts([item for item in bought if item.project_id != project.id])
+            if bought:
+                ProjectService.start_counting(project)
+        for part in parts + prints + bought:
             if project:
                 part.project = project
             if named:
                 part.category = named
+        for part in parts:
+            part.version += 1
+            flag_modified(part, 'modified_at')      # Keeps its date: the part itself is the same
+        # Last, as it saves the parts: saved again after that, they would get a new date
+        for part in parts:
+            BuildListService.refiled(part, part.version - 1)
         db.session.commit()
-        return len(parts) + len(prints)
+        return len(parts) + len(prints) + len(bought)
 
     @staticmethod
     def delete(part_id: str, deleted_by: Optional[str] = None, keep: bool = True) -> bool:
@@ -155,7 +172,9 @@ class PartService:
             db.session.add(DeletedPart(id=part.id, name=part.name, deleted_by=deleted_by, data={
                 'part': columns(part), 'jobs': [columns(job) for job in part.jobs],
                 # An upload that never finished has nothing worth going back to
-                'link': columns(link) if link and link.finished else None}))
+                'link': columns(link) if link and link.finished else None,
+                'bin': [columns(change) for change in BuildChange.query.filter_by(part_id=part.id)]}))
+        BuildListService.forget(CUT, part.id)
         db.session.delete(part)
         db.session.commit()
         return True
@@ -167,8 +186,8 @@ class PartService:
 
     @staticmethod
     def restore(part_id: str) -> Part:
-        """Put a deleted part back as it was, with its jobs and its link to Onshape. What it
-        used that has gone since (a tool, a material) is left blank."""
+        """Put a deleted part back as it was, with its jobs, its link to Onshape and what
+        was in its bin. What it used that has gone since (a tool, a material) is left blank."""
         kept = db.session.get(DeletedPart, part_id)
         if not kept:
             raise NotFoundError('Deleted part')
@@ -200,6 +219,7 @@ class PartService:
         db.session.add_all(record(Job, job) for job in data['jobs'])
         if data['link']:
             db.session.add(record(OnshapeLink, {**data['link'], 'id': None}))
+        db.session.add_all(record(BuildChange, {**change, 'id': None}) for change in data.get('bin', []))
         db.session.delete(kept)
         db.session.commit()
         return part
@@ -224,6 +244,7 @@ class PartService:
             material_id=source.material_id,
             working_length=source.working_length,
             tube_axis=source.tube_axis,
+            need=source.need,
             tube_sides=dict(source.tube_sides) if source.tube_sides else None
         )
         for job in source.jobs:

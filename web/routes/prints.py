@@ -52,9 +52,19 @@ def view(id):
         abort(404)
     runs = run_web_op('list_print_runs', {'id': id}).runs
     running = [run for run in runs if run.state in ('waiting', 'sending', 'printing')]
-    return render_template('print/view.html', part=part, running=running, options=run_web_op('get_print_options'),
+    return render_template('print/view.html', part=part, running=running,
+                           to_count=[run for run in runs if run.ask_good],
+                           options=run_web_op('get_print_options'),
                            most_mb=MOST_MB,
                            printers=run_web_op('list_printers').printers)
+
+
+@prints_bp.route('/<id>/good', methods=['POST'])
+@login_required
+def good(id):
+    """Say how many of a print that is done came out well."""
+    flash_op('count_good_prints', form_data(['print_id', 'good']), 'Counted. Put the good ones in the bin.')
+    return redirect(url_for('prints.view', id=id))
 
 
 @prints_bp.route('/add', methods=['POST'])

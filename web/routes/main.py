@@ -53,7 +53,9 @@ def search():
     tabs = onshape_tabs([part for part in listing.parts if not part.gpro_parts])
     tabs.sort(key=lambda tab: tab['bought'])
     results = {
-        'query': query, 'gpro_parts': found, 'onshape_urls': onshape_urls(),
+        'query': query, 'gpro_parts': found,
+        'bought_items': run_web_op('search_bought_items', {'query': query}).items,
+        'onshape_urls': onshape_urls(),
         'tabs': tabs[:MOST_ONSHAPE_RESULTS], 'more_tabs': len(tabs[MOST_ONSHAPE_RESULTS:]),
         # A document with one part is that part's row
         'documents': [document for document in listing.documents if document.part_count != 1],
