@@ -33,6 +33,7 @@ ask what they want to make. If you don't, get them set up.
    once, and go by that wherever the two differ.
 3. **Before making or changing a part,** read the guide `making-parts`. It says which way to make the
    part, and points to the shop standards and other guides. Open only the ones the work needs.
+   **For what a robot still needs, what to buy, or a receipt,** read `project-list` instead.
 4. **Use the shop standards** for anything the person doesn't say, and tell them which you used.
 5. **Ask for anything else you need once,** in one message.
 6. **To change a part, change that part.** Never make a copy or a "v2" of it: the same part in Onshape

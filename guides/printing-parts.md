@@ -62,6 +62,7 @@ team's folder for the year, then **Bought Parts**, **Create**, **Import files**.
    says when it is done or needs help. If GPRO can't reach the printer, it says what
    to do: usually, wake up any Mac in the lab.
 7. **Watch the first layer go down.** When it is done, leave the bed clear for the next person.
+   Put the good ones in the project's bin, and say how many on the part's page, if it asks ([why](project-list.md)).
 
 ## Change it later
 

@@ -229,6 +229,12 @@ class RecordOrderInput(_Placed):
     pass
 
 
+class CorrectOrderInput(StoreOrderRef):
+    """Only the fields that are sent are changed."""
+    store: str = Field(default=None, min_length=1, max_length=100, description='Where it was ordered.')
+    number: str = Field(default=None, max_length=100, description='Order number.')
+
+
 class CameItem(ItemRef):
     count: int = Field(ge=0, le=MOST, description='How many went in the bin.')
 
@@ -450,6 +456,18 @@ def place_order(params: PlaceOrderInput, ctx: OpContext):
 def record_order(params: RecordOrderInput, ctx: OpContext):
     return BuildListService.record(params.store, params.number, [line.model_dump() for line in params.lines],
                                    ctx.actor, ctx.person or ctx.actor)
+
+
+@op(
+    name='correct_order',
+    description='Put right the store or order number of an order that is already written down.',
+    kind=OpKind.WRITE,
+    input=CorrectOrderInput,
+    output=OrderRef,
+)
+def correct_order(params: CorrectOrderInput, ctx: OpContext):
+    return BuildListService.correct(
+        params.order_id, params.model_dump(exclude_unset=True, exclude={'order_id'}), ctx.actor)
 
 
 @op(

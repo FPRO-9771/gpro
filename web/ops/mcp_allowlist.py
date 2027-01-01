@@ -50,6 +50,7 @@ MCP_ALLOWED_OPS = frozenset({
     'add_bought_items',
     'update_bought_item',
     'record_order',
+    'correct_order',
 
     # Parts and jobs: read, review, create and edit
     'list_parts',

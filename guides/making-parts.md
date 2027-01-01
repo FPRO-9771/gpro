@@ -34,6 +34,7 @@ Next, read one of these:
 - By hand: [Onshape by hand](onshape-by-hand.md)
 - 3D printed: [3D printing a part](printing-parts.md)
 - A whole robot: [Designing a robot](designing-a-robot.md)
+- How many a project needs, and things to buy: [What a project needs](project-list.md)
 
 ## One of each part
 
