@@ -43,7 +43,21 @@ class Project(ProjectRef):
     season: Season
     cut_count: int = 0
     print_count: int = 0
+    buy_count: int = 0
     modified_at: Optional[datetime] = None
+
+
+class ProjectLink(OpOutput):
+    name: str
+    url: str
+    note: str = ''
+
+
+class ProjectPage(Project):
+    """``counting_since`` is when its build list was turned on, or null."""
+    description: str = ''
+    links: List[ProjectLink]
+    counting_since: Optional[datetime] = None
 
 
 class ProjectList(OpOutput):
@@ -177,11 +191,21 @@ class ProjectIdInput(OpInput):
     project_id: int = Field(description='Project id from list_projects.')
 
 
+class ProjectLinkInput(OpInput):
+    url: str = Field(min_length=1, max_length=2000, description='Web address.')
+    name: str = Field(default='', max_length=100, description="Default: the site's.")
+    note: str = Field(default='', max_length=200, description='What it is for.')
+
+
 class UpdateProjectInput(ProjectIdInput):
     """Only the fields that are sent are changed."""
     name: str = Field(default=None, min_length=1, max_length=100, description='New name.')
     season_id: int = Field(
         default=None, description='From list_seasons, to move it and all its parts to another season.')
+    description: str = Field(default=None, max_length=5000, description='A few sentences of plain text.')
+    links: List[ProjectLinkInput] = Field(
+        default=None, max_length=50, description='Every link, in order: replaces those it has.')
+    counting: bool = Field(default=None, description='Whether its parts are counted (get_build_list).')
 
 
 class MovePartsInput(OpInput):
@@ -189,6 +213,8 @@ class MovePartsInput(OpInput):
         default_factory=list, max_length=500, description='Ids from list_parts.')
     printed_part_ids: List[str] = Field(
         default_factory=list, max_length=500, description='Ids from list_printed_parts.')
+    bought_item_ids: List[str] = Field(
+        default_factory=list, max_length=500, description='Ids from get_build_list.')
     project_id: Optional[int] = Field(
         default=None, description='From list_projects. Default: each stays in its own.')
     category: Optional[str] = Field(
@@ -315,10 +341,10 @@ def set_current_season(params: SeasonRef, ctx: OpContext):
     return SettingsService.set_current_season(params.season_id)
 
 
-def _with_contents(projects):
+def _with_contents(projects, shape=Project):
     """Projects, each with how much is in it."""
     contents = ProjectService.contents()
-    return [Project.model_validate(project).model_copy(update=contents.get(project.id, {}))
+    return [shape.model_validate(project).model_copy(update=contents.get(project.id, {}))
             for project in projects]
 
 
@@ -335,6 +361,17 @@ def list_projects(params: ListProjectsInput, ctx: OpContext):
 
 
 @op(
+    name='get_project',
+    description="Get a project's description and links. For its parts, use get_build_list.",
+    kind=OpKind.READ,
+    input=ProjectIdInput,
+    output=ProjectPage,
+)
+def get_project(params: ProjectIdInput, ctx: OpContext):
+    return _with_contents([ProjectService.require(params.project_id)], ProjectPage)[0]
+
+
+@op(
     name='create_project',
     description="Add a project to a season. Only when asked. Name a robot's like its Onshape document.",
     kind=OpKind.WRITE,
@@ -347,7 +384,7 @@ def create_project(params: CreateProjectInput, ctx: OpContext):
 
 @op(
     name='update_project',
-    description='Rename a project, or move it to another season with all its parts.',
+    description="Change a project's name, season, description or links. Only the fields sent change.",
     kind=OpKind.WRITE,
     input=UpdateProjectInput,
     output=Project,
@@ -457,14 +494,14 @@ def update_part(params: UpdatePartInput, ctx: OpContext):
 
 @op(
     name='move_parts',
-    description='Move parts, to cut and to 3D print, to another project or category. Name categories '
+    description='Move parts, and things to buy, to another project or category. Name categories '
                 'like the folders of tabs in Onshape.',
     kind=OpKind.WRITE,
     input=MovePartsInput,
     output=PartsMoved,
 )
 def move_parts(params: MovePartsInput, ctx: OpContext):
-    if not (params.part_ids or params.printed_part_ids):
+    if not (params.part_ids or params.printed_part_ids or params.bought_item_ids):
         raise OpInvalid('Choose at least one part to move.')
     return {'count': PartService.move(**params.model_dump())}
 

@@ -24,6 +24,7 @@ Each plan's checklist says what is left of it.
 | [onshape-json/](onshape-json/README.md) | The other direction: making parts, drawings and assemblies in Onshape, from JSON, by hand in Chrome, or from a GPRO part (`onshape_export/`) |
 | [tubes.md](tubes.md) | A tube has four sides, each cut by itself: no cuts, its own, or the same as the opposite side. Onshape tubes in and out |
 | [part-projects/](part-projects/README.md) | Projects: the level between a season and a category |
+| [project-home/](project-home/README.md) | A project's page: description, links, and what is left to make and to buy |
 | [cad-guide/](cad-guide/README.md) | One set of guides for everyone and their Claude, at `/guides`: which way to make a part, shop standards, saving Onshape calls |
 | [dxf-import.md](dxf-import.md) | Import flat parts from an uploaded DXF. The fallback, only if needed |
 | [machine-control/](machine-control/README.md) | GPRO talks to the CNC through a small agent on the shop laptop: bring-up diagnostics, a CNC screen for manual control, live status on every computer, later one-click cutting |

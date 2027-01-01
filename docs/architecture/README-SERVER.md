@@ -53,6 +53,8 @@ GPRO uses Flask with the application factory pattern. The backend handles:
     │   ├── errors.py            # NotFoundError, InvalidError, ConflictError
     │   ├── part_service.py
     │   ├── project_service.py   # Projects, and where an Onshape part belongs
+    │   ├── build_list_service.py # What a project needs, has and has on order
+    │   ├── web_links.py         # Addresses people type: only web pages
     │   ├── job_service.py
     │   ├── operation_service.py # Ids, ordering, conversion to the engine's input
     │   ├── settings_service.py  # Materials, tools, settings, seasons, categories

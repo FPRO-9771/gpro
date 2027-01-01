@@ -22,6 +22,7 @@ from xml.etree import ElementTree
 
 from src.constants import CUTTING_PARAMS
 from web.ops import OpKind, get_op
+from web.ops.build_list import BoughtItem, BoughtItemList, BuildList
 from web.ops.core import OpOutput
 from web.ops.gcode import JobValidation, PartPreview, PartValidation, Preview, ValidationResult
 from web.ops.guides import Guide, GuideList
@@ -274,6 +275,35 @@ def _operation(operation: Any) -> str:
     if hasattr(operation, 'compensation'):
         data['compensation'] = operation.compensation
     return _json(data)
+
+
+# --- What a project needs ---
+
+def _build_list(output: BuildList, read: bool, arguments: Dict) -> str:
+    """A row for each line, then the orders, each with what is still to come."""
+    names = {line.id: line.name for line in output.lines}
+    lines = [*_lines({'project': output.project.name}),
+             'have is how many are in the bin. to_get is still to make, or to buy if nobody is ordering it.', *_table({
+                 **line.model_dump(include={'kind', 'id', 'name'}), 'category': line.category.name,
+                 **line.model_dump(include={'need', 'unit', 'have', 'on_order', 'to_get'}),
+                 'from_before_it_changed': line.from_before or None, 'check_lab_first': line.check_lab or None,
+                 **line.model_dump(include={'ordering_by', 'store', 'url', 'note', 'asked_by'})}
+                 for line in output.lines)]
+    if output.orders:
+        lines += ['## On order', *_table({
+            'store': order.store, 'number': order.number, 'by': order.by, 'placed': order.placed_at.date().isoformat(),
+            'still_to_come': '; '.join(f'{line.quantity - line.came} {names[line.item_id]}' for line in order.lines)}
+            for order in output.orders)]
+    return _text(lines)
+
+
+def _bought(item: BoughtItem) -> Dict:
+    return {**item.model_dump(include={'id', 'name'}), 'project': item.project.name, 'category': item.category.name,
+            **item.model_dump(include={'need', 'unit', 'store', 'url', 'note'})}
+
+
+def _bought_items(output: BoughtItemList, read: bool, arguments: Dict) -> str:
+    return _text(_table(_bought(item) for item in output.items))
 
 
 # --- 3D printed parts ---
@@ -559,6 +589,9 @@ def _fold_holes(group: ElementTree.Element) -> None:
 
 
 _RENDERERS = {
+    BuildList: _build_list,
+    BoughtItemList: _bought_items,
+    BoughtItem: lambda item, read, arguments: _text(_lines(_bought(item))),
     Guide: _guide,
     GuideList: _guides,
     PrinterStatusList: _printers,

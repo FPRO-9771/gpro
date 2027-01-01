@@ -155,7 +155,8 @@ class PrintRunService:
 
     @staticmethod
     def _with_progress(run: PrintRun) -> Dict:
-        shown = {column.name: getattr(run, column.name) for column in PrintRun.__table__.columns}
+        shown = {'ask_good': run.ask_good,
+                 **{column.name: getattr(run, column.name) for column in PrintRun.__table__.columns}}
         status = _status.get(run.printer_id) if run.state == 'printing' else None
         if status and time.monotonic() - status['at'] <= FRESH_FOR:
             shown.update(PrintRunService._progress(status, run),

@@ -18,6 +18,7 @@ def run_web_op(name: str, data: Optional[Dict[str, Any]] = None) -> OpOutput:
     ctx = OpContext(
         source=SOURCE_WEB,
         actor=user.name if user else None,
+        person=user.name if user else None,
         user_id=user.id if user else None,
         mentor=bool(user and user.is_mentor),
     )

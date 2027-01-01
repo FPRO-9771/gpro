@@ -12,6 +12,7 @@ const Parts = {
         this.initSearch();
         this.initTubeLength();
         this.initPicking();
+        this.initLinks();
     },
 
     /** A select with data-auto-submit submits its form when changed (the season selector). */
@@ -81,10 +82,10 @@ const Parts = {
         const toggle = list?.querySelector('[data-pick-toggle]');
         if (!toggle) return;
         const bar = list.querySelector('[data-pick-bar]');
-        const boxes = [...list.querySelectorAll('.pick')];
+        const boxes = () => [...list.querySelectorAll('.pick')];    // The build list draws its rows again
 
         const count = () => {
-            const ticked = boxes.filter(box => box.checked).length;
+            const ticked = boxes().filter(box => box.checked).length;
             bar.querySelector('[data-pick-count]').textContent = ticked;
             bar.querySelector('[data-pick-move]').disabled = !ticked;
         };
@@ -94,10 +95,21 @@ const Parts = {
             toggle.classList.toggle('btn-primary', picking);
             toggle.classList.toggle('btn-outline-primary', !picking);
             bar.hidden = !picking;
-            boxes.forEach(box => { box.checked = false; });
+            boxes().forEach(box => { box.checked = false; });
             count();
         });
         list.addEventListener('change', count);
+    },
+
+    /** Description and Links: a button for one more empty link. */
+    initLinks() {
+        const row = document.querySelector('[data-link-row]');
+        document.querySelector('[data-add-link]')?.addEventListener('click', event => {
+            const added = row.cloneNode(true);
+            added.querySelectorAll('input').forEach(input => { input.value = ''; });
+            event.currentTarget.before(added);
+            added.querySelector('input').focus();
+        });
     }
 };
 

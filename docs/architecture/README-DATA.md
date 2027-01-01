@@ -42,9 +42,9 @@ subsystem, like a folder of tabs). `PrintedPart` is filed the same way.
 | Table | Columns | Notes |
 |-------|---------|-------|
 | `season` | `id`, `name` | Name is unique, e.g. "2027". The current season is `general_settings.current_season_id`. |
-| `project` | `id`, `season_id`, `name` | Name is unique in its season, ignoring case. Ids are never used again, so a deleted part can't be restored into another project. Only an empty one can be deleted. |
+| `project` | `id`, `season_id`, `name`, `description`, `counting_since` | `counting_since` is when its build list was turned on, or null. Its links are in `project_link` (`position`, `name`, `url`, `note`). Name is unique in its season, ignoring case. Ids are never used again, so a deleted part can't be restored into another project. Only an empty one can be deleted. |
 | `category` | `id`, `name` | Unique ignoring case (index on `lower(name)`). Shared by every project. Created on demand when a part names a new one. |
-| `part` | `id` (UUID), `name`, `project_id`, `category_id`, `material_id`, `working_length`, `tube_sides`, `tube_axis`, `version`, `created_at`, `modified_at` | Project and category are required; material is optional. `part.season` is its project's. `working_length`, `tube_sides` and `tube_axis` are for tube stock. |
+| `part` | `id` (UUID), `name`, `project_id`, `category_id`, `material_id`, `working_length`, `tube_sides`, `tube_axis`, `need`, `version`, `created_at`, `modified_at` | `need` is how many the project needs: changing it is not a new version. Project and category are required; material is optional. `part.season` is its project's. `working_length`, `tube_sides` and `tube_axis` are for tube stock. |
 | `job` | `id` (UUID), `part_id`, `position`, `name`, `job_type`, `tool_id`, `operations`, `tube_side`, `created_at`, `modified_at` | Deleting a part deletes its jobs. `position` is the run order in the part, from 0. |
 
 - **Material and `working_length` are on the part**: one piece of stock, one material.
@@ -352,7 +352,7 @@ this, until their first update.
 ### DeletedPart
 
 A part someone deleted, so that it can be put back (`PartService.delete`, `restore`): its id, name, who and when,
-and `data`, the columns of the part, its jobs and its Onshape link. Restoring removes the row.
+and `data`, the columns of the part, its jobs, its Onshape link and its `build_change` rows. Restoring removes the row.
 
 ### OnshapeCall and OnshapeAllowance
 
@@ -382,13 +382,34 @@ A lab Mac that can send prints (`print_helper`): `computer`, `key_hash`, `set_up
 ### PrintRun
 
 One print sent to a printer (`print_run`): the part, printer and sender (names kept too, as it outlives
-them), `file`, `spool`, `copies`, `seconds`, `grams`, `state` and `problem`. Its progress is in memory, not
+them), `file`, `spool`, `copies`, `seconds`, `grams`, `state`, `problem`, and `good`: how many came out well, once
+someone has said (`PrintRun.ask_good`). Its progress is in memory, not
 here. See `README-PRINTING.md`.
 
 ### Printer
 
 One of the team's 3D printers (`printer`): a short unique `name`, and `ip_address`, `access_code` and
 `serial_number`, each blank until a mentor fills it in.
+
+### The build list
+
+What a project needs, and has (`web/services/build_list_service.py`, which does all the arithmetic). A line of it is a
+`Part`, a `PrintedPart` or a `BoughtItem`, each with a `need`.
+
+| Table | Columns | Notes |
+|-------|---------|-------|
+| `bought_item` | `id` (UUID), `name`, `project_id`, `category_id`, `need`, `unit`, `url`, `store`, `note`, `asked_by`, `lab_checked`, `created_at` | Something bought. `lab_checked` is false until someone has looked if we have it. |
+| `store_order` | `id`, `store`, `by`, `started_at`, `placed_at`, `number` | A cart while `placed_at` is null. A cart is for one project; one with no lines is deleted. |
+| `order_line` | `id`, `order_id`, `item_id`, `quantity` | `quantity` is null in a cart. An item is in one cart at most. |
+| `build_change` | `id`, one of `part_id`, `printed_part_id`, `item_id`; `what`, `change`, `by`, `at`, `made_from`, `order_line_id` | What someone did to a line, in words. |
+
+- **Have** is the sum of a line's `change`. It is kept nowhere else, so history and number can't disagree.
+- **On order** is what placed lines ordered, less the `change` of rows with their `order_line_id`.
+- **`made_from`** is the `Part.version` or `PrintedPart.model` they were made from. Another one now means the part has
+  changed since. A new name, project or category isn't a change of shape, so `PartService` carries it over
+  (`BuildListService.refiled`).
+- **Setting `need`** moves neither `Part.version` nor `modified_at`.
+- SQLite doesn't enforce the foreign keys: whatever deletes a line deletes its history first (`forget`).
 
 ### People
 

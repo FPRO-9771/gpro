@@ -50,6 +50,7 @@ GPRO is in daily use. Docs and guides say how it works and why, never how things
 | 3D printing, the Bambu printer | `docs/architecture/README-PRINTING.md`, `plans/3d-printing/README.md` |
 | Sending parts to Onshape, and updating them | `plans/onshape-json/README.md`, `plans/onshape-json/sync.md` |
 | A guide or shop standard (`guides/`) | `docs/usage/README-GUIDES.md` |
+| A project's page, what is left to make and buy, orders | `docs/usage/README-PARTS.md` ("The Build List"), `docs/architecture/README-DATA.md` ("The build list"), `plans/project-home/README.md` |
 | Tubes | `plans/tubes.md`, `docs/usage/README-PARTS.md` ("Tube Stock") |
 | Frontend/template issue | `docs/architecture/README-UI.md` |
 | Database/model change | `docs/architecture/README-DATA.md` |
@@ -85,11 +86,13 @@ GPRO is in daily use. Docs and guides say how it works and why, never how things
    - `mcp_allowlist.py` - Which ops AI may use (default deny)
    - `web_adapter.py` - `run_web_op`, `flash_op`, `form_data` for routes
    - `operations.py` - The shape of a job's operations (type, shared settings, points)
-   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `printing.py`, `print_runs.py`, `printers.py` - The ops
+   - `parts.py`, `jobs.py`, `gcode.py`, `library.py`, `settings.py`, `printing.py`, `print_runs.py`, `printers.py`, `build_list.py` - The ops
 
 3. **Check for existing patterns** in services:
    - `web/services/part_service.py` - Part CRUD, duplicate, version bump (`touch`)
    - `web/services/project_service.py` - Projects (what a season's parts are filed under), where an Onshape part belongs
+   - `web/services/build_list_service.py` - What a project needs, has and has on order; bins, things to buy, carts and orders. The only place that does that arithmetic
+   - `web/services/web_links.py` - Checking an address someone typed (`check`), and which site it is on (`site`)
    - `web/services/job_service.py` - Jobs of a part: CRUD, save all, move, reorder
    - `web/services/operation_service.py` - Operation ids, ordering, conversion to the engine's input, mirroring
    - `web/services/tube_service.py` - A tube's four sides, the order its jobs run in, cutting it off
@@ -113,6 +116,7 @@ GPRO is in daily use. Docs and guides say how it works and why, never how things
    - `static/js/notify.js` - Notifications and confirmations: `Notify.success/error/warning/info(message)`, `await Notify.confirm(message, options)`, `data-confirm` on forms; never `alert()`, `confirm()` or inline alert markup
    - `static/js/api.js` - API communication (`API.op(name, params)`)
    - `static/js/parts.js` - Parts page and the part form (search, season selector, tube length, ticking parts to move)
+   - `static/js/build-list.js` - A project's build list: bins, what to buy, carts and orders (`BuildList`)
    - `static/js/onshape.js` - Parts page: buttons that copy from Onshape, opening a document
    - `static/js/part-editor.js` - Part screen: state, saving, job actions (`PartEditor`)
    - `static/js/part-editor-tree.js` - Part screen: the accordion of jobs, operations and points (`PartTree`)

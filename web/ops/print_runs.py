@@ -44,7 +44,8 @@ class Problem(OpOutput):
 
 
 class RunOnPrinter(OpOutput):
-    """``mine`` is whether the person asking sent it. The part's id and Onshape address go if it is
+    """``mine`` is whether the person asking sent it. ``ask_good``: it is done, and someone has to
+    say how many are good (count_good_prints). The part's id and Onshape address go if it is
     removed from GPRO."""
     id: str
     printed_part_id: Optional[str] = None
@@ -55,6 +56,7 @@ class RunOnPrinter(OpOutput):
     state: str
     problem: Optional[str] = None
     changed_at: datetime
+    ask_good: bool = False
 
 
 class PrinterStatus(Progress, Problem):
@@ -110,6 +112,8 @@ class PrintRun(Progress, Problem):
     copies: int
     seconds: int
     grams: float
+    good: Optional[int] = None
+    ask_good: bool = False
     created_at: datetime
 
 
