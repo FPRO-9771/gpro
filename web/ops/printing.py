@@ -14,6 +14,7 @@ from web.ops.parts import Category, ProjectRef, Season
 from web.services.model_file import MOST_FILE_BYTES  # noqa: F401 (for the upload routes)
 from web.services.model_upload import ModelUpload
 from web.services.onshape_library import OnshapeLibrary
+from web.services.original_file import OriginalFile
 from web.services.print_service import MM_PER_INCH, MODEL_CALLS, PrintService
 
 
@@ -23,10 +24,12 @@ class PrintedPart(OpOutput):
     """A part to 3D print. ``size`` is the box it fits in, in inches, as drawn in Onshape.
     ``shape`` is 'current', 'changed' if its tab has been edited in Onshape since the model was
     got, or 'unknown'. It goes by when GPRO last looked, ``checked_at``. A part that came from a
-    file has that ``file_name``, the shape 'uploaded', and nothing of Onshape's."""
+    file has that ``file_name``, the shape 'uploaded', and nothing of Onshape's. ``original_url``
+    downloads the file as it was sent, if it was kept."""
     id: str
     onshape_id: Optional[str] = None
     file_name: Optional[str] = None
+    original_url: Optional[str] = None
     name: str
     season: Season
     project: ProjectRef
@@ -39,6 +42,11 @@ class PrintedPart(OpOutput):
     shape: str
     checked_at: Optional[datetime] = None
     added_by: Optional[str] = None
+
+
+class PrintedFromFile(PrintedPart):
+    """``not_kept`` is why the original file wasn't kept, if it wasn't."""
+    not_kept: Optional[str] = None
 
 
 class PrintedPartList(OpOutput):
@@ -140,17 +148,22 @@ class ModelFile(OpInput):
         default='mm', description="What an STL is drawn in: it doesn't say. A STEP file does.")
 
 
-class AddPrintedFileInput(ModelFile):
-    id: Optional[str] = Field(default=None, max_length=36, description='The id to give it. Default: a new one.')
+class KeptFile(ModelFile):
     file: bytes = Field(description='An STL or STEP file, as it is.')
+    keep_at: Optional[str] = Field(
+        default=None, description='Address at fpro.team to keep the file. Default: one for whoever is signed in.')
+
+
+class AddPrintedFileInput(KeptFile):
+    id: Optional[str] = Field(default=None, max_length=36, description='The id to give it. Default: a new one.')
     name: str = Field(min_length=1, max_length=200, description='Name for the part in GPRO.')
     project_id: int = Field(description='The robot or other project it is for, from list_projects.')
     category: str = Field(
         min_length=1, max_length=100, description='Category name, as for create_part.')
 
 
-class ReplacePrintedFileInput(ModelFile, PrintedPartRef):
-    file: bytes = Field(description='An STL or STEP file, as it is.')
+class ReplacePrintedFileInput(KeptFile, PrintedPartRef):
+    pass
 
 
 class StartModelUploadInput(ModelFile):
@@ -192,13 +205,20 @@ class PrintInput(PrintedPartRef):
 def _shown_all(parts):
     shapes = PrintService.shapes(parts)
     return [{**{name: getattr(part, name) for name in PrintedPart.model_fields
-                if name not in ('size', 'too_big', 'shape', 'checked_at')},
+                if name not in ('size', 'too_big', 'shape', 'checked_at', 'original_url')},
+             'original_url': OriginalFile.url(part),
              'size': [side / MM_PER_INCH for side in part.size_mm],
              'too_big': PrintService.too_big(part.size_mm), **shapes[part.id]} for part in parts]
 
 
 def _shown(part):
     return _shown_all([part])[0]
+
+
+def _kept(part, params):
+    """The part, once its file has been sent to be kept."""
+    problem = OriginalFile.keep(part, params.file, params.keep_at)
+    return {**_shown(part), 'not_kept': problem}
 
 
 def _choices(params):
@@ -330,10 +350,10 @@ def refresh_printed_part(params: PrintedPartRef, ctx: OpContext):
     description='Make a part to 3D print from an STL or STEP file. Uses no Onshape calls.',
     kind=OpKind.WRITE,
     input=AddPrintedFileInput,
-    output=PrintedPart,
+    output=PrintedFromFile,
 )
 def add_printed_file(params: AddPrintedFileInput, ctx: OpContext):
-    return _shown(PrintService.add_file(**params.model_dump(), added_by=ctx.actor))
+    return _kept(PrintService.add_file(**params.model_dump(exclude={'keep_at'}), added_by=ctx.actor), params)
 
 
 @op(
@@ -341,22 +361,22 @@ def add_printed_file(params: AddPrintedFileInput, ctx: OpContext):
     description='Give a part that came from a file a corrected one. It keeps its name, place and prints.',
     kind=OpKind.WRITE,
     input=ReplacePrintedFileInput,
-    output=PrintedPart,
+    output=PrintedFromFile,
 )
 def replace_printed_file(params: ReplacePrintedFileInput, ctx: OpContext):
-    return _shown(PrintService.replace_file(**params.model_dump()))
+    return _kept(PrintService.replace_file(**params.model_dump(exclude={'keep_at'})), params)
 
 
 @op(
     name='start_model_upload',
-    description="3D print someone's STL or STEP file, or replace one: get an address to send the file to. "
-                'No Onshape calls.',
+    description="3D print someone's STL or STEP file, or replace one: get an address to send it to. "
+                'No Onshape calls. Nothing private: parents can open it.',
     kind=OpKind.WRITE,
     input=StartModelUploadInput,
     output=ModelUploadAddress,
 )
 def start_model_upload(params: StartModelUploadInput, ctx: OpContext):
-    return ModelUpload.start(ctx.actor, **params.model_dump())
+    return ModelUpload.start(ctx.actor, **params.model_dump(), ticket=ctx.ticket)
 
 
 @op(
@@ -367,7 +387,9 @@ def start_model_upload(params: StartModelUploadInput, ctx: OpContext):
     output=PrintedPartDeleted,
 )
 def delete_printed_part(params: PrintedPartRef, ctx: OpContext):
+    original = PrintService.require(params.id).original
     PrintService.delete(params.id)
+    OriginalFile.forget(original, ctx.ticket)
     return {'id': params.id}
 
 
