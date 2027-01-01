@@ -3,12 +3,14 @@
 The web UI is one caller of the op funnel (MCP will be another). Nothing here
 contains business logic.
 """
-from typing import Any, Dict, Iterable, Optional
+from typing import Any, Callable, Dict, Iterable, Optional
 
 from flask import flash, request
 
 from web.auth import current_user
-from web.ops.core import SOURCE_WEB, OpContext, OpError, OpOutput, run_op
+from web.ops.core import SOURCE_WEB, OpContext, OpDenied, OpError, OpOutput, run_op
+from web.services.errors import ServiceError
+from web.services.model_upload import ModelUpload
 from web.services.print_helper_service import PrintHelperService
 
 
@@ -64,6 +66,22 @@ def form_data(fields: Iterable[str] = (), checkboxes: Iterable[str] = (),
     for checkbox in checkboxes:
         data[checkbox] = request.form.get(checkbox) == 'on'
     return data
+
+
+def upload_model(token: str, read: Callable[[], bytes]) -> OpOutput:
+    """Make or change a part to print with a file sent to an address from ``start_model_upload``.
+    The address is the permission: it was given to ``actor``, for this one part.
+
+    Args:
+        read: Gets the file. Only called if the address is good
+    """
+    try:
+        said = ModelUpload.read(token)
+    except ServiceError as e:
+        raise OpDenied(e.message) from e
+    ctx = OpContext(source=SOURCE_WEB, actor=said.pop('actor'))
+    name = 'add_printed_file' if said.pop('new') else 'replace_printed_file'
+    return run_op(name, {**said, 'file': read()}, ctx)
 
 
 def helper_from_key(key: str) -> Optional[str]:

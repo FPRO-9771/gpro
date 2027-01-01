@@ -1,11 +1,18 @@
 """Parts to be 3D printed - each one's page and its form posts. All data access goes through ops."""
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
+from werkzeug.exceptions import RequestEntityTooLarge
+
 from web.auth import login_required
-from web.ops import OpNotFound
-from web.ops.web_adapter import flash_op, form_data, run_web_op
+from web.mcp.render import render_upload
+from web.ops import OpError, OpNotFound
+from web.ops.printing import MOST_FILE_BYTES
+from web.ops.web_adapter import flash_op, form_data, run_web_op, upload_model
 
 prints_bp = Blueprint('prints', __name__)
+
+MOST_MB = MOST_FILE_BYTES // 1024 ** 2
+TOO_BIG = f'That file is too big. The most is {MOST_MB} MB.'
 
 
 @prints_bp.route('/printers')
@@ -48,6 +55,7 @@ def view(id):
     return render_template('print/view.html', part=part, running=running,
                            to_count=[run for run in runs if run.ask_good],
                            options=run_web_op('get_print_options'),
+                           most_mb=MOST_MB,
                            printers=run_web_op('list_printers').printers)
 
 
@@ -68,6 +76,72 @@ def add():
         return redirect(url_for('onshape.part', id=request.form.get('onshape_id', '')))
     return redirect(url_for('prints.view', id=part.id))
 
+
+# --- From a file ---
+
+def _model_file():
+    """The file a form sent, as the ops take it. None, having said why, if there isn't one."""
+    request.max_content_length = MOST_FILE_BYTES + 100_000     # and the rest of the form
+    try:
+        file = request.files.get('file')
+    except RequestEntityTooLarge:
+        flash(TOO_BIG, 'error')
+        return None
+    if not file or not file.filename:
+        flash('Choose a file first', 'error')
+        return None
+    return {'file': file.read(), 'file_name': file.filename[-200:], **form_data(['units'])}
+
+
+@prints_bp.route('/new')
+@login_required
+def new():
+    """Choose a file to print. An address can say what to start the form with."""
+    return render_template(
+        'print/new.html', most_mb=MOST_MB, projects=run_web_op('list_projects').projects,
+        categories=run_web_op('list_categories').categories,
+        place={'name': request.args.get('name'), 'category': request.args.get('category'),
+               'project_id': request.args.get('project_id', type=int)})
+
+
+@prints_bp.route('/new', methods=['POST'])
+@login_required
+def add_file():
+    """Make a part from the file, and open it."""
+    file = _model_file()
+    if not file:
+        return redirect(url_for('prints.new'))
+    place = form_data(['name', 'project_id', 'category'])
+    part = flash_op('add_printed_file', {**file, **place})
+    return redirect(url_for('prints.view', id=part.id) if part else url_for('prints.new', **place))
+
+
+@prints_bp.route('/<id>/file', methods=['POST'])
+@login_required
+def replace_file(id):
+    """Give the part a corrected file."""
+    file = _model_file()
+    if file:
+        flash_op('replace_printed_file', {'id': id, **file}, 'File replaced. Check the size.')
+    return redirect(url_for('prints.view', id=id))
+
+
+@prints_bp.route('/upload/<token>', methods=['PUT', 'POST'])
+def upload(token):
+    """Where Claude sends a file, from start_model_upload. The address is the permission, so nobody
+    has to be signed in. Answers in words, for Claude to read."""
+    request.max_content_length = MOST_FILE_BYTES
+    try:
+        part = upload_model(token, request.get_data)
+    except RequestEntityTooLarge:
+        return TOO_BIG + '\n', 413, {'Content-Type': 'text/plain; charset=utf-8'}
+    except OpError as e:
+        return e.message + '\n', e.http_status, {'Content-Type': 'text/plain; charset=utf-8'}
+    return (render_upload(part, url_for('prints.view', id=part.id, _external=True)) + '\n', 200,
+            {'Content-Type': 'text/plain; charset=utf-8'})
+
+
+# --- Several from Onshape ---
 
 @prints_bp.route('/tab')
 @login_required

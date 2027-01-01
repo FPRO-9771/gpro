@@ -1,4 +1,4 @@
-"""Parts to be 3D printed: getting their models from Onshape, and their print files.
+"""Parts to be 3D printed: getting their models, from Onshape or a file, and their print files.
 
 Files are kept on disk, not in the database, which is copied whole to storage on every
 change (web/db_backup.py). A model is named by its own hash. A print file is named by
@@ -14,7 +14,7 @@ import zipfile
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 import numpy as np
 
@@ -24,6 +24,7 @@ from web.models import Category, PrintedPart, PrintRun, Project
 from web.services import print_picture
 from web.services.build_list_service import PRINT, BuildListService
 from web.services.errors import ConflictError, InvalidError, NotFoundError, ServiceError
+from web.services.model_file import read_model
 from web.services.onshape_client import OnshapeClient
 from web.services.onshape_library import OnshapeLibrary
 from web.services.onshape_usage import OnshapeUsage
@@ -40,6 +41,7 @@ MM_PER_INCH = 25.4
 
 # How a model stands with the part in Onshape, as far as GPRO knows (PrintService.shapes)
 CURRENT, CHANGED, UNKNOWN = 'current', 'changed', 'unknown'
+UPLOADED = 'uploaded'       # It came from a file, so Onshape doesn't come into it
 
 
 def files_dir() -> Path:
@@ -56,11 +58,11 @@ def model_size(model: bytes) -> List[float]:
     """
     count = struct.unpack('<I', model[80:84])[0] if len(model) >= 84 else 0
     if not count or len(model) != 84 + 50 * count:
-        raise InvalidError('Onshape did not send a model that can be printed.')
+        raise InvalidError('There is no model in that which can be printed.')
     triangles = np.frombuffer(model, offset=84, dtype=[('v', '<f4', (4, 3)), ('_', '<u2')])
     corners = triangles['v'][:, 1:].reshape(-1, 3)      # the first of the four is the normal
     if not np.isfinite(corners).all():
-        raise InvalidError('Onshape did not send a model that can be printed.')
+        raise InvalidError('There is no model in that which can be printed.')
     return [round(float(side), 2) for side in np.ptp(corners, axis=0)]
 
 
@@ -201,9 +203,51 @@ class PrintService:
     def refresh(id: str) -> PrintedPart:
         """Get the model again, for a part that has changed in Onshape."""
         part = PrintService.require(id)
+        if not part.document_id:
+            raise InvalidError('This part came from a file, not Onshape. Replace its file instead.')
         for field, value in PrintService._get_model(
                 part.document_id, part.workspace_id, part.element_id, part.onshape_part_id).items():
             setattr(part, field, value)
+        db.session.commit()
+        return part
+
+    # --- From a file ---
+
+    @staticmethod
+    def add_file(file: bytes, file_name: str, name: str, project_id: int, category: str, units: str = 'mm',
+                 added_by: Optional[str] = None, id: Optional[str] = None) -> PrintedPart:
+        """
+        Make a part to print from an STL or STEP file.
+
+        Args:
+            units: What an STL is in (``read_model``)
+            id: The id to give it, for an address that may be used once (``ModelUpload``)
+        """
+        if id and db.session.get(PrintedPart, id):
+            raise ConflictError('This address has been used: its part is in GPRO. Ask for another.')
+        project = ProjectService.require(project_id)
+        part = PrintedPart(id=id, name=name, project=project, file_name=file_name, added_by=added_by,
+                           **PrintService._keep(read_model(file, units)))
+        part.category = SettingsService.get_or_create_category(category)
+        db.session.add(part)
+        db.session.commit()
+        return part
+
+    @staticmethod
+    def require_uploaded(id: str) -> PrintedPart:
+        """A part that came from a file, so its file can be replaced."""
+        part = PrintService.require(id)
+        if part.document_id:
+            raise InvalidError('This part comes from Onshape. Change it there, then get the latest.')
+        return part
+
+    @staticmethod
+    def replace_file(id: str, file: bytes, file_name: str, units: str = 'mm') -> PrintedPart:
+        """Give a part that came from a file another one. It keeps its name, place and prints."""
+        part = PrintService.require_uploaded(id)
+        for field, value in PrintService._keep(read_model(file, units)).items():
+            setattr(part, field, value)
+        part.file_name = file_name
         db.session.commit()
         return part
 
@@ -223,11 +267,15 @@ class PrintService:
         Returns:
             By part id, 'shape' and 'checked_at' (None if GPRO never looked). The shape is CURRENT;
             CHANGED, if its tab has been edited since, though perhaps not this part of it; or
-            UNKNOWN, if GPRO didn't know the tab's change id when it got the model
+            UNKNOWN, if GPRO didn't know the tab's change id when it got the model. One that came from
+            a file is UPLOADED
         """
-        known = {id: OnshapeLibrary.tabs(id) for id in {part.document_id for part in parts}}
+        known = {id: OnshapeLibrary.tabs(id) for id in PrintService._documents(parts)}
         shapes = {}
         for part in parts:
+            if not part.document_id:
+                shapes[part.id] = {'shape': UPLOADED, 'checked_at': None}
+                continue
             tabs, checked_at = known[part.document_id].values()
             if not checked_at or not part.tab_version:
                 shape = UNKNOWN
@@ -237,9 +285,14 @@ class PrintService:
         return shapes
 
     @staticmethod
+    def _documents(parts: List[PrintedPart]) -> Set[str]:
+        """The Onshape documents parts came from."""
+        return {part.document_id for part in parts if part.document_id}
+
+    @staticmethod
     def calls_to_check(season_id: Optional[int] = None, project_id: Optional[int] = None) -> int:
         """The calls ``check`` would make now."""
-        return len({part.document_id for part in PrintService.get_all(season_id, project_id)})
+        return len(PrintService._documents(PrintService.get_all(season_id, project_id)))
 
     @staticmethod
     def check(season_id: Optional[int] = None, project_id: Optional[int] = None,
@@ -249,10 +302,11 @@ class PrintService:
         call for each document.
 
         Returns:
-            'parts', and 'missed': the names of prints whose document couldn't be looked at
+            'parts', those from Onshape, and 'missed': the names of prints whose document couldn't be
+            looked at
         """
-        parts = PrintService.get_all(season_id, project_id)
-        documents = {part.document_id for part in parts}
+        parts = [part for part in PrintService.get_all(season_id, project_id) if part.document_id]
+        documents = PrintService._documents(parts)
         OnshapeUsage.require(len(documents))
         failed, error = set(), None
         for document_id in documents:
@@ -354,7 +408,7 @@ class PrintService:
             return json.loads(about.read_text())
         model = files_dir() / f'{part.model}.stl'
         if not model.exists():
-            raise ConflictError("This part's model is missing. Get it from Onshape again.")
+            raise ConflictError("This part's model is missing. Get it from Onshape, or upload its file, again.")
         made = SlicerClient.slice(model.read_bytes(), **choices)
         content = made.pop('file')
         # Kept before it is drawn: if drawing fails, it isn't sliced all over again

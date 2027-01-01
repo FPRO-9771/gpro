@@ -60,7 +60,8 @@ Things to know:
 ### The slicer
 
 3D printing needs a second service, which makes the print files
-(`docs/architecture/README-PRINTING.md`). Deploy it again only when `slicer/` changes.
+(`docs/architecture/README-PRINTING.md`). Deploy it again only when `slicer/` changes,
+and before GPRO when GPRO needs the change. `scripts/try_slicer.py` checks a new one.
 
 ```bash
 IMAGE=us-central1-docker.pkg.dev/fpro-web/cloud-run-source-deploy/gpro-slicer:$(git rev-parse --short HEAD)

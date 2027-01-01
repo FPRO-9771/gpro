@@ -348,7 +348,7 @@ class OnshapeAllowance(db.Model):
 
 
 class PrintedPart(db.Model):
-    """A part from Onshape to be 3D printed.
+    """A part to be 3D printed, from Onshape or from a file someone sent.
 
     Not a ``Part``, which is stock with jobs to cut: this is a model, sliced when someone
     wants to print it. The model is a file, not in here (web/services/print_service.py).
@@ -362,16 +362,18 @@ class PrintedPart(db.Model):
     project = db.relationship('Project')
     category = db.relationship('Category')
 
-    # Where it is in Onshape
-    document_id = db.Column(db.String(24), nullable=False, index=True)
-    workspace_id = db.Column(db.String(24), nullable=False)
-    element_id = db.Column(db.String(24), nullable=False)
-    onshape_part_id = db.Column(db.String(50), nullable=False)
+    # Where it is in Onshape: all of these, or none if it came from a file
+    document_id = db.Column(db.String(24), nullable=True, index=True)
+    workspace_id = db.Column(db.String(24), nullable=True)
+    element_id = db.Column(db.String(24), nullable=True)
+    onshape_part_id = db.Column(db.String(50), nullable=True)
+
+    file_name = db.Column(db.String(200), nullable=True)    # The file it came from, if it did
 
     # The model: the hash of its file, which is also the file's name, and the box it fits in
     model = db.Column(db.String(64), nullable=False)
     size_mm = db.Column(db.JSON, nullable=False)            # [x, y, z], as drawn
-    model_from = db.Column(db.DateTime, nullable=False)     # When it was got from Onshape
+    model_from = db.Column(db.DateTime, nullable=False)     # When it was got from Onshape, or uploaded
     # The tab's change id, as GPRO last knew it before getting the model. Null if it didn't
     tab_version = db.Column(db.String(40), nullable=True)
 
@@ -385,13 +387,17 @@ class PrintedPart(db.Model):
         return self.project.season
 
     @property
-    def url(self) -> str:
-        """The part's tab in Onshape."""
+    def url(self) -> Optional[str]:
+        """The part's tab in Onshape, if it is there."""
+        if not self.document_id:
+            return None
         return document_url(self.document_id, self.workspace_id, self.element_id)
 
     @property
-    def onshape_id(self) -> str:
-        """Its id in the Onshape library."""
+    def onshape_id(self) -> Optional[str]:
+        """Its id in the Onshape library, if it is there."""
+        if not self.document_id:
+            return None
         return f'{self.element_id}.{self.onshape_part_id}'
 
 

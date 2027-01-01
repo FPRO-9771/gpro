@@ -134,10 +134,10 @@ def test_no_slicer_says_so(onshape, monkeypatch):
 
 def test_ai_can_get_printed_parts_but_not_print_or_remove_them():
     ours = [op.name for op in all_ops() if op.handler.__module__ == 'web.ops.printing']
-    assert len(ours) == 13
+    assert len(ours) == 16
     assert {name for name in ours if is_allowed(name, SOURCE_MCP)} == {
         'list_printed_parts', 'get_printed_part', 'list_prints_of_onshape_tab', 'add_printed_parts',
-        'check_printed_parts'}
+        'check_printed_parts', 'start_model_upload'}
 
 
 class TestChanges:

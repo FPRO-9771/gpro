@@ -20,7 +20,8 @@ The finished part should be in **GPRO**, which writes the file that cuts or prin
 | Drawn in Onshape, flat or a tube, and to be cut | **Change it in Onshape,** then import it into GPRO | 1 to 3 |
 | Bent, turned, or cut on its edges | **Onshape by hand** | 0 |
 | 3D printed | **Onshape by hand,** then print it from its page in GPRO | 3 to 7 |
-| A file from someone else, such as a STEP | **Import it in Onshape** ([how](printing-parts.md)), then as if drawn there | 3 to 7 |
+| A file from someone else, to 3D print | **Upload it to GPRO** ([how](printing-parts.md)) | 0 |
+| A file from someone else, to cut or put in an assembly | **Import it in Onshape** ([how](printing-parts.md)), then as if drawn there | 3 to 7 |
 | A drawing, an assembly, measuring, checking for clashes | **Onshape by hand** | 0 |
 | A small change to a part someone drew in Onshape | **Onshape by hand** | 0 |
 

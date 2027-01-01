@@ -45,6 +45,9 @@ class TestSignedOut:
         # What a new Mac runs to be set up. It holds no secrets: that takes a mentor's code
         # (tests/services/test_print_run_service.py)
         open_to_all |= {'helper.script'}
+        # Where Claude sends a model's file. The address itself is signed, for one part and a few
+        # minutes (tests/routes/test_print_a_file.py)
+        open_to_all |= {'prints.upload'}
         for rule in app.url_map.iter_rules():
             if rule.endpoint in open_to_all:
                 continue

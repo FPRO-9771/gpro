@@ -1,16 +1,18 @@
 """3D printing ops: parts to print, and their print files.
 
-AI may look at the parts, and with a person's yes to the Onshape calls get their models and check
-for changes. It can't make a print file or print.
+AI may look at the parts, upload a file to print, and with a person's yes to the Onshape calls get
+models from there and check for changes. It can't make a print file or print.
 """
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from web.ops.core import FileOutput, NoInput, OpContext, OpInput, OpKind, OpOutput, op
 from web.ops.onshape_usage import NeedsApproval, require_approval, spending
 from web.ops.parts import Category, ProjectRef, Season
+from web.services.model_file import MOST_FILE_BYTES  # noqa: F401 (for the upload routes)
+from web.services.model_upload import ModelUpload
 from web.services.onshape_library import OnshapeLibrary
 from web.services.print_service import MM_PER_INCH, MODEL_CALLS, PrintService
 
@@ -20,17 +22,19 @@ from web.services.print_service import MM_PER_INCH, MODEL_CALLS, PrintService
 class PrintedPart(OpOutput):
     """A part to 3D print. ``size`` is the box it fits in, in inches, as drawn in Onshape.
     ``shape`` is 'current', 'changed' if its tab has been edited in Onshape since the model was
-    got, or 'unknown'. It goes by when GPRO last looked, ``checked_at``."""
+    got, or 'unknown'. It goes by when GPRO last looked, ``checked_at``. A part that came from a
+    file has that ``file_name``, the shape 'uploaded', and nothing of Onshape's."""
     id: str
-    onshape_id: str
+    onshape_id: Optional[str] = None
+    file_name: Optional[str] = None
     name: str
     season: Season
     project: ProjectRef
     category: Category
     size: List[float]
     too_big: bool
-    url: str
-    document_id: str
+    url: Optional[str] = None
+    document_id: Optional[str] = None
     model_from: datetime
     shape: str
     checked_at: Optional[datetime] = None
@@ -130,6 +134,51 @@ class AddPrintedPartsInput(NeedsApproval):
         min_length=1, max_length=100, description='Category name, as for create_part.')
 
 
+class ModelFile(OpInput):
+    file_name: str = Field(min_length=1, max_length=200, description='Its name, e.g. spacer.step.')
+    units: Literal['mm', 'in'] = Field(
+        default='mm', description="What an STL is drawn in: it doesn't say. A STEP file does.")
+
+
+class AddPrintedFileInput(ModelFile):
+    id: Optional[str] = Field(default=None, max_length=36, description='The id to give it. Default: a new one.')
+    file: bytes = Field(description='An STL or STEP file, as it is.')
+    name: str = Field(min_length=1, max_length=200, description='Name for the part in GPRO.')
+    project_id: int = Field(description='The robot or other project it is for, from list_projects.')
+    category: str = Field(
+        min_length=1, max_length=100, description='Category name, as for create_part.')
+
+
+class ReplacePrintedFileInput(ModelFile, PrintedPartRef):
+    file: bytes = Field(description='An STL or STEP file, as it is.')
+
+
+class StartModelUploadInput(ModelFile):
+    name: Optional[str] = Field(
+        default=None, min_length=1, max_length=200, description='For a new part: its name.')
+    project_id: Optional[int] = Field(default=None, description='For a new part. From list_projects.')
+    category: Optional[str] = Field(
+        default=None, min_length=1, max_length=100, description='For a new part. As for create_part.')
+    id: Optional[str] = Field(
+        default=None, description='To replace the file of a part instead: its id, from list_printed_parts.')
+
+    @model_validator(mode='after')
+    def new_or_replaced(self):
+        new = [self.name, self.project_id, self.category]
+        if self.id and any(field is not None for field in new):
+            raise ValueError('Send id alone to replace a file, or name, project_id and category for a new part')
+        if not self.id and None in new:
+            raise ValueError('A new part needs name, project_id and category')
+        return self
+
+
+class ModelUploadAddress(OpOutput):
+    """Where to send a file (``url``), or for a person to upload it (``page``)."""
+    url: str
+    page: str
+    minutes: int
+
+
 class PrintInput(PrintedPartRef):
     strength: str = Field(default='standard', description='From get_print_options.')
     filament: str = Field(default='pla', description='From get_print_options.')
@@ -137,7 +186,7 @@ class PrintInput(PrintedPartRef):
     orient: bool = Field(
         default=True,
         description='Turn the part whichever way up prints best. False leaves it as it is '
-                    'drawn in Onshape, with its Z up.')
+                    'drawn, with its Z up.')
 
 
 def _shown_all(parts):
@@ -274,6 +323,40 @@ def add_printed_parts(params: AddPrintedPartsInput, ctx: OpContext):
 def refresh_printed_part(params: PrintedPartRef, ctx: OpContext):
     with spending(ctx, 'get_model'):
         return _shown(PrintService.refresh(params.id))
+
+
+@op(
+    name='add_printed_file',
+    description='Make a part to 3D print from an STL or STEP file. Uses no Onshape calls.',
+    kind=OpKind.WRITE,
+    input=AddPrintedFileInput,
+    output=PrintedPart,
+)
+def add_printed_file(params: AddPrintedFileInput, ctx: OpContext):
+    return _shown(PrintService.add_file(**params.model_dump(), added_by=ctx.actor))
+
+
+@op(
+    name='replace_printed_file',
+    description='Give a part that came from a file a corrected one. It keeps its name, place and prints.',
+    kind=OpKind.WRITE,
+    input=ReplacePrintedFileInput,
+    output=PrintedPart,
+)
+def replace_printed_file(params: ReplacePrintedFileInput, ctx: OpContext):
+    return _shown(PrintService.replace_file(**params.model_dump()))
+
+
+@op(
+    name='start_model_upload',
+    description="3D print someone's STL or STEP file, or replace one: get an address to send the file to. "
+                'No Onshape calls.',
+    kind=OpKind.WRITE,
+    input=StartModelUploadInput,
+    output=ModelUploadAddress,
+)
+def start_model_upload(params: StartModelUploadInput, ctx: OpContext):
+    return ModelUpload.start(ctx.actor, **params.model_dump())
 
 
 @op(

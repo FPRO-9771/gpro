@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}3D print a file - GPRO{% endblock %}
+
+{% block content %}
+<a href="{{ url_for('main.index') }}"><i class="bi bi-arrow-left"></i> Parts</a>
+<h1 class="mt-2"><i class="bi bi-printer"></i> 3D Print a File</h1>
+<p>For a file someone sent, such as a bought part's. It uses no Onshape calls. Parts the team designs are
+    drawn in Onshape and printed from <a href="{{ url_for('onshape.library') }}">In Onshape</a>.</p>
+<form method="POST" action="{{ url_for('prints.add_file') }}" enctype="multipart/form-data" class="card gpro-card" id="print-file-form">
+    <div class="card-body">
+        {% include 'print/_file_fields.html' %}
+        <div class="mb-3">
+            <label class="form-label" for="printName">Name</label>
+            <input type="text" class="form-control" id="printName" name="name" value="{{ place.name or '' }}" required maxlength="200" placeholder="e.g., WCP-1600-009 Shaft Spacer">
+            <div class="form-text">For a bought part, start with the maker's part number.</div>
+        </div>
+        {% with place_id = 'print', place_categories = categories, place_project = place.project_id, place_category = place.category or '' %}{% include 'partials/place_fields.html' %}{% endwith %}
+        <button class="btn btn-primary"><i class="bi bi-upload"></i> Upload to GPRO</button>
+    </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/print-file.js') }}"></script>
+{% endblock %}

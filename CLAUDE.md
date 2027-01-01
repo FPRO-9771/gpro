@@ -102,6 +102,7 @@ GPRO is in daily use. Docs and guides say how it works and why, never how things
    - `web/fpro_sign_in.py` - Signing in at fpro.team. A copy: change it in the `fpro-website` repo (`fpro/sso/client.py`), then copy it here
    - `web/services/gcode_service.py` - G-code orchestration, validation (`validate_issues`), part preview
    - `web/services/onshape_client.py`, `onshape_usage.py` - The one way to call Onshape; who used the calls, what is left, daily limits (`spending`, `require`)
+   - `web/services/model_file.py`, `model_upload.py` - Reading an STL or STEP file someone sent, and the addresses Claude sends one to
    - `web/services/preview_service.py` - SVG drawing of one or more jobs, with ids on every shape
 
 4. **Check for existing UI components** in templates:
@@ -124,6 +125,7 @@ GPRO is in daily use. Docs and guides say how it works and why, never how things
    - `static/js/printers.js` - 3D printers: the menu item on every page, pop-ups, the 3D Printers page
    - `static/js/print-helpers.js` - Settings > 3D Printers: the lab Macs, setting one up
    - `static/js/print-send.js` - 3D print page: the Send window, choosing a spool and following a print (`PrintSend`)
+   - `static/js/print-file.js` - Choosing a file to 3D print: its name, and its size in each unit
    - `static/js/part-onshape.js` - Part screen: the Onshape button, its upload and update window, and Unlink (`PartOnshape`)
    - `static/js/unsaved-changes.js` - Dirty state tracking
    - `static/js/copy.js` - `data-copy` buttons, on any page

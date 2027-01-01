@@ -1,0 +1,17 @@
+{# A model's file, for the inside of a form that takes one (enctype multipart/form-data). An STL doesn't say
+   its units, so static/js/print-file.js shows the size it would be in each. Expects most_mb #}
+<div class="mb-3">
+    <label class="form-label" for="modelFile">STL or STEP file</label>
+    <input type="file" class="form-control" id="modelFile" name="file" accept=".stl,.step,.stp" required data-most-mb="{{ most_mb }}">
+    <div class="form-text">Got both? Use the STEP file: it says its own size. Up to {{ most_mb }} MB.</div>
+</div>
+<fieldset class="mb-3" data-units hidden>
+    <legend class="form-label fs-6">Which size is right?</legend>
+    {% for units, label in (('mm', 'Millimeters'), ('in', 'Inches')) %}
+    <div class="form-check">
+        <input class="form-check-input" type="radio" name="units" id="units-{{ units }}" value="{{ units }}" {% if loop.first %}checked{% endif %}>
+        <label class="form-check-label" for="units-{{ units }}">{{ label }} <span class="text-muted small" data-size="{{ units }}"></span></label>
+    </div>
+    {% endfor %}
+    <div class="form-text">An STL file doesn't say what it is drawn in. Most are in millimeters.</div>
+</fieldset>

@@ -236,6 +236,7 @@ bad ones is the op input model's job, so a bad value becomes a flashed error.
 |-----------|-------|------------|
 | `main` | `/` (projects of one season), `/search` | |
 | `projects` | `/projects/<id>` (a project's parts) | `create`, `<id>/update` (name, season), `<id>/delete`, `<id>/move` (the ticked parts) |
+| `prints` | `/prints/<id>`, `/prints/new` (a file), `/prints/tab`, `/prints/printers` | `add`, `new`, `tab`, `check`, `<id>/file`, `<id>/refresh`, `<id>/delete`. `upload/<token>` takes a file from Claude, with no sign-in (`README-PRINTING.md`) |
 | `auth` | `/account`; `/login` only goes on to `/sign-in` | |
 | `fpro_sign_in` | `/sign-in`, `/sign-in/return`, `/sign-out` | |
 | `parts` | `/parts/<id>` | `create`, `<id>/update`, `<id>/duplicate`, `<id>/delete`; `<id>/jobs/create`. Everything else about jobs is done by the part screen's editor through `/api/ops` |

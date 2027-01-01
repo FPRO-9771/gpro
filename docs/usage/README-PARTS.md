@@ -136,6 +136,10 @@ The team's Onshape folders, from a copy GPRO keeps.
 
 **Download print file** gets the file alone. Mentors add printers under **Settings > 3D Printers**.
 
+**A file someone sent:** press **3D Print a File** on the Parts page and choose the STL or STEP file. Check its size,
+name and project, and press **Upload to GPRO**. Then go on from step 2. It uses no Onshape calls, and it stays in
+GPRO to print again. If a corrected file comes, open the part and press **Replace the file**. Claude can upload one too.
+
 **Several parts of one tab:** open the tab in **In Onshape** and press **3D Print Several**. Tick the parts
 and check their names. All of them together use about 2 Onshape calls, the same as one part. Parts already
 in GPRO this season get their latest shape and keep their name and page, so this is also the cheap way to

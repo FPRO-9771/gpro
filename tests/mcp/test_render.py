@@ -41,7 +41,7 @@ class TestLength:
     def test_the_whole_list_is_short(self):
         total = sum(len(tool['description']) + len(json.dumps(compact_schema(tool['inputSchema'])))
                     for tool in TOOLS.values())
-        assert total < 48_000
+        assert total < 49_000
 
     def test_only_the_tools_that_save_operations_carry_their_schema(self):
         carrying = {name for name, tool in TOOLS.items()

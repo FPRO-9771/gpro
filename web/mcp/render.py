@@ -32,7 +32,7 @@ from web.ops.onshape import OnshapeDocument, OnshapeListing, OnshapePart
 from web.ops.onshape_export import OnshapeLink, OnshapeUpdateCheck, OnshapeUpdated, OnshapeUploadCheck
 from web.ops.parts import Part, PartList
 from web.ops.print_runs import PrinterStatusList
-from web.ops.printing import PrintedPart, PrintedPartList, PrintedTab, PrintsChecked, PrintsOfTab
+from web.ops.printing import ModelUploadAddress, PrintedPart, PrintedPartList, PrintedTab, PrintsChecked, PrintsOfTab
 from web.services.onshape_export_service import UNSEEN
 from web.services.preview_service import UNITS_PER_INCH
 
@@ -308,7 +308,8 @@ def _bought_items(output: BoughtItemList, read: bool, arguments: Dict) -> str:
 
 # --- 3D printed parts ---
 
-_SHAPE = {'current': 'same as Onshape', 'changed': 'may be out of date', 'unknown': 'not known'}
+_SHAPE = {'current': 'same as Onshape', 'changed': 'may be out of date', 'unknown': 'not known',
+          'uploaded': 'from a file, not Onshape'}
 
 
 def _printed(part: PrintedPart) -> Dict:
@@ -343,7 +344,26 @@ def _prints_of_tab(output: PrintsOfTab, read: bool, arguments: Dict) -> str:
 
 
 def _printed_part(part: PrintedPart, read: bool, arguments: Dict) -> str:
-    return _text(_lines({**_printed(part), 'page': f'/prints/{part.id}', 'in_onshape': part.url}))
+    return _text(_lines({**_printed(part), 'page': f'/prints/{part.id}', 'in_onshape': part.url,
+                         'file': part.file_name}))
+
+
+def _upload_address(output: ModelUploadAddress, read: bool, arguments: Dict) -> str:
+    return _text([
+        f"Now send the file itself, as it is, within {output.minutes} minutes. Don't retype or convert it:",
+        f"curl -sS -T FILE '{output.url}'",
+        'It answers with the part and its size.',
+        f"If you can't run that, or it can't reach GPRO, give the user this page to upload the file on: {output.page}"])
+
+
+def render_upload(part: PrintedPart, page: str) -> str:
+    """What is said to whoever sent a file to an address from start_model_upload."""
+    return _text([
+        'In GPRO. Nothing is printing yet.',
+        *_lines({**_printed(part), 'file': part.file_name, 'page': page}),
+        'Size is in inches: tell the user, and check it with what they expect. If an STL came out 25.4 times too '
+        'small or too big, start_model_upload again with this id and the other units.',
+        'A person prints it from its page, where they choose the filament, the strength and how many.'])
 
 
 # --- Onshape ---
@@ -605,6 +625,7 @@ _RENDERERS = {
     PrintsChecked: _prints_checked,
     PrintsOfTab: _prints_of_tab,
     PrintedPart: _printed_part,
+    ModelUploadAddress: _upload_address,
     Job: _job,
     JobList: _job_list,
     ValidationResult: _validation,
