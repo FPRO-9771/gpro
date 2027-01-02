@@ -14,7 +14,7 @@ from web.services.build_list_service import BuildListService
 
 Kind = Literal['cut', 'print', 'buy']
 MOST = 100_000
-_ITEM_ID = "From get_build_list, of a line of kind 'buy'."
+_ITEM_ID = "Of a 'buy' line in get_build_list."
 
 
 # --- Shapes ---
@@ -128,9 +128,22 @@ class StoreList(OpOutput):
 
 
 class Change(OpOutput):
+    """``can_undo``: it can still be taken back, with undo_build_change."""
+    id: int
+    line_id: str
+    can_undo: bool
     what: str
     by: Optional[str] = None
     at: datetime
+
+
+class RecentChange(Change):
+    """``name`` is its line's."""
+    name: str
+
+
+class RecentChanges(OpOutput):
+    changes: List[RecentChange]
 
 
 class LineHistory(OpOutput):
@@ -242,10 +255,19 @@ class RecordOrderInput(_Placed):
     pass
 
 
+class CorrectedItem(ItemRef):
+    quantity: int = Field(ge=0, le=MOST, description='0: not ordered.')
+
+
 class CorrectOrderInput(StoreOrderRef):
     """Only the fields that are sent are changed."""
     store: str = Field(default=None, min_length=1, max_length=100, description='Where it was ordered.')
     number: str = Field(default=None, max_length=100, description='Order number.')
+    lines: List[CorrectedItem] = Field(default=None, max_length=500, description='Right amounts.')
+
+
+class UndoInput(OpInput):
+    change_id: int = Field(description="From a line's history.")
 
 
 class CameItem(ItemRef):
@@ -285,6 +307,29 @@ def get_build_list(params: ProjectIdInput, ctx: OpContext):
 )
 def get_build_line_history(params: LineRef, ctx: OpContext):
     return BuildListService.history(params.kind, params.id)
+
+
+@op(
+    name='list_build_changes',
+    description="The last things people did to a project's build list, the latest first.",
+    kind=OpKind.READ,
+    input=ProjectIdInput,
+    output=RecentChanges,
+)
+def list_build_changes(params: ProjectIdInput, ctx: OpContext):
+    return {'changes': BuildListService.recent(params.project_id)}
+
+
+@op(
+    name='undo_build_change',
+    description='Take back something done to a build list by mistake: a count, a lab check, what came, an order.',
+    kind=OpKind.WRITE,
+    input=UndoInput,
+    output=BuildListChanged,
+)
+def undo_build_change(params: UndoInput, ctx: OpContext):
+    BuildListService.undo(params.change_id, ctx.actor)
+    return SAVED
 
 
 @op(
@@ -472,7 +517,7 @@ def place_order(params: PlaceOrderInput, ctx: OpContext):
 
 @op(
     name='record_order',
-    description='Write down an order a person already placed, e.g. from its confirmation. It buys nothing.',
+    description='Write down an order a person already placed. It buys nothing.',
     kind=OpKind.WRITE,
     input=RecordOrderInput,
     output=OrderRef,
@@ -484,7 +529,7 @@ def record_order(params: RecordOrderInput, ctx: OpContext):
 
 @op(
     name='correct_order',
-    description='Put right the store or order number of an order that is already written down.',
+    description="Correct a placed order's store, number or amounts.",
     kind=OpKind.WRITE,
     input=CorrectOrderInput,
     output=OrderRef,

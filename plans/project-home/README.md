@@ -105,7 +105,7 @@ need more. The description and links are always there.
 ## Who can do what
 
 Anyone signed in can change any of it, including need: the design team are students. Every change to have, need
-and orders is kept with a name, and shown on the line. That is the safety net.
+and orders is kept with a name, and shown on the line, with Undo. That is the safety net.
 
 **Claude** can write the description and links, add and change bought items, set need, and enter an order a person
 made (from a pasted confirmation, say). It can't start or take over an order, and can't change have: it

@@ -553,6 +553,11 @@ class BuildChange(db.Model):
     # The order they came from
     order_line_id = db.Column(db.Integer, db.ForeignKey('order_line.id', ondelete='SET NULL'),
                               nullable=True, index=True)
+    ordered = db.Column(db.Integer, nullable=False, default=0)  # To how many that order line is for
+    # The print someone said how many were good of
+    print_id = db.Column(db.String(36), nullable=True)
+    # How it is undone (UNDO in web/services/build_list_service.py). Null if it can't be, or has been
+    undo = db.Column(db.String(10), nullable=True)
 
 
 class DeletedPart(db.Model):

@@ -338,6 +338,121 @@ class TestOrders:
         assert [item.name for item in BoughtItem.query] == ['Gear']
 
 
+def done_to(id, kind='buy'):
+    return run_op('get_build_line_history', {'kind': kind, 'id': id}, SAM).changes
+
+
+def undo(id, which=0, kind='buy', who=SAM):
+    """Undo one of the things done to a line: the last, unless it says."""
+    run_op('undo_build_change', {'change_id': done_to(id, kind)[which].id}, who)
+
+
+class TestMistakes:
+
+    @pytest.mark.parametrize('found', [0, 1])
+    def test_a_wrong_lab_check_is_to_be_checked_again(self, buy, look, found):
+        gear = buy(need=6, check_lab=True)
+        run_op('record_lab_check', {'items': [{'item_id': gear, 'count': found}]}, SAM)
+        undo(gear, who=ANA)
+        assert look(gear).check_lab and look(gear).have == 0
+        last = done_to(gear)[0]
+        assert last.what.startswith('undid: ') and last.by == 'Ana' and not last.can_undo
+        with pytest.raises(OpConflict, match='has been already'):
+            undo(gear, 1)
+        run_op('record_lab_check', {'items': [{'item_id': gear, 'count': 6}]}, SAM)
+        assert look(gear).done
+
+    def test_said_to_be_here_when_it_was_on_order(self, buy, look):
+        strap = buy(check_lab=True)
+        run_op('record_lab_check', {'items': [{'item_id': strap, 'count': 1}]}, SAM)
+        run_op('record_order', {'store': 'AndyMark', 'lines': [{'item_id': strap, 'quantity': 1}]}, CLAUDE)
+        undo(strap, 1)
+        assert numbers(look(strap)) == (1, 0, 1, 0) and not look(strap).check_lab
+
+    def test_a_box_counted_wrong_is_still_to_come(self, buy, look):
+        gear = buy(need=4)
+        order = start(gear)
+        place(order, {gear: 4})
+        came(order, {gear: 4})
+        undo(gear)
+        assert numbers(look(gear)) == (4, 0, 4, 0)
+        came(order, {gear: 1})
+        assert numbers(look(gear)) == (4, 1, 3, 0)
+
+    def test_it_is_coming_after_all(self, buy, look):
+        gear = buy(need=4)
+        order = start(gear)
+        place(order, {gear: 4})
+        run_op('stop_waiting_for_items', {'order_id': order, 'item_ids': [gear]}, SAM)
+        undo(gear)
+        assert numbers(look(gear)) == (4, 0, 4, 0)
+
+    def test_an_order_that_was_never_placed(self, buy, look):
+        gear = buy(need=4)
+        place(start(gear), {gear: 4})
+        undo(gear)
+        assert numbers(look(gear)) == (4, 0, 0, 4)
+        assert run_op('get_build_line_history', {'kind': 'buy', 'id': gear}, SAM).orders == []
+        run_op('delete_bought_item', {'item_id': gear}, SAM)
+        assert StoreOrder.query.count() == 0
+
+    def test_what_came_has_to_go_back_before_its_order(self, buy, look):
+        gear = buy(need=4)
+        order = start(gear)
+        place(order, {gear: 4})
+        came(order, {gear: 1})
+        with pytest.raises(OpInvalid, match='went in the bin'):
+            undo(gear, 1)
+        db.session.rollback()
+        assert numbers(look(gear)) == (4, 1, 3, 0)
+
+    def test_what_was_done_before_a_count_waits_for_it(self, buy, look):
+        gear = buy(need=6, check_lab=True)
+        run_op('record_lab_check', {'items': [{'item_id': gear, 'count': 1}]}, SAM)
+        run_op('count_bin', {'lines': [{'kind': 'buy', 'id': gear, 'have': 6}]}, SAM)
+        assert [change.can_undo for change in done_to(gear)] == [True, False, False]
+        with pytest.raises(OpConflict, match='counted after that'):
+            undo(gear, 1)
+        undo(gear)
+        assert look(gear).have == 1 and done_to(gear)[2].can_undo
+
+    def test_amounts_on_an_order(self, buy, look):
+        gear, belt = buy('Gear', need=4, store='AndyMark'), buy('Belt', store='AndyMark')
+        order = start(gear, belt)
+        place(order, {gear: 1, belt: 1})
+        run_op('correct_order', {'order_id': order, 'lines': [
+            {'item_id': gear, 'quantity': 3}, {'item_id': belt, 'quantity': 0}]}, CLAUDE)
+        assert numbers(look(gear)) == (4, 0, 3, 1) and numbers(look(belt)) == (1, 0, 0, 1)
+        assert done_to(gear)[0].what == 'corrected how many were ordered from AndyMark: 3, not 1'
+        came(order, {gear: 2})
+        with pytest.raises(OpInvalid, match='2 of Gear from this order'):
+            run_op('correct_order', {'order_id': order, 'lines': [{'item_id': gear, 'quantity': 1}]}, SAM)
+
+    def test_changes_to_an_order_are_undone_latest_first(self, buy, look):
+        gear = buy(need=4)
+        order = start(gear)
+        place(order, {gear: 3})
+        run_op('correct_order', {'order_id': order, 'lines': [{'item_id': gear, 'quantity': 4}]}, SAM)
+        assert [change.can_undo for change in done_to(gear)][:2] == [True, False]
+        with pytest.raises(OpConflict, match='corrected after that'):
+            undo(gear, 1)
+        undo(gear)
+        assert look(gear).on_order == 3
+        undo(gear, 2)
+        assert numbers(look(gear)) == (4, 0, 0, 4)
+
+    def test_recent_changes_are_this_projects_with_names(self, buy, sample_part, project):
+        other = ProjectService.create('Shop')
+        run_op('add_bought_items', {'project_id': other.id, 'items': [{'name': 'Bolt', 'category': 'Arm'}]}, SAM)
+        gear = buy()
+        into_bin('cut', sample_part.id, 2)
+        changes = run_op('list_build_changes', {'project_id': project.id}, SAM).changes
+        assert [(change.name, change.what, change.line_id) for change in changes] == [
+            (sample_part.name, 'put 2 in the bin', sample_part.id), ('Gear', 'added this', gear)]
+        run_op('undo_build_change', {'change_id': changes[0].id}, SAM)
+        assert not any(change.can_undo for change in done_to(sample_part.id, 'cut'))
+
+
 class TestClaude:
 
     def test_writes_the_list_and_an_order_a_person_placed(self, buy, look):
@@ -357,7 +472,7 @@ class TestClaude:
         assert [cart.by for cart in whole().carts] == ['Ana']
 
     @pytest.mark.parametrize('name', [
-        'put_in_bin', 'count_bin', 'receive_order', 'count_good_prints', 'keep_older_parts', 'start_order',
+        'put_in_bin', 'count_bin', 'undo_build_change', 'receive_order', 'count_good_prints', 'keep_older_parts', 'start_order',
         'take_over_order', 'take_off_order', 'place_order', 'stop_waiting_for_items', 'delete_bought_item'])
     def test_cannot_touch_the_bins_or_start_buying(self, app, name):
         with pytest.raises(OpDenied):
@@ -388,6 +503,14 @@ class TestPrints:
         assert look(printed.id).have == 3 and whole().prints == []
         with pytest.raises(OpConflict, match='already said'):
             run_op('count_good_prints', {'print_id': done.id, 'good': 3}, SAM)
+
+    def test_a_wrong_answer_is_asked_again(self, run, printed, look, whole):
+        done = run()
+        run_op('count_good_prints', {'print_id': done.id, 'good': 4}, SAM)
+        undo(printed.id, kind='print')
+        assert look(printed.id).have == 0 and [each.id for each in whole().prints] == [done.id]
+        run_op('count_good_prints', {'print_id': done.id, 'good': 3}, SAM)
+        assert look(printed.id).have == 3
 
     def test_none_good_is_an_answer(self, run, printed, look, whole):
         run_op('count_good_prints', {'print_id': run().id, 'good': 0}, SAM)

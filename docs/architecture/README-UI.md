@@ -208,7 +208,7 @@ the list once the page is there and sends files straight to fpro.team). Once its
 besides: its page, material, Onshape address). The script does no arithmetic. Every button runs an op and gets the list
 again, as does coming back to the tab. Buttons say what they do in `data-act`, looked up in `ACTS`. All windows are the one
 `#buildDialog`, filled by `ask()`. `look()` is the window about one line, with
-the next thing to do about it. The filter is in the address (`#buy`), so a link can open on it. Folders fold without the
+the next thing to do about it. `changeLine()` is the one to correct it, with its history (`changeRows`). The filter is in the address (`#buy`), so a link can open on it. Folders fold without the
 list being drawn again, as that would lose what is ticked; which are open is in `localStorage`.
 
 **Check the lab** and **Count This Bin** are checklists (`tickRow`). What is filled in is in `drafts` until Save, which is one

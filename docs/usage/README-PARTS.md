@@ -90,10 +90,17 @@ has. Something big or shared, such as tube or a roll of tape, counts once it is 
   3. **I placed it**: the order number, and how many of each. What you didn't order goes back to To buy.
 - **Take over** makes someone else's order yours, if they are away.
 - **On order**: when **A box came**, say how many of each went in its bin. What didn't come stays on order. **Not
-  coming** is for what was canceled or sold out: it goes back to To buy. **Edit** puts a wrong order number right.
+  coming** is for what was canceled or sold out: it goes back to To buy. **Edit** puts a wrong order number, store or
+  amount right.
   The steps for students, and for their Claude, are in `guides/project-list.md`: change both together.
 - **3D prints** sent from GPRO ask how many are good when they are done. Everything else that is made, **Put in the bin**.
 - **Count This Bin**, at the end of a folder, is the same kind of list, and corrects its numbers. Do it before a build: people take things and forget to say.
+- **Made a mistake?** Press a line's numbers. **How many are in the bin?** takes the right number, and **Undo** in its
+  history takes back what was done: a lab check is to be checked again, what came is on order again, a print is asked
+  about again. Anyone can undo anyone's, and the history says who did.
+- **Not sure which line it was?** **Recent Changes and Undo**, in the ... menu, lists the last things done in the project.
+- Once a bin has been counted, what was done to it before can't be undone, as the count is right whatever came first. Undo
+  the count, or put in the right number.
 - **From before the last change**: the part was changed after those were made. If they are still fine, press the numbers and
   say so. If not, take them out and count the bin.
 - **Print List** is everything on paper: a box to tick (ticked already for what is in the bin), how many, how each stands, and room to write a count. It can also

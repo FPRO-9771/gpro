@@ -41,6 +41,7 @@
                 <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#projectModal"><i class="bi bi-pencil"></i> Rename Project</button></li>
                 <li><button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#projectSeasonModal"><i class="bi bi-calendar3"></i> Move to Another Season</button></li>
                 {% if build_list %}
+                <li><button type="button" class="dropdown-item" data-act="recent" data-id=""><i class="bi bi-arrow-counterclockwise"></i> Recent Changes and Undo</button></li>
                 <li>
                     <form action="{{ url_for('projects.counting', project_id=project.id) }}" method="POST" data-confirm="Stop counting parts in {{ project.name }}? What is counted, and what there is to buy, is kept for when you start again." data-confirm-text="Stop" data-confirm-danger="false">
                         <button class="dropdown-item"><i class="bi bi-list-check"></i> Stop Counting Parts</button>

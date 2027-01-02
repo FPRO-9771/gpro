@@ -122,7 +122,7 @@ MCP_ALLOWED_OPS = frozenset({
 
     # Deliberately not listed:
     #   put_in_bin, record_lab_check,
-    #   count_bin,
+    #   count_bin, undo_build_change,
     #   receive_order,
     #   count_good_prints, keep_older_parts a person has to look in the bin
     #   start_order, take_over_order, ...   says a person is about to buy something

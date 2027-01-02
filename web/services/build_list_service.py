@@ -29,6 +29,14 @@ KINDS = {
     BUY: (BoughtItem, 'item_id', 'Item to buy'),
 }
 OLDER = 'older'     # made_from, for a print of a model that has been replaced since
+# BuildChange.undo: what undoing it puts right, as well as how many are in the bin.
+# A count sets a number whatever was done before, so what came before one can't be undone until it is
+UNDO_BIN, UNDO_COUNT = 'bin', 'count'
+UNDO_LAB = 'lab'        # It is to be looked for in the lab again
+UNDO_PRINT = 'print'    # GPRO asks again how many are good
+UNDO_ORDER = 'order'    # How many are on the order
+LATEST = (BuildChange.at.desc(), BuildChange.id.desc())
+RECENT = 50     # How many of a project's changes are listed
 
 _ordering = threading.Lock()    # GPRO is one process: nobody else takes an item while it is checked
 
@@ -154,10 +162,80 @@ class BuildListService:
         orders = []
         if kind == BUY:
             orders = (StoreOrder.query.join(OrderLine).filter(
-                OrderLine.item_id == id, StoreOrder.placed_at.is_not(None)).order_by(StoreOrder.placed_at.desc()).all())
-        return {'changes': BuildChange.query.filter(getattr(BuildChange, KINDS[kind][1]) == id).order_by(
-                    BuildChange.at.desc(), BuildChange.id.desc()).all(),
+                OrderLine.item_id == id, OrderLine.quantity > 0, StoreOrder.placed_at.is_not(None)).order_by(
+                StoreOrder.placed_at.desc()).all())
+        return {'changes': BuildListService._changes(BuildChange.query.filter(
+                    getattr(BuildChange, KINDS[kind][1]) == id).order_by(*LATEST)),
                 'orders': orders}
+
+    @staticmethod
+    def recent(project_id: int) -> List[Dict]:
+        """The last things done to any line of a project, the latest first, each with its line's 'name'."""
+        ProjectService.require(project_id)
+        names = {}
+        for model, _, _ in KINDS.values():
+            names.update(db.session.query(model.id, model.name).filter(model.project_id == project_id).all())
+        changes = BuildListService._changes(BuildChange.query.filter(db.or_(
+            *(getattr(BuildChange, column).in_(db.session.query(model.id).filter(model.project_id == project_id))
+              for model, column, _ in KINDS.values()))).order_by(*LATEST).limit(RECENT))
+        return [{**change, 'name': names[change['line_id']]} for change in changes]
+
+    @staticmethod
+    def _line_of(change: BuildChange) -> Tuple[str, str]:
+        """The kind and id of the line a change was to."""
+        return next((kind, getattr(change, column)) for kind, (_, column, _) in KINDS.items()
+                    if getattr(change, column))
+
+    @staticmethod
+    def _overtaken(change: BuildChange) -> bool:
+        """Whether something done later, which still stands, has to be undone first: for how many are on
+        an order the next change to it, and for the bin a count."""
+        kind, id = BuildListService._line_of(change)
+        later = BuildChange.query.filter(getattr(BuildChange, KINDS[kind][1]) == id, BuildChange.id > change.id)
+        if change.undo == UNDO_ORDER:
+            later = later.filter_by(undo=UNDO_ORDER, order_line_id=change.order_line_id)
+        else:
+            later = later.filter_by(undo=UNDO_COUNT)
+        return db.session.query(later.exists()).scalar()
+
+    @staticmethod
+    def _changes(query: Any) -> List[Dict]:
+        """Changes as they are shown, the latest first, and whether each can be undone."""
+        return [{'id': change.id, 'line_id': BuildListService._line_of(change)[1], 'what': change.what,
+                 'by': change.by, 'at': change.at,
+                 'can_undo': bool(change.undo) and not BuildListService._overtaken(change)}
+                for change in query]
+
+    @staticmethod
+    def undo(change_id: int, by: Optional[str]) -> None:
+        """Take back something done by mistake, and everything that went with it. It stays in the
+        history, with who undid it."""
+        change = db.session.get(BuildChange, change_id)
+        if not change:
+            raise NotFoundError('Change')
+        if not change.undo:
+            raise ConflictError("That can't be undone, or has been already.")
+        if BuildListService._overtaken(change):
+            raise ConflictError('The order was corrected after that. Undo that first.' if change.undo == UNDO_ORDER
+                                else 'The bin was counted after that. Put in the right number instead.')
+        kind, id = BuildListService._line_of(change)
+        record, how = BuildListService.require(kind, id), change.undo
+        line = db.session.get(OrderLine, change.order_line_id) if change.order_line_id else None
+        if change.ordered:
+            BuildListService._set_quantity(line, line.quantity - change.ordered)
+        # Two people may have pressed it at once
+        if not BuildChange.query.filter_by(id=change_id, undo=how).update({'undo': None}):
+            db.session.rollback()
+            raise ConflictError('Someone has just undone that.')
+        if how == UNDO_LAB:
+            # Once it has been ordered, looking for it is no use
+            record.lab_checked = OrderLine.query.join(StoreOrder).filter(
+                OrderLine.item_id == id, OrderLine.quantity > 0, StoreOrder.placed_at.is_not(None)).count() > 0
+        if how == UNDO_PRINT:
+            PrintRun.query.filter_by(id=change.print_id).update({'good': None})
+        BuildListService._note(kind, record, by, f'undid: {change.what}', -change.change, made_from=change.made_from,
+                               order_line_id=change.order_line_id, ordered=-change.ordered)
+        db.session.commit()
 
     # --- What is in the bin ---
 
@@ -178,7 +256,7 @@ class BuildListService:
         if kind == BUY:
             record.lab_checked = True
         BuildListService._note(kind, record, by, f'put {_amount(count, record)} in the bin' if count
-                               else 'checked the lab: none', count)
+                               else 'checked the lab: none', count, undo=UNDO_LAB if checking else UNDO_BIN)
         db.session.commit()
 
     @staticmethod
@@ -199,7 +277,7 @@ class BuildListService:
             item.lab_checked = True
             count = each['count']
             BuildListService._note(BUY, item, by, f'found {_amount(count, item)} in the lab, now in the bin' if count
-                                   else 'checked the lab: none', count)
+                                   else 'checked the lab: none', count, undo=UNDO_LAB)
         db.session.commit()
         return already
 
@@ -212,7 +290,7 @@ class BuildListService:
             have = BuildListService._have(kind, [record])[0][record.id]
             if counted['have'] != have:
                 BuildListService._note(kind, record, by, f'counted {_amount(counted["have"], record)}, was {have}',
-                                       counted['have'] - have)
+                                       counted['have'] - have, undo=UNDO_COUNT)
         db.session.commit()
 
     @staticmethod
@@ -271,7 +349,7 @@ class BuildListService:
         part = run.printed_part
         BuildListService._note(
             PRINT, part, by, f'put {good} in the bin, of {run.copies} printed', good,
-            made_from=part.model if run.created_at >= part.model_from else OLDER)
+            made_from=part.model if run.created_at >= part.model_from else OLDER, print_id=run.id, undo=UNDO_PRINT)
         db.session.commit()
 
     @staticmethod
@@ -365,7 +443,7 @@ class BuildListService:
         """Delete an item added by mistake. One that was ordered, or is here, is kept: it isn't needed."""
         item = BuildListService.require(BUY, id)
         lines = OrderLine.query.filter_by(item_id=id).all()
-        if any(line.order.placed_at for line in lines) or BuildListService._have(BUY, [item])[0][id]:
+        if any(line.order.placed_at and line.quantity for line in lines) or BuildListService._have(BUY, [item])[0][id]:
             raise ConflictError(f"'{item.name}' has been ordered or is in the bin. If it isn't needed any more, "
                                 'set how many are needed to 0.')
         BuildListService._take_off(lines)
@@ -513,14 +591,27 @@ class BuildListService:
         if not order.store:
             raise InvalidError('Say which store it is from.')
         order.number, order.placed_at = number.strip(), _now()
+        db.session.flush()      # Gives the lines their ids
         for line in order.lines:
             line.quantity = quantities[line.item_id]
             line.item.lab_checked = True    # It has been bought: looking for it now is no use
-            BuildListService._note(BUY, line.item, by, f'ordered {_amount(line.quantity, line.item)} from {order.store}')
+            BuildListService._note(
+                BUY, line.item, by, f'ordered {_amount(line.quantity, line.item)} from {order.store}',
+                order_line_id=line.id, ordered=line.quantity, undo=UNDO_ORDER)
+
+    @staticmethod
+    def _set_quantity(line: OrderLine, quantity: int) -> None:
+        """Change how many an order line is for: no fewer than have come."""
+        here = BuildListService._came([line])[line.id]
+        if quantity < here:
+            raise InvalidError(f'{_amount(here, line.item)} of {line.item.name} from this order went in the bin. '
+                               'If that is wrong, undo it first.')
+        line.quantity = quantity
 
     @staticmethod
     def correct(order_id: int, data: Dict, by: Optional[str]) -> StoreOrder:
-        """Put right the store or number of an order that is placed: what is in ``data``."""
+        """Put right the store, the number, or how many were ordered ('lines': 'quantity' of each
+        'item_id', 0 if it wasn't) of an order that is placed: what is in ``data``."""
         order = BuildListService._require_order(order_id)
         if not order.placed_at:
             raise InvalidError('That order is not placed yet.')
@@ -535,6 +626,15 @@ class BuildListService:
         if now != was:
             for line in order.lines:
                 BuildListService._note(BUY, line.item, by, f'corrected the order {was}: it is {now}')
+        quantities = {line['item_id']: line['quantity'] for line in data.get('lines', [])}
+        for line in BuildListService._placed_lines(order_id, list(quantities)).values():
+            was, quantity = line.quantity, quantities[line.item_id]
+            if quantity != was:
+                BuildListService._set_quantity(line, quantity)
+                BuildListService._note(
+                    BUY, line.item, by, f'corrected how many were ordered from {order.store}: '
+                    f'{_amount(quantity, line.item)}, not {was}',
+                    order_line_id=line.id, ordered=quantity - was, undo=UNDO_ORDER)
         db.session.commit()
         return order
 
@@ -553,7 +653,7 @@ class BuildListService:
             if each['count']:
                 BuildListService._note(BUY, line.item, by, f'put {_amount(each["count"], line.item)} in the bin, from '
                                        f'{line.order.store} {line.order.number}'.strip(), each['count'],
-                                       order_line_id=line.id)
+                                       order_line_id=line.id, undo=UNDO_BIN)
         db.session.commit()
 
     @staticmethod
@@ -566,7 +666,7 @@ class BuildListService:
             if missing:
                 line.quantity = here[line.id]
                 BuildListService._note(BUY, line.item, by, f'said {_amount(missing, line.item)} are not coming from '
-                                       f'{line.order.store}')
+                                       f'{line.order.store}', order_line_id=line.id, ordered=-missing, undo=UNDO_ORDER)
         db.session.commit()
 
     @staticmethod

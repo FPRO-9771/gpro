@@ -36,6 +36,8 @@ things, such as tube or tape, count once they are set aside for the project.
 - **A box came?** Open **On order** and press **A box came**. Count what is really in it, and say how many went in
   each bin. The rest stays on order.
 - **Made something?** Press **Put in the bin**. After a 3D print sent from GPRO, its page asks how many are good.
+- **Made a mistake?** Everyone does, and it is easy to fix. Press the line's numbers, and put in the right number or press
+  **Undo** in its history. Don't know which line it was? **⋯**, then **Recent Changes and Undo**.
 - **Something broke or got lost?** Press **Count This Bin**, at the end of its folder, and put in what is
   left. Do this before a build too.
 
@@ -57,8 +59,8 @@ before you say that something can be built.
 | Has a receipt or confirmation | "A receipt", below |
 | Doesn't need it any more | `set_need` to 0 |
 
-**You can't** say what is in a bin, start an order for someone, or delete an item. You can't see the bin, and a
-started order tells everyone that a person is buying. Say which button to press.
+**You can't** say what is in a bin, undo something, start an order for someone, or delete an item. You
+can't see the bin, and a started order tells everyone that a person is buying. Say which button to press.
 
 ### A document
 
@@ -82,8 +84,8 @@ older version, on the page.
    pack of 2 is 2 where it counts pieces, and 1 where it counts packs. This also ends "Check the lab" for them.
 5. **Say what you saved,** and what nobody has ordered yet.
 
-You can't change the items or amounts of an order once it is saved, so be sure first. If GPRO says someone else started
-ordering one of them, stop and tell the person: it may have been bought twice.
+If an amount was wrong, `correct_order` puts it right: 0 if it wasn't ordered. Say what it was and is. If
+GPRO says someone else started ordering one of them, stop and tell the person: it may have been bought twice.
 
 ### A whole parts list
 
