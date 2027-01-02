@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -26,6 +27,13 @@ PLATE = 'Metadata/plate_1.gcode'
 
 class SliceError(Exception):
     """Why a model can't be printed, in words for the person who asked."""
+
+
+class TooBig(SliceError):
+    """It doesn't fit, at least not the way it was laid on the bed."""
+
+    def __init__(self):
+        super().__init__(TOO_BIG)
 
 
 def presets():
@@ -81,7 +89,6 @@ def slice_model(model: bytes, strength: str, filament: str, copies: int = 1,
     with tempfile.TemporaryDirectory() as name:
         folder = Path(name)
         data, out = folder / 'data', folder / 'out'
-        out.mkdir()
         (data / 'system').mkdir(parents=True)
         for library in ('BBL.opc', 'OrcaFilamentLibrary.opc'):
             shutil.copy(PROFILES / library, data / 'system')
@@ -90,21 +97,36 @@ def slice_model(model: bytes, strength: str, filament: str, copies: int = 1,
         filament_file = _write_preset(data, 'filament', f'GPRO {material["label"]}', material)
         (folder / 'part.stl').write_bytes(model)
 
-        command = [ORCA, '--datadir', str(data), '--debug', '1',
-                   '--load-settings', f'{machine_file};{process_file}',
-                   '--load-filaments', str(filament_file),
-                   '--curr-bed-type', every['printer']['bed'],
-                   '--ensure-on-bed', '--orient', '1' if orient else '0',
-                   '--arrange', '1', '--allow-rotations',
-                   *(['--clone-objects', str(copies)] if copies > 1 else []),
-                   '--slice', '0', '--export-statistics', '--outputdir', str(out),
-                   '--export-3mf', 'part.gcode.3mf', str(folder / 'part.stl')]
+        until = time.monotonic() + TIMEOUT      # for both tries: whoever asked only waits so long
+
+        def run(turn: bool) -> dict:
+            shutil.rmtree(out, ignore_errors=True)      # nothing left from the try before
+            out.mkdir()
+            command = [ORCA, '--datadir', str(data), '--debug', '1',
+                       '--load-settings', f'{machine_file};{process_file}',
+                       '--load-filaments', str(filament_file),
+                       '--curr-bed-type', every['printer']['bed'],
+                       '--ensure-on-bed', '--orient', '1' if orient else '0',
+                       '--arrange', '1', '--allow-rotations' if turn else '--align-to-y-axis=0',
+                       *(['--clone-objects', str(copies)] if copies > 1 else []),
+                       '--slice', '0', '--export-statistics', '--outputdir', str(out),
+                       '--export-3mf', 'part.gcode.3mf', str(folder / 'part.stl')]
+            try:
+                done = subprocess.run(command, cwd=folder,
+                                      timeout=max(1, until - time.monotonic()),
+                                      capture_output=True, text=True,
+                                      env={**os.environ, 'HOME': name, 'XDG_RUNTIME_DIR': name})
+            except subprocess.TimeoutExpired:
+                raise SliceError('This part took too long to slice.')
+            return _result(out, done, every['printer'], process, material)
+
         try:
-            done = subprocess.run(command, cwd=folder, timeout=TIMEOUT, capture_output=True, text=True,
-                                  env={**os.environ, 'HOME': name, 'XDG_RUNTIME_DIR': name})
-        except subprocess.TimeoutExpired:
-            raise SliceError('This part took too long to slice.')
-        return _result(out, done, every['printer'], process, material)
+            return run(turn=True)
+        except TooBig:
+            # OrcaSlicer turns a part so its long side runs along Y, as the A1's bed moves that way,
+            # and again for the smallest rectangle around it. Either can make one that fits as it was
+            # drawn longer than the bed. Leaving out --allow-rotations stops only the second.
+            return run(turn=False)
 
 
 def _result(out: Path, done, *choices: dict) -> dict:
@@ -114,10 +136,10 @@ def _result(out: Path, done, *choices: dict) -> dict:
         print(done.stdout[-2000:], done.stderr[-2000:], flush=True)     # for the service's log
         why = said.get('error_string') or 'it stopped without saying why.'
         if 'inside the print volume' in why:
-            raise SliceError(TOO_BIG)
+            raise TooBig()
         raise SliceError(f'The slicer could not do this part: {why}')
     if len(said.get('sliced_plates', [])) != 1:
-        raise SliceError(TOO_BIG)
+        raise TooBig()
     file = out / 'part.gcode.3mf'
     with zipfile.ZipFile(file) as inside:
         if PLATE not in inside.namelist():

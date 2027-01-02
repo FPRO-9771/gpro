@@ -26,20 +26,28 @@ def orca(tmp_path, monkeypatch):
     class Orca:
         settings, result, code = dict(STANDARD_PLA), {'return_code': 0, 'sliced_plates': [{}]}, 0
         command, presets = None, {}
+        unturned = None     # the result when it may not turn the part, if that is another
+        commands = []
     orca = Orca()
+    orca.commands = []
 
     def run(command, cwd, **options):
         orca.command = command
+        orca.commands.append(command)
         orca.presets = {path.parent.name: json.loads(path.read_text())
                         for path in cwd.glob('data/user/default/*/*.json')}
         out = cwd / 'out'
-        (out / 'result.json').write_text(json.dumps(orca.result))
+        assert not list(out.iterdir())
+        code, result = orca.code, orca.result
+        if orca.unturned and '--allow-rotations' not in command:
+            code, result = orca.unturned
+        (out / 'result.json').write_text(json.dumps(result))
         (out / 'plate_1.statistics.json').write_text(
             json.dumps({'summary': {'time': 1440.4, 'weight': 6.42}}))
         with zipfile.ZipFile(out / 'part.gcode.3mf', 'w') as file:
             file.writestr(slicing.PLATE, 'G28\n' + ''.join(
                 f'; {name} = {value}\n' for name, value in orca.settings.items()))
-        return subprocess.CompletedProcess(command, orca.code, '', '')
+        return subprocess.CompletedProcess(command, code, '', '')
     monkeypatch.setattr(slicing.subprocess, 'run', run)
     return orca
 
@@ -76,6 +84,28 @@ def test_what_does_not_fit_is_refused(orca):
     orca.result = {'return_code': -6, 'error_string': 'The input model file can not be parsed.'}
     with pytest.raises(SliceError, match='can not be parsed'):
         slice_model(b'model', 'standard', 'pla')
+
+
+@pytest.mark.parametrize('code, result', [
+    (206, {'return_code': -50, 'error_string': 'No object is fully inside the print volume.'}),
+    (0, {'return_code': 0, 'sliced_plates': [{}, {}]})])
+def test_what_only_fits_unturned_is_tried_that_way(orca, code, result):
+    """OrcaSlicer can turn a part that fits as drawn until it is longer than the bed."""
+    orca.code, orca.result = code, result
+    orca.unturned = 0, {'return_code': 0, 'sliced_plates': [{}]}
+    assert slice_model(b'model', 'standard', 'pla')['seconds'] == 1440
+    turned, unturned = orca.commands
+    assert unturned == [{'--allow-rotations': '--align-to-y-axis=0'}.get(word, word) for word in turned]
+    assert turned[-1] == unturned[-1] and turned[-1].endswith('part.stl')
+
+
+def test_only_what_does_not_fit_is_tried_again(orca):
+    slice_model(b'model', 'standard', 'pla')
+    assert len(orca.commands) == 1
+    orca.code, orca.result = 1, {'return_code': -6, 'error_string': 'The input model file can not be parsed.'}
+    with pytest.raises(SliceError):
+        slice_model(b'model', 'standard', 'pla')
+    assert len(orca.commands) == 2
 
 
 def test_every_preset_says_what_to_check():
