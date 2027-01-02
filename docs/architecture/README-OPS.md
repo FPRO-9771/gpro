@@ -201,10 +201,11 @@ What a project needs to make and to buy (`README-DATA.md`, "The build list"). A 
 | `add_bought_items`, `update_bought_item` | write | allow | Adding starts the project counting. With no `store`, the link says which |
 | `record_order` | write | allow | An order a person placed without starting it in GPRO. Refused if someone else has one of its items in a cart |
 | `correct_order` | write | allow | The store, number or amounts of an order already placed. No fewer than have come |
-| `put_in_bin`, `record_lab_check`, `count_bin`, `receive_order`, `count_good_prints`, `keep_older_parts`, `undo_build_change` | write | deny | Someone has to look in the bin |
-| `start_order`, `take_off_order`, `take_over_order`, `place_order`, `stop_waiting_for_items` | write | deny | They say a person is about to buy something, or stopped waiting. Only its owner can place an order or take things off it |
-| `delete_bought_item` | destructive | deny | Only one that was never ordered |
-| `get_build_line_history`, `list_build_changes`, `list_stores`, `search_bought_items` | read | deny | For the pages |
+| `put_in_bin`, `record_lab_check`, `count_bin`, `receive_order`, `count_good_prints`, `keep_older_parts` | write | allow | What is in the bins. Claude gives only what the person said |
+| `undo_build_change` | write | allow | Takes back a change, and what went with it |
+| `start_order`, `take_off_order`, `take_over_order`, `place_order`, `stop_waiting_for_items` | write | allow | An order is a person's, also when Claude starts it. Only its owner can place it or take things off it |
+| `delete_bought_item` | destructive | **allow** | Only one that was never ordered and isn't in a bin |
+| `get_build_line_history`, `list_build_changes`, `list_stores`, `search_bought_items` | read | allow | |
 
 ## Documents
 

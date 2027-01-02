@@ -129,8 +129,10 @@ Claude can make and rename projects and move parts of both kinds between them (`
 ### A project's page
 
 Claude can write a project's description and links, and its build list: what is needed, what to buy, and orders a
-person has placed, from a pasted confirmation say. It can't say what is in a bin, which it can't see, or start an order,
-which tells everyone a person is buying something. What it does is in each line's history as "Claude for Sam".
+person has placed, from a pasted confirmation say. It can do all that a person can on the list: say what is in a bin, what
+came, start an order, and undo. It can't see a bin, so the tools and `guides/project-list-for-claude.md` tell it to write
+down only what the person said. An order it starts is the person's (`OpContext.person`), and they can finish it on the page. What it does is
+in each line's history as "Claude for Sam".
 
 It can list a project's documents, rename, remove and put them back, and get an address to send a file to, like
 `start_model_upload`. It can't go back to an older version. It can't read one:

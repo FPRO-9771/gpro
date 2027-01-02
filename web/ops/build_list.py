@@ -1,7 +1,8 @@
 """Build list ops: what a project needs to make and to buy, what is in the bins, and orders.
 
-AI may look, write the list and write down an order a person placed. It can't say what is in a bin,
-which it can't see, or start an order in someone's name.
+AI may do all of it, for the person it is signed in as. It can't see a bin or a box, so what is in one is
+what the person told it: the descriptions and guides/project-list-for-claude.md say so. An order it starts is
+the person's.
 """
 from datetime import datetime
 from typing import List, Literal, Optional
@@ -267,7 +268,7 @@ class CorrectOrderInput(StoreOrderRef):
 
 
 class UndoInput(OpInput):
-    change_id: int = Field(description="From a line's history.")
+    change_id: int = Field(description='From list_build_changes or get_build_line_history.')
 
 
 class CameItem(ItemRef):
@@ -283,6 +284,11 @@ class NotComingInput(StoreOrderRef):
 
 
 SAVED = BuildListChanged()
+
+
+def _person(ctx: OpContext) -> Optional[str]:
+    """Whose order it is, also when Claude acts for them."""
+    return ctx.person or ctx.actor
 
 
 # --- Looking ---
@@ -322,7 +328,7 @@ def list_build_changes(params: ProjectIdInput, ctx: OpContext):
 
 @op(
     name='undo_build_change',
-    description='Take back something done to a build list by mistake: a count, a lab check, what came, an order.',
+    description='Take back a mistake on a build list: a count, lab check, what came, an order. Say what you undo.',
     kind=OpKind.WRITE,
     input=UndoInput,
     output=BuildListChanged,
@@ -394,7 +400,7 @@ def update_bought_item(params: UpdateItemInput, ctx: OpContext):
 
 @op(
     name='delete_bought_item',
-    description='Delete something to buy that was added by mistake. Refused once it has been ordered.',
+    description='Delete something to buy that was added by mistake. Refused once ordered or in a bin. Not undoable.',
     kind=OpKind.DESTRUCTIVE,
     input=ItemRef,
     output=BoughtItemDeleted,
@@ -408,7 +414,7 @@ def delete_bought_item(params: ItemRef, ctx: OpContext):
 
 @op(
     name='put_in_bin',
-    description='Add to how many of a line are in the bin, or say the lab was checked and has none.',
+    description='Add what the user made or found to the bin. Give only numbers they said.',
     kind=OpKind.WRITE,
     input=PutInBinInput,
     output=BuildListChanged,
@@ -420,7 +426,7 @@ def put_in_bin(params: PutInBinInput, ctx: OpContext):
 
 @op(
     name='record_lab_check',
-    description='Say what was found in the lab, of many items at once. They go in the bins.',
+    description='Say what the user found in the lab, of items to check there. It goes in the bins. Give only numbers they said.',
     kind=OpKind.WRITE,
     input=CheckLabInput,
     output=LabChecked,
@@ -431,7 +437,7 @@ def record_lab_check(params: CheckLabInput, ctx: OpContext):
 
 @op(
     name='count_bin',
-    description='Set how many of each line are in the bin, after counting them.',
+    description='Set how many are in the bin, when the user counted or the number is wrong. Give only numbers they said.',
     kind=OpKind.WRITE,
     input=CountBinInput,
     output=BuildListChanged,
@@ -443,7 +449,7 @@ def count_bin(params: CountBinInput, ctx: OpContext):
 
 @op(
     name='keep_older_parts',
-    description='Say that what was made before a part last changed is still fine to use.',
+    description='Say that parts made before the last change are still fine. Only if the user says so.',
     kind=OpKind.WRITE,
     input=LineRef,
     output=BuildListChanged,
@@ -455,7 +461,7 @@ def keep_older_parts(params: LineRef, ctx: OpContext):
 
 @op(
     name='count_good_prints',
-    description='Say how many of a 3D print that is done came out well. They go in the bin.',
+    description='Say how many of a finished 3D print the user says are good. They go in the bin.',
     kind=OpKind.WRITE,
     input=GoodPrintsInput,
     output=BuildListChanged,
@@ -469,49 +475,49 @@ def count_good_prints(params: GoodPrintsInput, ctx: OpContext):
 
 @op(
     name='start_order',
-    description='Say you are ordering some items from a store, so that nobody else buys them too.',
+    description='Say the user is about to order these, so nobody else does. It buys nothing. Only if they say they will.',
     kind=OpKind.WRITE,
     input=StartOrderInput,
     output=OrderStarted,
 )
 def start_order(params: StartOrderInput, ctx: OpContext):
-    return BuildListService.start_order(params.item_ids, ctx.actor)
+    return BuildListService.start_order(params.item_ids, ctx.actor, _person(ctx))
 
 
 @op(
     name='take_over_order',
-    description="Make someone else's order yours, if it isn't placed yet.",
+    description="Make someone else's order, not placed yet, the user's.",
     kind=OpKind.WRITE,
     input=StoreOrderRef,
     output=BuildListChanged,
 )
 def take_over_order(params: StoreOrderRef, ctx: OpContext):
-    BuildListService.take_over(params.order_id, ctx.actor)
+    BuildListService.take_over(params.order_id, ctx.actor, _person(ctx))
     return SAVED
 
 
 @op(
     name='take_off_order',
-    description="Take items off your order, if it isn't placed yet, or cancel it.",
+    description="Take items off the user's order, if it isn't placed yet, or cancel it.",
     kind=OpKind.WRITE,
     input=TakeOffOrderInput,
     output=BuildListChanged,
 )
 def take_off_order(params: TakeOffOrderInput, ctx: OpContext):
-    BuildListService.take_off(params.order_id, params.item_ids, ctx.actor)
+    BuildListService.take_off(params.order_id, params.item_ids, ctx.actor, _person(ctx))
     return SAVED
 
 
 @op(
     name='place_order',
-    description='Say your order is placed, and how many of each. What is left out is to be bought again.',
+    description="Say the user has placed their started order, and how many of each. What is left out is to be bought again.",
     kind=OpKind.WRITE,
     input=PlaceOrderInput,
     output=BuildListChanged,
 )
 def place_order(params: PlaceOrderInput, ctx: OpContext):
     BuildListService.place(params.order_id, params.store, params.number,
-                           [line.model_dump() for line in params.lines], ctx.actor)
+                           [line.model_dump() for line in params.lines], ctx.actor, _person(ctx))
     return SAVED
 
 
@@ -524,7 +530,7 @@ def place_order(params: PlaceOrderInput, ctx: OpContext):
 )
 def record_order(params: RecordOrderInput, ctx: OpContext):
     return BuildListService.record(params.store, params.number, [line.model_dump() for line in params.lines],
-                                   ctx.actor, ctx.person or ctx.actor)
+                                   ctx.actor, _person(ctx))
 
 
 @op(
@@ -541,7 +547,7 @@ def correct_order(params: CorrectOrderInput, ctx: OpContext):
 
 @op(
     name='receive_order',
-    description='Say what came of an order and went in the bins. The rest stays on order.',
+    description='Say what the user says came of an order and is in the bins. The rest stays on order.',
     kind=OpKind.WRITE,
     input=ReceiveOrderInput,
     output=BuildListChanged,
@@ -553,7 +559,7 @@ def receive_order(params: ReceiveOrderInput, ctx: OpContext):
 
 @op(
     name='stop_waiting_for_items',
-    description='Say the rest of some items on an order is not coming, so that they are bought again.',
+    description='Say the rest of some items on an order is not coming: it is to be bought again.',
     kind=OpKind.WRITE,
     input=NotComingInput,
     output=BuildListChanged,

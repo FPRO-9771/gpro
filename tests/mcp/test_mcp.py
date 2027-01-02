@@ -443,7 +443,8 @@ class TestPrinters:
         printing = {name for name in names if re.search('print', name)}
         looks = {'list_printer_status', 'list_print_runs', 'list_printed_parts', 'get_printed_part',
                  'list_prints_of_onshape_tab'}
-        assert printing == looks | {'add_printed_parts', 'check_printed_parts'}
+        # Counting the good ones is what a person says afterwards
+        assert printing == looks | {'add_printed_parts', 'check_printed_parts', 'count_good_prints'}
         assert all(names[name]['annotations']['readOnlyHint'] for name in looks)
 
     def test_the_guide_is_there_and_names_what_it_says(self, call):
