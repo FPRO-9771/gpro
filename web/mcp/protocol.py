@@ -22,7 +22,7 @@ INSTRUCTIONS = """\
 GPRO holds the parts FPRO Robotics cuts on its CNC router. A part is one piece of stock, sheet or tube. Its jobs run in order, each with one tool: drill jobs drill, cut jobs mill circles, hexagons and paths.
 
 Before making or changing a part, read_guide making-parts. It links the other guides: open only those you need.
-For what a project needs, buying, orders and receipts, read_guide project-list.
+For what a project needs, has or orders, read_guide project-list-for-claude.
 
 Rules
 - Always check your work with validate_part and preview_part, and fix what they show.

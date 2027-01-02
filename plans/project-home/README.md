@@ -107,16 +107,15 @@ need more. The description and links are always there.
 Anyone signed in can change any of it, including need: the design team are students. Every change to have, need
 and orders is kept with a name, and shown on the line, with Undo. That is the safety net.
 
-**Claude** can write the description and links, add and change bought items, set need, and enter an order a person
-made (from a pasted confirmation, say). It can't start or take over an order, and can't change have: it
-can't see the bin.
+**Claude** can do all of it too, for whoever is talking to it. At first it couldn't say what is in a bin, as it can't see
+one, or start an order. In use, people wanted to fix a wrong number by saying so. It writes down only what it is told.
 
 ## Tasks
 
 - [ ] Add the two SVP build guides as links, and check that a student can open them
 - [ ] Replace the Appendix's buying tables with a link to GPRO
 - [ ] Label the bins
-- [ ] Have a mentor agree `guides/project-list.md`, once the team has used bins
+- [ ] Have a mentor agree `guides/project-list.md` and `guides/project-list-for-claude.md`, once the team has used bins
 
 ## Open questions
 

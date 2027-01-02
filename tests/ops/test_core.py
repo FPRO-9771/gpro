@@ -171,9 +171,10 @@ class TestRegisteredOps:
         registered = {o.name for o in all_ops()}
         assert set(MCP_ALLOWED_OPS) <= registered
 
-    def test_ai_may_delete_only_parts_jobs_and_documents(self):
+    def test_ai_may_delete_only_parts_jobs_documents_and_things_to_buy(self):
         destructive = {o.name for o in all_ops() if o.kind is OpKind.DESTRUCTIVE}
-        assert destructive & set(MCP_ALLOWED_OPS) == {'delete_part', 'delete_job', 'remove_document'}
+        assert destructive & set(MCP_ALLOWED_OPS) == {
+            'delete_part', 'delete_job', 'remove_document', 'delete_bought_item'}
 
     def test_ai_is_told_to_ask_before_anything_that_spends_onshape_calls(self):
         """And it is refused if it doesn't: tests/ops/test_onshape_mcp.py,

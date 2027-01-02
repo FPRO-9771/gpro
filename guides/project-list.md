@@ -1,7 +1,7 @@
 ---
 title: What a project needs
 about: The list of everything to make and buy for a robot, what is in the bins, and who is ordering what.
-when: Someone asks what is left to make or buy, wants something ordered, has a receipt, or got a delivery. Also to put a design's or build guide's parts list into GPRO.
+when: Explaining to someone how to use a project's list themselves. To work on the list for them, read project-list-for-claude.
 group: team
 order: 13
 status: draft
@@ -44,59 +44,7 @@ things, such as tube or tape, count once they are set aside for the project.
 - **A drawing or a plan, as a PDF?** Press **Add a Document**. If it changed, use **Add a Newer Version** in its **⋯** menu,
   so nobody builds from the old one. Parents can open these too, so nothing private.
 
-The rest is for Claude.
+- **Rather just say it?** Tell Claude what you found, counted or got wrong, and it writes it down. Give it real numbers: it
+  can't see the bin.
 
-## For Claude
-
-Read the list first, every time: `get_build_list`. Screws and tape may be in a folder of their own, so look there too
-before you say that something can be built.
-
-| The person | You |
-|---|---|
-| Asks what is left | Say what is left to make, to buy, to check in the lab, and to come, and who is ordering |
-| Needs more of something, for the same folder | `set_need` to the new total: 4, and 2 more, is 6 |
-| Needs it for another folder | `add_bought_items`: a new line, as each folder has its own bin. Copy the link and store |
-| Has a receipt or confirmation | "A receipt", below |
-| Doesn't need it any more | `set_need` to 0 |
-
-**You can't** say what is in a bin, undo something, start an order for someone, or delete an item. You
-can't see the bin, and a started order tells everyone that a person is buying. Say which button to press.
-
-### A document
-
-Look with `list_documents` first. If it is there already, this is a newer version: send its `document_id`, not the project.
-Then use `start_document_upload` and send the file as it says. If you can't send files, give the person the project's page.
-You can't read a document from the list. Ask the person to add the file to this chat.
-
-**Remove one only when asked,** with `remove_document`, and say which. If two have alike names, ask first. An old drawing
-that has changed isn't removed: send the newer version. `put_back_document` undoes it. Only a person can go back to an
-older version, on the page.
-
-### A receipt
-
-1. **Match each line to the list,** by part number first, then name.
-2. **Is some of it under "On order" from that store already?** The order may have been written down with no number, or
-   only in part. Ask if it is the same one. If so, put its number right with `correct_order`, and leave out the
-   items it has: written down again, they would count twice.
-3. **Ask about what doesn't match:** things not on the list, another size, or fewer than we need. Something extra may be
-   for another project. To add one, `add_bought_items` first. More than we need is fine: say so.
-4. **Write down the rest with `record_order`.** Two entries may have the same order number. Count in the list's unit: a
-   pack of 2 is 2 where it counts pieces, and 1 where it counts packs. This also ends "Check the lab" for them.
-5. **Say what you saved,** and what nobody has ordered yet.
-
-If an amount was wrong, `correct_order` puts it right: 0 if it wasn't ordered. Say what it was and is. If
-GPRO says someone else started ordering one of them, stop and tell the person: it may have been bought twice.
-
-### A whole parts list
-
-1. **Show what you will add, by folder, and wait for a yes.** You can't delete items.
-2. **Use the project's folders.** Screws, tape and other things many areas use can share one.
-3. **Need is a whole number, spares included,** with its unit: "23 pairs, plus 2 spares" is 25 pairs. Keep the
-   source's unit, and round up.
-4. **Say where it is used** in the note, such as "Assembly 4".
-5. **Never guess a product link.** Leave it out, and the page says it is missing.
-6. **Leave `check_lab` on,** unless the person knows we don't have it.
-7. **Already on the list?** Set its need to the source's number. Don't add the two together, unless the person says
-   these are extra.
-8. **Parts we make aren't bought.** Set how many with `set_need`: each starts at 1.
-9. **Check it against the source,** line by line, and say what you couldn't match.
+Claude: what to do is in [Keeping the list, for Claude](project-list-for-claude.md). Read that before you change anything.

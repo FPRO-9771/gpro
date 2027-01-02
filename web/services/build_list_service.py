@@ -467,12 +467,12 @@ class BuildListService:
             OrderLine.item_id == item_id, StoreOrder.placed_at.is_(None)).first()
 
     @staticmethod
-    def _require_cart(order_id: int, by: Optional[str]) -> StoreOrder:
+    def _require_cart(order_id: int, person: Optional[str]) -> StoreOrder:
         """An order of this person's that isn't placed yet."""
         order = BuildListService._require_order(order_id)
         if order.placed_at:
             raise ConflictError('That order has been placed.')
-        if order.by != by:
+        if order.by != person:
             raise ConflictError(f'{order.by or "Someone else"} has this order now. Take it over first.')
         return order
 
@@ -499,9 +499,10 @@ class BuildListService:
         BuildListService._take_off([line for item in items for line in [BuildListService._cart_line(item.id)] if line])
 
     @staticmethod
-    def start_order(item_ids: List[str], by: Optional[str]) -> Dict:
+    def start_order(item_ids: List[str], by: Optional[str], person: Optional[str]) -> Dict:
         """
-        Put items on an order of this person's: the one they have going from that store, or a new one.
+        Put items on an order of this ``person``'s: the one they have going from that store, or a new one.
+        ``by`` is who did it, for the history: Claude, it may be, but the order is the person's.
 
         What someone else took a moment ago is left out.
 
@@ -517,17 +518,17 @@ class BuildListService:
                 line = BuildListService._cart_line(item.id)
                 if not line:
                     free.append(item)
-                elif line.order.by != by:
+                elif line.order.by != person:
                     taken.append(f'{item.name} ({line.order.by or "someone"})')
             if not free:
                 raise ConflictError(f'Someone is already ordering {", ".join(taken)}.' if taken
                                     else 'These are on your order already.')
             store, project_id = items[0].store, items[0].project_id
             order = StoreOrder.query.join(OrderLine).join(BoughtItem).filter(
-                StoreOrder.placed_at.is_(None), StoreOrder.by == by, StoreOrder.store == store,
+                StoreOrder.placed_at.is_(None), StoreOrder.by == person, StoreOrder.store == store,
                 BoughtItem.project_id == project_id).first()
             if not order:
-                order = StoreOrder(store=store, by=by, started_at=_now())
+                order = StoreOrder(store=store, by=person, started_at=_now())
                 db.session.add(order)
             for item in free:
                 order.lines.append(OrderLine(item=item))
@@ -536,20 +537,20 @@ class BuildListService:
             return {'order_id': order.id, 'taken': taken}
 
     @staticmethod
-    def take_over(order_id: int, by: Optional[str]) -> None:
+    def take_over(order_id: int, by: Optional[str], person: Optional[str]) -> None:
         """Make someone's order, not placed yet, this person's."""
         order = BuildListService._require_order(order_id)
         if order.placed_at:
             raise ConflictError('That order has been placed.')
         for line in order.lines:
             BuildListService._note(BUY, line.item, by, f'took over ordering this from {order.by or "someone"}')
-        order.by, order.started_at = by, _now()
+        order.by, order.started_at = person, _now()
         db.session.commit()
 
     @staticmethod
-    def take_off(order_id: int, item_ids: Optional[List[str]], by: Optional[str]) -> None:
+    def take_off(order_id: int, item_ids: Optional[List[str]], by: Optional[str], person: Optional[str]) -> None:
         """Take items off an order that isn't placed, or with None, all of them."""
-        order = BuildListService._require_cart(order_id, by)
+        order = BuildListService._require_cart(order_id, person)
         lines = [line for line in order.lines if item_ids is None or line.item_id in item_ids]
         for line in lines:
             BuildListService._note(BUY, line.item, by, 'is not ordering this after all')
@@ -557,10 +558,11 @@ class BuildListService:
         db.session.commit()
 
     @staticmethod
-    def place(order_id: int, store: str, number: str, bought: List[Dict], by: Optional[str]) -> None:
+    def place(order_id: int, store: str, number: str, bought: List[Dict], by: Optional[str],
+              person: Optional[str]) -> None:
         """An order has been placed: 'quantity' of each 'item_id'. What isn't in ``bought`` goes back
         to be bought."""
-        order = BuildListService._require_cart(order_id, by)
+        order = BuildListService._require_cart(order_id, person)
         quantities = {line['item_id']: line['quantity'] for line in bought}
         if not quantities or set(quantities) - {line.item_id for line in order.lines}:
             raise InvalidError('Say how many you ordered, of things on this order.')

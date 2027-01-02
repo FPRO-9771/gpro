@@ -17,12 +17,13 @@ Only MCP uses this. The web pages and the JSON API get the op's output as it is.
 """
 import json
 import re
+from collections import Counter
 from typing import Any, Dict, Iterable, List, Optional
 from xml.etree import ElementTree
 
 from src.constants import CUTTING_PARAMS
 from web.ops import OpKind, get_op
-from web.ops.build_list import BoughtItem, BoughtItemList, BuildList
+from web.ops.build_list import BoughtItem, BoughtItemList, BuildList, Change, LineHistory, RecentChanges
 from web.ops.documents import Document, DocumentList, DocumentUploadAddress
 from web.ops.core import OpOutput
 from web.ops.gcode import JobValidation, PartPreview, PartValidation, Preview, ValidationResult
@@ -281,8 +282,12 @@ def _operation(operation: Any) -> str:
 # --- What a project needs ---
 
 def _build_list(output: BuildList, read: bool, arguments: Dict) -> str:
-    """A row for each line, then the orders, each with what is still to come."""
-    names = {line.id: line.name for line in output.lines}
+    """A row for each line, then orders people have started, those placed with what is still to come,
+    and prints to count."""
+    used = Counter(line.name for line in output.lines)
+    # The same screw may be needed in two folders, and each has its own bin
+    names = {line.id: line.name if used[line.name] == 1 else f'{line.name} ({line.category.name})'
+             for line in output.lines}
     lines = [*_lines({'project': output.project.name}),
              'have is how many are in the bin. to_get is still to make, or to buy if nobody is ordering it.', *_table({
                  **line.model_dump(include={'kind', 'id', 'name'}), 'category': line.category.name,
@@ -290,12 +295,34 @@ def _build_list(output: BuildList, read: bool, arguments: Dict) -> str:
                  'from_before_it_changed': line.from_before or None, 'check_lab_first': line.check_lab or None,
                  **line.model_dump(include={'ordering_by', 'store', 'url', 'note', 'asked_by'})}
                  for line in output.lines)]
+    if output.carts:
+        lines += ['## Started, not placed yet', *_table({
+            'order_id': order.id, 'store': order.store, 'by': order.by, 'since': order.started_at.date().isoformat(),
+            'items': '; '.join(names[line.item_id] for line in order.lines)} for order in output.carts)]
     if output.orders:
         lines += ['## On order', *_table({
             'order_id': order.id, 'store': order.store, 'number': order.number, 'by': order.by, 'placed': order.placed_at.date().isoformat(),
             'still_to_come': '; '.join(f'{line.quantity - line.came} {names[line.item_id]}' for line in order.lines)}
             for order in output.orders)]
+    if output.prints:
+        lines += ['## Prints that are done: ask how many are good', *_table(
+            run.model_dump(include={'id', 'part_name', 'copies', 'sent_by'}) for run in output.prints)]
     return _text(lines)
+
+
+def _change(change: Change) -> Dict:
+    return {'id': change.id, 'at': change.at.date().isoformat(), 'by': change.by, 'what': change.what,
+            'can_undo': change.can_undo}
+
+
+def _line_history(output: LineHistory, read: bool, arguments: Dict) -> str:
+    return _text([*_table(_change(change) for change in output.changes), '## Orders', *_table({
+        'order_id': order.id, 'store': order.store, 'number': order.number, 'by': order.by,
+        'placed': order.placed_at.date().isoformat()} for order in output.orders)])
+
+
+def _recent_changes(output: RecentChanges, read: bool, arguments: Dict) -> str:
+    return _text(_table({'line': change.name, **_change(change)} for change in output.changes))
 
 
 def _bought(item: BoughtItem) -> Dict:
@@ -636,6 +663,8 @@ def _fold_holes(group: ElementTree.Element) -> None:
 
 _RENDERERS = {
     BuildList: _build_list,
+    LineHistory: _line_history,
+    RecentChanges: _recent_changes,
     DocumentList: _documents,
     DocumentUploadAddress: _document_address,
     Document: lambda document, read, arguments: _text(_lines(_document_row(document))),

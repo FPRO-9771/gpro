@@ -471,12 +471,29 @@ class TestClaude:
         run_op('record_order', {'store': 'WCP', 'lines': [{'item_id': gear, 'quantity': 1}]}, CLAUDE)
         assert [cart.by for cart in whole().carts] == ['Ana']
 
-    @pytest.mark.parametrize('name', [
-        'put_in_bin', 'count_bin', 'undo_build_change', 'receive_order', 'count_good_prints', 'keep_older_parts', 'start_order',
-        'take_over_order', 'take_off_order', 'place_order', 'stop_waiting_for_items', 'delete_bought_item'])
-    def test_cannot_touch_the_bins_or_start_buying(self, app, name):
-        with pytest.raises(OpDenied):
-            run_op(name, {}, CLAUDE)
+    def test_puts_right_what_it_is_told(self, buy, look):
+        angle, strap = buy('Angle', need=6, check_lab=True), buy('Strap', check_lab=True)
+        run_op('record_lab_check', {'items': [{'item_id': angle, 'count': 1}, {'item_id': strap, 'count': 1}]}, SAM)
+        run_op('count_bin', {'lines': [{'kind': 'buy', 'id': angle, 'have': 6}]}, CLAUDE)
+        undo(strap, who=CLAUDE)
+        assert look(angle).done and look(strap).check_lab
+        assert done_to(angle)[0].by == done_to(strap)[0].by == 'Claude for Sam'
+
+    def test_an_order_it_starts_is_the_persons(self, buy, whole):
+        gear, belt = buy('Gear', store='AndyMark'), buy('Belt', store='AndyMark')
+        order = start(gear, who=CLAUDE)
+        assert start(belt) == order and [cart.by for cart in whole().carts] == ['Sam']
+        assert done_to(gear)[0].by == 'Claude for Sam'
+        with pytest.raises(OpConflict, match='Sam has this order'):
+            place(order, {gear: 1}, who=ANA)
+        run_op('take_off_order', {'order_id': order, 'item_ids': [belt]}, CLAUDE)
+        place(order, {gear: 1})             # Started by Claude, placed on the page
+        assert whole().carts == []
+
+    def test_takes_an_order_over_for_the_person(self, buy, whole):
+        order = start(buy(), who=ANA)
+        run_op('take_over_order', {'order_id': order}, CLAUDE)
+        assert [cart.by for cart in whole().carts] == ['Sam']
 
 
 class TestPrints:
@@ -587,6 +604,24 @@ def test_claude_is_shown_the_list_as_tables(buy, whole, sample_part):
     assert '|AndyMark|77|Sam|' in shown and shown.endswith('3 Gear')
 
 
+def test_claude_is_shown_what_it_needs_to_act(buy, whole, printed):
+    first, other = buy('M3 nut', store='McMaster'), buy('M3 nut', store='McMaster', category='Arm')
+    cart = start(first)
+    db.session.add(PrintRun(printed_part_id=printed.id, part_name='Hub', printer_name='A1', sent_by='Sam', file='f',
+                            spool=0, copies=4, seconds=1, grams=1, state='done'))
+    db.session.commit()
+    place(start(other, who=ANA), {other: 2}, who=ANA)
+    shown = render('get_build_list', whole(), {})
+    assert f'{cart}|McMaster|Sam|' in shown and '|M3 nut (Shooter)' in shown and '|2 M3 nut (Arm)' in shown
+    assert 'how many are good' in shown and '|Hub|4|Sam' in shown
+    change = done_to(other)[0]
+    history = render('get_build_line_history',
+                     run_op('get_build_line_history', {'kind': 'buy', 'id': other}, CLAUDE), {})
+    assert f'{change.id}|' in history and 'Ana|ordered 2 from AndyMark' in history and '|AndyMark|77|Ana|' in history
+    recent = render('list_build_changes', run_op('list_build_changes', {'project_id': whole().project.id}, CLAUDE), {})
+    assert f'M3 nut|{change.id}|' in recent
+
+
 class TestCheckingTheLab:
 
     def test_many_at_once_and_none_is_an_answer(self, buy, look):
@@ -610,7 +645,3 @@ class TestCheckingTheLab:
             run_op('record_lab_check', {'items': [{'item_id': gear, 'count': 1}, {'item_id': 'gone', 'count': 1}]}, SAM)
         db.session.rollback()
         assert look(gear).check_lab and look(gear).have == 0
-
-    def test_claude_cannot_say_what_is_in_the_lab(self, app):
-        with pytest.raises(OpDenied):
-            run_op('record_lab_check', {}, CLAUDE)

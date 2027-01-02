@@ -42,15 +42,33 @@ MCP_ALLOWED_OPS = frozenset({
     'update_project',
     'move_parts',
 
-    # The project page, since 2027-01-01: its description and links, and the build list. AI may write
-    # the list, and write down an order a person placed. All of it is kept in the history
+    # The project page, since 2027-01-01: its description and links, and its build list. Since
+    # 2027-01-02 all of the list, as people fix mistakes by telling Claude: also what is in the bins,
+    # which has to be what the person said, orders, which are the person's, and undoing
     'get_project',
     'get_build_list',
+    'get_build_line_history',
+    'list_build_changes',
+    'undo_build_change',
     'set_need',
     'add_bought_items',
     'update_bought_item',
+    'delete_bought_item',
+    'search_bought_items',
+    'list_stores',
+    'put_in_bin',
+    'record_lab_check',
+    'count_bin',
+    'count_good_prints',
+    'keep_older_parts',
+    'start_order',
+    'take_over_order',
+    'take_off_order',
+    'place_order',
     'record_order',
     'correct_order',
+    'receive_order',
+    'stop_waiting_for_items',
 
     # A project's documents, which fpro.team keeps, since 2027-01-01. AI gets an address to send a
     # file to; every version is kept. It may remove one too, as that can be undone. Not
@@ -121,12 +139,6 @@ MCP_ALLOWED_OPS = frozenset({
     'list_print_runs',
 
     # Deliberately not listed:
-    #   put_in_bin, record_lab_check,
-    #   count_bin, undo_build_change,
-    #   receive_order,
-    #   count_good_prints, keep_older_parts a person has to look in the bin
-    #   start_order, take_over_order, ...   says a person is about to buy something
-    #   delete_bought_item                  destructive; set_need to 0 does for a line not needed
     #   send_print, cancel_print            a person has to look at the bed
     #   list_printers, update_printer, ...  a printer's access code is its only protection
     #   start_print_helper_setup            sets up computers that are given those codes

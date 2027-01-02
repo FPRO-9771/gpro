@@ -92,7 +92,8 @@ has. Something big or shared, such as tube or a roll of tape, counts once it is 
 - **On order**: when **A box came**, say how many of each went in its bin. What didn't come stays on order. **Not
   coming** is for what was canceled or sold out: it goes back to To buy. **Edit** puts a wrong order number, store or
   amount right.
-  The steps for students, and for their Claude, are in `guides/project-list.md`: change both together.
+  The steps for students, and for their Claude, are in `guides/project-list.md` and
+  `guides/project-list-for-claude.md`: change them together.
 - **3D prints** sent from GPRO ask how many are good when they are done. Everything else that is made, **Put in the bin**.
 - **Count This Bin**, at the end of a folder, is the same kind of list, and corrects its numbers. Do it before a build: people take things and forget to say.
 - **Made a mistake?** Press a line's numbers. **How many are in the bin?** takes the right number, and **Undo** in its
