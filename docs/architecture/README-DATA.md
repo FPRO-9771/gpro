@@ -401,10 +401,15 @@ What a project needs, and has (`web/services/build_list_service.py`, which does 
 | `bought_item` | `id` (UUID), `name`, `project_id`, `category_id`, `need`, `unit`, `url`, `store`, `note`, `asked_by`, `lab_checked`, `created_at` | Something bought. `lab_checked` is false until someone has looked if we have it. |
 | `store_order` | `id`, `store`, `by`, `started_at`, `placed_at`, `number` | A cart while `placed_at` is null. A cart is for one project; one with no lines is deleted. |
 | `order_line` | `id`, `order_id`, `item_id`, `quantity` | `quantity` is null in a cart. An item is in one cart at most. |
-| `build_change` | `id`, one of `part_id`, `printed_part_id`, `item_id`; `what`, `change`, `by`, `at`, `made_from`, `order_line_id` | What someone did to a line, in words. |
+| `build_change` | `id`, one of `part_id`, `printed_part_id`, `item_id`; `what`, `change`, `by`, `at`, `made_from`, `order_line_id`, `ordered`, `print_id`, `undo` | What someone did to a line, in words. |
 
 - **Have** is the sum of a line's `change`. It is kept nowhere else, so history and number can't disagree.
 - **On order** is what placed lines ordered, less the `change` of rows with their `order_line_id`.
+- **Undo** (`BuildListService.undo`) writes the opposite of a change, with the same `order_line_id` and `made_from`, so
+  the sums come right by themselves. Nothing is deleted. `undo` says what else to put right (`UNDO_*` in the service) and
+  is null for what can't be undone, or has been. `ordered` is what a change did to `order_line.quantity`: change that
+  only with a row that says so. A count closes what was done to
+  the bin before it, and a change to how many were ordered the ones before that, until it is undone itself.
 - **`made_from`** is the `Part.version` or `PrintedPart.model` they were made from. Another one now means the part has
   changed since. A new name, project or category isn't a change of shape, so `PartService` carries it over
   (`BuildListService.refiled`).

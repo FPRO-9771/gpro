@@ -296,8 +296,8 @@ const BuildList = (() => {
     /**
      * Ask for something in the one window.
      * @param {?string} confirmText - What its button says. None if there is nothing to save
-     * @param {Function} onSave - Given the form's data, returns the op to run as [name, params], or null
-     *     if there is nothing to do. Throws an Error to say what is wrong with what was typed.
+     * @param {Function} onSave - Given the form's data, returns the ops to run, each as [name, params].
+     *     Throws an Error to say what is wrong with what was typed.
      */
     function ask(title, body, confirmText, onSave) {
         form.querySelector('.modal-title').textContent = title;
@@ -305,6 +305,7 @@ const BuildList = (() => {
         const confirm = form.querySelector('[type=submit]');
         confirm.textContent = confirmText;
         confirm.hidden = !confirmText;
+        form.querySelector('.modal-footer [data-bs-dismiss]').textContent = confirmText ? 'Cancel' : 'Close';
         confirm.disabled = false;
         save = onSave;
         dialog.show();
@@ -316,8 +317,7 @@ const BuildList = (() => {
         if (confirm.disabled) return;
         confirm.disabled = true;
         try {
-            const op = save(new FormData(form));
-            if (op) await API.op(...op);
+            for (const op of save(new FormData(form))) await API.op(...op);
         } catch (error) {
             form.querySelector('[role=alert]').textContent = error.message;
             confirm.disabled = false;
@@ -376,23 +376,34 @@ const BuildList = (() => {
         store.value = store.dataset.filled = storeOf(event.target.value);
     }
 
+    const counted = (line, have) => ['count_bin', { lines: [{ ...ref(line), have }] }];
+
+    /** Things that were done, each with Undo if it can still be taken back. */
+    const changeRows = changes => changes.map(change => `<div class="change-row"><span>${change.name ? `<strong>${esc(change.name)}</strong><br>` : ''}${esc(change.by || 'Someone')} ${esc(change.what)} <span class="text-muted">${day(change.at)}</span></span>
+        ${change.can_undo ? button('undo', change.id, 'Undo', 'outline-primary', `aria-label="Undo: ${esc(change.what)}"`) : ''}</div>`).join('')
+        || '<div class="small text-muted">Nothing yet</div>';
+
     function changeLine(line) {
         const buying = line.kind === 'buy';
         const fields = buying ? itemFields({ ...line, category: line.category.name })
             : numberInput('need', 'How many do we need?', line.need, '0 if it isn’t needed any more.');
         const older = line.from_before ? `<div class="printer-fix mb-3"><p class="mb-2">${line.from_before} of these ${line.from_before === 1 ? 'was' : 'were'} made before the part was last changed. Are they still fine?</p>
             ${button('keep', line.id, 'They are fine')} <span class="small text-muted">If not, take them out and count the bin.</span></div>` : '';
-        ask(line.name, `${older}<p class="text-muted">${ICONS[line.kind][1]}${line.asked_by ? `. Asked for by ${esc(line.asked_by)}` : ''}</p>${fields}
+        // Nobody has looked yet: that is for the lab check to say
+        const bin = line.check_lab ? '' : numberInput('have', `How many are in the bin?${line.unit ? ` (${esc(line.unit)})` : ''}`, line.have, 'Wrong? Put in the right number.');
+        ask(line.name, `${older}<p class="text-muted">${ICONS[line.kind][1]}${line.asked_by ? `. Asked for by ${esc(line.asked_by)}` : ''}</p>${bin}${fields}
             <div data-history><span class="spinner-border spinner-border-sm" role="status"><span class="visually-hidden">Getting its history</span></span></div>
             ${buying ? `<div class="mt-3">${button('delete', line.id, 'Added by mistake? Delete it', 'outline-danger')}</div>` : ''}`, 'Save', values => {
-            if (!buying) return ['set_need', { lines: [{ ...ref(line), need: Number(values.get('need')) }] }];
-            return ['update_bought_item', { item_id: line.id, ...itemFrom(values) }];
+            const ops = [buying ? ['update_bought_item', { item_id: line.id, ...itemFrom(values) }]
+                : ['set_need', { lines: [{ ...ref(line), need: Number(values.get('need')) }] }]];
+            // Only if it was changed: someone may have put more in since
+            if (bin && Number(values.get('have')) !== line.have) ops.push(counted(line, Number(values.get('have'))));
+            return ops;
         });
         const place = form.querySelector('[data-history]');
         API.op('get_build_line_history', ref(line)).then(history => {
             const orders = history.orders.map(order => `<div class="small">${esc(order.store)} ${esc(order.number)}, ${esc(order.by || '')}, ${day(order.placed_at)}</div>`).join('');
-            const changes = history.changes.map(change => `<div class="small">${esc(change.by || 'Someone')} ${esc(change.what)} <span class="text-muted">${day(change.at)}</span></div>`).join('');
-            place.innerHTML = `${orders ? `<h6>Orders</h6>${orders}` : ''}<h6 class="mt-3">History</h6>${changes || '<div class="small text-muted">Nothing yet</div>'}`;
+            place.innerHTML = `${orders ? `<h6>Orders</h6>${orders}` : ''}<h6 class="mt-3">History</h6>${changeRows(history.changes)}`;
         }).catch(error => { place.textContent = error.message; });
     }
 
@@ -401,15 +412,15 @@ const BuildList = (() => {
         ask(title, `<p>How many went in each bin? What didn’t come stays on order.</p>${lines.map(each => {
             const line = find(each.item_id);
             return numberRow(line.id, line.name, each.quantity - each.came, `${esc(line.category.name)} bin, from ${esc(order.store)} ${esc(order.number)}`);
-        }).join('')}`, 'Put in the Bin', values => ['receive_order', { order_id: order.id,
-            lines: lines.map(each => ({ item_id: each.item_id, count: Number(values.get(each.item_id)) })) }]);
+        }).join('')}`, 'Put in the Bin', values => [['receive_order', { order_id: order.id,
+            lines: lines.map(each => ({ item_id: each.item_id, count: Number(values.get(each.item_id)) })) }]]);
     }
 
     /** All about a line, and the one thing there is to do about it next. */
     function look(line) {
         const part = data.parts[line.id] || {};
         const orders = list.orders.filter(order => order.lines.some(each => each.item_id === line.id));
-        let next = null;    // [the question, the number to start from, the op for an answer]
+        let next;           // [the question, the number to start from, the op for an answer]
         if (line.check_lab) {
             next = ['How many did you find, and put in the bin?', 0, count => ['record_lab_check', { items: [{ item_id: line.id, count }] }], '0 if there are none'];
         } else if (!line.done && orders.length) {
@@ -419,19 +430,21 @@ const BuildList = (() => {
                 count => ['receive_order', { order_id: order.id, lines: [{ item_id: line.id, count }] }], `${esc(order.store)} ${esc(order.number)}`];
         } else if (!line.done && line.kind !== 'buy') {
             next = ['How many did you put in the bin?', 1, count => ['put_in_bin', { ...ref(line), count }]];
+        } else {
+            next = ['How many are in the bin?', line.have, count => counted(line, count), 'Wrong? Put in the right number'];
         }
         const links = [
             part.page && `<a href="${esc(part.page)}" class="btn btn-sm btn-outline-primary">Open the Part</a>`,
             part.onshape && `<a href="${esc(part.onshape)}" class="btn btn-sm btn-outline-onshape" target="_blank" rel="noopener">Open in Onshape</a>`,
             line.kind === 'buy' && line.to_get > 0 && !line.check_lab && button('filter', 'buy', 'Go to To Buy'),
-            button('line', line.id, 'Edit, or See Its History')].filter(Boolean).join('');
+            button('line', line.id, 'Fix, Undo or See Its History')].filter(Boolean).join('');
         ask(line.name, `<p class="text-muted mb-2">${ICONS[line.kind][1]} · ${esc(line.category.name)} bin</p>
             <p><strong>${line.have} of ${esc(amount(line.need, line))}</strong> in the bin. ${status(line)}</p>
             ${[part.material, line.note].filter(Boolean).map(text => `<p>${esc(text)}</p>`).join('')}
             ${orders.length ? `<p>Ordered: ${orders.map(order => `${esc(order.store)} ${esc(order.number)}`).join(', ')}</p>` : ''}
             ${line.kind === 'buy' ? `<p>${[product(line, 'Product page'), esc(line.store)].filter(Boolean).join(' · ')}</p>` : ''}
-            ${next ? numberRow('count', next[0], next[1], next[3]) : ''}
-            <div class="d-flex flex-wrap gap-2 mt-3">${links}</div>`, next && 'Save', values => next[2](Number(values.get('count'))));
+            ${numberRow('count', next[0], next[1], next[3])}
+            <div class="d-flex flex-wrap gap-2 mt-3">${links}</div>`, 'Save', values => [next[2](Number(values.get('count')))]);
     }
 
     // --- What each button does, given its data-id ---
@@ -466,7 +479,7 @@ const BuildList = (() => {
                 drafts.clear();
                 counting = null;
                 if (already.length) Notify.warning(`Someone else had just checked these, so yours weren't added: ${already.join(', ')}`);
-                else Notify.success('Saved');
+                else Notify.success('Saved. Made a mistake? Press a line’s numbers to fix it.');
             } catch (error) {
                 pressed.disabled = false;       // What was filled in is still there
                 Notify.error(error.message);
@@ -478,7 +491,7 @@ const BuildList = (() => {
             ask('Something to Buy', `${itemFields({ name: '', url: '', store: '', note: '', need: 1, unit: '', category: '' })}
                 <div class="form-check"><input class="form-check-input" type="checkbox" id="build-check" name="check_lab" checked>
                 <label class="form-check-label" for="build-check">We may have it: check the lab first</label></div>`, 'Add',
-            values => ['add_bought_items', { project_id: data.projectId, items: [{ ...itemFrom(values), check_lab: values.has('check_lab') }] }]);
+            values => [['add_bought_items', { project_id: data.projectId, items: [{ ...itemFrom(values), check_lab: values.has('check_lab') }] }]]);
         },
         async count(name) {
             if (!await leaveDrafts()) return;
@@ -489,7 +502,19 @@ const BuildList = (() => {
             const print = list.prints.find(each => each.id === id);
             const category = find(print.printed_part_id).category.name;
             ask(print.part_name, `<p>Put the good ones in the <strong>${esc(category)}</strong> bin.</p>${numberRow('good', 'How many are good?', print.copies, `${print.copies} printed`)}`, 'Save',
-                values => ['count_good_prints', { print_id: id, good: Number(values.get('good')) }]);
+                values => [['count_good_prints', { print_id: id, good: Number(values.get('good')) }]]);
+        },
+        async undo(id, pressed) {
+            dialog.hide();
+            if (await run('undo_build_change', { change_id: Number(id) }, pressed)) Notify.success('Undone');
+        },
+        /** What people did last, for a mistake on a line nobody remembers. */
+        recent() {
+            ask('Recent Changes', '<div data-changes><span class="spinner-border spinner-border-sm" role="status"><span class="visually-hidden">Getting them</span></span></div>', null, null);
+            const place = form.querySelector('[data-changes]');
+            API.op('list_build_changes', { project_id: data.projectId })
+                .then(({ changes }) => { place.innerHTML = changeRows(changes); })
+                .catch(error => { place.textContent = error.message; });
         },
         keep(id, pressed) { dialog.hide(); return run('keep_older_parts', ref(find(id)), pressed); },
         async delete(id, pressed) {
@@ -517,7 +542,7 @@ const BuildList = (() => {
                 <div class="form-text">Anything you didn’t order goes back to To buy.</div>`, 'Save', values => {
                 const ordered = lines.map(line => ({ item_id: line.id, quantity: Number(values.get(line.id)) })).filter(each => each.quantity);
                 if (!ordered.length) throw new Error('Say how many of at least one. If you ordered nothing, cancel the order.');
-                return ['place_order', { order_id: cart.id, store: values.get('store').trim(), number: values.get('number').trim(), lines: ordered }];
+                return [['place_order', { order_id: cart.id, store: values.get('store').trim(), number: values.get('number').trim(), lines: ordered }]];
             });
         },
         box(id) {
@@ -526,8 +551,12 @@ const BuildList = (() => {
         },
         fix(id) {
             const order = list.orders.find(each => each.id === Number(id));
-            ask('Edit This Order', orderFields(order), 'Save',
-                values => ['correct_order', { order_id: order.id, store: values.get('store').trim(), number: values.get('number').trim() }]);
+            const lines = order.lines.map(each => ({ ...each, line: find(each.item_id) }));
+            ask('Edit This Order', `${orderFields(order)}<div class="form-label mb-0">How many of each were ordered?</div>
+                ${lines.map(({ line, quantity, came }) => numberRow(line.id, line.name, quantity, `for ${esc(line.category.name)}${came ? `, ${esc(amount(came, line))} here already` : ''}`)).join('')}
+                <div class="form-text">0 if it wasn’t ordered. It goes back to To buy.</div>`, 'Save',
+            values => [['correct_order', { order_id: order.id, store: values.get('store').trim(), number: values.get('number').trim(),
+                lines: lines.map(({ line }) => ({ item_id: line.id, quantity: Number(values.get(line.id)) })) }]]);
         },
         async lost(ids, pressed) {
             const [order, item] = ids.split(' ');

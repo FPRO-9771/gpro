@@ -30,8 +30,9 @@ def test_up_and_down(tmp_path):
         found = sa.inspect(db.engine)
         assert NEW <= set(found.get_table_names())
         assert 'need' in {column['name'] for column in found.get_columns('printed_part')}
-        # What the migration makes is what the models say. test_prints_from_files.py has printed_part
-        for table in [*NEW, 'project', 'part', 'print_run']:
+        # What the migration makes is what the models say. test_prints_from_files.py has printed_part, and
+        # test_undo_build_changes.py build_change
+        for table in [*NEW - {'build_change'}, 'project', 'part', 'print_run']:
             assert ({column['name'] for column in found.get_columns(table)}
                     == set(db.metadata.tables[table].columns.keys())), table
             assert ({index['name'] for index in found.get_indexes(table)}
