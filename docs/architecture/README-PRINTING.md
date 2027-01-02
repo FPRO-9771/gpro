@@ -200,6 +200,10 @@ Nothing deletes them yet.
   an `expect`**, with something that tells it from the generic settings.
 - A preset is only used if it is in the data folder under `user/default/<kind>/`, names its parent in
   `inherits`, and has a `version`. The parents are in `BBL.opc`, which has to be copied to `system/`.
+- **It can turn a part that fits until it doesn't.** On an A1 it turns a part's long side along Y, and with
+  `--allow-rotations` also looks for the smallest rectangle around it. Either can be longer than the bed. So what
+  doesn't fit is tried once more as it was drawn, before it is refused. That takes `--align-to-y-axis=0`:
+  leaving out `--allow-rotations` is not enough.
 - STL has no units. Onshape is asked for millimeters, which is what slicers assume.
 
 ## Changing a preset
